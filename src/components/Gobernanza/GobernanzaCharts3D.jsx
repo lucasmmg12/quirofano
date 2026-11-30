@@ -297,7 +297,11 @@ export function CilindrosOcupacion3D({ title, subtitle, badgeRightLabel, badgeRi
 /**
  * 2. ANILLO TOROIDAL 3D (Quirófano / DxI) — con foco interactivo, separación 3D y narrativa ejecutiva
  */
-export function AnilloToroidal3D({ title, subtitle, badgeRightLabel, badgeRightValue, badgeRightSub, segments = [], height = 270 }) {
+export function AnilloToroidal3D({ title, titulo, subtitle, subtitulo, badgeRightLabel, badgeRightValue, badgeRightSub, segments: segmentsProp, segmentos, height: heightProp, altura }) {
+    const segments = segmentsProp || segmentos || [];
+    const height = heightProp || altura || 270;
+    title = title || titulo;
+    subtitle = subtitle || subtitulo;
     const canvasRef = useRef(null);
     const orbitRef = useDragOrbit(canvasRef, 0.55, 0.56, 0.007);
     const [selectedIdx, setSelectedIdx] = useState(null);

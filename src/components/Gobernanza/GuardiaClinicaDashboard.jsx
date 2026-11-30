@@ -1094,30 +1094,20 @@ export default function GuardiaClinicaDashboard({
 
                                 {/* ─── HERO 3D: CLASIFICACIÓN TRIAGE MANCHESTER / ESI (COLORES CLÍNICOS PRESERVADOS) ─── */}
                                 {triageChartData.length > 0 && (
-                                    <div style={{
-                                        background: '#FFFFFF',
-                                        border: '1px solid #E2E8F0',
-                                        borderRadius: '12px',
-                                        padding: '14px 18px',
-                                        boxShadow: '0 1px 3px rgba(15, 23, 42, 0.03)',
-                                    }}>
-                                        <AnilloToroidal3D
-                                            titulo="Clasificación de Triage Clínico (Protocolo SALUS 621)"
-                                            subtitulo="Semáforo normativo Manchester/ESI · Hacé clic en un nivel para inspeccionar su peso asistencial"
-                                            altura={220}
-                                            unitLabel="consultas"
-                                            centerLabel="TRIAGE"
-                                            centerSub={`${currentData.cobertura_triage_pct}% cob.`}
-                                            onFilterBoard={() => handleSelectTab('triage')}
-                                            segmentos={triageChartData.map((t, i) => ({
-                                                key: t.name || `t_${i}`,
-                                                label: t.name,
-                                                value: Number(t.value || 0),
-                                                color: t.color,
-                                                detail: `${Number(t.pct || 0).toFixed(1)}% del total`,
-                                            }))}
-                                        />
-                                    </div>
+                                    <AnilloToroidal3D
+                                        title="Clasificación de Triage Clínico (Protocolo SALUS 621)"
+                                        subtitle="Semáforo normativo Manchester/ESI · Hacé clic en un nivel para inspeccionar su peso asistencial"
+                                        height={240}
+                                        segments={triageChartData.map((t) => ({
+                                            label: t.name,
+                                            value: Number(t.value || 0),
+                                            color: t.color,
+                                            valueLabel: Number(t.value || 0).toLocaleString('es-AR'),
+                                            detail: `${Number(t.pct || 0).toFixed(1)}% del total`,
+                                            onAction: () => handleSelectTab('triage'),
+                                            actionLabel: 'Ir al tablero de Triage →',
+                                        }))}
+                                    />
                                 )}
 
                                 {/* ─── FLUJO ANIMADO DE DESTINOS POST-GUARDIA ─── */}

@@ -705,25 +705,26 @@ export default function ComprasConsumoStockDashboard({
                         const palette = ['#003B73', '#0284C7', '#0EA5E9', '#4338CA', '#059669', '#64748B'];
                         const topAlmacenes = rankingAlmacenes.filter(a => a.consumoImp > 0).slice(0, 6);
                         if (!topAlmacenes.length) return null;
+                        const sumTop = Math.max(1, topAlmacenes.reduce((s, x) => s + Number(x.consumoImp || 0), 0));
                         return (
-                            <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '12px', padding: '14px 18px', boxShadow: '0 1px 3px rgba(15,23,42,0.03)' }}>
-                                <AnilloToroidal3D
-                                    titulo="Mix de Consumo Valorizado por Almacén / Servicio (Top 6)"
-                                    subtitulo="Hacé clic en un almacén para inspeccionar su peso económico y filtrar el tablero"
-                                    altura={220}
-                                    unitLabel="$ ARS"
-                                    centerLabel="CONSUMO"
-                                    centerSub="Top 6"
-                                    onFilterBoard={(almacenKey) => setFilterAlmacen(almacenKey)}
-                                    segmentos={topAlmacenes.map((a, idx) => ({
-                                        key: a.almacen,
+                            <AnilloToroidal3D
+                                title="Mix de Consumo Valorizado por Almacén / Servicio (Top 6)"
+                                subtitle="Hacé clic en un almacén para inspeccionar su peso económico y filtrar el tablero"
+                                height={240}
+                                segments={topAlmacenes.map((a, idx) => {
+                                    const pct = ((Number(a.consumoImp || 0) * 100) / sumTop).toFixed(1);
+                                    return {
                                         label: a.almacen,
                                         value: Math.round(a.consumoImp),
                                         color: palette[idx % palette.length],
-                                        detail: `${fmtARS(a.consumoImp, true)} · Stock ${fmtARS(a.valorStock, true)}`,
-                                    }))}
-                                />
-                            </div>
+                                        valueLabel: fmtARS(a.consumoImp, true),
+                                        detail: `${pct}% del Top 6`,
+                                        narrative: `${a.almacen} representa el ${pct}% del consumo valorizado del Top 6 (${fmtARS(a.consumoImp, true)}), con stock actual valorizado en ${fmtARS(a.valorStock, true)}.`,
+                                        onAction: () => setFilterAlmacen(a.almacen),
+                                        actionLabel: `Filtrar por ${a.almacen} →`,
+                                    };
+                                })}
+                            />
                         );
                     })()}
 

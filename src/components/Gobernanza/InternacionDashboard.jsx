@@ -1469,65 +1469,72 @@ export default function InternacionDashboard({
             />
 
             {/* ═══ HERO 3D: DISTRIBUCIÓN DE INGRESOS POR SECTOR / PISO ═══ */}
-            {!loadingNominal && telarKpis.ingresosPeriodo > 0 && (
-                <div style={{
-                    background: '#FFFFFF',
-                    border: '1px solid #E2E8F0',
-                    borderRadius: '12px',
-                    padding: '14px 18px',
-                    boxShadow: '0 1px 3px rgba(15, 23, 42, 0.03)',
-                }}>
+            {!loadingNominal && telarKpis.ingresosPeriodo > 0 && (() => {
+                const totalIng = Math.max(1, Number(telarKpis.ingresosPeriodo || 0));
+                const rawSegs = [
+                    {
+                        key: 'INTERNADO',
+                        label: 'Internado Adultos',
+                        value: telarKpis.bySector.INTERNADO?.ingresos || 0,
+                        color: '#003B73',
+                        dias: telarKpis.bySector.INTERNADO?.diasCama || 0,
+                    },
+                    {
+                        key: 'PEDIATRIA',
+                        label: 'Pediatría',
+                        value: telarKpis.bySector.PEDIATRIA?.ingresos || 0,
+                        color: '#0284C7',
+                        dias: telarKpis.bySector.PEDIATRIA?.diasCama || 0,
+                    },
+                    {
+                        key: 'NEONATOLOGIA',
+                        label: 'Neonatología',
+                        value: telarKpis.bySector.NEONATOLOGIA?.ingresos || 0,
+                        color: '#0EA5E9',
+                        dias: telarKpis.bySector.NEONATOLOGIA?.diasCama || 0,
+                    },
+                    {
+                        key: 'UCI_TI',
+                        label: 'UCI / Terapia Intermedia',
+                        value: (telarKpis.bySector.UCI?.ingresos || 0) + (telarKpis.bySector['TERAPIA INTERMEDIA']?.ingresos || 0),
+                        color: '#4338CA',
+                        dias: (telarKpis.bySector.UCI?.diasCama || 0) + (telarKpis.bySector['TERAPIA INTERMEDIA']?.diasCama || 0),
+                    },
+                    {
+                        key: 'HOSPITAL DE DIA',
+                        label: 'Hospital de Día',
+                        value: (telarKpis.ingresosHddSinHierro || 0) + (telarKpis.ingresosHddHierro || 0),
+                        color: '#059669',
+                        dias: null,
+                    },
+                ].filter(s => s.value > 0);
+
+                return (
                     <AnilloToroidal3D
-                        titulo="Mix de Ingresos por Sector de Internación"
-                        subtitulo="Hacé clic en un sector para inspeccionar su participación y saltar al detalle nominal"
-                        altura={220}
-                        unitLabel="ingresos"
-                        centerLabel="INGRESOS"
-                        centerSub="Período"
-                        onFilterBoard={(sectorKey) => {
-                            if (sectorKey === 'UCI_TI') goToDetallesWithSector(['UCI', 'TERAPIA INTERMEDIA']);
-                            else goToDetallesWithSector([sectorKey]);
-                        }}
-                        segmentos={[
-                            {
-                                key: 'INTERNADO',
-                                label: 'Internado Adultos',
-                                value: telarKpis.bySector.INTERNADO?.ingresos || 0,
-                                color: '#003B73',
-                                detail: `${fmtNum(telarKpis.bySector.INTERNADO?.diasCama || 0, 1)} días-cama`,
-                            },
-                            {
-                                key: 'PEDIATRIA',
-                                label: 'Pediatría',
-                                value: telarKpis.bySector.PEDIATRIA?.ingresos || 0,
-                                color: '#0284C7',
-                                detail: `${fmtNum(telarKpis.bySector.PEDIATRIA?.diasCama || 0, 1)} días-cama`,
-                            },
-                            {
-                                key: 'NEONATOLOGIA',
-                                label: 'Neonatología',
-                                value: telarKpis.bySector.NEONATOLOGIA?.ingresos || 0,
-                                color: '#0EA5E9',
-                                detail: `${fmtNum(telarKpis.bySector.NEONATOLOGIA?.diasCama || 0, 1)} días-cama`,
-                            },
-                            {
-                                key: 'UCI_TI',
-                                label: 'UCI / Terapia Intermedia',
-                                value: (telarKpis.bySector.UCI?.ingresos || 0) + (telarKpis.bySector['TERAPIA INTERMEDIA']?.ingresos || 0),
-                                color: '#4338CA',
-                                detail: `${fmtNum((telarKpis.bySector.UCI?.diasCama || 0) + (telarKpis.bySector['TERAPIA INTERMEDIA']?.diasCama || 0), 1)} días-cama`,
-                            },
-                            {
-                                key: 'HOSPITAL DE DIA',
-                                label: 'Hospital de Día',
-                                value: (telarKpis.ingresosHddSinHierro || 0) + (telarKpis.ingresosHddHierro || 0),
-                                color: '#059669',
-                                detail: `${fmtNum(telarKpis.horasHddPeriodo || 0, 1)} hs acumuladas`,
-                            },
-                        ].filter(s => s.value > 0)}
+                        title="Mix de Ingresos por Sector de Internación"
+                        subtitle="Hacé clic en un sector para inspeccionar su participación y saltar al detalle nominal"
+                        height={240}
+                        segments={rawSegs.map(s => {
+                            const pct = ((s.value * 100) / totalIng).toFixed(1);
+                            return {
+                                label: s.label,
+                                value: s.value,
+                                color: s.color,
+                                valueLabel: fmtNum(s.value),
+                                detail: `${pct}% del total`,
+                                narrative: s.dias !== null
+                                    ? `${s.label} concentra ${fmtNum(s.value)} ingresos (${pct}% del total del período) y ${fmtNum(s.dias, 1)} días-cama computados.`
+                                    : `${s.label} registra ${fmtNum(s.value)} ingresos (${pct}% del total) con ${fmtNum(telarKpis.horasHddPeriodo || 0, 1)} horas acumuladas.`,
+                                onAction: () => {
+                                    if (s.key === 'UCI_TI') goToDetallesWithSector(['UCI', 'TERAPIA INTERMEDIA']);
+                                    else goToDetallesWithSector([s.key]);
+                                },
+                                actionLabel: `Ver casos de ${s.label} →`,
+                            };
+                        })}
                     />
-                </div>
-            )}
+                );
+            })()}
 
             {/* ═══ BARRA DE PESTAÑAS + FILTROS NO TEMPORALES ═══ */}
             <div style={{
