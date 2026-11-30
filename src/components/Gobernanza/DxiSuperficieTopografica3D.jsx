@@ -1,4 +1,7 @@
 import React, { useEffect, useRef, useState, useMemo } from 'react';
+import {
+    ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip
+} from 'recharts';
 
 /**
  * DxiSuperficieTopografica3D.jsx — v3.0 Full-Width & High-Contrast Multi-Lane 3D Engine
@@ -228,6 +231,7 @@ export default function DxiSuperficieTopografica3D({
     const glCanvasRef = useRef(null);
     const hudCanvasRef = useRef(null);
 
+    const [viewDim, setViewDim] = useState('2d'); // '2d' (por defecto) | '3d'
     const [visualMode] = useState('ribbons');
     const [scaleMode] = useState('global');
     const [selectedKeys, setSelectedKeys] = useState([]);
@@ -473,6 +477,7 @@ export default function DxiSuperficieTopografica3D({
     };
 
     useEffect(() => {
+        if (viewDim !== '3d') return;
         const wrap = wrapRef.current;
         const glCanvas = glCanvasRef.current;
         const hudCanvas = hudCanvasRef.current;
@@ -1173,7 +1178,7 @@ export default function DxiSuperficieTopografica3D({
             gl.deleteShader(vs);
             gl.deleteShader(fs);
         };
-    }, [data, preparedSeries, maxScaleVal, height, visualMode, scaleMode, flowTrigger]);
+    }, [viewDim, data, preparedSeries, maxScaleVal, height, visualMode, scaleMode, flowTrigger]);
 
     const handlePointerDown = (e) => {
         setAutoRotate(false);
@@ -1221,6 +1226,7 @@ export default function DxiSuperficieTopografica3D({
     };
 
     useEffect(() => {
+        if (viewDim !== '3d') return;
         const el = wrapRef.current;
         if (!el) return;
         const onWheelNative = (e) => {
@@ -1230,9 +1236,9 @@ export default function DxiSuperficieTopografica3D({
         };
         el.addEventListener('wheel', onWheelNative, { passive: false });
         return () => el.removeEventListener('wheel', onWheelNative);
-    }, []);
+    }, [viewDim]);
 
-    if (webglError) {
+    if (webglError && viewDim === '3d') {
         return (
             <div style={{
                 height: `${height}px`, display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -1267,8 +1273,50 @@ export default function DxiSuperficieTopografica3D({
                 justifyContent: 'space-between',
                 gap: '10px',
             }}>
-                {/* Grupo 1: Cobertura (Todos / Obra Social / Particulares) — Multi-selección combinable */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                {/* Grupo 1: Pastillita 2D / 3D + Cobertura (Todos / Obra Social / Particulares) */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                    {/* Selector pastillita 2D (defecto) / 3D */}
+                    <div
+                        role="group"
+                        aria-label="Modo de visualización 2D o 3D"
+                        style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            background: '#E2E8F0',
+                            borderRadius: '999px',
+                            padding: '2px',
+                            gap: '2px'
+                        }}
+                    >
+                        {[
+                            { id: '2d', label: '2D' },
+                            { id: '3d', label: '3D' }
+                        ].map(opt => {
+                            const active = viewDim === opt.id;
+                            return (
+                                <button
+                                    key={opt.id}
+                                    type="button"
+                                    onClick={() => setViewDim(opt.id)}
+                                    style={{
+                                        border: 'none',
+                                        borderRadius: '999px',
+                                        padding: '4px 12px',
+                                        fontSize: '0.72rem',
+                                        fontWeight: 800,
+                                        cursor: 'pointer',
+                                        background: active ? '#003B73' : 'transparent',
+                                        color: active ? '#FFFFFF' : '#475569',
+                                        boxShadow: active ? '0 1px 3px rgba(0, 59, 115, 0.25)' : 'none',
+                                        transition: 'all 0.15s ease'
+                                    }}
+                                >
+                                    {opt.label}
+                                </button>
+                            );
+                        })}
+                    </div>
+
                     <span style={{ fontSize: '0.67rem', fontWeight: 800, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                         Cobertura:
                     </span>
@@ -1567,76 +1615,177 @@ export default function DxiSuperficieTopografica3D({
                     )}
                 </div>
 
-                {/* ── LIENZO WEBGL 3D SIEMPRE 100% WIDTH (el desplazamiento a la derecha ocurre en cámara 3D a 60fps sin cuelgues) ── */}
-                <div
-                    ref={wrapRef}
-                    onPointerDown={handlePointerDown}
-                    onPointerMove={handlePointerMove}
-                    onPointerUp={handlePointerUp}
-                    onPointerLeave={handlePointerLeave}
-                    style={{
+                {/* ── LIENZO 2D (POR DEFECTO) O WEBGL 3D (BAJO DEMANDA) ── */}
+                {viewDim === '2d' ? (
+                    <div style={{
                         position: 'absolute',
                         inset: 0,
                         width: '100%',
-                        overflow: 'hidden',
-                        cursor: 'grab',
-                        userSelect: 'none',
-                        touchAction: 'none'
-                    }}
-                >
-                    <canvas ref={glCanvasRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' }} />
-                    <canvas ref={hudCanvasRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block', pointerEvents: 'none' }} />
-
-                {/* ── TOOLTIP CLÍNICO FLOTANTE EN HOVER ── */}
-                {hoveredRow && hoverState && (
-                    <div style={{
-                        position: 'absolute',
-                        left: `${Math.min(wrapW - 245, Math.max(12, hoverState.x + 16))}px`,
-                        top: `${Math.min(height - 190, Math.max(52, hoverState.y - 20))}px`,
-                        background: 'rgba(15, 23, 42, 0.95)',
-                        backdropFilter: 'blur(8px)',
-                        color: '#FFFFFF',
-                        borderRadius: '10px',
-                        padding: '10px 13px',
-                        minWidth: '225px',
-                        fontSize: '0.74rem',
-                        border: '1px solid rgba(255, 255, 255, 0.16)',
-                        boxShadow: '0 10px 26px rgba(15, 23, 42, 0.32)',
-                        pointerEvents: 'none',
-                        zIndex: 25
+                        height: '100%',
+                        background: '#FFFFFF',
+                        padding: `18px 20px 12px ${isCrossFocused ? '35%' : '12px'}`,
+                        transition: 'padding-left 0.35s ease',
+                        boxSizing: 'border-box'
                     }}>
-                        <div style={{
-                            fontWeight: 800,
-                            color: '#7DD3FC',
-                            borderBottom: '1px solid rgba(255,255,255,0.14)',
-                            paddingBottom: '5px',
-                            marginBottom: '6px',
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            gap: '8px'
-                        }}>
-                            <span>{granularity === 'dia' ? `Fecha: ${hoveredRow.fullDate || hoveredRow.label}` : `Período: ${hoveredRow.label}`}</span>
-                        </div>
-                        {preparedSeries.map(s => (
-                            <div key={s.key} style={{
-                                display: 'flex',
-                                justifyContent: 'space-between',
-                                alignItems: 'center',
-                                gap: '12px',
-                                margin: '3px 0'
+                        <ResponsiveContainer width="100%" height="100%">
+                            <AreaChart data={data} margin={{ top: 10, right: 16, left: 0, bottom: 4 }}>
+                                <defs>
+                                    {preparedSeries.map(s => (
+                                        <linearGradient key={`grad-${s.key}`} id={`dxi2d-${s.key}`} x1="0" y1="0" x2="0" y2="1">
+                                            <stop offset="5%" stopColor={s.color} stopOpacity={s.key === 'total' ? 0.24 : 0.16} />
+                                            <stop offset="95%" stopColor={s.color} stopOpacity={0.01} />
+                                        </linearGradient>
+                                    ))}
+                                </defs>
+                                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                                <XAxis
+                                    dataKey="label"
+                                    tick={{ fontSize: 11, fill: '#64748B', fontWeight: 600 }}
+                                    tickLine={false}
+                                    axisLine={{ stroke: '#CBD5E1' }}
+                                    minTickGap={22}
+                                />
+                                <YAxis
+                                    tick={{ fontSize: 11, fill: '#64748B', fontWeight: 600 }}
+                                    tickLine={false}
+                                    axisLine={false}
+                                    width={42}
+                                    allowDecimals={false}
+                                />
+                                <Tooltip
+                                    content={({ active, payload, label }) => {
+                                        if (!active || !payload || payload.length === 0) return null;
+                                        const row = payload[0]?.payload || {};
+                                        return (
+                                            <div style={{
+                                                background: 'rgba(15, 23, 42, 0.95)',
+                                                color: '#FFFFFF',
+                                                borderRadius: '10px',
+                                                padding: '10px 13px',
+                                                minWidth: '215px',
+                                                fontSize: '0.74rem',
+                                                border: '1px solid rgba(255, 255, 255, 0.16)',
+                                                boxShadow: '0 10px 26px rgba(15, 23, 42, 0.3)'
+                                            }}>
+                                                <div style={{
+                                                    fontWeight: 800,
+                                                    color: '#7DD3FC',
+                                                    borderBottom: '1px solid rgba(255,255,255,0.14)',
+                                                    paddingBottom: '5px',
+                                                    marginBottom: '6px'
+                                                }}>
+                                                    {granularity === 'dia' ? `Fecha: ${row.fullDate || label}` : `Período: ${label}`}
+                                                </div>
+                                                {preparedSeries.map(s => (
+                                                    <div key={s.key} style={{
+                                                        display: 'flex',
+                                                        justifyContent: 'space-between',
+                                                        alignItems: 'center',
+                                                        gap: '12px',
+                                                        margin: '3px 0'
+                                                    }}>
+                                                        <span style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#F1F5F9', fontWeight: 600 }}>
+                                                            <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: s.color }} />
+                                                            {s.shortLabel || s.label}
+                                                        </span>
+                                                        <strong style={{ color: '#FFFFFF', fontVariantNumeric: 'tabular-nums' }}>
+                                                            {(Number(row[s.key]) || 0).toLocaleString('es-AR')}
+                                                        </strong>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        );
+                                    }}
+                                />
+                                {preparedSeries.map(s => (
+                                    <Area
+                                        key={s.key}
+                                        type="monotone"
+                                        dataKey={s.key}
+                                        name={s.shortLabel || s.label}
+                                        stroke={s.color}
+                                        strokeWidth={s.key === 'total' ? 2.6 : 1.9}
+                                        fill={`url(#dxi2d-${s.key})`}
+                                        fillOpacity={1}
+                                        dot={data.length <= 24 ? { r: 2.5, fill: s.color, strokeWidth: 0 } : false}
+                                        activeDot={{ r: 5, fill: s.color, stroke: '#FFFFFF', strokeWidth: 2 }}
+                                        isAnimationActive={false}
+                                    />
+                                ))}
+                            </AreaChart>
+                        </ResponsiveContainer>
+                    </div>
+                ) : (
+                    <div
+                        ref={wrapRef}
+                        onPointerDown={handlePointerDown}
+                        onPointerMove={handlePointerMove}
+                        onPointerUp={handlePointerUp}
+                        onPointerLeave={handlePointerLeave}
+                        style={{
+                            position: 'absolute',
+                            inset: 0,
+                            width: '100%',
+                            overflow: 'hidden',
+                            cursor: 'grab',
+                            userSelect: 'none',
+                            touchAction: 'none'
+                        }}
+                    >
+                        <canvas ref={glCanvasRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' }} />
+                        <canvas ref={hudCanvasRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block', pointerEvents: 'none' }} />
+
+                        {/* ── TOOLTIP CLÍNICO FLOTANTE EN HOVER ── */}
+                        {hoveredRow && hoverState && (
+                            <div style={{
+                                position: 'absolute',
+                                left: `${Math.min(wrapW - 245, Math.max(12, hoverState.x + 16))}px`,
+                                top: `${Math.min(height - 190, Math.max(52, hoverState.y - 20))}px`,
+                                background: 'rgba(15, 23, 42, 0.95)',
+                                backdropFilter: 'blur(8px)',
+                                color: '#FFFFFF',
+                                borderRadius: '10px',
+                                padding: '10px 13px',
+                                minWidth: '225px',
+                                fontSize: '0.74rem',
+                                border: '1px solid rgba(255, 255, 255, 0.16)',
+                                boxShadow: '0 10px 26px rgba(15, 23, 42, 0.32)',
+                                pointerEvents: 'none',
+                                zIndex: 25
                             }}>
-                                <span style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#F1F5F9', fontWeight: 600 }}>
-                                    <span style={{ width: '9px', height: '9px', borderRadius: '50%', background: s.color, boxShadow: `0 0 6px ${s.color}` }} />
-                                    {s.shortLabel || s.label}
-                                </span>
-                                <strong style={{ color: '#FFFFFF', fontVariantNumeric: 'tabular-nums' }}>
-                                    {(Number(hoveredRow[s.key]) || 0).toLocaleString('es-AR')}
-                                </strong>
+                                <div style={{
+                                    fontWeight: 800,
+                                    color: '#7DD3FC',
+                                    borderBottom: '1px solid rgba(255,255,255,0.14)',
+                                    paddingBottom: '5px',
+                                    marginBottom: '6px',
+                                    display: 'flex',
+                                    justifyContent: 'space-between',
+                                    gap: '8px'
+                                }}>
+                                    <span>{granularity === 'dia' ? `Fecha: ${hoveredRow.fullDate || hoveredRow.label}` : `Período: ${hoveredRow.label}`}</span>
+                                </div>
+                                {preparedSeries.map(s => (
+                                    <div key={s.key} style={{
+                                        display: 'flex',
+                                        justifyContent: 'space-between',
+                                        alignItems: 'center',
+                                        gap: '12px',
+                                        margin: '3px 0'
+                                    }}>
+                                        <span style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#F1F5F9', fontWeight: 600 }}>
+                                            <span style={{ width: '9px', height: '9px', borderRadius: '50%', background: s.color, boxShadow: `0 0 6px ${s.color}` }} />
+                                            {s.shortLabel || s.label}
+                                        </span>
+                                        <strong style={{ color: '#FFFFFF', fontVariantNumeric: 'tabular-nums' }}>
+                                            {(Number(hoveredRow[s.key]) || 0).toLocaleString('es-AR')}
+                                        </strong>
+                                    </div>
+                                ))}
                             </div>
-                        ))}
+                        )}
                     </div>
                 )}
-                </div>
             </div>
         </div>
     );
