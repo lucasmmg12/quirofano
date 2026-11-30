@@ -132,10 +132,10 @@ export function calculateEscalon(valor, tipo, dotacion = 1, factorDemanda = 1.0)
     const tope = (b.tope / div) * fDemanda;
 
     if (isNaN(num) || num < base) {
-        return { 
-            escalon: 0, 
-            monto: 0, 
-            progresoPct: Math.min(100, Math.round((num / base) * 100)) 
+        return {
+            escalon: 0,
+            monto: 0,
+            progresoPct: Math.min(100, Math.round((num / base) * 100))
         };
     }
 
@@ -212,7 +212,7 @@ export async function fetchMetricasIncentivosSalus(periodo, { forceRefresh = fal
                 return { success: true, data: parsed, source: 'supabase', updatedAt: row.updated_at };
             }
         }
-    } catch (_) {}
+    } catch (_) { }
 
     throw new Error(`Aún no hay métricas sincronizadas para el período ${periodo}. Haz clic en "Actualizar SALUS" o verifica que el servidor central esté operativo.`);
 }
@@ -239,8 +239,8 @@ export async function fetchMensajesContactCenterMes(periodo) {
                 p_gap_hours: 1
             });
             const row = Array.isArray(rpcData) ? rpcData[0] : rpcData;
-            if (!rpcErr && row && Number(row.unique_patients || 0) > 0) {
-                return Number(row.unique_patients);
+            if (!rpcErr && row && Number(row.total_sessions || 0) > 0) {
+                return Number(row.total_sessions);
             }
         } catch (rpcCatchErr) {
             console.warn('[incentivos] Fallback desde RPC get_contact_center_session_counts:', rpcCatchErr);
