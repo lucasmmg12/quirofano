@@ -56,15 +56,9 @@ export function DxiBarraPulsoAnimada({
     const animRealizados = useAnimatedNumber(totals?.realizados || 0);
     const animTotal = useAnimatedNumber(totals?.total || 0);
     const animOsPct = useAnimatedNumber(parseFloat(totals?.pctObraSocial) || 0);
-    const animInfPct = useAnimatedNumber(parseFloat(totals?.pctInformados) || 0);
     const animAusPct = useAnimatedNumber(parseFloat(totals?.pctAusente) || 0);
 
     const hasAnyFilter = selectedModalidad !== 'TODAS' || filterFinanciador !== 'TODOS' || filterAsistencia !== 'TODOS';
-
-    // Mini arco SVG para tasa de informes firmados
-    const r = 15;
-    const circ = 2 * Math.PI * r;
-    const infOffset = circ * (1 - Math.min(100, Math.max(0, animInfPct)) / 100);
 
     return (
         <div style={{
@@ -160,34 +154,7 @@ export function DxiBarraPulsoAnimada({
                 </div>
             </div>
 
-            {/* 3. Informes Firmados (solo lectura con mini anillo SVG animado) */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', borderRight: '1px solid #F1F5F9', paddingRight: '14px' }}>
-                <svg width="38" height="38" viewBox="0 0 38 38" style={{ flexShrink: 0, transform: 'rotate(-90deg)' }}>
-                    <circle cx="19" cy="19" r={r} fill="none" stroke="#E2E8F0" strokeWidth="4" />
-                    <circle
-                        cx="19" cy="19" r={r} fill="none"
-                        stroke={COLOR_NAVY} strokeWidth="4" strokeLinecap="round"
-                        strokeDasharray={circ}
-                        strokeDashoffset={infOffset}
-                        style={{ transition: 'stroke-dashoffset 0.55s cubic-bezier(0.22, 1, 0.36, 1)' }}
-                    />
-                </svg>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '1px' }}>
-                    <span style={{ fontSize: '0.68rem', fontWeight: 700, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                        Informes Firmados
-                    </span>
-                    <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px' }}>
-                        <span style={{ fontSize: '1.35rem', fontWeight: 900, color: '#0F172A' }}>
-                            {(totals?.informados || 0).toLocaleString('es-AR')}
-                        </span>
-                        <span style={{ fontSize: '0.73rem', color: COLOR_NAVY, fontWeight: 800 }}>
-                            {animInfPct.toFixed(1)}%
-                        </span>
-                    </div>
-                </div>
-            </div>
-
-            {/* 4. Ausentismo / No-Show (con estado visual explícito) */}
+            {/* 3. Ausentismo / No-Show (con estado visual explícito) */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
                     <span style={{ fontSize: '0.68rem', fontWeight: 700, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
