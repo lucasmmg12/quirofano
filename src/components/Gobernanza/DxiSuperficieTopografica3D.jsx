@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState, useMemo } from 'react';
 import {
-    ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip
+    ResponsiveContainer, ComposedChart, Area, Line, XAxis, YAxis, CartesianGrid, Tooltip
 } from 'recharts';
+import { getDxiTargetForPoint, normalizeDxiModalityKey } from '../../data/dxiObjetivos2027';
 
 /**
  * DxiSuperficieTopografica3D.jsx — v3.0 Full-Width & High-Contrast Multi-Lane 3D Engine
@@ -226,6 +227,7 @@ export default function DxiSuperficieTopografica3D({
     granularity = 'dia',
     height = 460,
     enableCrossStudio = false,
+    activeSingleModality = null,
 }) {
     const wrapRef = useRef(null);
     const glCanvasRef = useRef(null);
@@ -1252,6 +1254,44 @@ export default function DxiSuperficieTopografica3D({
     const hoveredRow = hoverState && data[hoverState.idx] ? data[hoverState.idx] : null;
     const wrapW = wrapRef.current?.clientWidth || 960;
 
+    // Línea de Objetivo DxI: SOLO visible cuando hay exactamente 1 estudio seleccionado (se oculta al ver todos o al comparar 2+)
+    const singleTargetModality = useMemo(() => {
+        if (!enableCrossStudio) return null;
+        if (selectedModalities.length === 1) return normalizeDxiModalityKey(selectedModalities[0]);
+        if (selectedModalities.length === 0 && activeSingleModality) return normalizeDxiModalityKey(activeSingleModality);
+        return null;
+    }, [enableCrossStudio, selectedModalities, activeSingleModality]);
+
+    const { chartData2D, targetMeta } = useMemo(() => {
+        if (!singleTargetModality || !data.length) {
+            return { chartData2D: data, targetMeta: null };
+        }
+        let hasAnyTarget = false;
+        let lastMonthly = null;
+        let lastValue = null;
+        const enriched = data.map(row => {
+            const t = getDxiTargetForPoint(singleTargetModality, row.fullDate || row.key, granularity);
+            if (t) {
+                hasAnyTarget = true;
+                lastMonthly = t.monthly;
+                lastValue = t.value;
+                return { ...row, __objetivo: t.value, __objetivoMensual: t.monthly };
+            }
+            return row;
+        });
+        if (!hasAnyTarget) return { chartData2D: data, targetMeta: null };
+        const modObj = CROSS_MODALITIES.find(m => m.key === singleTargetModality);
+        return {
+            chartData2D: enriched,
+            targetMeta: {
+                key: singleTargetModality,
+                label: modObj?.label || singleTargetModality,
+                value: lastValue,
+                monthly: lastMonthly,
+            }
+        };
+    }, [singleTargetModality, data, granularity]);
+
     return (
         <div style={{
             width: '100%',
@@ -1627,8 +1667,37 @@ export default function DxiSuperficieTopografica3D({
                         transition: 'padding-left 0.35s ease',
                         boxSizing: 'border-box'
                     }}>
+                        {targetMeta && (
+                            <div style={{
+                                position: 'absolute',
+                                top: '10px',
+                                right: '26px',
+                                zIndex: 10,
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '7px',
+                                padding: '4px 10px',
+                                borderRadius: '999px',
+                                background: '#FEF2F2',
+                                border: '1px solid #FECACA',
+                                color: '#B91C1C',
+                                fontSize: '0.72rem',
+                                fontWeight: 700,
+                                boxShadow: '0 1px 3px rgba(185, 28, 28, 0.08)'
+                            }}>
+                                <span style={{ width: '16px', height: 0, borderTop: '2.5px dashed #DC2626', display: 'inline-block' }} />
+                                <span>
+                                    Objetivo {targetMeta.label}:{' '}
+                                    <strong>
+                                        {granularity === 'dia'
+                                            ? `${targetMeta.value.toLocaleString('es-AR')}/día (Meta ${targetMeta.monthly.toLocaleString('es-AR')}/mes)`
+                                            : `${targetMeta.monthly.toLocaleString('es-AR')}/mes`}
+                                    </strong>
+                                </span>
+                            </div>
+                        )}
                         <ResponsiveContainer width="100%" height="100%">
-                            <AreaChart data={data} margin={{ top: 10, right: 16, left: 0, bottom: 4 }}>
+                            <ComposedChart data={chartData2D} margin={{ top: targetMeta ? 26 : 10, right: 16, left: 0, bottom: 4 }}>
                                 <defs>
                                     {preparedSeries.map(s => (
                                         <linearGradient key={`grad-${s.key}`} id={`dxi2d-${s.key}`} x1="0" y1="0" x2="0" y2="1">
@@ -1649,13 +1718,16 @@ export default function DxiSuperficieTopografica3D({
                                     tick={{ fontSize: 11, fill: '#64748B', fontWeight: 600 }}
                                     tickLine={false}
                                     axisLine={false}
-                                    width={42}
+                                    width={46}
                                     allowDecimals={false}
                                 />
                                 <Tooltip
                                     content={({ active, payload, label }) => {
                                         if (!active || !payload || payload.length === 0) return null;
                                         const row = payload[0]?.payload || {};
+                                        const objVal = row.__objetivo;
+                                        const mainVal = targetMeta ? (Number(row[targetMeta.key]) || 0) : null;
+                                        const pctObj = (objVal && mainVal != null) ? Math.round((mainVal / objVal) * 100) : null;
                                         return (
                                             <div style={{
                                                 background: 'rgba(15, 23, 42, 0.95)',
@@ -1693,6 +1765,26 @@ export default function DxiSuperficieTopografica3D({
                                                         </strong>
                                                     </div>
                                                 ))}
+                                                {targetMeta && objVal != null && (
+                                                    <div style={{
+                                                        marginTop: '6px',
+                                                        paddingTop: '6px',
+                                                        borderTop: '1px dashed rgba(248, 113, 113, 0.45)',
+                                                        display: 'flex',
+                                                        justifyContent: 'space-between',
+                                                        alignItems: 'center',
+                                                        gap: '12px'
+                                                    }}>
+                                                        <span style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#FCA5A5', fontWeight: 700 }}>
+                                                            <span style={{ width: '12px', height: 0, borderTop: '2px dashed #F87171', display: 'inline-block' }} />
+                                                            Objetivo {granularity === 'dia' ? '(día)' : '(mes)'}
+                                                        </span>
+                                                        <strong style={{ color: '#FCA5A5', fontVariantNumeric: 'tabular-nums' }}>
+                                                            {objVal.toLocaleString('es-AR')}
+                                                            {pctObj != null && ` (${pctObj}%)`}
+                                                        </strong>
+                                                    </div>
+                                                )}
                                             </div>
                                         );
                                     }}
@@ -1712,7 +1804,20 @@ export default function DxiSuperficieTopografica3D({
                                         isAnimationActive={false}
                                     />
                                 ))}
-                            </AreaChart>
+                                {targetMeta && (
+                                    <Line
+                                        type="stepAfter"
+                                        dataKey="__objetivo"
+                                        name={`Objetivo ${targetMeta.label}`}
+                                        stroke="#DC2626"
+                                        strokeWidth={2.4}
+                                        strokeDasharray="6 4"
+                                        dot={false}
+                                        activeDot={{ r: 4, fill: '#DC2626', stroke: '#FFFFFF', strokeWidth: 2 }}
+                                        isAnimationActive={false}
+                                    />
+                                )}
+                            </ComposedChart>
                         </ResponsiveContainer>
                     </div>
                 ) : (

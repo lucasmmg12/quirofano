@@ -2321,6 +2321,7 @@ export default function DiagnosticoImagenesDashboard({
                             granularity={activeGranularity}
                             height={470}
                             enableCrossStudio
+                            activeSingleModality={selectedModalidad !== 'TODAS' ? selectedModalidad : null}
                         />
                     )}
                 </div>
