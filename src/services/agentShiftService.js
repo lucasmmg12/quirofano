@@ -458,41 +458,140 @@ export async function getAgentDailyShiftMetrics({
     // Chats actualmente asignados sin cerrar (para verificar si la bandeja queda limpia)
     const chatsActivosSinCerrar = agentAttendedConversations.filter(c => !['cerrado', 'archivado', 'finalizado', 'resuelto'].includes(c.status));
 
-    // === CALCULO DE INGRESADOS VS ATENDIDOS DEL DIA ===
+    // === CALCULO DE INGRESADOS (CONVERSACIONES REALES) VS ATENDIDOS (SEPARANDO INACTIVIDAD) ===
+    const isInactivityClosure = (c) => {
+        const r = String(c?.resolution_reason || '').toLowerCase();
+        const closerId = String(c?.closed_by_agent_id || '').toLowerCase();
+        const closerName = String(c?.closed_by_agent_name || '').toLowerCase();
+        return (
+            r.includes('inactividad') ||
+            r.includes('24h') ||
+            r.includes('barrido') ||
+            r.includes('expir') ||
+            r.includes('cierre masivo') ||
+            r.includes('masivo') ||
+            r.includes('time-out') ||
+            r.includes('auto-gestión') ||
+            r.includes('auto-gestion') ||
+            closerId === 'sistema' ||
+            closerId === 'bot' ||
+            closerName.includes('sistema') ||
+            closerName.includes('bot')
+        );
+    };
+
+    // Agrupar mensajes entrantes en CONVERSACIONES (sesiones reales del día: gap >= 60 min o cierre intermedio = nueva conversación)
+    const buildIncomingSessions = (msgs, closedList) => {
+        const closedAtByPhone = new Map();
+        (closedList || []).forEach(c => {
+            if (c.phone && c.closed_at) {
+                const t = new Date(c.closed_at).getTime();
+                if (!closedAtByPhone.has(c.phone)) closedAtByPhone.set(c.phone, []);
+                closedAtByPhone.get(c.phone).push(t);
+            }
+        });
+
+        const byPhone = new Map();
+        (msgs || []).forEach(m => {
+            if (!m.phone) return;
+            const t = new Date(m.created_at).getTime();
+            if (!byPhone.has(m.phone)) byPhone.set(m.phone, []);
+            byPhone.get(m.phone).push(t);
+        });
+
+        const sessions = [];
+        const GAP_MS = 60 * 60 * 1000; // 1 hora
+        byPhone.forEach((times, phone) => {
+            times.sort((a, b) => a - b);
+            const closures = (closedAtByPhone.get(phone) || []).sort((a, b) => a - b);
+            let sessionStart = times[0];
+            let prevT = times[0];
+            for (let i = 1; i < times.length; i++) {
+                const currT = times[i];
+                const hadClosureBetween = closures.some(ct => ct > prevT && ct < currT);
+                if (hadClosureBetween || (currT - prevT) >= GAP_MS) {
+                    sessions.push({ phone, start: sessionStart, end: prevT });
+                    sessionStart = currT;
+                }
+                prevT = currT;
+            }
+            sessions.push({ phone, start: sessionStart, end: prevT });
+        });
+        return sessions;
+    };
+
     let conversacionesIngresadas = 0;
+    let pacientesUnicosHoy = 0;
     let conversacionesAtendidas = 0;
     let ingresadosHoyAtendidos = 0;
     let arrastreAnteriorAtendido = 0;
+    let cerradasPorInactividad = 0;
+    let finalizadasPorEquipo = 0;
     let totalAtendidasJornada = 0;
     let conversacionesPendientes = 0;
     let tasaAtencion = 100;
 
     if (isTeamOverview) {
-        // Enfoque Global del Equipo:
-        // 1. Ingresados Hoy: Teléfonos únicos con mensajes entrantes de Contact Center + nuevas conversaciones creadas en la jornada
+        // 1. Ingresadas Hoy: Conversaciones (sesiones reales del día, donde un mismo paciente que vuelve tras cierre/gap cuenta como 2 conversaciones)
         const validIncoming = (incomingMessages || []).filter(m => !m.line_id || m.line_id === 'contact_center');
+        const incomingSessions = buildIncomingSessions(validIncoming, closedConversations);
         const inPhonesSet = new Set(validIncoming.map(m => m.phone).filter(Boolean));
         const createdPhonesSet = new Set((createdConversations || []).map(c => c.phone).filter(Boolean));
         const ingresadosPhonesSet = new Set([...inPhonesSet, ...createdPhonesSet]);
 
-        // 2. Atendidos: Teléfonos que recibieron respuesta humana (operadora) o fueron finalizados/cerrados en el día
-        const humanOutPhonesSet = new Set(agentOutgoingMessages.map(m => m.phone).filter(Boolean));
-        const closedPhonesSet = new Set((closedConversations || []).map(c => c.phone).filter(Boolean));
-        const atendidosPhonesSet = new Set([...humanOutPhonesSet, ...closedPhonesSet]);
+        // Agregar teléfonos creados hoy sin mensaje entrante capturado
+        let extraCreatedOnly = 0;
+        createdPhonesSet.forEach(p => { if (!inPhonesSet.has(p)) extraCreatedOnly++; });
 
-        conversacionesIngresadas = ingresadosPhonesSet.size;
+        pacientesUnicosHoy = ingresadosPhonesSet.size;
+        conversacionesIngresadas = incomingSessions.length + extraCreatedOnly;
 
-        // Cuántos de los ingresados hoy fueron efectivamente atendidos hoy
-        ingresadosPhonesSet.forEach(p => {
-            if (atendidosPhonesSet.has(p)) ingresadosHoyAtendidos++;
+        // 2. Separar cierres por inactividad vs gestión real del equipo
+        const humanOutByPhone = new Map();
+        agentOutgoingMessages.forEach(m => {
+            if (!m.phone) return;
+            const t = new Date(m.created_at).getTime();
+            if (!humanOutByPhone.has(m.phone)) humanOutByPhone.set(m.phone, []);
+            humanOutByPhone.get(m.phone).push(t);
+        });
+        const humanOutPhonesSet = new Set(humanOutByPhone.keys());
+
+        const humanClosedPhonesSet = new Set();
+        const inactivityClosedPhonesSet = new Set();
+        (closedConversations || []).forEach(c => {
+            if (!c.phone) return;
+            if (isInactivityClosure(c)) {
+                inactivityClosedPhonesSet.add(c.phone);
+            } else {
+                humanClosedPhonesSet.add(c.phone);
+            }
         });
 
-        // Cuántos de los atendidos hoy corresponden a arrastre de días anteriores (noche o días previos)
-        atendidosPhonesSet.forEach(p => {
+        cerradasPorInactividad = inactivityClosedPhonesSet.size;
+        finalizadasPorEquipo = Math.max(0, (closedConversations || []).length - cerradasPorInactividad);
+
+        // Conversaciones de hoy atendidas por el equipo (mensaje humano posterior al inicio de sesión o cierre humano no-inactividad)
+        incomingSessions.forEach(sess => {
+            const outTimes = humanOutByPhone.get(sess.phone) || [];
+            const repliedToSession = outTimes.some(ot => ot >= sess.start - 60000);
+            if (repliedToSession || humanClosedPhonesSet.has(sess.phone)) {
+                ingresadosHoyAtendidos++;
+            }
+        });
+        // Si hubo creados sin incoming pero con respuesta humana
+        createdPhonesSet.forEach(p => {
+            if (!inPhonesSet.has(p) && (humanOutPhonesSet.has(p) || humanClosedPhonesSet.has(p))) {
+                ingresadosHoyAtendidos++;
+            }
+        });
+
+        // Arrastre real atendido por el equipo (excluyendo cierres por inactividad)
+        const realTeamPhonesSet = new Set([...humanOutPhonesSet, ...humanClosedPhonesSet]);
+        realTeamPhonesSet.forEach(p => {
             if (!ingresadosPhonesSet.has(p)) arrastreAnteriorAtendido++;
         });
 
-        totalAtendidasJornada = atendidosPhonesSet.size;
+        totalAtendidasJornada = ingresadosHoyAtendidos + arrastreAnteriorAtendido;
         conversacionesPendientes = Math.max(0, conversacionesIngresadas - ingresadosHoyAtendidos);
         tasaAtencion = conversacionesIngresadas > 0
             ? Math.min(100, Math.round((ingresadosHoyAtendidos / conversacionesIngresadas) * 100))
@@ -506,11 +605,20 @@ export async function getAgentDailyShiftMetrics({
         const ingresadosHoyGeneralSet = new Set([...inPhonesSet, ...createdPhonesSet]);
 
         const assignedPhones = new Set((agentAttendedConversations || []).map(c => c.phone).filter(Boolean));
-        const closedByAgentPhones = new Set(agentClosedConversations.map(c => c.phone).filter(Boolean));
-        const agentHandledPhonesSet = new Set([...agentOutgoingPhonesSet, ...closedByAgentPhones, ...assignedPhones]);
-        const agentAtendidasSet = new Set([...agentOutgoingPhonesSet, ...closedByAgentPhones]);
+        const humanClosedByAgentPhones = new Set();
+        const inactivityClosedByAgentPhones = new Set();
+        agentClosedConversations.forEach(c => {
+            if (!c.phone) return;
+            if (isInactivityClosure(c)) inactivityClosedByAgentPhones.add(c.phone);
+            else humanClosedByAgentPhones.add(c.phone);
+        });
 
-        // Teléfonos que ingresaron hoy en los que intervino o que le fueron asignados a la operadora
+        cerradasPorInactividad = inactivityClosedByAgentPhones.size;
+        finalizadasPorEquipo = Math.max(0, agentClosedConversations.length - cerradasPorInactividad);
+
+        const agentHandledPhonesSet = new Set([...agentOutgoingPhonesSet, ...humanClosedByAgentPhones, ...assignedPhones]);
+        const agentAtendidasSet = new Set([...agentOutgoingPhonesSet, ...humanClosedByAgentPhones]);
+
         const agentIngresadosHoySet = new Set();
         agentHandledPhonesSet.forEach(p => {
             if (ingresadosHoyGeneralSet.has(p)) {
@@ -518,17 +626,26 @@ export async function getAgentDailyShiftMetrics({
             }
         });
 
-        conversacionesIngresadas = agentIngresadosHoySet.size > 0 ? agentIngresadosHoySet.size : Math.max(assignedPhones.size, 1);
+        const agentIncomingMsgs = validIncoming.filter(m => agentIngresadosHoySet.has(m.phone));
+        const agentSessions = buildIncomingSessions(agentIncomingMsgs, agentClosedConversations);
 
-        agentIngresadosHoySet.forEach(p => {
-            if (agentAtendidasSet.has(p)) ingresadosHoyAtendidos++;
+        pacientesUnicosHoy = agentIngresadosHoySet.size;
+        conversacionesIngresadas = agentSessions.length > 0 ? agentSessions.length : Math.max(agentIngresadosHoySet.size, assignedPhones.size, 0);
+
+        agentSessions.forEach(sess => {
+            if (agentAtendidasSet.has(sess.phone)) ingresadosHoyAtendidos++;
         });
+        if (agentSessions.length === 0) {
+            agentIngresadosHoySet.forEach(p => {
+                if (agentAtendidasSet.has(p)) ingresadosHoyAtendidos++;
+            });
+        }
 
         agentAtendidasSet.forEach(p => {
             if (!agentIngresadosHoySet.has(p)) arrastreAnteriorAtendido++;
         });
 
-        totalAtendidasJornada = agentAtendidasSet.size;
+        totalAtendidasJornada = ingresadosHoyAtendidos + arrastreAnteriorAtendido;
         conversacionesPendientes = Math.max(0, chatsActivosSinCerrar.length);
         tasaAtencion = conversacionesIngresadas > 0
             ? Math.min(100, Math.round((ingresadosHoyAtendidos / conversacionesIngresadas) * 100))
@@ -699,10 +816,13 @@ export async function getAgentDailyShiftMetrics({
         },
         kpis: {
             conversacionesIngresadas,
+            pacientesUnicosHoy,
             conversacionesAtendidas: totalAtendidasJornada,
             totalAtendidasJornada,
             ingresadosHoyAtendidos,
             arrastreAnteriorAtendido,
+            cerradasPorInactividad,
+            finalizadasPorEquipo,
             conversacionesPendientes,
             tasaAtencion,
             mensajesEnviados: totalMensajes,

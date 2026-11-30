@@ -390,9 +390,14 @@ export default function AgentShiftSummaryModal({
                                         <div style={{ fontSize: '1.75rem', fontWeight: 800, color: '#0F172A', lineHeight: 1 }}>
                                             {kpis.conversacionesIngresadas || 0}
                                         </div>
-                                        <span style={{ fontSize: '0.7rem', color: '#0284C7', fontWeight: 600 }}>
+                                        <span style={{ fontSize: '0.7rem', color: '#0284C7', fontWeight: 600, display: 'block', marginTop: '3px' }}>
                                             {kpis.ingresadosHoyAtendidos || 0} atendidas ({kpis.tasaAtencion || 0}%)
                                         </span>
+                                        {kpis.pacientesUnicosHoy > 0 && kpis.pacientesUnicosHoy !== kpis.conversacionesIngresadas && (
+                                            <span style={{ fontSize: '0.66rem', color: '#64748B', fontWeight: 600, display: 'block', marginTop: '1px' }}>
+                                                {kpis.pacientesUnicosHoy} pacientes únicos
+                                            </span>
+                                        )}
                                     </div>
                                 </div>
 
@@ -428,9 +433,24 @@ export default function AgentShiftSummaryModal({
                                         <div style={{ fontSize: '1.75rem', fontWeight: 800, color: '#0F172A', lineHeight: 1 }}>
                                             {kpis.totalAtendidasJornada || kpis.conversacionesAtendidas || 0}
                                         </div>
-                                        <span style={{ fontSize: '0.7rem', color: '#16A34A', fontWeight: 600 }}>
+                                        <span style={{ fontSize: '0.7rem', color: '#16A34A', fontWeight: 600, display: 'block', marginTop: '3px' }}>
                                             {kpis.ingresadosHoyAtendidos || 0} de hoy + {kpis.arrastreAnteriorAtendido || 0} arrastre
                                         </span>
+                                        {(kpis.cerradasPorInactividad || 0) > 0 && (
+                                            <span style={{
+                                                fontSize: '0.66rem',
+                                                color: '#B45309',
+                                                background: '#FFFBEB',
+                                                border: '1px solid #FDE68A',
+                                                borderRadius: '6px',
+                                                padding: '1px 6px',
+                                                fontWeight: 700,
+                                                display: 'inline-block',
+                                                marginTop: '4px'
+                                            }}>
+                                                + {kpis.cerradasPorInactividad} cerradas por inactividad
+                                            </span>
+                                        )}
                                     </div>
                                 </div>
 
@@ -466,9 +486,14 @@ export default function AgentShiftSummaryModal({
                                         <div style={{ fontSize: '1.75rem', fontWeight: 800, color: '#0F172A', lineHeight: 1 }}>
                                             {kpis.conversacionesFinalizadas || 0}
                                         </div>
-                                        <span style={{ fontSize: '0.7rem', color: '#059669', fontWeight: 600 }}>
+                                        <span style={{ fontSize: '0.7rem', color: '#059669', fontWeight: 600, display: 'block', marginTop: '3px' }}>
                                             {kpis.tasaResolucion}% tasa resolutiva
                                         </span>
+                                        {(kpis.cerradasPorInactividad || 0) > 0 && (
+                                            <span style={{ fontSize: '0.66rem', color: '#64748B', fontWeight: 600, display: 'block', marginTop: '1px' }}>
+                                                {kpis.finalizadasPorEquipo || 0} equipo · {kpis.cerradasPorInactividad} inactividad
+                                            </span>
+                                        )}
                                     </div>
                                 </div>
 
@@ -688,6 +713,19 @@ export default function AgentShiftSummaryModal({
                                         }}>
                                             ✅ Cerrados: <strong style={{ marginLeft: 3 }}>{kpis.conversacionesFinalizadas || 0}</strong>
                                         </span>
+                                        {(kpis.cerradasPorInactividad || 0) > 0 && (
+                                            <span style={{
+                                                fontSize: '0.72rem',
+                                                fontWeight: 700,
+                                                padding: '4px 9px',
+                                                borderRadius: '8px',
+                                                background: '#F8FAFC',
+                                                color: '#64748B',
+                                                border: '1px solid #CBD5E1'
+                                            }} title="Conversaciones finalizadas automáticamente o por inactividad/barrido (separadas de la gestión humana)">
+                                                ⏱ Por Inactividad: <strong style={{ marginLeft: 3 }}>{kpis.cerradasPorInactividad}</strong>
+                                            </span>
+                                        )}
                                         {kpis.conversacionesPendientes > 0 && (
                                             <span style={{
                                                 fontSize: '0.72rem',
