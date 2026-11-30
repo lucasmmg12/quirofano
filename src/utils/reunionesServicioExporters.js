@@ -157,24 +157,31 @@ export async function exportInformesRdir04Excel(informes = [], servicioNombre = 
             { width: 44 }, // I: Comentario ejecutivo / Avance / Dificultad
         ];
 
-        // ── ENCABEZADO OFICIAL RDIR 04 ──
-        const r1 = ws.addRow(['SANATORIO ARGENTINO\nDIRECCIÓN', '', 'INFORME EJECUTIVO DE SERVICIO', '', '', '', '', 'Registro', inf.codigo_registro || 'RDIR 04']);
-        r1.height = 38;
+        // ── ENCABEZADO OFICIAL SANATORIO ARGENTINO · INNOVACIÓN Y TRANSFORMACIÓN DIGITAL ──
+        const r1 = ws.addRow(['', '', `INFORME EJECUTIVO DE SERVICIO — ${(inf.servicio_nombre || servicioNombre).toUpperCase()}`, '', '', '', '', 'Registro', inf.codigo_registro || 'RDIR 04']);
+        r1.height = 34;
         ws.mergeCells(1, 1, 2, 2);
-        ws.mergeCells(1, 3, 2, 7);
-        const r2 = ws.addRow(['', '', '', '', '', '', '', 'Versión', 'Vigencia 2026']);
-        r2.height = 20;
+        ws.mergeCells(1, 3, 1, 7);
+        const r2 = ws.addRow(['', '', `Período: ${formatPeriodoLabel(inf.periodo)}  ·  Innovación y Transformación Digital`, '', '', '', '', 'Vigencia', '2026']);
+        r2.height = 22;
+        ws.mergeCells(2, 3, 2, 7);
 
         styleRangeBorder(ws, 1, 1, 2, 9, COLORS.navy);
         const cOrg = ws.getCell(1, 1);
+        cOrg.value = 'SANATORIO ARGENTINO\nInnovación y Transformación Digital';
         cOrg.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLORS.white } };
-        cOrg.font = { name: 'Calibri', size: 11, bold: true, color: { argb: COLORS.navy } };
-        cOrg.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+        cOrg.font = { name: 'Calibri', size: 9, bold: true, color: { argb: COLORS.navy } };
+        cOrg.alignment = { vertical: 'bottom', horizontal: 'center', wrapText: true };
 
         const cTit = ws.getCell(1, 3);
         cTit.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLORS.navy } };
-        cTit.font = { name: 'Calibri', size: 14, bold: true, color: { argb: COLORS.white } };
+        cTit.font = { name: 'Calibri', size: 13, bold: true, color: { argb: COLORS.white } };
         cTit.alignment = { vertical: 'middle', horizontal: 'center' };
+
+        const cSub = ws.getCell(2, 3);
+        cSub.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLORS.blue } };
+        cSub.font = { name: 'Calibri', size: 10, bold: true, color: { argb: COLORS.white } };
+        cSub.alignment = { vertical: 'middle', horizontal: 'center' };
 
         [ws.getCell(1, 8), ws.getCell(2, 8)].forEach(c => {
             c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLORS.blueSoft } };
@@ -187,7 +194,7 @@ export async function exportInformesRdir04Excel(informes = [], servicioNombre = 
         });
 
         if (logoId !== null) {
-            ws.addImage(logoId, { tl: { col: 0.12, row: 0.15 }, ext: { width: 42, height: 42 } });
+            ws.addImage(logoId, { tl: { col: 0.72, row: 0.08 }, ext: { width: 34, height: 34 } });
         }
 
         // ── OBJETIVO DEL INFORME ──
@@ -464,9 +471,14 @@ export async function exportInformesRdir04Excel(informes = [], servicioNombre = 
         }
 
         ws.addRow([]);
-        const foot = ws.addRow(['Documento de uso mensual para todos los servicios del Sanatorio Argentino.']);
+        const fechaGen = new Date().toLocaleString('es-AR');
+        const foot = ws.addRow([`Sanatorio Argentino · Innovación y Transformación Digital  |  Emitido: ${fechaGen}`]);
+        foot.height = 22;
         ws.mergeCells(foot.number, 1, foot.number, 9);
-        foot.getCell(1).font = { name: 'Calibri', size: 9, italic: true, color: { argb: COLORS.slateMuted } };
+        foot.getCell(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLORS.blueSoft } };
+        foot.getCell(1).font = { name: 'Calibri', size: 9.5, bold: true, color: { argb: COLORS.navy } };
+        foot.getCell(1).alignment = { vertical: 'middle', horizontal: 'center' };
+        styleRangeBorder(ws, foot.number, 1, foot.number, 9, COLORS.blueBorder);
     }
 
     // ── HOJA FINAL: INSTRUCTIVO DE USO OFICIAL ──

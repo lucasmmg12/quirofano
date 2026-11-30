@@ -127,6 +127,7 @@ export default function ReunionesServicioPanel({ sectorId = 'DXI', addToast }) {
     const [saving, setSaving] = useState(false);
     const [syncingSalus, setSyncingSalus] = useState(false);
     const [exporting, setExporting] = useState('');
+    const [showExportMenu, setShowExportMenu] = useState(false);
 
     // Datos cargados desde Supabase
     const [informes, setInformes] = useState([]);
@@ -689,28 +690,131 @@ export default function ReunionesServicioPanel({ sectorId = 'DXI', addToast }) {
 
                         {/* Botonera de Acciones Ejecutivas */}
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                            <button
-                                type="button"
-                                onClick={async () => {
-                                    setExporting('pptx');
-                                    try {
-                                        await exportInformeMensualPptx(draftInforme);
-                                        notify(`Presentación PPTX de ${formatPeriodoLabel(draftInforme.periodo)} descargada.`);
-                                    } finally {
-                                        setExporting('');
-                                    }
-                                }}
-                                disabled={Boolean(exporting)}
-                                title="Generar presentación PowerPoint institucional (.pptx) exclusiva de este mes con logo e insights"
-                                style={{
-                                    display: 'inline-flex', alignItems: 'center', gap: '6px',
-                                    padding: '7px 12px', borderRadius: '8px', border: '1px solid #C7D2FE',
-                                    background: '#EEF2FF', color: '#3730A3', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer'
-                                }}
-                            >
-                                <Presentation size={15} />
-                                {exporting === 'pptx' ? 'Armando PPTX...' : `PPTX ${formatPeriodoLabel(draftInforme.periodo)}`}
-                            </button>
+                            <div style={{ position: 'relative' }}>
+                                <button
+                                    type="button"
+                                    onClick={() => setShowExportMenu(prev => !prev)}
+                                    disabled={Boolean(exporting)}
+                                    style={{
+                                        display: 'inline-flex', alignItems: 'center', gap: '6px',
+                                        padding: '7px 13px', borderRadius: '8px', border: '1px solid #BFDBFE',
+                                        background: '#EFF6FF', color: COLOR_NAVY, fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer'
+                                    }}
+                                >
+                                    {exporting ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
+                                    {exporting === 'pptx' ? 'Armando PPTX...' : exporting === 'excel' ? 'Generando Excel...' : 'Exportar'}
+                                    <ChevronDown size={14} />
+                                </button>
+
+                                {showExportMenu && (
+                                    <>
+                                        <div
+                                            onClick={() => setShowExportMenu(false)}
+                                            style={{ position: 'fixed', inset: 0, zIndex: 40 }}
+                                        />
+                                        <div style={{
+                                            position: 'absolute', right: 0, top: 'calc(100% + 6px)', zIndex: 50,
+                                            minWidth: '250px', background: '#FFFFFF',
+                                            border: '1px solid #CBD5E1', borderRadius: '10px',
+                                            boxShadow: '0 10px 28px rgba(15, 23, 42, 0.14)',
+                                            padding: '6px', display: 'flex', flexDirection: 'column', gap: '4px'
+                                        }}>
+                                            <button
+                                                type="button"
+                                                onClick={async () => {
+                                                    setShowExportMenu(false);
+                                                    setExporting('pptx');
+                                                    try {
+                                                        await exportInformeMensualPptx(draftInforme);
+                                                        notify(`Presentación PPTX de ${formatPeriodoLabel(draftInforme.periodo)} descargada.`);
+                                                    } finally {
+                                                        setExporting('');
+                                                    }
+                                                }}
+                                                style={{
+                                                    display: 'flex', alignItems: 'center', gap: '9px', width: '100%',
+                                                    padding: '8px 10px', borderRadius: '7px', border: 'none',
+                                                    background: 'transparent', textAlign: 'left', cursor: 'pointer',
+                                                    fontSize: '0.77rem', fontWeight: 700, color: '#0F172A'
+                                                }}
+                                                onMouseEnter={e => { e.currentTarget.style.background = '#EFF6FF'; }}
+                                                onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}
+                                            >
+                                                <Presentation size={15} color="#3730A3" />
+                                                <div>
+                                                    <div>PowerPoint (.pptx)</div>
+                                                    <div style={{ fontSize: '0.68rem', fontWeight: 500, color: '#64748B' }}>
+                                                        Presentación {formatPeriodoLabel(draftInforme.periodo)}
+                                                    </div>
+                                                </div>
+                                            </button>
+
+                                            <button
+                                                type="button"
+                                                onClick={async () => {
+                                                    setShowExportMenu(false);
+                                                    setExporting('excel');
+                                                    try {
+                                                        await exportInformesRdir04Excel([draftInforme], sectorMeta.nombre);
+                                                        notify(`Excel de ${formatPeriodoLabel(draftInforme.periodo)} descargado.`);
+                                                    } finally {
+                                                        setExporting('');
+                                                    }
+                                                }}
+                                                style={{
+                                                    display: 'flex', alignItems: 'center', gap: '9px', width: '100%',
+                                                    padding: '8px 10px', borderRadius: '7px', border: 'none',
+                                                    background: 'transparent', textAlign: 'left', cursor: 'pointer',
+                                                    fontSize: '0.77rem', fontWeight: 700, color: '#0F172A'
+                                                }}
+                                                onMouseEnter={e => { e.currentTarget.style.background = '#ECFDF5'; }}
+                                                onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}
+                                            >
+                                                <FileSpreadsheet size={15} color="#059669" />
+                                                <div>
+                                                    <div>Excel del mes (.xlsx)</div>
+                                                    <div style={{ fontSize: '0.68rem', fontWeight: 500, color: '#64748B' }}>
+                                                        Solo {formatPeriodoLabel(draftInforme.periodo)} · Logo SA
+                                                    </div>
+                                                </div>
+                                            </button>
+
+                                            {informes.length > 1 && (
+                                                <button
+                                                    type="button"
+                                                    onClick={async () => {
+                                                        setShowExportMenu(false);
+                                                        setExporting('excel');
+                                                        try {
+                                                            const pool = informes.map(i => (i.periodo === draftInforme.periodo ? draftInforme : i));
+                                                            await exportInformesRdir04Excel(pool, sectorMeta.nombre);
+                                                            notify('Excel multi-hoja (todos los meses) descargado.');
+                                                        } finally {
+                                                            setExporting('');
+                                                        }
+                                                    }}
+                                                    style={{
+                                                        display: 'flex', alignItems: 'center', gap: '9px', width: '100%',
+                                                        padding: '8px 10px', borderRadius: '7px', border: 'none',
+                                                        background: 'transparent', textAlign: 'left', cursor: 'pointer',
+                                                        fontSize: '0.77rem', fontWeight: 700, color: '#0F172A'
+                                                    }}
+                                                    onMouseEnter={e => { e.currentTarget.style.background = '#ECFDF5'; }}
+                                                    onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}
+                                                >
+                                                    <FileSpreadsheet size={15} color={COLOR_NAVY} />
+                                                    <div>
+                                                        <div>Excel Consolidado (.xlsx)</div>
+                                                        <div style={{ fontSize: '0.68rem', fontWeight: 500, color: '#64748B' }}>
+                                                            Todos los meses ({informes.length} hojas)
+                                                        </div>
+                                                    </div>
+                                                </button>
+                                            )}
+                                        </div>
+                                    </>
+                                )}
+                            </div>
 
                             <button
                                 type="button"
