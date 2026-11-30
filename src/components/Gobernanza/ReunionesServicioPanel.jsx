@@ -72,24 +72,39 @@ function CardBlock({ title, subtitle, rightNode, children }) {
     return (
         <div style={{
             background: '#FFFFFF',
-            border: '1px solid #E2E8F0',
-            borderRadius: '10px',
-            padding: '18px 20px',
-            boxShadow: '0 1px 3px rgba(15, 23, 42, 0.03)',
+            border: '1px solid #CBD5E1',
+            borderRadius: '12px',
+            overflow: 'hidden',
+            boxShadow: '0 2px 6px rgba(15, 23, 42, 0.05)',
             display: 'flex',
             flexDirection: 'column',
-            gap: '14px',
         }}>
             {(title || subtitle || rightNode) && (
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', borderBottom: '1px solid #F1F5F9', paddingBottom: '10px' }}>
+                <div style={{
+                    background: 'linear-gradient(135deg, #003B73 0%, #0B4F8A 100%)',
+                    padding: '13px 20px',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: '10px',
+                }}>
                     <div>
-                        {title && <h4 style={{ margin: 0, fontSize: '0.94rem', fontWeight: 800, color: COLOR_NAVY }}>{title}</h4>}
-                        {subtitle && <p style={{ margin: '2px 0 0', fontSize: '0.76rem', color: '#64748B' }}>{subtitle}</p>}
+                        {title && <h4 style={{ margin: 0, fontSize: '0.94rem', fontWeight: 800, color: '#FFFFFF', letterSpacing: '-0.01em' }}>{title}</h4>}
+                        {subtitle && <p style={{ margin: '2px 0 0', fontSize: '0.75rem', color: '#DBEAFE', fontWeight: 500 }}>{subtitle}</p>}
                     </div>
                     {rightNode && <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>{rightNode}</div>}
                 </div>
             )}
-            {children}
+            <div style={{
+                background: '#FFFFFF',
+                padding: '18px 20px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '14px',
+            }}>
+                {children}
+            </div>
         </div>
     );
 }
