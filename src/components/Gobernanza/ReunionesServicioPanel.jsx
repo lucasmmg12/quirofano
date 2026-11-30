@@ -602,12 +602,6 @@ export default function ReunionesServicioPanel({ sectorId = 'DXI', addToast }) {
                                 <h2 style={{ margin: 0, fontSize: '1.12rem', fontWeight: 800, color: '#0F172A' }}>
                                     Reuniones de Servicio · {sectorMeta.nombre}
                                 </h2>
-                                <span style={{
-                                    padding: '2px 9px', borderRadius: '999px', fontSize: '0.68rem', fontWeight: 800,
-                                    background: '#EFF6FF', color: COLOR_NAVY, border: '1px solid #BFDBFE'
-                                }}>
-                                    RDIR 04 · GOBERNANZA DE DATOS
-                                </span>
                             </div>
                             <p style={{ margin: '2px 0 0', fontSize: '0.78rem', color: '#64748B' }}>
                                 Gestión mensual de Informes Ejecutivos, Revisión por la Dirección y Objetivos Estratégicos accionables
