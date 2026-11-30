@@ -3371,6 +3371,8 @@ export async function fetchChatbotConfig() {
                     'contact_center_handoff_normal',
                     'contact_center_handoff_delay',
                     'contact_center_delay_threshold',
+                    'contact_center_inactivity_timeout_minutes',
+                    'contact_center_bot_overrides',
                     'contact_center_bot_tree'
                 ]),
             supabase
@@ -3403,14 +3405,26 @@ export async function fetchChatbotConfig() {
             }
         }
 
+        let parsedBotOverrides = {};
+        if (map['contact_center_bot_overrides']) {
+            try {
+                const obj = JSON.parse(map['contact_center_bot_overrides']);
+                if (obj && typeof obj === 'object') parsedBotOverrides = obj;
+            } catch (e) {
+                console.warn('[contactCenterService] Error parsing bot overrides JSON:', e);
+            }
+        }
+
         return {
             systemPrompt: map['contact_center_system_prompt'] || DEFAULT_CHATBOT_SYSTEM_PROMPT,
             model: map['contact_center_ai_model'] || 'gpt-5.4-mini',
             temperature: map['contact_center_ai_temperature'] || '0.3',
-            botName: map['contact_center_bot_name'] || 'Dora',
+            botName: map['contact_center_bot_name'] || 'Betina',
             handoffNormal: map['contact_center_handoff_normal'] || DEFAULT_HANDOFF_NORMAL,
             handoffDelay: map['contact_center_handoff_delay'] || DEFAULT_HANDOFF_DELAY,
             delayThreshold: map['contact_center_delay_threshold'] ? parseInt(map['contact_center_delay_threshold'], 10) : 5,
+            inactivityTimeoutMinutes: map['contact_center_inactivity_timeout_minutes'] ? parseInt(map['contact_center_inactivity_timeout_minutes'], 10) : 15,
+            botOverrides: parsedBotOverrides,
             botTree: parsedBotTree,
             unassignedQueueCount,
             updatedAt: latestUpdate,
@@ -3426,6 +3440,8 @@ export async function fetchChatbotConfig() {
             handoffNormal: DEFAULT_HANDOFF_NORMAL,
             handoffDelay: DEFAULT_HANDOFF_DELAY,
             delayThreshold: 5,
+            inactivityTimeoutMinutes: 15,
+            botOverrides: {},
             botTree: null,
             unassignedQueueCount: 0,
             updatedAt: null,
@@ -3445,6 +3461,8 @@ export async function saveChatbotConfig({
     handoffNormal = DEFAULT_HANDOFF_NORMAL,
     handoffDelay = DEFAULT_HANDOFF_DELAY,
     delayThreshold = 5,
+    inactivityTimeoutMinutes = 15,
+    botOverrides = null,
     botTree = null,
     user = 'admin'
 }) {
@@ -3505,8 +3523,27 @@ export async function saveChatbotConfig({
             category: 'contact_center',
             updated_at: now,
             updated_by: user
+        },
+        {
+            key: 'contact_center_inactivity_timeout_minutes',
+            value: String(inactivityTimeoutMinutes || 15),
+            label: 'Minutos de inactividad para reiniciar flujo del bot',
+            category: 'contact_center',
+            updated_at: now,
+            updated_by: user
         }
     ];
+
+    if (botOverrides && typeof botOverrides === 'object') {
+        rows.push({
+            key: 'contact_center_bot_overrides',
+            value: JSON.stringify(botOverrides),
+            label: 'Mensajes personalizados en vivo del Flujograma del Bot',
+            category: 'contact_center',
+            updated_at: now,
+            updated_by: user
+        });
+    }
 
     if (botTree) {
         rows.push({
@@ -3530,6 +3567,39 @@ export async function saveChatbotConfig({
     }
 
     return data;
+}
+
+/**
+ * Guarda exclusivamente los textos en vivo del flujograma (leídos por whatsapp-webhook cada 15s)
+ */
+export async function saveBotOverrides(botOverrides, user = 'admin') {
+    const now = new Date().toISOString();
+    const clean = {};
+    for (const [k, v] of Object.entries(botOverrides || {})) {
+        if (typeof v === 'string' && v.trim().length > 0) {
+            clean[k] = v.trim();
+        }
+    }
+    const { data, error } = await supabase
+        .from('app_config')
+        .upsert([
+            {
+                key: 'contact_center_bot_overrides',
+                value: JSON.stringify(clean),
+                label: 'Mensajes personalizados en vivo del Flujograma del Bot',
+                category: 'contact_center',
+                updated_at: now,
+                updated_by: user
+            }
+        ], { onConflict: 'key' })
+        .select();
+
+    if (error) {
+        console.error('[contactCenterService] Error saving bot overrides:', error);
+        throw error;
+    }
+
+    return clean;
 }
 
 /**

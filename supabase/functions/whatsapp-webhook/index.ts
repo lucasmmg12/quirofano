@@ -1821,8 +1821,9 @@ export function isRadiografiaQuery(text: string | null | undefined): boolean {
 }
 
 export function getRadiografiaInfoMessage(patientName?: string | null): string {
-    const greeting = patientName ? `¡Hola *${patientName}*! ` : '¡Hola! ';
-    return `${greeting}🩻 Para realizarte una *Radiografía (Rayos X / RX)* no necesitás solicitar turno previo ni autorizar con anticipación por chat:\n\n` +
+    const cleanName = (patientName || '').trim();
+    const greeting = cleanName ? `¡Hola *${cleanName}*! ` : '¡Hola! ';
+    const defaultBody = `${greeting}🩻 Para realizarte una *Radiografía (Rayos X / RX)* no necesitás solicitar turno previo ni autorizar con anticipación por chat:\n\n` +
         `📍 *Lugar:* Sede 1 — Calle San Luis 432 Oeste (Primer Piso).\n` +
         `⏰ *Horarios de Guardia Pasiva (por orden de llegada):*\n` +
         `• Lunes a viernes de 8:00 a 20:00 hs.\n` +
@@ -1830,8 +1831,11 @@ export function getRadiografiaInfoMessage(patientName?: string | null): string {
         `📋 *Requisitos:*\n` +
         `• Concurrir con el *pedido médico* prescripto.\n` +
         `• *La autorización se gestiona directamente en el momento* al ingresar.\n\n` +
-        `¡Te esperamos directamente en los días y horarios indicados! 🏥` +
-        getInfoResolutionFooter();
+        `¡Te esperamos directamente en los días y horarios indicados! 🏥`;
+    const body = getBotOverride('radiografias_rx', defaultBody, {
+        nombre: cleanName ? ` *${cleanName}*` : ''
+    });
+    return body + getInfoResolutionFooter();
 }
 
 function detectSpecialty(text: string): string | null {
@@ -2329,6 +2333,22 @@ let cachedHandoffSettings: {
 let cachedInactivityTimeoutMinutes = 15;
 let currentQueueCount = 0;
 let lastQueueCheck = 0;
+let cachedBotOverrides: Record<string, string> = {};
+
+/**
+ * Resuelve un texto editable desde Configuración -> Flujograma del Bot (app_config.contact_center_bot_overrides).
+ * Si no existe override o está vacío, devuelve el texto predeterminado sin afectar el flujo.
+ */
+function getBotOverride(key: string, fallback: string, vars?: Record<string, string>): string {
+    const raw = cachedBotOverrides?.[key];
+    const template = (typeof raw === 'string' && raw.trim().length > 0) ? raw.trim() : fallback;
+    if (!vars) return template;
+    let out = template;
+    for (const [k, v] of Object.entries(vars)) {
+        out = out.replaceAll(`{${k}}`, v);
+    }
+    return out.replace(/¡Hola\s+!/g, '¡Hola!');
+}
 
 let cachedDoctorParameters: {
     rows: any[];
@@ -2382,7 +2402,7 @@ async function refreshQueueAndHandoffConfig(supabaseClient: any): Promise<number
                 currentQueueCount = count;
             }
 
-            // 2. Obtener textos personalizados de derivación, umbral de demoras y tiempo de inactividad desde app_config
+            // 2. Obtener textos personalizados de derivación, umbral de demoras, tiempo de inactividad y overrides del flujograma desde app_config
             const { data: configData, error: cfgErr } = await supabaseClient
                 .from('app_config')
                 .select('key, value')
@@ -2390,7 +2410,8 @@ async function refreshQueueAndHandoffConfig(supabaseClient: any): Promise<number
                     'contact_center_handoff_normal',
                     'contact_center_handoff_delay',
                     'contact_center_delay_threshold',
-                    'contact_center_inactivity_timeout_minutes'
+                    'contact_center_inactivity_timeout_minutes',
+                    'contact_center_bot_overrides'
                 ]);
 
             if (!cfgErr && configData && configData.length > 0) {
@@ -2410,6 +2431,18 @@ async function refreshQueueAndHandoffConfig(supabaseClient: any): Promise<number
                         cachedInactivityTimeoutMinutes = parsedTimeout;
                     }
                 }
+                if (map['contact_center_bot_overrides']) {
+                    try {
+                        const parsed = JSON.parse(map['contact_center_bot_overrides']);
+                        if (parsed && typeof parsed === 'object') {
+                            cachedBotOverrides = parsed;
+                        }
+                    } catch (parseErr) {
+                        console.warn('[bot-overrides] Error parseando contact_center_bot_overrides:', parseErr);
+                    }
+                } else {
+                    cachedBotOverrides = {};
+                }
             }
         }
     } catch (err) {
@@ -2427,7 +2460,8 @@ async function refreshQueueAndHandoffConfig(supabaseClient: any): Promise<number
 function getAgentHandoffNotice(queueCountOverride?: number): string {
     const open = isContactCenterOpen();
     if (!open) {
-        return `🕒 *Fuera de horario de atención:*\nNuestro horario de Contact Center es de Lunes a Viernes de 7:30 a 21:00 hs y Sábados de 8:00 a 12:00 hs.\nTu mensaje quedó registrado y un agente te responderá al inicio del próximo día hábil.\n\n📲 *Gestión de Turnos Online 24 hs:*\nRecordá que también podés autogestionar tu turno médico desde la página web del Sanatorio:\n👉 https://www.sanatorioargentino.com.ar/turnos-online.html\n\n🚨 *Guardias 24 hs:* Sede 01 (San Luis 432 Oeste) activa para urgencias.`;
+        const defaultOffHours = `🕒 *Fuera de horario de atención:*\nNuestro horario de Contact Center es de Lunes a Viernes de 7:30 a 21:00 hs y Sábados de 8:00 a 12:00 hs.\nTu mensaje quedó registrado y un agente te responderá al inicio del próximo día hábil.\n\n📲 *Gestión de Turnos Online 24 hs:*\nRecordá que también podés autogestionar tu turno médico desde la página web del Sanatorio:\n👉 https://www.sanatorioargentino.com.ar/turnos-online.html\n\n🚨 *Guardias 24 hs:* Sede 01 (San Luis 432 Oeste) activa para urgencias.`;
+        return getBotOverride('fuera_horario', defaultOffHours);
     }
 
     const count = typeof queueCountOverride === 'number' ? queueCountOverride : currentQueueCount;
@@ -2504,7 +2538,7 @@ function getWelcomeMenuMessage(pacienteNombre?: string): string {
         if (clean && clean.length >= 2) firstName = ` *${clean}*`;
     }
 
-    return `¡Hola${firstName}! 🏥 Te damos la bienvenida a *Sanatorio Argentino*.\n\n` +
+    const defaultMenu = `¡Hola${firstName}! 🏥 Te damos la bienvenida a *Sanatorio Argentino*.\n\n` +
         `¿En qué podemos ayudarte hoy? Por favor seleccioná una opción:\n\n` +
         `1️⃣ *Solicitar un nuevo turno médico* 🩺\n` +
         `2️⃣ *Consultar mi próximo turno o visita agendada* 📅\n` +
@@ -2513,6 +2547,8 @@ function getWelcomeMenuMessage(pacienteNombre?: string): string {
         `5️⃣ *Más información* ℹ️ _(laboratorio, radiografías, otras consultas o hablar con un agente)_\n\n` +
         `Podés responder con el número (*1*, *2*, *3*, *4* o *5*) o escribirnos tu consulta.\n` +
         `💡 _Si en cualquier momento deseás volver, escribí *\"Menú\"* o *\"Atrás\"*._`;
+
+    return getBotOverride('menu_principal', defaultMenu, { nombre: firstName });
 }
 
 /**
@@ -2520,10 +2556,11 @@ function getWelcomeMenuMessage(pacienteNombre?: string): string {
  * Permite al paciente cerrar su consulta con "1" o pedir derivación con "2".
  */
 function getInfoResolutionFooter(): string {
-    return `\n\n¿Pudimos ayudarte con tu consulta?\n` +
+    const defaultFooter = `¿Pudimos ayudarte con tu consulta?\n` +
         `1️⃣ *Sí, todo claro* (Finalizar consulta) ✅\n` +
         `2️⃣ *Necesito hablar con un agente* 👤\n\n` +
         `💡 _Podés responder con *1*, *2* o escribir *\"Menú\"* para volver al inicio._`;
+    return `\n\n` + getBotOverride('pie_resolucion', defaultFooter);
 }
 
 /**
@@ -6196,13 +6233,14 @@ async function handleChatbotTriage(
     // Submenú: 1 Laboratorio (derivación) | 2 Radiografías | 3 Agente humano
     // =============================================
     else if (analysis.intent === 'mas_informacion') {
-        replyText = `ℹ️ *Más información*\n\n` +
+        const defaultMasInfo = `ℹ️ *Más información*\n\n` +
             `¿Sobre qué te gustaría saber? Seleccioná una opción:\n\n` +
             `1️⃣ *Laboratorio* (análisis, extracciones, preparación, resultados) 🩸\n` +
             `2️⃣ *Radiografías / Rayos X* 🩻\n` +
             `3️⃣ *Hablar con un agente* 👤 _(Lun a Vie 7:30 a 21 hs, Sáb 8 a 12 hs)_\n\n` +
             `También podés escribirnos directamente tu consulta.\n` +
             `🔙 *Volver:* Escribí *"Menú"* o *"Atrás"*`;
+        replyText = getBotOverride('menu_mas_info', defaultMasInfo);
         updates.status = 'bot';
         updates.bot_active = true;
         updates.bot_stage = 'menu_mas_info';
@@ -7046,7 +7084,7 @@ async function handleChatbotTriage(
     // =============================================
     else if (analysis.intent === 'guardia') {
         updates.motivo_consulta = 'Guardia Médica 24hs / Urgencias';
-        replyText = `🚨 *Guardias Médicas las 24 Horas — Sanatorio Argentino*\n\n` +
+        const defaultGuardia = `🚨 *Guardias Médicas las 24 Horas — Sanatorio Argentino*\n\n` +
             `Contamos con un servicio permanente de guardia médica activa las 24 horas, todos los días del año, por orden de llegada con triage de urgencia en nuestra *SEDE 01*:\n\n` +
             `📍 *Lugar de atención:* San Luis 432 Oeste, Capital, San Juan.\n\n` +
             `🩺 *Especialidades disponibles de guardia:*\n` +
@@ -7057,8 +7095,8 @@ async function handleChatbotTriage(
             `• *Traumatología* (Guardia pasiva especializada)\n` +
             `• *Cirugía General* (Guardia pasiva especializada)\n` +
             `• *Urología* (Guardia pasiva especializada)\n\n` +
-            `🌐 Para más información institucional podés ingresar a:\n👉 https://www.sanatorioargentino.com.ar/` +
-            getInfoResolutionFooter();
+            `🌐 Para más información institucional podés ingresar a:\n👉 https://www.sanatorioargentino.com.ar/`;
+        replyText = getBotOverride('guardia_24hs', defaultGuardia) + getInfoResolutionFooter();
         nextStage = 'informacion_respondida';
     }
     // =============================================
@@ -7067,7 +7105,7 @@ async function handleChatbotTriage(
     // =============================================
     else if (analysis.intent === 'chequeo') {
         updates.motivo_consulta = 'Información / Coordinación: Chequeo Preventivo / Control Mujer';
-        replyText = `¡Hola${fullName ? ` *${fullName}*` : ''}! 🏥 Para coordinar turnos e información del *Chequeo Preventivo de Salud*, *Control Mujer* o *Chequeo Anual*, contamos con una línea exclusiva de atención directa personalizada:\n\n` +
+        const defaultChequeo = `¡Hola${fullName ? ` *${fullName}*` : ''}! 🏥 Para coordinar turnos e información del *Chequeo Preventivo de Salud*, *Control Mujer* o *Chequeo Anual*, contamos con una línea exclusiva de atención directa personalizada:\n\n` +
             `📲 *Comunicate directamente por WhatsApp aquí:* \n👉 https://wa.me/message/SEB4YT5AWGNBN1\n\n` +
             `🕒 *¿Cómo funciona el circuito?*\n` +
             `• Se realiza de *lunes a viernes por la mañana* (ingreso a partir de las 7:30 hs en ayunas).\n` +
@@ -7082,7 +7120,8 @@ async function handleChatbotTriage(
             `• Estudios complementarios según edad y perfil (mamografía, etc.)\n` +
             `• Consulta médica clínica integral de apertura y cierre\n\n` +
             `🌐 Más detalles: https://www.sanatorioargentino.com.ar/chequeo-preventivo-de-salud.html\n\n` +
-            `💬 *Para coordinar tu fecha y turno, por favor escribinos al enlace anterior:* https://wa.me/message/SEB4YT5AWGNBN1 (un asesor especializado coordinará todos tus estudios juntos).` +
+            `💬 *Para coordinar tu fecha y turno, por favor escribinos al enlace anterior:* https://wa.me/message/SEB4YT5AWGNBN1 (un asesor especializado coordinará todos tus estudios juntos).`;
+        replyText = getBotOverride('chequeo_preventivo', defaultChequeo, { nombre: fullName ? ` *${fullName}*` : '' }) +
             getInfoResolutionFooter();
 
         updates.bot_active = true;
@@ -7099,7 +7138,7 @@ async function handleChatbotTriage(
     // =============================================
     else if (analysis.intent === 'prevenir') {
         updates.motivo_consulta = 'Información / Coordinación: Programa Prevenir (OSP)';
-        replyText = `¡Hola${fullName ? ` *${fullName}*` : ''}! 🏥 Para coordinar turnos e información del *Programa Prevenir* de Obra Social Provincia (OSP), contamos con una línea exclusiva de atención directa personalizada:\n\n` +
+        const defaultPrevenir = `¡Hola${fullName ? ` *${fullName}*` : ''}! 🏥 Para coordinar turnos e información del *Programa Prevenir* de Obra Social Provincia (OSP), contamos con una línea exclusiva de atención directa personalizada:\n\n` +
             `📲 *Comunicate directamente por WhatsApp aquí:* \n👉 https://wa.me/message/SEB4YT5AWGNBN1\n\n` +
             `🩺 *¿De qué se trata el Programa Prevenir?*\n` +
             `Es un circuito coordinado para la detección precoz del cáncer de mama y cuello uterino destinado a afiliadas de OSP.\n\n` +
@@ -7108,7 +7147,8 @@ async function handleChatbotTriage(
             `• Mamografía digital bilateral y PAP\n` +
             `• Se realiza de manera integrada en *Sede Santa Fe* (Santa Fe 263 Este).\n\n` +
             `👉 Más información: https://www.sanatorioargentino.com.ar/especialidades-medicas/programa-prevenir.html\n\n` +
-            `💬 *Para coordinar tu turno, por favor escribinos al enlace anterior:* https://wa.me/message/SEB4YT5AWGNBN1 (un asesor del programa coordinará tu fecha y requisitos).` +
+            `💬 *Para coordinar tu turno, por favor escribinos al enlace anterior:* https://wa.me/message/SEB4YT5AWGNBN1 (un asesor del programa coordinará tu fecha y requisitos).`;
+        replyText = getBotOverride('programa_prevenir', defaultPrevenir, { nombre: fullName ? ` *${fullName}*` : '' }) +
             getInfoResolutionFooter();
 
         updates.bot_active = true;
@@ -7124,15 +7164,15 @@ async function handleChatbotTriage(
     // =============================================
     else if (analysis.intent === 'informes_laboratorio') {
         updates.motivo_consulta = 'Informes: Laboratorio (Portal Web)';
-        replyText = `🔬 *Consulta de Resultados de Laboratorio*\n\n` +
+        const defaultLab = `🔬 *Consulta de Resultados de Laboratorio*\n\n` +
             `Para consultar los resultados de tus análisis clínicos de laboratorio:\n\n` +
             `🔑 *Acceso Web:*\n` +
             `Al momento de la extracción, el laboratorio te entrega tu *usuario y contraseña*. Esta clave es permanente y no es necesario gestionarla cada vez que concurras.\n\n` +
             `👉 *Ingresá a consultar tus resultados aquí:*\n` +
             `http://6430052dd12b.sn.myname.net:8082/glymsweb?tipo_u=4\n\n` +
             `⚠️ *Prácticas confidenciales:* Aquellos estudios que requieran estricta confidencialidad médica no se publican por web y deben ser retirados personalmente en el laboratorio.\n\n` +
-            `🌐 Para más información sobre el Sanatorio visitá:\n👉 https://www.sanatorioargentino.com.ar/` +
-            getInfoResolutionFooter();
+            `🌐 Para más información sobre el Sanatorio visitá:\n👉 https://www.sanatorioargentino.com.ar/`;
+        replyText = getBotOverride('informes_laboratorio', defaultLab) + getInfoResolutionFooter();
         nextStage = 'informacion_respondida';
     }
     // =============================================
@@ -7140,13 +7180,13 @@ async function handleChatbotTriage(
     // =============================================
     else if (analysis.intent === 'informes_imagenes') {
         updates.motivo_consulta = 'Informes: Diagnóstico por Imágenes';
-        replyText = `🖼️ *Portal de Diagnóstico por Imágenes*\n\n` +
+        const defaultImagenes = `🖼️ *Portal de Diagnóstico por Imágenes*\n\n` +
             `Para consultar y descargar tus estudios de imágenes (radiografías, ecografías, tomografías, resonancias, mamografías):\n\n` +
             `👉 *Portal de Pacientes ITS - Diagnóstico por Imágenes:*\n` +
             `https://imagenes.itsanarg.com.ar/patientportal/index.php\n\n` +
             `Podés acceder con tu número de DNI y la contraseña provista al momento de realizar la práctica médica.\n\n` +
-            `🌐 Para conocer sedes y servicios podés ingresar a:\n👉 https://www.sanatorioargentino.com.ar/` +
-            getInfoResolutionFooter();
+            `🌐 Para conocer sedes y servicios podés ingresar a:\n👉 https://www.sanatorioargentino.com.ar/`;
+        replyText = getBotOverride('informes_imagenes', defaultImagenes) + getInfoResolutionFooter();
         nextStage = 'informacion_respondida';
     }
     // =============================================
@@ -7172,7 +7212,7 @@ async function handleChatbotTriage(
     // =============================================
     else if (analysis.intent === 'informes_biopsia_pap') {
         updates.motivo_consulta = 'Informes: Citología / Biopsia';
-        replyText = `📄 *Entrega de Resultados de Citología (PAP) y Biopsias*\n\n` +
+        const defaultBiopsia = `📄 *Entrega de Resultados de Citología (PAP) y Biopsias*\n\n` +
             `Por favor tené en cuenta las siguientes indicaciones institucionales:\n\n` +
             `👨‍⚕️ *Si tu médico atiende en Consultorios del Sanatorio:*\n` +
             `• NO es necesario retirar el informe en papel: queda registrado en tu *Historia Clínica Digital* y el profesional te indicará el resultado en tu próxima consulta médica.\n\n` +
@@ -7180,8 +7220,8 @@ async function handleChatbotTriage(
             `• *Biopsias:* Se retiran personalmente en Administración (Sede 02: San Luis 433 Oeste, 1° Piso).\n` +
             `• *Citología (PAP):* Podés solicitar tu informe por WhatsApp en el siguiente link:\n` +
             `👉 https://wa.me/5492644552540?text=Hola%20quiero%20solicitar%20un%20informe\n\n` +
-            `🌐 Para más información institucional visitá:\n👉 https://www.sanatorioargentino.com.ar/` +
-            getInfoResolutionFooter();
+            `🌐 Para más información institucional visitá:\n👉 https://www.sanatorioargentino.com.ar/`;
+        replyText = getBotOverride('informes_biopsia_pap', defaultBiopsia) + getInfoResolutionFooter();
         nextStage = 'informacion_respondida';
     }
     // =============================================
