@@ -16,7 +16,6 @@ import ContactCenterBotTree from './ContactCenterBotTree';
 import ContactCenterTestSandbox from './ContactCenterTestSandbox';
 import {
     getContactCenterQuickReplies,
-    filterQuickReplies,
     saveQuickReply,
     deleteOrResetQuickReply,
     syncQuickRepliesFromDb
@@ -296,9 +295,16 @@ export default function ContactCenterConfigTab({ currentUser, activeAgent, addTo
 
     // Filtrado de Respuestas Rápidas
     const filteredQuickReplies = (() => {
-        let base = qrFilter.trim()
-            ? filterQuickReplies(quickRepliesList, qrFilter)
-            : quickRepliesList;
+        const cleanQuery = qrFilter.replace(/^\//, '').trim().toLowerCase();
+        let base = Array.isArray(quickRepliesList) ? quickRepliesList : [];
+        if (cleanQuery) {
+            base = base.filter(q =>
+                String(q.shortcut || '').toLowerCase().includes(cleanQuery) ||
+                String(q.title || '').toLowerCase().includes(cleanQuery) ||
+                String(q.content || '').toLowerCase().includes(cleanQuery) ||
+                String(q.category || '').toLowerCase().includes(cleanQuery)
+            );
+        }
         if (qrScopeFilter === 'me') base = base.filter(q => q.isPersonal);
         if (qrScopeFilter === 'institutional') base = base.filter(q => !q.isPersonal);
         return base;
