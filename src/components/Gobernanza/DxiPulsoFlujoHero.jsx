@@ -187,10 +187,9 @@ export function DxiBarraPulsoAnimada({
 }
 
 /**
- * 2. FLUJO ANIMADO DE ASISTENCIA (Sankey horizontal SVG)
- * Reemplaza las 6 tarjetas repetidas de Estados de Asistencia por curvas Bézier animadas e interactivas.
+ * 2. FLUJO ANIMADO DE ASISTENCIA (Sankey horizontal SVG · Solo lectura visual)
  */
-export function DxiFlujoAsistenciaAnimado({ totals, filterAsistencia, onSelectAsistencia }) {
+export function DxiFlujoAsistenciaAnimado({ totals }) {
     const [hoveredKey, setHoveredKey] = useState(null);
     const total = Math.max(1, Number(totals?.total || 0));
 
@@ -201,7 +200,7 @@ export function DxiFlujoAsistenciaAnimado({ totals, filterAsistencia, onSelectAs
         { key: 'Sobreturno', label: 'Sobreturno', count: Number(totals?.sobreturno || 0), pct: parseFloat(totals?.pctSobreturno) || 0, color: '#0369A1' },
         { key: 'Ausente', label: 'Ausente (No-Show)', count: Number(totals?.ausente || 0), pct: parseFloat(totals?.pctAusente) || 0, color: '#64748B' },
         { key: 'Sin Registrar', label: 'Sin Registrar', count: Number(totals?.sinRegistrar || 0), pct: parseFloat(totals?.pctSinRegistrar) || 0, color: '#94A3B8' },
-    ].filter(b => b.count > 0 || filterAsistencia === b.key);
+    ].filter(b => b.count > 0);
 
     if (!branches.length) return null;
 
@@ -222,18 +221,6 @@ export function DxiFlujoAsistenciaAnimado({ totals, filterAsistencia, onSelectAs
                 <span style={{ fontSize: '0.74rem', fontWeight: 800, color: COLOR_NAVY, textTransform: 'uppercase', letterSpacing: '0.03em' }}>
                     Flujo de Asistencia
                 </span>
-                {filterAsistencia !== 'TODOS' && (
-                    <button
-                        type="button"
-                        onClick={() => onSelectAsistencia('TODOS')}
-                        style={{
-                            border: '1px solid #BFDBFE', background: '#EFF6FF', color: COLOR_NAVY,
-                            borderRadius: '6px', padding: '2px 9px', fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer'
-                        }}
-                    >
-                        Filtro: {filterAsistencia} ✕
-                    </button>
-                )}
             </div>
 
             <svg viewBox={`0 0 760 ${svgH}`} style={{ width: '100%', height: `${svgH}px`, display: 'block', overflow: 'visible' }}>
@@ -247,10 +234,7 @@ export function DxiFlujoAsistenciaAnimado({ totals, filterAsistencia, onSelectAs
                 </defs>
 
                 {/* Nodo Origen (Izquierda): Agendados */}
-                <g
-                    onClick={() => onSelectAsistencia('TODOS')}
-                    style={{ cursor: 'pointer' }}
-                >
+                <g>
                     <rect x="0" y={startY - 26} width="164" height="52" rx="10" fill="#EFF6FF" stroke="#BFDBFE" strokeWidth="1.2" />
                     <text x="14" y={startY - 5} fill="#64748B" fontSize="10" fontWeight="700" fontFamily="Inter, Segoe UI, sans-serif">
                         TURNOS AGENDADOS
@@ -264,19 +248,17 @@ export function DxiFlujoAsistenciaAnimado({ totals, filterAsistencia, onSelectAs
                 {branches.map((b, idx) => {
                     const step = (svgH - 28) / Math.max(1, branches.length - 1);
                     const targetY = branches.length === 1 ? startY : 14 + idx * step;
-                    const isSelected = filterAsistencia === b.key;
                     const isHovered = hoveredKey === b.key;
-                    const isDimmed = (filterAsistencia !== 'TODOS' && !isSelected) || (hoveredKey && !isHovered && !isSelected);
+                    const isDimmed = Boolean(hoveredKey && !isHovered);
                     const strokeW = Math.max(2.5, Math.min(18, (b.count / total) * 26));
                     const d = `M ${startX} ${startY} C ${startX + 115} ${startY}, ${endX - 115} ${targetY}, ${endX} ${targetY}`;
 
                     return (
                         <g
                             key={b.key}
-                            onClick={() => onSelectAsistencia(isSelected ? 'TODOS' : b.key)}
                             onMouseEnter={() => setHoveredKey(b.key)}
                             onMouseLeave={() => setHoveredKey(null)}
-                            style={{ cursor: 'pointer', transition: 'opacity 0.2s ease', opacity: isDimmed ? 0.35 : 1 }}
+                            style={{ cursor: 'default', transition: 'opacity 0.2s ease', opacity: isDimmed ? 0.35 : 1 }}
                         >
                             {/* Base curva */}
                             <path
@@ -284,7 +266,7 @@ export function DxiFlujoAsistenciaAnimado({ totals, filterAsistencia, onSelectAs
                                 fill="none"
                                 stroke={b.color}
                                 strokeWidth={strokeW}
-                                strokeOpacity={isSelected || isHovered ? 0.32 : 0.18}
+                                strokeOpacity={isHovered ? 0.32 : 0.18}
                                 strokeLinecap="round"
                                 style={{ transition: 'stroke-opacity 0.2s ease, stroke-width 0.3s ease' }}
                             />
@@ -299,7 +281,7 @@ export function DxiFlujoAsistenciaAnimado({ totals, filterAsistencia, onSelectAs
                                 style={{ animation: 'dxiFlowDash 1.6s linear infinite' }}
                             />
                             {/* Punto destino */}
-                            <circle cx={endX} cy={targetY} r={isSelected || isHovered ? 5.5 : 4} fill={b.color} />
+                            <circle cx={endX} cy={targetY} r={isHovered ? 5.5 : 4} fill={b.color} />
 
                             {/* Etiqueta + Valor destino */}
                             <rect
@@ -308,11 +290,11 @@ export function DxiFlujoAsistenciaAnimado({ totals, filterAsistencia, onSelectAs
                                 width="276"
                                 height="24"
                                 rx="7"
-                                fill={isSelected ? '#EFF6FF' : (isHovered ? '#F8FAFC' : 'transparent')}
-                                stroke={isSelected ? '#BFDBFE' : 'transparent'}
+                                fill={isHovered ? '#F8FAFC' : 'transparent'}
+                                stroke="transparent"
                                 strokeWidth="1"
                             />
-                            <text x={endX + 18} y={targetY + 4} fill="#0F172A" fontSize="11.5" fontWeight={isSelected ? '800' : '700'} fontFamily="Inter, Segoe UI, sans-serif">
+                            <text x={endX + 18} y={targetY + 4} fill="#0F172A" fontSize="11.5" fontWeight="700" fontFamily="Inter, Segoe UI, sans-serif">
                                 {b.label}
                             </text>
                             <text x={748} y={targetY + 4} textAnchor="end" fill={b.color} fontSize="12" fontWeight="800" fontFamily="Inter, Segoe UI, sans-serif">
