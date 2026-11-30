@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
     AlertTriangle, Award, BookOpen, Calendar, Camera, CheckCircle2,
     ChevronDown, ChevronUp, ClipboardCheck, Download, Edit3, ExternalLink,
@@ -333,28 +333,47 @@ export default function ReunionesServicioPanel({ sectorId = 'DXI', addToast }) {
         }
     };
 
-    const handleAutocompletarSalus = async () => {
-        if (!draftInforme) return;
-        setSyncingSalus(true);
-        try {
-            const { indicadores: nextInds, updatedCount, fuente } = await autocompletarIndicadoresDesdeSalus(
-                sectorMeta.id,
-                draftInforme.periodo,
-                draftInforme.indicadores || []
-            );
-            if (updatedCount > 0) {
-                setDraftInforme(prev => ({ ...prev, indicadores: nextInds }));
-                setDirtyInforme(true);
-                notify(`${updatedCount} indicador(es) autocompletados desde ${fuente}.`);
-            } else {
-                notify(`Sin registros nuevos en ${fuente} para ${formatPeriodoLabel(draftInforme.periodo)} (podés editarlos manualmente).`, 'warning');
-            }
-        } catch (err) {
-            notify('Error consultando datos SALUS: ' + err.message, 'error');
-        } finally {
-            setSyncingSalus(false);
+    const autoSyncedSalusRef = useRef(new Set());
+
+    // Sincronización automática desde SALUS al abrir/crear un período (sin pisar ediciones manuales)
+    useEffect(() => {
+        if (!draftInforme?.periodo || !sectorMeta?.id) return;
+        const syncKey = `${sectorMeta.id}:${draftInforme.periodo}`;
+        if (autoSyncedSalusRef.current.has(syncKey)) return;
+
+        const inds = draftInforme.indicadores || [];
+        const hasMissingSalus = inds.some(
+            i => i.codigo_salus && (i.resultado_actual === null || i.resultado_actual === '' || i.resultado_actual === undefined)
+        );
+        if (!hasMissingSalus) {
+            autoSyncedSalusRef.current.add(syncKey);
+            return;
         }
-    };
+
+        let cancelled = false;
+        autoSyncedSalusRef.current.add(syncKey);
+        setSyncingSalus(true);
+        autocompletarIndicadoresDesdeSalus(sectorMeta.id, draftInforme.periodo, inds)
+            .then(({ indicadores: nextInds, updatedCount }) => {
+                if (cancelled || updatedCount <= 0) return;
+                setDraftInforme(prev => {
+                    if (!prev || prev.periodo !== draftInforme.periodo) return prev;
+                    const merged = (prev.indicadores || []).map((cur, idx) => {
+                        const fresh = nextInds[idx];
+                        if (!fresh) return cur;
+                        const alreadyManual = cur.resultado_actual !== null && cur.resultado_actual !== '' && cur.resultado_actual !== undefined;
+                        return alreadyManual ? cur : fresh;
+                    });
+                    return { ...prev, indicadores: merged };
+                });
+            })
+            .catch(() => { /* silencioso si SALUS no tiene datos del período */ })
+            .finally(() => {
+                if (!cancelled) setSyncingSalus(false);
+            });
+
+        return () => { cancelled = true; };
+    }, [sectorMeta?.id, draftInforme?.periodo]);
 
     const handleUploadFotos = async (e) => {
         const files = Array.from(e.target.files || []);
@@ -1003,28 +1022,20 @@ export default function ReunionesServicioPanel({ sectorId = 'DXI', addToast }) {
                     {/* SECCIÓN 4 (DESTACADA): INDICADORES DEL SERVICIO CON CONEXIÓN SALUS */}
                     <CardBlock
                         title="4. Indicadores del Servicio (Producción, Calidad y Gestión)"
-                        subtitle="La variación (%) y tendencia se calculan automáticamente al cargar o autocompletar desde SALUS"
+                        subtitle={syncingSalus
+                            ? 'Actualizando valores automáticamente desde SALUS...'
+                            : 'Actualización automática desde SALUS · Todos los valores son editables'}
                         rightNode={
-                            <>
-                                <button
-                                    type="button"
-                                    onClick={handleAutocompletarSalus}
-                                    disabled={syncingSalus}
-                                    style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '5px 10px', borderRadius: '7px', border: '1px solid #BAE6FD', background: '#F0F9FF', color: '#0369A1', fontSize: '0.73rem', fontWeight: 700, cursor: 'pointer' }}
-                                >
-                                    <Zap size={13} /> Sincronizar con SALUS
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => updateInformeField('indicadores', [
-                                        ...(draftInforme.indicadores || []),
-                                        { codigo_salus: '', indicador: '', unidad: 'Cantidad', meta: 'Según presupuesto mensual', resultado_anterior: null, resultado_actual: null, variacion: null, tendencia: 'Estable', comentario: '' }
-                                    ])}
-                                    style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '5px 10px', borderRadius: '7px', border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: '0.73rem', fontWeight: 700, cursor: 'pointer' }}
-                                >
-                                    <Plus size={13} /> Agregar Indicador
-                                </button>
-                            </>
+                            <button
+                                type="button"
+                                onClick={() => updateInformeField('indicadores', [
+                                    ...(draftInforme.indicadores || []),
+                                    { codigo_salus: '', indicador: '', unidad: 'Cantidad', meta: 'Según presupuesto mensual', resultado_anterior: null, resultado_actual: null, variacion: null, tendencia: 'Estable', comentario: '' }
+                                ])}
+                                style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '5px 10px', borderRadius: '7px', border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#0F172A', fontSize: '0.73rem', fontWeight: 700, cursor: 'pointer' }}
+                            >
+                                <Plus size={13} /> Agregar Indicador
+                            </button>
                         }
                     >
                         <div style={{ overflowX: 'auto', border: '1px solid #E2E8F0', borderRadius: '8px' }}>
