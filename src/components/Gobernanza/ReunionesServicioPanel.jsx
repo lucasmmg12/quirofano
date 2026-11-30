@@ -615,7 +615,6 @@ export default function ReunionesServicioPanel({ sectorId = 'DXI', addToast }) {
                             { id: 'informes', label: `1. Informes Mensuales (${informes.length})`, icon: FileText },
                             { id: 'revision', label: '2. Revisión por la Dirección', icon: Award },
                             { id: 'objetivos', label: `3. Objetivos 2027 (${objetivos.length})`, icon: Target },
-                            { id: 'dora_om', label: `4. OM en Vivo · Dora (${doraData.metrics.total})`, icon: ShieldAlert },
                         ].map(tab => {
                             const Icon = tab.icon;
                             const active = activePilar === tab.id;
