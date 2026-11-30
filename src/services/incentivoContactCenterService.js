@@ -218,30 +218,46 @@ export async function fetchMetricasIncentivosSalus(periodo, { forceRefresh = fal
 }
 
 /**
- * Consulta la cantidad de conversaciones únicas o mensajes del Contact Center en Supabase para el mes
+ * Consulta la cantidad real de conversaciones únicas (pacientes únicos activos)
+ * del Contact Center en Supabase para el mes (nuevos + recurrentes).
  */
 export async function fetchMensajesContactCenterMes(periodo) {
     try {
         const parts = periodo.split('-');
         const y = parseInt(parts[0], 10);
         const m = parseInt(parts[1], 10);
-        const startIso = `${periodo}-01T00:00:00`;
+        const startIso = `${periodo}-01T00:00:00-03:00`;
         const nextMonth = m === 12 ? 1 : m + 1;
         const nextYear = m === 12 ? y + 1 : y;
-        const endIso = `${nextYear}-${String(nextMonth).padStart(2, '0')}-01T00:00:00`;
+        const endIso = `${nextYear}-${String(nextMonth).padStart(2, '0')}-01T00:00:00-03:00`;
 
-        // 1. Priorizar conteo real de conversaciones únicas en contact_center_conversations
+        // 1. Fuente oficial: RPC get_contact_center_session_counts sobre whatsapp_messages (incluye pacientes nuevos y recurrentes)
+        try {
+            const { data: rpcData, error: rpcErr } = await supabase.rpc('get_contact_center_session_counts', {
+                p_start: startIso,
+                p_end: endIso,
+                p_gap_hours: 1
+            });
+            const row = Array.isArray(rpcData) ? rpcData[0] : rpcData;
+            if (!rpcErr && row && Number(row.unique_patients || 0) > 0) {
+                return Number(row.unique_patients);
+            }
+        } catch (rpcCatchErr) {
+            console.warn('[incentivos] Fallback desde RPC get_contact_center_session_counts:', rpcCatchErr);
+        }
+
+        // 2. Fallback: conversaciones activas en el mes por last_message_at (no por created_at)
         const { count: convCount, error: convErr } = await supabase
             .from('contact_center_conversations')
             .select('*', { count: 'exact', head: true })
-            .gte('created_at', startIso)
-            .lt('created_at', endIso);
+            .gte('last_message_at', startIso)
+            .lt('last_message_at', endIso);
 
         if (!convErr && convCount !== null && convCount > 0) {
             return convCount;
         }
 
-        // 2. Si no hay conversaciones creadas, consultar whatsapp_messages
+        // 3. Último fallback: conteo total en whatsapp_messages
         const { count, error } = await supabase
             .from('whatsapp_messages')
             .select('*', { count: 'exact', head: true })

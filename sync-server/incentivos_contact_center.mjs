@@ -216,7 +216,7 @@ export async function getIncentivosContactCenter(pool, arg2 = {}, arg3 = null) {
             WHERE [Fecha Hora Creacion] >= '${startDate}'
               AND [Fecha Hora Creacion] < '${endDate}'
               AND [Usuario Creacion Nombre] IN (${agentNamesSql})
-              AND ([Paciente] IS NULL OR [Paciente] <> 'TURNOS ONLINE, PACIENTE')
+              -- Incluye también Turnos Online gestionados por cada agente en SALUS
             GROUP BY [idVisita]
         )
         SELECT 
@@ -257,7 +257,7 @@ export async function getIncentivosContactCenter(pool, arg2 = {}, arg3 = null) {
                   ([Fecha Hora Creacion] >= '${startDate}' AND [Fecha Hora Creacion] < '${endDate}' AND [Usuario Creacion Nombre] IN (${agentNamesSql}))
                   OR [UsuarioCita] LIKE '%(${citaMonthPattern}'
               )
-              AND ([Paciente] IS NULL OR [Paciente] <> 'TURNOS ONLINE, PACIENTE')
+              -- Incluye también Turnos Online gestionados por cada agente en SALUS
             GROUP BY [idVisita]
         )
         SELECT 
@@ -293,7 +293,7 @@ export async function getIncentivosContactCenter(pool, arg2 = {}, arg3 = null) {
             FROM [SALUS].[dbo].[VLISE_Visitas]
             WHERE [Fecha Visita] >= '${startDate}'
               ${fechaVisitaEndFilter}
-              AND ([Paciente] IS NULL OR [Paciente] <> 'TURNOS ONLINE, PACIENTE')
+              -- Incluye también Turnos Online gestionados por cada agente en SALUS
         )
         SELECT 
             AgenteResuelto AS Agente,
@@ -624,7 +624,7 @@ export async function getTurnosDiariosContactCenter(pool, { fecha = null } = {})
                   [UsuarioCita] LIKE '%ACOSTA ESQUIVEL%'
               ))
           )
-          AND ([Paciente] IS NULL OR [Paciente] <> 'TURNOS ONLINE, PACIENTE')
+          -- Incluye también Turnos Online gestionados por cada agente en SALUS
         ORDER BY [Fecha Hora Creacion] DESC
     `;
 

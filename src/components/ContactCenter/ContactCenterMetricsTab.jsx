@@ -674,13 +674,13 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
             const pageSize = 1000;
             let baseCq = supabase
                 .from('contact_center_conversations')
-                .select('phone, status, resolution_reason, motivo_consulta, closed_at, closed_by_agent_name, closed_by_agent_id, assigned_at, assigned_agent_id, assigned_agent_name, created_at, updated_at', { count: 'exact' });
+                .select('phone, status, resolution_reason, motivo_consulta, closed_at, closed_by_agent_name, closed_by_agent_id, assigned_at, assigned_agent_id, assigned_agent_name, created_at, updated_at, last_message_at', { count: 'exact' });
 
-            if (filterStart) baseCq = baseCq.gte('created_at', filterStart.toISOString());
-            if (filterEnd) baseCq = baseCq.lte('created_at', filterEnd.toISOString());
+            if (filterStart) baseCq = baseCq.gte('last_message_at', filterStart.toISOString());
+            if (filterEnd) baseCq = baseCq.lte('last_message_at', filterEnd.toISOString());
 
             const { data: firstPage, count: totalConvCount, error: firstErr } = await baseCq
-                .order('created_at', { ascending: true })
+                .order('last_message_at', { ascending: true })
                 .range(0, pageSize - 1);
 
             if (firstErr) throw firstErr;
@@ -693,14 +693,14 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                 for (let offset = pageSize; offset < realTotal; offset += pageSize) {
                     let pageQuery = supabase
                         .from('contact_center_conversations')
-                        .select('phone, status, resolution_reason, motivo_consulta, closed_at, closed_by_agent_name, closed_by_agent_id, assigned_at, assigned_agent_id, assigned_agent_name, created_at, updated_at');
+                        .select('phone, status, resolution_reason, motivo_consulta, closed_at, closed_by_agent_name, closed_by_agent_id, assigned_at, assigned_agent_id, assigned_agent_name, created_at, updated_at, last_message_at');
 
-                    if (filterStart) pageQuery = pageQuery.gte('created_at', filterStart.toISOString());
-                    if (filterEnd) pageQuery = pageQuery.lte('created_at', filterEnd.toISOString());
+                    if (filterStart) pageQuery = pageQuery.gte('last_message_at', filterStart.toISOString());
+                    if (filterEnd) pageQuery = pageQuery.lte('last_message_at', filterEnd.toISOString());
 
                     fetchPromises.push(
                         pageQuery
-                            .order('created_at', { ascending: true })
+                            .order('last_message_at', { ascending: true })
                             .range(offset, offset + pageSize - 1)
                             .then(({ data, error }) => {
                                 if (error) throw error;
@@ -713,18 +713,37 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                 pageResults.forEach(chunk => filteredConvs.push(...chunk));
             }
 
-            // Consolidación de sesiones reales y pacientes únicos desde mensajes entrantes (gap >= 4h = nuevo contacto)
+            // Consolidación de sesiones reales globales y por asesora directamente desde whatsapp_messages
             let sessionStats = null;
+            let agentSessionsRpcMap = {};
             try {
                 const rpcStart = filterStart ? filterStart.toISOString() : new Date('2026-03-01T00:00:00-03:00').toISOString();
                 const rpcEnd = filterEnd ? filterEnd.toISOString() : new Date().toISOString();
-                const { data: rpcData, error: rpcErr } = await supabase.rpc('get_contact_center_session_counts', {
-                    p_start: rpcStart,
-                    p_end: rpcEnd,
-                    p_gap_hours: 1
-                });
-                if (!rpcErr && Array.isArray(rpcData) && rpcData[0]) {
-                    sessionStats = rpcData[0];
+                const [sessRes, agentSessRes] = await Promise.all([
+                    supabase.rpc('get_contact_center_session_counts', {
+                        p_start: rpcStart,
+                        p_end: rpcEnd,
+                        p_gap_hours: 1
+                    }),
+                    supabase.rpc('get_contact_center_agent_sessions', {
+                        p_start: rpcStart,
+                        p_end: rpcEnd,
+                        p_gap_hours: 1
+                    })
+                ]);
+                if (!sessRes.error && Array.isArray(sessRes.data) && sessRes.data[0]) {
+                    sessionStats = sessRes.data[0];
+                }
+                if (!agentSessRes.error && Array.isArray(agentSessRes.data)) {
+                    agentSessRes.data.forEach(row => {
+                        if (row?.agent_id) {
+                            agentSessionsRpcMap[row.agent_id] = {
+                                sessions: Number(row.sessions_handled || 0),
+                                uniquePatients: Number(row.unique_patients || 0),
+                                messagesSent: Number(row.messages_sent || 0)
+                            };
+                        }
+                    });
                 }
             } catch (sessErr) {
                 console.warn('[metrics] Fallback a contact_center_conversations en conteo de sesiones:', sessErr);
@@ -1071,6 +1090,15 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                 const isAbandonedTimeout = (c.resolution_reason || '').toLowerCase().includes('no responde');
                 if ((!c.assigned_at && isClosed) || (isAbandonedTimeout && !c.assigned_at)) {
                     abandonedCount++;
+                }
+            });
+
+            // Reconciliar volumen real de conversaciones atendidas por asesora desde whatsapp_messages (sin pérdida por sobreescritura de fila única)
+            Object.entries(agentSessionsRpcMap).forEach(([agId, stats]) => {
+                if (agentDataMap[agId] && stats.sessions > 0) {
+                    agentDataMap[agId].assignedCount = Math.max(agentDataMap[agId].assignedCount, stats.sessions);
+                    agentDataMap[agId].conversationsCount = Math.max(agentDataMap[agId].conversationsCount, stats.sessions);
+                    agentDataMap[agId].uniquePatientsHandled = stats.uniquePatients;
                 }
             });
 
