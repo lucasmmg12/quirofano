@@ -698,47 +698,6 @@ export default function ReunionesServicioPanel({ sectorId = 'DXI', addToast }) {
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                             <button
                                 type="button"
-                                onClick={handleAutocompletarSalus}
-                                disabled={syncingSalus}
-                                title="Completar automáticamente los indicadores cuantitativos desde los datos reales de SALUS"
-                                style={{
-                                    display: 'inline-flex', alignItems: 'center', gap: '6px',
-                                    padding: '7px 12px', borderRadius: '8px', border: '1px solid #BAE6FD',
-                                    background: '#F0F9FF', color: '#0369A1', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer'
-                                }}
-                            >
-                                {syncingSalus ? <Loader2 size={14} className="animate-spin" /> : <Zap size={14} />}
-                                Autocompletar SALUS
-                            </button>
-
-                            <button
-                                type="button"
-                                onClick={async () => {
-                                    setExporting('excel');
-                                    try {
-                                        const pool = informes.length > 0
-                                            ? informes.map(i => (i.periodo === draftInforme.periodo ? draftInforme : i))
-                                            : [draftInforme];
-                                        await exportInformesRdir04Excel(pool, sectorMeta.nombre);
-                                        notify('Excel oficial RDIR 04 (multi-hoja) descargado.');
-                                    } finally {
-                                        setExporting('');
-                                    }
-                                }}
-                                disabled={Boolean(exporting)}
-                                title="Exportar libro Excel con todas las hojas mensuales en formato oficial RDIR 04 + Instructivo"
-                                style={{
-                                    display: 'inline-flex', alignItems: 'center', gap: '6px',
-                                    padding: '7px 12px', borderRadius: '8px', border: '1px solid #A7F3D0',
-                                    background: '#ECFDF5', color: '#065F46', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer'
-                                }}
-                            >
-                                <FileSpreadsheet size={15} />
-                                {exporting === 'excel' ? 'Generando...' : 'Excel RDIR 04 (Multi-Hoja)'}
-                            </button>
-
-                            <button
-                                type="button"
                                 onClick={async () => {
                                     setExporting('pptx');
                                     try {
