@@ -133,6 +133,7 @@ export default function ReunionesServicioPanel({ sectorId = 'DXI', addToast }) {
     const [informes, setInformes] = useState([]);
     const [selectedPeriodo, setSelectedPeriodo] = useState('');
     const [draftInforme, setDraftInforme] = useState(null);
+    const [editingPaIdx, setEditingPaIdx] = useState(null);
     const [dirtyInforme, setDirtyInforme] = useState(false);
 
     const [revisiones, setRevisiones] = useState([]);
@@ -1106,72 +1107,343 @@ export default function ReunionesServicioPanel({ sectorId = 'DXI', addToast }) {
                         </div>
                     </CardBlock>
 
-                    {/* SECCIÓN 2: SEGUIMIENTO DEL PLAN DE ACCIÓN DE LA REVISIÓN (PA-*) */}
+                    {/* SECCIÓN 2: SEGUIMIENTO DEL PLAN DE ACCIÓN DE LA REVISIÓN (CHECKLIST PA-*) */}
                     <CardBlock
                         title="2. Seguimiento del Plan de Acción de la Revisión"
-                        subtitle="Compromisos estratégicos con trazabilidad directa a tareas de Bitrix24"
+                        subtitle="Checklist de compromisos estratégicos con trazabilidad a Bitrix24"
                         rightNode={
                             <button
                                 type="button"
-                                onClick={() => updateInformeField('plan_accion', [
-                                    ...(draftInforme.plan_accion || []),
-                                    { codigo: `PA-${String((draftInforme.plan_accion || []).length + 1).padStart(2, '0')}`, accion: '', vinculo_bitrix: '', responsable: sectorMeta.responsableDefault, fecha_objetivo: '', estado: 'En curso', avance_mes: '', dificultad: '' }
-                                ])}
-                                style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '5px 10px', borderRadius: '7px', border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: '0.73rem', fontWeight: 700, cursor: 'pointer' }}
+                                onClick={() => {
+                                    const current = draftInforme.plan_accion || [];
+                                    const nextIdx = current.length;
+                                    updateInformeField('plan_accion', [
+                                        ...current,
+                                        { codigo: `PA-${String(nextIdx + 1).padStart(2, '0')}`, accion: '', vinculo_bitrix: '', responsable: sectorMeta.responsableDefault, fecha_objetivo: '', estado: 'En curso', avance_mes: '', dificultad: '' }
+                                    ]);
+                                    setEditingPaIdx(nextIdx);
+                                }}
+                                style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '5px 10px', borderRadius: '7px', border: '1px solid #CBD5E1', background: '#FFFFFF', color: COLOR_NAVY, fontSize: '0.73rem', fontWeight: 700, cursor: 'pointer' }}
                             >
                                 <Plus size={13} /> Agregar Acción (PA)
                             </button>
                         }
                     >
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                            {(draftInforme.plan_accion || []).map((pa, idx) => (
-                                <div key={idx} style={{ border: '1px solid #E2E8F0', borderRadius: '10px', padding: '12px 14px', background: '#F8FAFC', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                                    <div style={{ display: 'grid', gridTemplateColumns: '90px 1fr 220px 135px 140px auto', gap: '8px', alignItems: 'center' }}>
-                                        <input style={{ ...inputStyle, fontWeight: 800, color: COLOR_NAVY }} value={pa.codigo || ''} onChange={e => {
-                                            const next = [...draftInforme.plan_accion]; next[idx] = { ...next[idx], codigo: e.target.value }; updateInformeField('plan_accion', next);
-                                        }} placeholder="PA-01" />
-                                        <input style={{ ...inputStyle, fontWeight: 700 }} value={pa.accion || ''} onChange={e => {
-                                            const next = [...draftInforme.plan_accion]; next[idx] = { ...next[idx], accion: e.target.value }; updateInformeField('plan_accion', next);
-                                        }} placeholder="Acción / compromiso..." />
-                                        <input style={inputStyle} value={pa.responsable || ''} onChange={e => {
-                                            const next = [...draftInforme.plan_accion]; next[idx] = { ...next[idx], responsable: e.target.value }; updateInformeField('plan_accion', next);
-                                        }} placeholder="Responsable" />
-                                        <input style={inputStyle} value={pa.fecha_objetivo || ''} onChange={e => {
-                                            const next = [...draftInforme.plan_accion]; next[idx] = { ...next[idx], fecha_objetivo: e.target.value }; updateInformeField('plan_accion', next);
-                                        }} placeholder="Fecha obj." />
-                                        <select style={inputStyle} value={pa.estado || 'En curso'} onChange={e => {
-                                            const next = [...draftInforme.plan_accion]; next[idx] = { ...next[idx], estado: e.target.value }; updateInformeField('plan_accion', next);
+                        {(() => {
+                            const items = draftInforme.plan_accion || [];
+                            const totalCount = items.length;
+                            const doneCount = items.filter(p => String(p.estado || '').toLowerCase() === 'cumplido').length;
+                            const pct = totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
+
+                            const getStatusStyle = (estado) => {
+                                const e = String(estado || 'En curso').toLowerCase();
+                                if (e === 'cumplido') return { bg: '#ECFDF5', color: '#047857', border: '#A7F3D0' };
+                                if (e === 'en riesgo') return { bg: '#FEF2F2', color: '#B91C1C', border: '#FECACA' };
+                                if (e === 'pendiente') return { bg: '#F1F5F9', color: '#475569', border: '#CBD5E1' };
+                                return { bg: '#EFF6FF', color: COLOR_NAVY, border: '#BFDBFE' };
+                            };
+
+                            return (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                                    {/* Barra de progreso del Checklist */}
+                                    {totalCount > 0 && (
+                                        <div style={{
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            gap: '12px',
+                                            padding: '8px 12px',
+                                            borderRadius: '8px',
+                                            background: '#F8FAFC',
+                                            border: '1px solid #E2E8F0'
                                         }}>
-                                            <option value="En curso">En curso</option>
-                                            <option value="Cumplido">Cumplido</option>
-                                            <option value="Pendiente">Pendiente</option>
-                                            <option value="En riesgo">En riesgo</option>
-                                        </select>
-                                        <button type="button" onClick={() => updateInformeField('plan_accion', draftInforme.plan_accion.filter((_, i) => i !== idx))} style={{ border: 'none', background: 'transparent', color: '#EF4444', cursor: 'pointer' }}>
-                                            <Trash2 size={15} />
-                                        </button>
-                                    </div>
-                                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 260px', gap: '8px', alignItems: 'center' }}>
-                                        <input style={inputStyle} value={pa.avance_mes || ''} onChange={e => {
-                                            const next = [...draftInforme.plan_accion]; next[idx] = { ...next[idx], avance_mes: e.target.value }; updateInformeField('plan_accion', next);
-                                        }} placeholder="Avance registrado en el mes..." />
-                                        <input style={inputStyle} value={pa.dificultad || ''} onChange={e => {
-                                            const next = [...draftInforme.plan_accion]; next[idx] = { ...next[idx], dificultad: e.target.value }; updateInformeField('plan_accion', next);
-                                        }} placeholder="Dificultad / desvío observado..." />
-                                        <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-                                            <input style={inputStyle} value={pa.vinculo_bitrix || ''} onChange={e => {
-                                                const next = [...draftInforme.plan_accion]; next[idx] = { ...next[idx], vinculo_bitrix: e.target.value }; updateInformeField('plan_accion', next);
-                                            }} placeholder="URL tarea Bitrix24..." />
-                                            {pa.vinculo_bitrix && (
-                                                <a href={pa.vinculo_bitrix} target="_blank" rel="noreferrer" title="Abrir tarea en Bitrix24" style={{ padding: '7px', borderRadius: '7px', background: '#EFF6FF', color: COLOR_BLUE, display: 'inline-flex' }}>
-                                                    <ExternalLink size={14} />
-                                                </a>
-                                            )}
+                                            <span style={{ fontSize: '0.76rem', fontWeight: 700, color: '#334155', whiteSpace: 'nowrap' }}>
+                                                Progreso: <strong style={{ color: COLOR_NAVY }}>{doneCount} de {totalCount}</strong> cumplidas
+                                            </span>
+                                            <div style={{ flex: 1, height: '8px', background: '#E2E8F0', borderRadius: '999px', overflow: 'hidden' }}>
+                                                <div style={{
+                                                    width: `${pct}%`,
+                                                    height: '100%',
+                                                    background: pct === 100 ? '#10B981' : COLOR_NAVY,
+                                                    borderRadius: '999px',
+                                                    transition: 'width 0.25s ease'
+                                                }} />
+                                            </div>
+                                            <span style={{ fontSize: '0.75rem', fontWeight: 800, color: pct === 100 ? '#047857' : COLOR_NAVY, minWidth: '34px', textAlign: 'right' }}>
+                                                {pct}%
+                                            </span>
                                         </div>
+                                    )}
+
+                                    {totalCount === 0 && (
+                                        <div style={{ padding: '20px', textAlign: 'center', fontSize: '0.8rem', color: '#64748B', border: '1px dashed #CBD5E1', borderRadius: '8px' }}>
+                                            No hay acciones registradas. Hacé clic en <strong>+ Agregar Acción (PA)</strong> para crear un ítem en el checklist.
+                                        </div>
+                                    )}
+
+                                    {/* Lista de ítems estilo Checklist */}
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                        {items.map((pa, idx) => {
+                                            const isDone = String(pa.estado || '').toLowerCase() === 'cumplido';
+                                            const isEditing = editingPaIdx === idx;
+                                            const st = getStatusStyle(pa.estado);
+
+                                            return (
+                                                <div
+                                                    key={idx}
+                                                    style={{
+                                                        border: `1px solid ${isEditing ? COLOR_NAVY : isDone ? '#D1FAE5' : '#E2E8F0'}`,
+                                                        borderRadius: '10px',
+                                                        background: isDone && !isEditing ? '#FAFFFD' : '#FFFFFF',
+                                                        transition: 'all 0.15s ease',
+                                                        overflow: 'hidden'
+                                                    }}
+                                                >
+                                                    {/* Fila principal del Checklist */}
+                                                    <div style={{
+                                                        display: 'flex',
+                                                        alignItems: 'flex-start',
+                                                        gap: '12px',
+                                                        padding: '12px 14px'
+                                                    }}>
+                                                        {/* Checkbox interactivo */}
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                const next = [...draftInforme.plan_accion];
+                                                                next[idx] = { ...next[idx], estado: isDone ? 'En curso' : 'Cumplido' };
+                                                                updateInformeField('plan_accion', next);
+                                                            }}
+                                                            title={isDone ? 'Marcar como En curso' : 'Marcar como Cumplido'}
+                                                            style={{
+                                                                width: '22px',
+                                                                height: '22px',
+                                                                marginTop: '1px',
+                                                                borderRadius: '6px',
+                                                                border: isDone ? '2px solid #059669' : '2px solid #CBD5E1',
+                                                                background: isDone ? '#059669' : '#FFFFFF',
+                                                                color: '#FFFFFF',
+                                                                display: 'inline-flex',
+                                                                alignItems: 'center',
+                                                                justifyContent: 'center',
+                                                                cursor: 'pointer',
+                                                                flexShrink: 0,
+                                                                transition: 'all 0.15s ease'
+                                                            }}
+                                                        >
+                                                            {isDone && <CheckCircle2 size={14} strokeWidth={2.8} />}
+                                                        </button>
+
+                                                        {/* Contenido legible */}
+                                                        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '5px' }}>
+                                                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                                                <span style={{
+                                                                    fontSize: '0.72rem',
+                                                                    fontWeight: 800,
+                                                                    color: COLOR_NAVY,
+                                                                    background: '#EFF6FF',
+                                                                    border: '1px solid #BFDBFE',
+                                                                    padding: '1px 7px',
+                                                                    borderRadius: '6px',
+                                                                    flexShrink: 0
+                                                                }}>
+                                                                    {pa.codigo || `PA-${String(idx + 1).padStart(2, '0')}`}
+                                                                </span>
+                                                                <span style={{
+                                                                    fontSize: '0.86rem',
+                                                                    fontWeight: 700,
+                                                                    color: isDone ? '#64748B' : '#0F172A',
+                                                                    textDecoration: isDone ? 'line-through' : 'none',
+                                                                    lineHeight: 1.35
+                                                                }}>
+                                                                    {pa.accion || 'Sin descripción de compromiso...'}
+                                                                </span>
+                                                            </div>
+
+                                                            {/* Metadatos compactos */}
+                                                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', fontSize: '0.74rem', color: '#64748B' }}>
+                                                                {pa.responsable && (
+                                                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                                                        <Users size={12} /> {pa.responsable}
+                                                                    </span>
+                                                                )}
+                                                                {pa.fecha_objetivo && (
+                                                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                                                        <Calendar size={12} /> {pa.fecha_objetivo}
+                                                                    </span>
+                                                                )}
+                                                                {pa.vinculo_bitrix && (
+                                                                    <a
+                                                                        href={pa.vinculo_bitrix}
+                                                                        target="_blank"
+                                                                        rel="noreferrer"
+                                                                        style={{
+                                                                            display: 'inline-flex',
+                                                                            alignItems: 'center',
+                                                                            gap: '4px',
+                                                                            color: COLOR_BLUE,
+                                                                            fontWeight: 700,
+                                                                            textDecoration: 'none'
+                                                                        }}
+                                                                    >
+                                                                        Bitrix24 <ExternalLink size={11} />
+                                                                    </a>
+                                                                )}
+                                                            </div>
+
+                                                            {/* Avance y dificultad legibles sin truncar */}
+                                                            {(pa.avance_mes || pa.dificultad) && (
+                                                                <div style={{
+                                                                    marginTop: '3px',
+                                                                    paddingTop: '6px',
+                                                                    borderTop: '1px dashed #E2E8F0',
+                                                                    display: 'flex',
+                                                                    flexDirection: 'column',
+                                                                    gap: '3px',
+                                                                    fontSize: '0.77rem',
+                                                                    lineHeight: 1.4
+                                                                }}>
+                                                                    {pa.avance_mes && (
+                                                                        <div style={{ color: '#334155' }}>
+                                                                            <strong style={{ color: COLOR_NAVY }}>Avance:</strong> {pa.avance_mes}
+                                                                        </div>
+                                                                    )}
+                                                                    {pa.dificultad && (
+                                                                        <div style={{ color: '#475569' }}>
+                                                                            <strong style={{ color: '#B45309' }}>Nota / Desvío:</strong> {pa.dificultad}
+                                                                        </div>
+                                                                    )}
+                                                                </div>
+                                                            )}
+                                                        </div>
+
+                                                        {/* Estado + Editar + Eliminar */}
+                                                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                                                            <select
+                                                                value={pa.estado || 'En curso'}
+                                                                onChange={e => {
+                                                                    const next = [...draftInforme.plan_accion];
+                                                                    next[idx] = { ...next[idx], estado: e.target.value };
+                                                                    updateInformeField('plan_accion', next);
+                                                                }}
+                                                                style={{
+                                                                    padding: '4px 8px',
+                                                                    borderRadius: '999px',
+                                                                    border: `1px solid ${st.border}`,
+                                                                    background: st.bg,
+                                                                    color: st.color,
+                                                                    fontSize: '0.72rem',
+                                                                    fontWeight: 700,
+                                                                    cursor: 'pointer',
+                                                                    outline: 'none'
+                                                                }}
+                                                            >
+                                                                <option value="En curso">En curso</option>
+                                                                <option value="Cumplido">Cumplido</option>
+                                                                <option value="Pendiente">Pendiente</option>
+                                                                <option value="En riesgo">En riesgo</option>
+                                                            </select>
+
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setEditingPaIdx(isEditing ? null : idx)}
+                                                                title={isEditing ? 'Cerrar edición' : 'Editar detalle'}
+                                                                style={{
+                                                                    padding: '6px',
+                                                                    borderRadius: '7px',
+                                                                    border: '1px solid #E2E8F0',
+                                                                    background: isEditing ? '#EFF6FF' : '#FFFFFF',
+                                                                    color: isEditing ? COLOR_NAVY : '#64748B',
+                                                                    cursor: 'pointer',
+                                                                    display: 'inline-flex'
+                                                                }}
+                                                            >
+                                                                <Edit3 size={13} />
+                                                            </button>
+
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    updateInformeField('plan_accion', draftInforme.plan_accion.filter((_, i) => i !== idx));
+                                                                    if (editingPaIdx === idx) setEditingPaIdx(null);
+                                                                }}
+                                                                title="Eliminar acción"
+                                                                style={{
+                                                                    padding: '6px',
+                                                                    borderRadius: '7px',
+                                                                    border: 'none',
+                                                                    background: 'transparent',
+                                                                    color: '#94A3B8',
+                                                                    cursor: 'pointer',
+                                                                    display: 'inline-flex'
+                                                                }}
+                                                            >
+                                                                <Trash2 size={14} />
+                                                            </button>
+                                                        </div>
+                                                    </div>
+
+                                                    {/* Panel plegable de edición limpia (solo cuando se hace clic en Editar) */}
+                                                    {isEditing && (
+                                                        <div style={{
+                                                            padding: '12px 14px 14px 48px',
+                                                            background: '#F8FAFC',
+                                                            borderTop: '1px solid #E2E8F0',
+                                                            display: 'flex',
+                                                            flexDirection: 'column',
+                                                            gap: '8px'
+                                                        }}>
+                                                            <div style={{ display: 'grid', gridTemplateColumns: '90px 1fr 210px 125px', gap: '8px' }}>
+                                                                <input style={{ ...inputStyle, fontWeight: 800, color: COLOR_NAVY }} value={pa.codigo || ''} onChange={e => {
+                                                                    const next = [...draftInforme.plan_accion]; next[idx] = { ...next[idx], codigo: e.target.value }; updateInformeField('plan_accion', next);
+                                                                }} placeholder="PA-01" />
+                                                                <input style={{ ...inputStyle, fontWeight: 700 }} value={pa.accion || ''} onChange={e => {
+                                                                    const next = [...draftInforme.plan_accion]; next[idx] = { ...next[idx], accion: e.target.value }; updateInformeField('plan_accion', next);
+                                                                }} placeholder="Acción / compromiso..." />
+                                                                <input style={inputStyle} value={pa.responsable || ''} onChange={e => {
+                                                                    const next = [...draftInforme.plan_accion]; next[idx] = { ...next[idx], responsable: e.target.value }; updateInformeField('plan_accion', next);
+                                                                }} placeholder="Responsable" />
+                                                                <input style={inputStyle} value={pa.fecha_objetivo || ''} onChange={e => {
+                                                                    const next = [...draftInforme.plan_accion]; next[idx] = { ...next[idx], fecha_objetivo: e.target.value }; updateInformeField('plan_accion', next);
+                                                                }} placeholder="DD/MM/AAAA" />
+                                                            </div>
+                                                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                                                                <textarea rows={2} style={{ ...inputStyle, resize: 'vertical' }} value={pa.avance_mes || ''} onChange={e => {
+                                                                    const next = [...draftInforme.plan_accion]; next[idx] = { ...next[idx], avance_mes: e.target.value }; updateInformeField('plan_accion', next);
+                                                                }} placeholder="Avance registrado en el mes..." />
+                                                                <textarea rows={2} style={{ ...inputStyle, resize: 'vertical' }} value={pa.dificultad || ''} onChange={e => {
+                                                                    const next = [...draftInforme.plan_accion]; next[idx] = { ...next[idx], dificultad: e.target.value }; updateInformeField('plan_accion', next);
+                                                                }} placeholder="Dificultad / desvío observado..." />
+                                                            </div>
+                                                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                                                                <input style={{ ...inputStyle, maxWidth: '420px' }} value={pa.vinculo_bitrix || ''} onChange={e => {
+                                                                    const next = [...draftInforme.plan_accion]; next[idx] = { ...next[idx], vinculo_bitrix: e.target.value }; updateInformeField('plan_accion', next);
+                                                                }} placeholder="URL tarea Bitrix24..." />
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setEditingPaIdx(null)}
+                                                                    style={{
+                                                                        padding: '6px 14px',
+                                                                        borderRadius: '7px',
+                                                                        border: 'none',
+                                                                        background: COLOR_NAVY,
+                                                                        color: '#FFFFFF',
+                                                                        fontSize: '0.75rem',
+                                                                        fontWeight: 700,
+                                                                        cursor: 'pointer'
+                                                                    }}
+                                                                >
+                                                                    Listo
+                                                                </button>
+                                                            </div>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            );
+                                        })}
                                     </div>
                                 </div>
-                            ))}
-                        </div>
+                            );
+                        })()}
                     </CardBlock>
 
                     {/* SECCIÓN 3: OPORTUNIDADES DE MEJORA (OM-*) + SECCIÓN 5: DECISIONES DE DIRECCIÓN */}
