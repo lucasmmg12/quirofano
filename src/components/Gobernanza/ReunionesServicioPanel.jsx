@@ -68,7 +68,8 @@ function StatusBadge({ value }) {
     );
 }
 
-function CardBlock({ title, subtitle, rightNode, children }) {
+function CardBlock({ title, subtitle, rightNode, defaultOpen = false, children }) {
+    const [isOpen, setIsOpen] = useState(defaultOpen);
     return (
         <div style={{
             background: '#FFFFFF',
@@ -80,31 +81,66 @@ function CardBlock({ title, subtitle, rightNode, children }) {
             flexDirection: 'column',
         }}>
             {(title || subtitle || rightNode) && (
-                <div style={{
-                    background: 'linear-gradient(135deg, #003B73 0%, #0B4F8A 100%)',
-                    padding: '13px 20px',
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    flexWrap: 'wrap',
-                    gap: '10px',
-                }}>
-                    <div>
-                        {title && <h4 style={{ margin: 0, fontSize: '0.94rem', fontWeight: 800, color: '#FFFFFF', letterSpacing: '-0.01em' }}>{title}</h4>}
-                        {subtitle && <p style={{ margin: '2px 0 0', fontSize: '0.75rem', color: '#DBEAFE', fontWeight: 500 }}>{subtitle}</p>}
+                <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => setIsOpen(prev => !prev)}
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setIsOpen(prev => !prev); } }}
+                    style={{
+                        background: 'linear-gradient(135deg, #003B73 0%, #0B4F8A 100%)',
+                        padding: '13px 20px',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        flexWrap: 'wrap',
+                        gap: '10px',
+                        cursor: 'pointer',
+                        userSelect: 'none',
+                    }}
+                >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, flex: '1 1 260px' }}>
+                        <span style={{
+                            width: '26px',
+                            height: '26px',
+                            borderRadius: '7px',
+                            background: 'rgba(255, 255, 255, 0.14)',
+                            color: '#FFFFFF',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            flexShrink: 0,
+                        }}>
+                            {isOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                        </span>
+                        <div style={{ minWidth: 0 }}>
+                            {title && <h4 style={{ margin: 0, fontSize: '0.94rem', fontWeight: 800, color: '#FFFFFF', letterSpacing: '-0.01em' }}>{title}</h4>}
+                            {subtitle && <p style={{ margin: '2px 0 0', fontSize: '0.75rem', color: '#DBEAFE', fontWeight: 500 }}>{subtitle}</p>}
+                        </div>
                     </div>
-                    {rightNode && <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>{rightNode}</div>}
+                    {rightNode && (
+                        <div
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                if (!isOpen) setIsOpen(true);
+                            }}
+                            style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}
+                        >
+                            {rightNode}
+                        </div>
+                    )}
                 </div>
             )}
-            <div style={{
-                background: '#FFFFFF',
-                padding: '18px 20px',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '14px',
-            }}>
-                {children}
-            </div>
+            {isOpen && (
+                <div style={{
+                    background: '#FFFFFF',
+                    padding: '18px 20px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '14px',
+                }}>
+                    {children}
+                </div>
+            )}
         </div>
     );
 }
