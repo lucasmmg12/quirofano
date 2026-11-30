@@ -1270,29 +1270,6 @@ export default function ReunionesServicioPanel({ sectorId = 'DXI', addToast }) {
                                     {draftRevision.servicio_nombre || sectorMeta.nombre} — Período: {draftRevision.periodo_evaluado}
                                 </h3>
                             </div>
-                            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                                <button
-                                    type="button"
-                                    onClick={handleSyncRevisionFromInformes}
-                                    style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '7px 12px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.3)', background: 'rgba(255,255,255,0.12)', color: '#FFFFFF', fontSize: '0.75rem', fontWeight: 700, cursor: 'pointer' }}
-                                >
-                                    <RefreshCw size={14} /> Sincronizar con Informes Mensuales
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => exportRevisionDireccionPptx(draftRevision)}
-                                    style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '7px 12px', borderRadius: '8px', border: 'none', background: '#FFFFFF', color: COLOR_NAVY, fontSize: '0.75rem', fontWeight: 800, cursor: 'pointer' }}
-                                >
-                                    <Presentation size={14} /> Descargar PPTX Revisión
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => (editingRevision ? handleSaveRevision() : setEditingRevision(true))}
-                                    style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '7px 13px', borderRadius: '8px', border: 'none', background: editingRevision ? '#10B981' : '#38BDF8', color: editingRevision ? '#FFFFFF' : '#0F172A', fontSize: '0.75rem', fontWeight: 800, cursor: 'pointer' }}
-                                >
-                                    {editingRevision ? <><Save size={14} /> Guardar Revisión</> : <><Edit3 size={14} /> Editar Lectura de Dirección</>}
-                                </button>
-                            </div>
                         </div>
 
                         {editingRevision ? (
