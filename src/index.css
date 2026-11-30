@@ -267,11 +267,8 @@
 /* 2. Notebooks estándar 14"-15" (1200px a 1599px, o FHD 1080p con 125% DPI): Escala Compacta 85% */
 @media screen and (max-width: 1599px) and (min-width: 1025px) {
   :root {
-    --sidebar-width: 224px;
+    --sidebar-width: 220px;
     --app-ui-scale: 0.85;
-  }
-  html {
-    font-size: 14.5px;
   }
   body:not([data-ui-scale="normal"]) {
     zoom: 0.85;
@@ -283,9 +280,6 @@
   :root {
     --sidebar-width: 72px;
     --app-ui-scale: 0.80;
-  }
-  html {
-    font-size: 13.5px;
   }
   body:not([data-ui-scale="normal"]) {
     zoom: 0.80;
@@ -387,16 +381,28 @@ body[data-ui-scale="ultra-compact"] {
 }
 
 html {
-  font-size: 16px;
+  font-size: 14px;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+@media screen and (max-width: 1599px) and (min-width: 1025px) {
+  html {
+    font-size: 13px;
+  }
+}
+
+@media screen and (max-width: 1024px) {
+  html {
+    font-size: 12.5px;
+  }
 }
 
 body {
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   color: var(--neutral-800);
   background-color: var(--neutral-50);
-  line-height: 1.6;
+  line-height: 1.48;
 }
 
 input,
