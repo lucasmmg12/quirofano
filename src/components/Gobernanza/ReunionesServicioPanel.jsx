@@ -170,6 +170,7 @@ export default function ReunionesServicioPanel({ sectorId = 'DXI', addToast }) {
     const [selectedPeriodo, setSelectedPeriodo] = useState('');
     const [draftInforme, setDraftInforme] = useState(null);
     const [editingPaIdx, setEditingPaIdx] = useState(null);
+    const [expandedObjIds, setExpandedObjIds] = useState({});
     const [dirtyInforme, setDirtyInforme] = useState(false);
 
     const [revisiones, setRevisiones] = useState([]);
@@ -1934,60 +1935,96 @@ export default function ReunionesServicioPanel({ sectorId = 'DXI', addToast }) {
                         </div>
                     </div>
 
-                    {/* Tarjetas Accionables de Objetivos (Estética Calidad-QOAG · Paleta Institucional) */}
+                    {/* Tarjetas Accionables de Objetivos (Estética Calidad-QOAG · Colapsadas por defecto) */}
                     {objetivos.map((obj) => {
                         const isEditing = editingObjId === obj.id;
+                        const isExpanded = Boolean(expandedObjIds[obj.id]) || isEditing;
                         const acciones = obj.acciones_principales || [];
                         const completadasCount = acciones.filter(a => a.completada).length;
                         const pct = obj.progreso_pct || 0;
+                        const toggleObj = () => setExpandedObjIds(prev => ({ ...prev, [obj.id]: !prev[obj.id] }));
                         return (
                             <div key={obj.id} style={{
                                 background: '#FFFFFF',
                                 border: '1px solid #E2E8F0',
                                 borderLeft: `4px solid ${COLOR_NAVY}`,
                                 borderRadius: '10px',
-                                padding: '18px 20px',
+                                padding: '16px 20px',
                                 boxShadow: '0 1px 3px rgba(15, 23, 42, 0.04)',
                                 display: 'flex',
                                 flexDirection: 'column',
-                                gap: '14px'
+                                gap: isExpanded ? '14px' : '0px'
                             }}>
-                                {/* Cabecera del Objetivo */}
-                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '16px', flexWrap: 'wrap', paddingBottom: '12px', borderBottom: '1px solid #F1F5F9' }}>
-                                    <div style={{ flex: '1 1 480px', minWidth: 0 }}>
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px', flexWrap: 'wrap' }}>
-                                            <span style={{ padding: '2px 8px', borderRadius: '6px', background: COLOR_NAVY, color: '#FFFFFF', fontSize: '0.7rem', fontWeight: 800, letterSpacing: '0.03em' }}>
-                                                OBJ-0{obj.orden}
-                                            </span>
-                                            <span style={{ padding: '2px 8px', borderRadius: '6px', background: '#EFF6FF', border: '1px solid #BFDBFE', color: COLOR_NAVY, fontSize: '0.7rem', fontWeight: 700 }}>
-                                                {obj.estado || 'En ejecución'}
-                                            </span>
-                                            {obj.plazo && (
-                                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.73rem', fontWeight: 600, color: '#475569' }}>
-                                                    <Calendar size={12} color="#64748B" /> {obj.plazo}
+                                {/* Cabecera del Objetivo (clic para desplegar/colapsar) */}
+                                <div
+                                    role="button"
+                                    tabIndex={0}
+                                    onClick={() => !isEditing && toggleObj()}
+                                    onKeyDown={(e) => { if (!isEditing && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggleObj(); } }}
+                                    style={{
+                                        display: 'flex',
+                                        justifyContent: 'space-between',
+                                        alignItems: 'flex-start',
+                                        gap: '16px',
+                                        flexWrap: 'wrap',
+                                        paddingBottom: isExpanded ? '12px' : '0px',
+                                        borderBottom: isExpanded ? '1px solid #F1F5F9' : 'none',
+                                        cursor: isEditing ? 'default' : 'pointer',
+                                        userSelect: 'none'
+                                    }}
+                                >
+                                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', flex: '1 1 480px', minWidth: 0 }}>
+                                        <span style={{
+                                            width: '26px',
+                                            height: '26px',
+                                            marginTop: '2px',
+                                            borderRadius: '7px',
+                                            background: '#EFF6FF',
+                                            border: '1px solid #BFDBFE',
+                                            color: COLOR_NAVY,
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            flexShrink: 0
+                                        }}>
+                                            {isExpanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                                        </span>
+                                        <div style={{ flex: 1, minWidth: 0 }}>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px', flexWrap: 'wrap' }}>
+                                                <span style={{ padding: '2px 8px', borderRadius: '6px', background: COLOR_NAVY, color: '#FFFFFF', fontSize: '0.7rem', fontWeight: 800, letterSpacing: '0.03em' }}>
+                                                    OBJ-0{obj.orden}
                                                 </span>
-                                            )}
-                                            {obj.responsable && (
-                                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.73rem', color: '#64748B' }}>
-                                                    <Users size={12} color="#64748B" /> {obj.responsable}
+                                                <span style={{ padding: '2px 8px', borderRadius: '6px', background: '#EFF6FF', border: '1px solid #BFDBFE', color: COLOR_NAVY, fontSize: '0.7rem', fontWeight: 700 }}>
+                                                    {obj.estado || 'En ejecución'}
                                                 </span>
+                                                {obj.plazo && (
+                                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.73rem', fontWeight: 600, color: '#475569' }}>
+                                                        <Calendar size={12} color="#64748B" /> {obj.plazo}
+                                                    </span>
+                                                )}
+                                                {obj.responsable && (
+                                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.73rem', color: '#64748B' }}>
+                                                        <Users size={12} color="#64748B" /> {obj.responsable}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            {isEditing ? (
+                                                <input
+                                                    onClick={(e) => e.stopPropagation()}
+                                                    style={{ ...inputStyle, fontWeight: 800, fontSize: '0.94rem' }}
+                                                    value={obj.objetivo || ''}
+                                                    onChange={e => setObjetivos(prev => prev.map(o => (o.id === obj.id ? { ...o, objetivo: e.target.value } : o)))}
+                                                />
+                                            ) : (
+                                                <h4 style={{ margin: 0, fontSize: '1rem', fontWeight: 800, color: '#0F172A', lineHeight: 1.35 }}>
+                                                    {obj.objetivo}
+                                                </h4>
                                             )}
                                         </div>
-                                        {isEditing ? (
-                                            <input
-                                                style={{ ...inputStyle, fontWeight: 800, fontSize: '0.94rem' }}
-                                                value={obj.objetivo || ''}
-                                                onChange={e => setObjetivos(prev => prev.map(o => (o.id === obj.id ? { ...o, objetivo: e.target.value } : o)))}
-                                            />
-                                        ) : (
-                                            <h4 style={{ margin: 0, fontSize: '1rem', fontWeight: 800, color: '#0F172A', lineHeight: 1.35 }}>
-                                                {obj.objetivo}
-                                            </h4>
-                                        )}
                                     </div>
 
                                     {/* Avance Institucional + Acciones */}
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexShrink: 0 }}>
+                                    <div onClick={(e) => e.stopPropagation()} style={{ display: 'flex', alignItems: 'center', gap: '10px', flexShrink: 0 }}>
                                         <div style={{ minWidth: '132px', background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '8px', padding: '6px 10px' }}>
                                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '4px' }}>
                                                 <span style={{ fontSize: '0.67rem', fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Avance</span>
@@ -2008,7 +2045,10 @@ export default function ReunionesServicioPanel({ sectorId = 'DXI', addToast }) {
                                         ) : (
                                             <button
                                                 type="button"
-                                                onClick={() => setEditingObjId(obj.id)}
+                                                onClick={() => {
+                                                    setExpandedObjIds(prev => ({ ...prev, [obj.id]: true }));
+                                                    setEditingObjId(obj.id);
+                                                }}
                                                 style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '7px 11px', borderRadius: '8px', border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#334155', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer' }}
                                             >
                                                 <Edit3 size={13} /> Editar
@@ -2025,8 +2065,8 @@ export default function ReunionesServicioPanel({ sectorId = 'DXI', addToast }) {
                                     </div>
                                 </div>
 
-                                {/* Cuerpo: Edición o Vista 2 Columnas (Ficha Técnica | Plan de Acción) */}
-                                {isEditing ? (
+                                {/* Cuerpo: Edición o Vista 2 Columnas (solo visible cuando está desplegado) */}
+                                {isExpanded && (isEditing ? (
                                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '10px', background: '#F8FAFC', padding: '12px', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
                                         <div>
                                             <label style={{ fontSize: '0.7rem', fontWeight: 700, color: '#475569' }}>Situación de partida / Línea de base</label>
@@ -2163,7 +2203,7 @@ export default function ReunionesServicioPanel({ sectorId = 'DXI', addToast }) {
                                             </div>
                                         </div>
                                     </div>
-                                )}
+                                ))}
                             </div>
                         );
                     })}
