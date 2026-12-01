@@ -213,6 +213,9 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
     // Acordeón de Agentes desplegables
     const [expandedAgents, setExpandedAgents] = useState({});
     const [showAuditGuide, setShowAuditGuide] = useState(false);
+    const [showQualityPanel, setShowQualityPanel] = useState(false);
+    const [expandedQualityCards, setExpandedQualityCards] = useState({});
+    const toggleQualityCard = (key) => setExpandedQualityCards(prev => ({ ...prev, [key]: !prev[key] }));
     // Modo de métrica para el gráfico de torta de asesoras: 'mensajes' | 'conversaciones'
     const [agentPieMetricMode, setAgentPieMetricMode] = useState('mensajes');
     // Estado para el Análisis Estratégico de Turnos SALUS (DxI, Chequeo, Prevenir, Kinesiología)
@@ -5020,20 +5023,26 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
             {/* ═════════════════════════════════════════════════════════════════ */}
             <div style={{
                 background: '#FFFFFF', borderRadius: '14px', border: '1px solid #E2E8F0',
-                padding: '22px', boxShadow: '0 1px 4px rgba(0,0,0,0.02)', display: 'flex', flexDirection: 'column', gap: '20px'
+                padding: showQualityPanel ? '20px 22px' : '14px 20px', boxShadow: '0 1px 4px rgba(0,0,0,0.02)', display: 'flex', flexDirection: 'column', gap: showQualityPanel ? '18px' : '0px'
             }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+                <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => setShowQualityPanel(prev => !prev)}
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setShowQualityPanel(prev => !prev); } }}
+                    style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', cursor: 'pointer', userSelect: 'none' }}
+                >
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                         <div style={{
-                            width: '38px', height: '38px', borderRadius: '10px',
+                            width: '36px', height: '36px', borderRadius: '10px',
                             background: 'linear-gradient(135deg, #0284C7 0%, #0369A1 100%)',
                             color: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center',
                             boxShadow: '0 2px 8px rgba(2, 132, 199, 0.25)'
                         }}>
-                            <ShieldCheck size={22} />
+                            <ShieldCheck size={20} />
                         </div>
                         <div>
-                            <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: '#0F2942' }}>
+                            <h3 style={{ margin: 0, fontSize: '1.02rem', fontWeight: 800, color: '#0F2942' }}>
                                 Panel Clínico de Tiempos & Calidad de Atención al Paciente
                             </h3>
                             <p style={{ margin: '2px 0 0', fontSize: '0.74rem', color: '#64748B' }}>
@@ -5042,174 +5051,235 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                         </div>
                     </div>
 
-                    <div style={{
-                        display: 'flex', alignItems: 'center', gap: '8px',
-                        padding: '8px 14px', borderRadius: '10px',
-                        background: metrics.slaStats?.cumplimientoPct >= 85 ? '#F0FDF4' : '#FFFBEB',
-                        border: `1px solid ${metrics.slaStats?.cumplimientoPct >= 85 ? '#86EFAC' : '#FDE68A'}`
-                    }}>
-                        {metrics.slaStats?.cumplimientoPct >= 85 ? (
-                            <CheckCircle2 size={16} color="#059669" />
-                        ) : (
-                            <AlertTriangle size={16} color="#D97706" />
-                        )}
-                        <span style={{ fontSize: '0.8rem', fontWeight: 800, color: metrics.slaStats?.cumplimientoPct >= 85 ? '#166534' : '#92400E' }}>
-                            {metrics.slaStats?.cumplimientoPct || 0}% Cumplimiento General de SLA
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                        <div style={{
+                            display: 'flex', alignItems: 'center', gap: '8px',
+                            padding: '6px 12px', borderRadius: '10px',
+                            background: metrics.slaStats?.cumplimientoPct >= 85 ? '#F0FDF4' : '#FFFBEB',
+                            border: `1px solid ${metrics.slaStats?.cumplimientoPct >= 85 ? '#86EFAC' : '#FDE68A'}`
+                        }}>
+                            {metrics.slaStats?.cumplimientoPct >= 85 ? (
+                                <CheckCircle2 size={15} color="#059669" />
+                            ) : (
+                                <AlertTriangle size={15} color="#D97706" />
+                            )}
+                            <span style={{ fontSize: '0.78rem', fontWeight: 800, color: metrics.slaStats?.cumplimientoPct >= 85 ? '#166534' : '#92400E' }}>
+                                {metrics.slaStats?.cumplimientoPct || 0}% Cumplimiento General de SLA
+                            </span>
+                        </div>
+                        <span style={{
+                            width: '28px', height: '28px', borderRadius: '8px',
+                            background: '#F1F5F9', color: '#475569',
+                            display: 'inline-flex', alignItems: 'center', justifyContent: 'center'
+                        }}>
+                            {showQualityPanel ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
                         </span>
                     </div>
                 </div>
 
-                {/* ── CUADRÍCULA DE 4 TARJETAS PRINCIPALES DE CALIDAD AL PACIENTE ── */}
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '14px' }}>
+                {showQualityPanel && (
+                <>
+                {/* ── CUADRÍCULA DE 5 INDICADORES DE CALIDAD (CADA UNO COLAPSADO POR DEFECTO) ── */}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px', alignItems: 'start' }}>
                     
                     {/* 1. TIEMPO DE ESPERA EN COLA (QUEUE WAIT TIME) */}
-                    <div style={{
-                        background: '#FFFFFF', borderRadius: '12px', padding: '16px 18px',
-                        border: '1.5px solid #BAE6FD', display: 'flex', flexDirection: 'column', gap: '8px',
-                        boxShadow: '0 2px 6px rgba(2, 132, 199, 0.05)'
-                    }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => toggleQualityCard('queue')}
+                        style={{
+                            background: '#FFFFFF', borderRadius: '12px', padding: '14px 16px',
+                            border: '1.5px solid #BAE6FD', display: 'flex', flexDirection: 'column', gap: '8px',
+                            boxShadow: '0 2px 6px rgba(2, 132, 199, 0.05)', cursor: 'pointer', userSelect: 'none'
+                        }}
+                    >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
                             <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#0369A1', textTransform: 'uppercase', letterSpacing: '0.3px' }}>
                                 Espera en Cola (Cola a Asesora)
                             </span>
-                            <div style={{ width: '28px', height: '28px', borderRadius: '7px', background: '#F0F9FF', color: '#0284C7', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                <Clock size={16} />
-                            </div>
+                            <span style={{ color: '#0284C7', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                <Clock size={15} />
+                                {expandedQualityCards.queue ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                            </span>
                         </div>
                         <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px' }}>
-                            <div style={{ fontSize: '2rem', fontWeight: 900, color: '#0F2942' }}>
+                            <div style={{ fontSize: '1.75rem', fontWeight: 900, color: '#0F2942' }}>
                                 {loading ? '...' : (metrics.patientQuality?.queueWaitAvgMin === 0 ? '< 1 min' : `${metrics.patientQuality?.queueWaitAvgMin} min`)}
                             </div>
                             <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#0284C7' }}>
                                 Promedio
                             </span>
                         </div>
-                        <div style={{ fontSize: '0.72rem', color: '#475569', background: '#F8FAFC', padding: '4px 8px', borderRadius: '6px', border: '1px solid #E2E8F0' }}>
-                            Mediana: <strong>{metrics.patientQuality?.queueWaitMedianMin || 0} min</strong> • {metrics.patientQuality?.queueWaitUnder5mPct || 0}% en &lt; 5 min
-                        </div>
-                        <div style={{ fontSize: '0.68rem', color: '#64748B' }}>
-                            Desde que el paciente pide atención hasta que una asesora toma el chat
-                        </div>
+                        {expandedQualityCards.queue && (
+                            <>
+                                <div style={{ fontSize: '0.72rem', color: '#475569', background: '#F8FAFC', padding: '4px 8px', borderRadius: '6px', border: '1px solid #E2E8F0' }}>
+                                    Mediana: <strong>{metrics.patientQuality?.queueWaitMedianMin || 0} min</strong> • {metrics.patientQuality?.queueWaitUnder5mPct || 0}% en &lt; 5 min
+                                </div>
+                                <div style={{ fontSize: '0.68rem', color: '#64748B' }}>
+                                    Desde que el paciente pide atención hasta que una asesora toma el chat
+                                </div>
+                            </>
+                        )}
                     </div>
 
                     {/* 2. TIEMPO HASTA 1ER CONTACTO CON LA ASESORA (AGENT FRT) */}
-                    <div style={{
-                        background: '#FFFFFF', borderRadius: '12px', padding: '16px 18px',
-                        border: '1.5px solid #A7F3D0', display: 'flex', flexDirection: 'column', gap: '8px',
-                        boxShadow: '0 2px 6px rgba(5, 150, 105, 0.05)'
-                    }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => toggleQualityCard('frt')}
+                        style={{
+                            background: '#FFFFFF', borderRadius: '12px', padding: '14px 16px',
+                            border: '1.5px solid #A7F3D0', display: 'flex', flexDirection: 'column', gap: '8px',
+                            boxShadow: '0 2px 6px rgba(5, 150, 105, 0.05)', cursor: 'pointer', userSelect: 'none'
+                        }}
+                    >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
                             <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#065F46', textTransform: 'uppercase', letterSpacing: '0.3px' }}>
                                 1er Contacto con Asesora (FRT)
                             </span>
-                            <div style={{ width: '28px', height: '28px', borderRadius: '7px', background: '#ECFDF5', color: '#059669', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                <UserCheck size={16} />
-                            </div>
+                            <span style={{ color: '#059669', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                <UserCheck size={15} />
+                                {expandedQualityCards.frt ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                            </span>
                         </div>
                         <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px' }}>
-                            <div style={{ fontSize: '2rem', fontWeight: 900, color: '#0F2942' }}>
+                            <div style={{ fontSize: '1.75rem', fontWeight: 900, color: '#0F2942' }}>
                                 {loading ? '...' : (metrics.patientQuality?.agentFRTAvgMin === 0 ? '< 1 min' : `${metrics.patientQuality?.agentFRTAvgMin} min`)}
                             </div>
                             <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#059669' }}>
                                 Promedio
                             </span>
                         </div>
-                        <div style={{ fontSize: '0.72rem', color: '#166534', background: '#F0FDF4', padding: '4px 8px', borderRadius: '6px', border: '1px solid #BBF7D0' }}>
-                            Mediana: <strong>{metrics.patientQuality?.agentFRTMedianMin || 0} min</strong> • {metrics.patientQuality?.agentFRTUnder3mPct || 0}% en &lt; 3 min
-                        </div>
-                        <div style={{ fontSize: '0.68rem', color: '#64748B' }}>
-                            Tiempo de respuesta de la operadora tras auto-asignarse la ficha
-                        </div>
+                        {expandedQualityCards.frt && (
+                            <>
+                                <div style={{ fontSize: '0.72rem', color: '#166534', background: '#F0FDF4', padding: '4px 8px', borderRadius: '6px', border: '1px solid #BBF7D0' }}>
+                                    Mediana: <strong>{metrics.patientQuality?.agentFRTMedianMin || 0} min</strong> • {metrics.patientQuality?.agentFRTUnder3mPct || 0}% en &lt; 3 min
+                                </div>
+                                <div style={{ fontSize: '0.68rem', color: '#64748B' }}>
+                                    Tiempo de respuesta de la operadora tras auto-asignarse la ficha
+                                </div>
+                            </>
+                        )}
                     </div>
 
                     {/* 3. TIEMPO PROMEDIO DE RESOLUCIÓN POR CHAT (AHT - HANDLE TIME) */}
-                    <div style={{
-                        background: '#FFFFFF', borderRadius: '12px', padding: '16px 18px',
-                        border: '1.5px solid #DDD6FE', display: 'flex', flexDirection: 'column', gap: '8px',
-                        boxShadow: '0 2px 6px rgba(139, 92, 246, 0.05)'
-                    }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => toggleQualityCard('aht')}
+                        style={{
+                            background: '#FFFFFF', borderRadius: '12px', padding: '14px 16px',
+                            border: '1.5px solid #DDD6FE', display: 'flex', flexDirection: 'column', gap: '8px',
+                            boxShadow: '0 2px 6px rgba(139, 92, 246, 0.05)', cursor: 'pointer', userSelect: 'none'
+                        }}
+                    >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
                             <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#5B21B6', textTransform: 'uppercase', letterSpacing: '0.3px' }}>
                                 Resolución Neta (AHT Operativo)
                             </span>
-                            <div style={{ width: '28px', height: '28px', borderRadius: '7px', background: '#F5F3FF', color: '#8B5CF6', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                <CheckSquare size={16} />
-                            </div>
+                            <span style={{ color: '#8B5CF6', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                <CheckSquare size={15} />
+                                {expandedQualityCards.aht ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                            </span>
                         </div>
                         <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px' }}>
-                            <div style={{ fontSize: '2rem', fontWeight: 900, color: '#0F2942' }}>
+                            <div style={{ fontSize: '1.75rem', fontWeight: 900, color: '#0F2942' }}>
                                 {loading ? '...' : (metrics.patientQuality?.handleTimeAvgMin === 0 ? '< 5 min' : `${metrics.patientQuality?.handleTimeAvgMin} min`)}
                             </div>
                             <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#8B5CF6' }}>
                                 Promedio
                             </span>
                         </div>
-                        <div style={{ fontSize: '0.72rem', color: '#5B21B6', background: '#F5F3FF', padding: '4px 8px', borderRadius: '6px', border: '1px solid #DDD6FE' }}>
-                            Mediana: <strong>{metrics.patientQuality?.handleTimeMedianMin || 0} min</strong> • {metrics.patientQuality?.totalHandleCases || 0} casos analizados
-                        </div>
-                        <div style={{ fontSize: '0.68rem', color: '#64748B' }}>
-                            Específicamente entre que lo agarra el agente y lo finaliza
-                        </div>
+                        {expandedQualityCards.aht && (
+                            <>
+                                <div style={{ fontSize: '0.72rem', color: '#5B21B6', background: '#F5F3FF', padding: '4px 8px', borderRadius: '6px', border: '1px solid #DDD6FE' }}>
+                                    Mediana: <strong>{metrics.patientQuality?.handleTimeMedianMin || 0} min</strong> • {metrics.patientQuality?.totalHandleCases || 0} casos analizados
+                                </div>
+                                <div style={{ fontSize: '0.68rem', color: '#64748B' }}>
+                                    Específicamente entre que lo agarra el agente y lo finaliza
+                                </div>
+                            </>
+                        )}
                     </div>
 
                     {/* 4. CALIDAD, RETENCIÓN & FCR */}
-                    <div style={{
-                        background: '#FFFFFF', borderRadius: '12px', padding: '16px 18px',
-                        border: '1.5px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: '8px',
-                        boxShadow: '0 2px 6px rgba(0,0,0,0.02)'
-                    }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => toggleQualityCard('fcr')}
+                        style={{
+                            background: '#FFFFFF', borderRadius: '12px', padding: '14px 16px',
+                            border: '1.5px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: '8px',
+                            boxShadow: '0 2px 6px rgba(0,0,0,0.02)', cursor: 'pointer', userSelect: 'none'
+                        }}
+                    >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
                             <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.3px' }}>
                                 Resolución 1er Contacto (FCR)
                             </span>
-                            <div style={{ width: '28px', height: '28px', borderRadius: '7px', background: '#F8FAFC', color: '#0284C7', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                <Target size={16} />
-                            </div>
+                            <span style={{ color: '#0284C7', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                <Target size={15} />
+                                {expandedQualityCards.fcr ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                            </span>
                         </div>
                         <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px' }}>
-                            <div style={{ fontSize: '2rem', fontWeight: 900, color: '#059669' }}>
+                            <div style={{ fontSize: '1.75rem', fontWeight: 900, color: '#059669' }}>
                                 {loading ? '...' : `${metrics.patientQuality?.fcrPct || 100}%`}
                             </div>
                             <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#059669' }}>
                                 Éxito FCR
                             </span>
                         </div>
-                        <div style={{ fontSize: '0.72rem', color: '#475569', background: '#F8FAFC', padding: '4px 8px', borderRadius: '6px', border: '1px solid #E2E8F0' }}>
-                            Abandono en Cola: <strong style={{ color: (metrics.patientQuality?.abandonmentRate || 0) > 8 ? '#DC2626' : '#059669' }}>{metrics.patientQuality?.abandonmentRate || 0}%</strong> ({metrics.patientQuality?.totalAbandoned || 0} casos)
-                        </div>
-                        <div style={{ fontSize: '0.68rem', color: '#64748B' }}>
-                            Pacientes cuya consulta fue resuelta sin reingreso en 24 hs
-                        </div>
+                        {expandedQualityCards.fcr && (
+                            <>
+                                <div style={{ fontSize: '0.72rem', color: '#475569', background: '#F8FAFC', padding: '4px 8px', borderRadius: '6px', border: '1px solid #E2E8F0' }}>
+                                    Abandono en Cola: <strong style={{ color: (metrics.patientQuality?.abandonmentRate || 0) > 8 ? '#DC2626' : '#059669' }}>{metrics.patientQuality?.abandonmentRate || 0}%</strong> ({metrics.patientQuality?.totalAbandoned || 0} casos)
+                                </div>
+                                <div style={{ fontSize: '0.68rem', color: '#64748B' }}>
+                                    Pacientes cuya consulta fue resuelta sin reingreso en 24 hs
+                                </div>
+                            </>
+                        )}
                     </div>
 
                     {/* 5. ARCHIVADOS POR INACTIVIDAD (+24H SIN RESPUESTA) */}
-                    <div style={{
-                        background: '#FFFFFF', borderRadius: '12px', padding: '16px 18px',
-                        border: '1.5px solid #CBD5E1', display: 'flex', flexDirection: 'column', gap: '8px',
-                        boxShadow: '0 2px 6px rgba(100, 116, 139, 0.05)'
-                    }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => toggleQualityCard('archived')}
+                        style={{
+                            background: '#FFFFFF', borderRadius: '12px', padding: '14px 16px',
+                            border: '1.5px solid #CBD5E1', display: 'flex', flexDirection: 'column', gap: '8px',
+                            boxShadow: '0 2px 6px rgba(100, 116, 139, 0.05)', cursor: 'pointer', userSelect: 'none'
+                        }}
+                    >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
                             <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.3px' }}>
                                 Archivados +24h (Inactivos)
                             </span>
-                            <div style={{ width: '28px', height: '28px', borderRadius: '7px', background: '#F1F5F9', color: '#475569', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                <Clock size={16} />
-                            </div>
+                            <span style={{ color: '#475569', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                <Clock size={15} />
+                                {expandedQualityCards.archived ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                            </span>
                         </div>
                         <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px' }}>
-                            <div style={{ fontSize: '2rem', fontWeight: 900, color: '#0F2942' }}>
+                            <div style={{ fontSize: '1.75rem', fontWeight: 900, color: '#0F2942' }}>
                                 {loading ? '...' : (metrics.patientQuality?.archivedOver24hCount || 0)}
                             </div>
                             <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#64748B' }}>
                                 Casos (+24h)
                             </span>
                         </div>
-                        <div style={{ fontSize: '0.72rem', color: '#475569', background: '#F8FAFC', padding: '4px 8px', borderRadius: '6px', border: '1px solid #E2E8F0' }}>
-                            Representa el <strong>{metrics.patientQuality?.archivedOver24hPct || 0}%</strong> de todas las finalizaciones
-                        </div>
-                        <div style={{ fontSize: '0.68rem', color: '#64748B' }}>
-                            Conversaciones archivadas porque el paciente no volvió a responder y Meta expiró la ventana
-                        </div>
+                        {expandedQualityCards.archived && (
+                            <>
+                                <div style={{ fontSize: '0.72rem', color: '#475569', background: '#F8FAFC', padding: '4px 8px', borderRadius: '6px', border: '1px solid #E2E8F0' }}>
+                                    Representa el <strong>{metrics.patientQuality?.archivedOver24hPct || 0}%</strong> de todas las finalizaciones
+                                </div>
+                                <div style={{ fontSize: '0.68rem', color: '#64748B' }}>
+                                    Conversaciones archivadas porque el paciente no volvió a responder y Meta expiró la ventana
+                                </div>
+                            </>
+                        )}
                     </div>
 
                 </div>
@@ -6002,7 +6072,8 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                         </div>
                     </div>
                 </div>
-
+                </>
+                )}
 
             </div>
 
