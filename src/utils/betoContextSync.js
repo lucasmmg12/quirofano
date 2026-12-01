@@ -108,11 +108,11 @@ export function buildUnifiedBetoContext(activeModule = 'global') {
             ],
             catalogoServiciosGobernanza,
             rendicionGobiernoSanJuan: {
-                expediente: RENDICION_GOBIERNO_DATA.expediente,
-                proyecto: RENDICION_GOBIERNO_DATA.proyecto,
-                presupuestoTotal: RENDICION_GOBIERNO_DATA.resumenFinanciero.totalProyecto,
-                aporteAgenciaANR: RENDICION_GOBIERNO_DATA.resumenFinanciero.aporteAgenciaANR,
-                contraparteSanatorio: RENDICION_GOBIERNO_DATA.resumenFinanciero.aporteContraparte
+                programa: RENDICION_GOBIERNO_DATA?.programa || 'Programa de Fortalecimiento de la Economía del Conocimiento',
+                organismo: RENDICION_GOBIERNO_DATA?.organismoContralor || 'Gobierno de San Juan',
+                presupuestoTotal: RENDICION_GOBIERNO_DATA?.resumenFinanciero?.totalProyecto || '$ 25.565.000,00 ARS',
+                aporteAgenciaANR: RENDICION_GOBIERNO_DATA?.resumenFinanciero?.aporteAgenciaANR || '$ 18.000.000,00 ARS',
+                contraparteSanatorio: RENDICION_GOBIERNO_DATA?.resumenFinanciero?.aporteContraparte || '$ 7.565.000,00 ARS'
             }
         }
     };
