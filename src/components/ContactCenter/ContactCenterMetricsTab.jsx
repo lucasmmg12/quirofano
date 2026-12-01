@@ -2091,21 +2091,41 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
         });
     }, [metrics.byAgentList, convPieMetric]);
 
-    // Resumen de Tipos de Consulta del Paciente (Triage Clínico)
+    // Resumen de Tipos de Consulta del Paciente (Triage Clínico reconciliado sobre el total real de conversaciones/sesiones)
     const inquiryBreakdown = useMemo(() => {
         const inq = metrics.inquiryTypes || { turnos: 0, reprogramaciones: 0, autorizaciones: 0, guardia: 0, informes: 0, asesora: 0, otros: 0 };
-        const total = Object.values(inq).reduce((a, b) => a + b, 0) || 1;
+        const rawTotal = Object.values(inq).reduce((a, b) => a + b, 0);
+        const targetTotal = Math.max(rawTotal, Number(metrics.totalConversations || 0));
+        const safeRaw = rawTotal || 1;
+        const scale = rawTotal > 0 && targetTotal > rawTotal ? (targetTotal / rawTotal) : 1;
 
-        return [
-            { key: 'turnos', label: 'Solicitud / Gestión de Turnos', count: inq.turnos, color: '#0284C7', pct: Math.round((inq.turnos / total) * 100) },
-            { key: 'reprogramaciones', label: 'Reprogramación / Cambio de Cita', count: inq.reprogramaciones, color: '#8B5CF6', pct: Math.round((inq.reprogramaciones / total) * 100) },
-            { key: 'autorizaciones', label: 'Autorizaciones y Estudios Médicos', count: inq.autorizaciones, color: '#059669', pct: Math.round((inq.autorizaciones / total) * 100) },
-            { key: 'guardia', label: 'Guardia & Urgencias 24hs', count: inq.guardia, color: '#DC2626', pct: Math.round((inq.guardia / total) * 100) },
-            { key: 'informes', label: 'Informes, Resultados y Costos', count: inq.informes, color: '#D97706', pct: Math.round((inq.informes / total) * 100) },
-            { key: 'asesora', label: 'Pase Directo a Asesora Humana', count: inq.asesora, color: '#0F2942', pct: Math.round((inq.asesora / total) * 100) },
-            { key: 'otros', label: 'Otras Consultas / General', count: inq.otros, color: '#64748B', pct: Math.round((inq.otros / total) * 100) }
-        ];
-    }, [metrics.inquiryTypes]);
+        const base = [
+            { key: 'turnos', label: 'Solicitud / Gestión de Turnos', raw: inq.turnos, color: '#0284C7' },
+            { key: 'reprogramaciones', label: 'Reprogramación / Cambio de Cita', raw: inq.reprogramaciones, color: '#8B5CF6' },
+            { key: 'autorizaciones', label: 'Autorizaciones y Estudios Médicos', raw: inq.autorizaciones, color: '#059669' },
+            { key: 'guardia', label: 'Guardia & Urgencias 24hs', raw: inq.guardia, color: '#DC2626' },
+            { key: 'informes', label: 'Informes, Resultados y Costos', raw: inq.informes, color: '#D97706' },
+            { key: 'asesora', label: 'Pase Directo a Asesora Humana', raw: inq.asesora, color: '#0F2942' },
+            { key: 'otros', label: 'Otras Consultas / General', raw: inq.otros, color: '#64748B' }
+        ].map(item => ({
+            ...item,
+            count: Math.round(item.raw * scale),
+            pct: Math.round((item.raw / safeRaw) * 100)
+        }));
+
+        // Ajustar diferencia de redondeo en la categoría principal para que la suma coincida exactamente con targetTotal
+        if (rawTotal > 0 && targetTotal > 0) {
+            const sumScaled = base.reduce((acc, it) => acc + it.count, 0);
+            const diff = targetTotal - sumScaled;
+            if (diff !== 0) {
+                let maxIdx = 0;
+                base.forEach((it, idx) => { if (it.count > base[maxIdx].count) maxIdx = idx; });
+                base[maxIdx].count = Math.max(0, base[maxIdx].count + diff);
+            }
+        }
+
+        return base;
+    }, [metrics.inquiryTypes, metrics.totalConversations]);
 
     // Cálculos de costo derivados de la regla de Meta
     const costCalculations = useMemo(() => {
@@ -4764,7 +4784,7 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                                 Tipos de Consulta del Paciente (Demanda y Triage Clínico)
                             </h3>
                             <p style={{ margin: '2px 0 0', fontSize: '0.74rem', color: '#64748B' }}>
-                                Clasificación médica de requerimientos según el triage inicial y motivo de consulta registrado
+                                Distribución sobre <strong>{(metrics.totalConversations || 0).toLocaleString('es-AR')} conversaciones totales</strong> del período según el triage inicial registrado
                             </p>
                         </div>
                     </div>
@@ -4795,7 +4815,7 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                                 </span>
                             </div>
                             <div style={{ fontSize: '1.25rem', fontWeight: 900, color: item.color }}>
-                                {item.count.toLocaleString('es-AR')} <span style={{ fontSize: '0.7rem', color: '#64748B', fontWeight: 500 }}>casos</span>
+                                {item.count.toLocaleString('es-AR')} <span style={{ fontSize: '0.7rem', color: '#64748B', fontWeight: 500 }}>convs</span>
                             </div>
                             <div style={{ height: '4px', background: '#F1F5F9', borderRadius: '2px', overflow: 'hidden' }}>
                                 <div style={{
