@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { 
     Search, Plus, QrCode, Wrench, Shield, CheckCircle, AlertTriangle, 
-    X, AlertCircle, RefreshCw, Upload, Image as ImageIcon, MapPin, Pencil, History, Clock, Filter
+    X, AlertCircle, RefreshCw, Upload, Image as ImageIcon, MapPin, Pencil, History, Clock, Filter,
+    FileText, Download, ExternalLink, ZoomIn, ZoomOut, RotateCw
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { fetchSedes, fetchEquipos, crearEquipo, actualizarEquipo, registrarIntervencion, fetchIntervenciones } from '../services/activosService';
@@ -752,9 +753,19 @@ function QRModal({ equipo, onClose }) {
 // ---------------------------
 // Modal Historial de Equipo
 // ---------------------------
+function detectAttachmentKind(url = '') {
+    const clean = String(url).split('?')[0].split('#')[0].toLowerCase();
+    if (/\.(jpg|jpeg|png|gif|webp|bmp|svg)$/.test(clean)) return 'image';
+    if (/\.pdf$/.test(clean)) return 'pdf';
+    return 'iframe';
+}
+
 function HistorialModal({ equipo, onClose }) {
     const [historial, setHistorial] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [activeAttachment, setActiveAttachment] = useState(null); // { url, title, subtitle, kind }
+    const [imgZoom, setImgZoom] = useState(1);
+    const [imgRotate, setImgRotate] = useState(0);
 
     useEffect(() => {
         const fetchHistory = async () => {
@@ -770,15 +781,45 @@ function HistorialModal({ equipo, onClose }) {
         fetchHistory();
     }, [equipo.id]);
 
+    useEffect(() => {
+        const onKeyDown = (e) => {
+            if (e.key === 'Escape') {
+                if (activeAttachment) setActiveAttachment(null);
+                else onClose?.();
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [activeAttachment, onClose]);
+
+    const openAttachmentViewer = (item) => {
+        const fechaStr = item.fecha_intervencion
+            ? new Date(item.fecha_intervencion + 'T00:00:00').toLocaleDateString('es-AR')
+            : '';
+        setImgZoom(1);
+        setImgRotate(0);
+        setActiveAttachment({
+            url: item.doc_url,
+            title: `${item.tipo_tarea || 'Registro Adjunto'} · ${equipo.nombre}`,
+            subtitle: [fechaStr, item.responsable ? `Técnico: ${item.responsable}` : null, item.notas || null]
+                .filter(Boolean)
+                .join(' · '),
+            kind: detectAttachmentKind(item.doc_url)
+        });
+    };
+
     return (
-        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <div style={{ background: 'white', borderRadius: '16px', width: '90%', maxWidth: '600px', maxHeight: '90vh', display: 'flex', flexDirection: 'column', padding: '24px', boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)' }} className="animate-fade-in">
+        <div
+            onClick={(e) => { if (e.target === e.currentTarget) onClose?.(); }}
+            style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(15,23,42,0.52)', backdropFilter: 'blur(2px)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}
+        >
+            <div style={{ background: 'white', borderRadius: '16px', width: '92%', maxWidth: '640px', maxHeight: '90vh', display: 'flex', flexDirection: 'column', padding: '24px', boxShadow: '0 20px 25px -5px rgba(0,0,0,0.14)' }} className="animate-fade-in">
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
                     <div>
-                        <h3 style={{ margin: 0, fontSize: '1.2rem', color: '#1e293b' }}>Historial del Equipo</h3>
-                        <p style={{ margin: 0, fontSize: '0.9rem', color: '#64748b' }}>{equipo.nombre} ({equipo.marca})</p>
+                        <h3 style={{ margin: 0, fontSize: '1.2rem', color: '#0D3B66', fontWeight: 800 }}>Historial del Equipo</h3>
+                        <p style={{ margin: '2px 0 0', fontSize: '0.88rem', color: '#64748b' }}>{equipo.nombre} ({equipo.marca})</p>
                     </div>
-                    <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b' }}><X size={20} /></button>
+                    <button onClick={onClose} style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', width: '32px', height: '32px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: '#64748b' }}><X size={18} /></button>
                 </div>
                 
                 <div style={{ flex: 1, overflowY: 'auto', paddingRight: '4px' }}>
@@ -790,30 +831,172 @@ function HistorialModal({ equipo, onClose }) {
                         </div>
                     ) : (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                            {historial.map(item => (
-                                <div key={item.id} style={{ border: '1px solid #e2e8f0', borderRadius: '8px', padding: '16px', background: 'white' }}>
-                                    <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '8px', gap: '8px' }}>
-                                        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
-                                            <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#0ea5e9', background: '#e0f2fe', padding: '4px 8px', borderRadius: '4px' }}>{item.tipo_tarea}</span>
-                                            <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#64748b' }}>{new Date(item.fecha_intervencion + 'T00:00:00').toLocaleDateString('es-AR')}</span>
+                            {historial.map(item => {
+                                const isPdf = detectAttachmentKind(item.doc_url) === 'pdf';
+                                return (
+                                    <div key={item.id} style={{ border: '1px solid #e2e8f0', borderRadius: '10px', padding: '16px', background: 'white' }}>
+                                        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '8px', gap: '8px' }}>
+                                            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
+                                                <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#0284c7', background: '#e0f2fe', padding: '4px 9px', borderRadius: '6px' }}>{item.tipo_tarea}</span>
+                                                <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#64748b' }}>{new Date(item.fecha_intervencion + 'T00:00:00').toLocaleDateString('es-AR')}</span>
+                                            </div>
+                                            {item.estado_post && (
+                                                <span style={{ fontSize: '0.75rem', fontWeight: 600, color: '#475569', background: '#f1f5f9', padding: '4px 8px', borderRadius: '6px' }}>Estado: {item.estado_post}</span>
+                                            )}
                                         </div>
-                                        {item.estado_post && (
-                                            <span style={{ fontSize: '0.75rem', fontWeight: 600, color: '#475569', background: '#f1f5f9', padding: '4px 8px', borderRadius: '4px' }}>Estado: {item.estado_post}</span>
+                                        <p style={{ margin: '0 0 8px', fontSize: '0.9rem', color: '#1e293b' }}><strong>Técnico:</strong> {item.responsable}</p>
+                                        {item.notas && <p style={{ margin: '0 0 12px', fontSize: '0.9rem', color: '#475569', background: '#f8fafc', padding: '8px 10px', borderRadius: '6px' }}>{item.notas}</p>}
+                                        {item.doc_url && (
+                                            <button
+                                                type="button"
+                                                onClick={() => openAttachmentViewer(item)}
+                                                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.84rem', color: '#0D3B66', fontWeight: 700, border: '1px solid #bae6fd', padding: '7px 13px', borderRadius: '8px', background: '#f0f9ff', cursor: 'pointer', transition: 'all 0.15s' }}
+                                            >
+                                                {isPdf ? <FileText size={14} color="#0284c7" /> : <ImageIcon size={14} color="#0284c7" />}
+                                                Ver Registro Adjunto
+                                            </button>
                                         )}
                                     </div>
-                                    <p style={{ margin: '0 0 8px', fontSize: '0.9rem', color: '#1e293b' }}><strong>Técnico:</strong> {item.responsable}</p>
-                                    {item.notas && <p style={{ margin: '0 0 12px', fontSize: '0.9rem', color: '#475569', background: '#f8fafc', padding: '8px', borderRadius: '6px' }}>{item.notas}</p>}
-                                    {item.doc_url && (
-                                        <a href={item.doc_url} target="_blank" rel="noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem', color: '#2563eb', textDecoration: 'none', fontWeight: 600, border: '1px solid #bfdbfe', padding: '6px 12px', borderRadius: '6px', background: '#eff6ff' }}>
-                                            <ImageIcon size={14} /> Ver Registro Adjunto
-                                        </a>
-                                    )}
-                                </div>
-                            ))}
+                                );
+                            })}
                         </div>
                     )}
                 </div>
             </div>
+
+            {/* VISOR INTEGRADO DE ARCHIVOS ADJUNTOS (PDF / IMAGEN) */}
+            {activeAttachment && (
+                <div
+                    onClick={(e) => { if (e.target === e.currentTarget) setActiveAttachment(null); }}
+                    style={{ position: 'fixed', inset: 0, background: 'rgba(10, 25, 47, 0.78)', backdropFilter: 'blur(4px)', zIndex: 10010, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '18px' }}
+                >
+                    <div
+                        style={{
+                            background: '#ffffff',
+                            borderRadius: '14px',
+                            width: '96%',
+                            maxWidth: '1080px',
+                            height: '90vh',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            overflow: 'hidden',
+                            boxShadow: '0 25px 60px rgba(0, 0, 0, 0.35)'
+                        }}
+                    >
+                        {/* Header del Visor */}
+                        <div style={{
+                            background: '#0D3B66',
+                            color: '#ffffff',
+                            padding: '12px 18px',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: '12px',
+                            flexWrap: 'wrap'
+                        }}>
+                            <div style={{ minWidth: 0, flex: 1 }}>
+                                <div style={{ fontSize: '0.95rem', fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                    {activeAttachment.title}
+                                </div>
+                                {activeAttachment.subtitle && (
+                                    <div style={{ fontSize: '0.75rem', color: '#bae6fd', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', marginTop: '2px' }}>
+                                        {activeAttachment.subtitle}
+                                    </div>
+                                )}
+                            </div>
+
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                {activeAttachment.kind === 'image' && (
+                                    <>
+                                        <button
+                                            type="button"
+                                            onClick={() => setImgZoom(z => Math.max(0.5, Number((z - 0.25).toFixed(2))))}
+                                            title="Alejar"
+                                            style={{ background: 'rgba(255,255,255,0.12)', border: '1px solid rgba(255,255,255,0.2)', color: '#fff', borderRadius: '7px', padding: '6px 8px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}
+                                        >
+                                            <ZoomOut size={15} />
+                                        </button>
+                                        <span style={{ fontSize: '0.75rem', fontWeight: 700, minWidth: '42px', textAlign: 'center', color: '#e0f2fe' }}>
+                                            {Math.round(imgZoom * 100)}%
+                                        </span>
+                                        <button
+                                            type="button"
+                                            onClick={() => setImgZoom(z => Math.min(3, Number((z + 0.25).toFixed(2))))}
+                                            title="Acercar"
+                                            style={{ background: 'rgba(255,255,255,0.12)', border: '1px solid rgba(255,255,255,0.2)', color: '#fff', borderRadius: '7px', padding: '6px 8px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}
+                                        >
+                                            <ZoomIn size={15} />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setImgRotate(r => (r + 90) % 360)}
+                                            title="Rotar 90°"
+                                            style={{ background: 'rgba(255,255,255,0.12)', border: '1px solid rgba(255,255,255,0.2)', color: '#fff', borderRadius: '7px', padding: '6px 8px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}
+                                        >
+                                            <RotateCw size={15} />
+                                        </button>
+                                    </>
+                                )}
+                                <a
+                                    href={activeAttachment.url}
+                                    download
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    title="Descargar archivo"
+                                    style={{ background: 'rgba(255,255,255,0.12)', border: '1px solid rgba(255,255,255,0.2)', color: '#fff', borderRadius: '7px', padding: '6px 10px', textDecoration: 'none', fontSize: '0.76rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+                                >
+                                    <Download size={14} /> Descargar
+                                </a>
+                                <a
+                                    href={activeAttachment.url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    title="Abrir en nueva pestaña"
+                                    style={{ background: 'rgba(255,255,255,0.12)', border: '1px solid rgba(255,255,255,0.2)', color: '#fff', borderRadius: '7px', padding: '6px 8px', textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}
+                                >
+                                    <ExternalLink size={14} />
+                                </a>
+                                <button
+                                    type="button"
+                                    onClick={() => setActiveAttachment(null)}
+                                    title="Cerrar visor (Esc)"
+                                    style={{ background: '#dc2626', border: 'none', color: '#fff', borderRadius: '7px', padding: '6px 9px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', marginLeft: '4px' }}
+                                >
+                                    <X size={16} />
+                                </button>
+                            </div>
+                        </div>
+
+                        {/* Cuerpo del Visor */}
+                        <div style={{ flex: 1, background: '#f1f5f9', overflow: 'auto', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative' }}>
+                            {activeAttachment.kind === 'image' ? (
+                                <div style={{ padding: '20px', display: 'flex', alignItems: 'center', justifyContent: 'center', minWidth: '100%', minHeight: '100%' }}>
+                                    <img
+                                        src={activeAttachment.url}
+                                        alt={activeAttachment.title}
+                                        style={{
+                                            maxWidth: imgZoom === 1 ? '100%' : 'none',
+                                            maxHeight: imgZoom === 1 ? 'calc(90vh - 96px)' : 'none',
+                                            transform: `scale(${imgZoom}) rotate(${imgRotate}deg)`,
+                                            transformOrigin: 'center center',
+                                            transition: 'transform 0.15s ease',
+                                            borderRadius: '8px',
+                                            boxShadow: '0 8px 24px rgba(15,23,42,0.18)',
+                                            background: '#fff'
+                                        }}
+                                    />
+                                </div>
+                            ) : (
+                                <iframe
+                                    src={activeAttachment.url}
+                                    title={activeAttachment.title}
+                                    style={{ width: '100%', height: '100%', border: 'none', background: '#fff' }}
+                                />
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }
