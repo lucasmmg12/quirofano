@@ -38,6 +38,47 @@ function formatHora(rawHora) {
     return String(rawHora).slice(0, 5);
 }
 
+function hhmmToMin(hhmm) {
+    if (!hhmm) return 0;
+    const [h, m] = String(hhmm).split(':').map(Number);
+    return (Number.isFinite(h) ? h : 0) * 60 + (Number.isFinite(m) ? m : 0);
+}
+
+function minToHhmm(totalMin) {
+    const h = Math.floor(totalMin / 60);
+    const m = totalMin % 60;
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+/**
+ * Devuelve DiaSetmana al estilo SALUS (1=Lunes ... 7=Domingo) a partir de YYYY-MM-DD
+ */
+function getSalusDiaSetmana(fechaIso) {
+    const [y, m, d] = String(fechaIso).split('-').map(Number);
+    const jsDay = new Date(Date.UTC(y, m - 1, d)).getUTCDay(); // 0=Dom, 1=Lun ... 6=Sab
+    return jsDay === 0 ? 7 : jsDay;
+}
+
+/**
+ * Agrupa intervalos abiertos separados por <= 30 min para mostrar una franja legible al paciente
+ * (ej. bloques de 10m separados por 10m -> "12:50 a 15:40 hs"), manteniendo turnos mañana/tarde separados.
+ */
+function formatOpenIntervalsReadable(intervals) {
+    if (!intervals || intervals.length === 0) return null;
+    const sorted = [...intervals].sort((a, b) => a[0] - b[0]);
+    const merged = [sorted[0].slice()];
+    for (let i = 1; i < sorted.length; i++) {
+        const prev = merged[merged.length - 1];
+        const curr = sorted[i];
+        if (curr[0] - prev[1] <= 30) {
+            prev[1] = Math.max(prev[1], curr[1]);
+        } else {
+            merged.push(curr.slice());
+        }
+    }
+    return merged.map(([s, e]) => `${minToHhmm(s)} a ${minToHhmm(e)} hs`).join(' y ');
+}
+
 function generateTurnoId(origen, dni, fecha, hora, medico, agenda) {
     const raw = `${origen}_${dni}_${fecha}_${hora}_${medico || ''}_${agenda || ''}`;
     return crypto.createHash('md5').update(raw).digest('hex');
@@ -94,25 +135,211 @@ export async function syncTurnosActivos(pool, supabase) {
     try {
         const todayIso = new Date().toISOString().split('T')[0];
 
-        // 0. MAPA MAESTRO DE CENTROS PROPIETARIOS POR AGENDA (100% de exactitud en SALUS)
+        // 0. MAPA MAESTRO DE CENTROS, HORARIOS, RESTRICCIONES E HISTÓRICO REAL (DOBLE VALIDACIÓN DE SOBRETURNOS)
         const agendaCentroById = new Map();
         const agendaCentroByName = new Map();
+        const agendaIdByName = new Map();
+        const agendaHoursById = new Map(); // idAgenda -> { startMin, endMin }
+        const restriccionesByAgendaDia = new Map(); // `${idAgenda}_${diaSetmana}` -> [{ fechaIni, fechaFin, idIntervalo, orden, startMin, endMin }]
+        const histRealByAgendaDia = new Map(); // `${idAgenda}_${diaSetmana}` -> { days: Set, mins: number[] }
+        const forzadaKeys = new Set(); // `${idAgenda}_${fechaIso}_${horaStr}`
+
         try {
-            const agRes = await pool.request().query(`
-                SELECT a.id AS IdAgenda, LTRIM(RTRIM(a.Nombre)) AS NombreAgenda, dc.Centro_Alias AS CentroAlias
-                FROM dbo.Agendas a
-                INNER JOIN dbo.VLISE_DatosCentros dc ON dc.Centro_id = a.IdCentroPropietario
-            `);
+            const [agRes, restRes, histRes, forzRes] = await Promise.all([
+                pool.request().query(`
+                    SELECT
+                        a.id AS IdAgenda,
+                        LTRIM(RTRIM(a.Nombre)) AS NombreAgenda,
+                        CONVERT(VARCHAR(5), a.HoraInicio, 108) AS HoraInicio,
+                        CONVERT(VARCHAR(5), a.HoraFinal, 108) AS HoraFinal,
+                        dc.Centro_Alias AS CentroAlias
+                    FROM dbo.Agendas a
+                    LEFT JOIN dbo.VLISE_DatosCentros dc ON dc.Centro_id = a.IdCentroPropietario
+                    WHERE a.Activo = 1
+                `),
+                pool.request().query(`
+                    SELECT
+                        ri.IdAgenda,
+                        ri.Id AS IdIntervalo,
+                        ISNULL(ri.orden, 0) AS orden,
+                        CONVERT(VARCHAR(10), ri.FechaInicio, 120) AS FechaInicio,
+                        CONVERT(VARCHAR(10), ri.FechaFin, 120) AS FechaFin,
+                        ra.DiaSetmana,
+                        CONVERT(VARCHAR(5), ra.HoraInici, 108) AS HoraInici,
+                        CONVERT(VARCHAR(5), ra.HoraFi, 108) AS HoraFi
+                    FROM dbo.RestriccionesAgendas ra
+                    INNER JOIN dbo.RestriccionesIntervalo ri ON ri.Id = ra.IdIntervalo
+                    INNER JOIN dbo.Agendas a ON a.id = ri.IdAgenda AND a.Activo = 1
+                    WHERE ra.Habilitat = 0
+                      AND ISNULL(ra.TipoDeRestriccion, 0) = 0
+                      AND (ri.FechaFin IS NULL OR ri.FechaFin >= CONVERT(VARCHAR(8), GETDATE(), 112))
+                    ORDER BY ri.IdAgenda, ra.DiaSetmana, ISNULL(ri.orden, 0) DESC, ri.Id DESC, ra.HoraInici
+                `),
+                pool.request().query(`
+                    SELECT
+                        v.idAgenda AS IdAgenda,
+                        CONVERT(VARCHAR(10), v.Data, 120) AS Fecha,
+                        CONVERT(VARCHAR(5), v.HoraIniciReal, 108) AS RealHora
+                    FROM dbo.Visitas v
+                    WHERE v.Data >= DATEADD(day, -60, CAST(GETDATE() AS DATE))
+                      AND v.Data < CAST(GETDATE() AS DATE)
+                      AND v.HoraIniciReal IS NOT NULL
+                      AND v.idAgenda IS NOT NULL
+                `),
+                pool.request().query(`
+                    SELECT
+                        v.idAgenda AS IdAgenda,
+                        CONVERT(VARCHAR(10), v.Data, 120) AS Fecha,
+                        CONVERT(VARCHAR(5), v.HoraInici, 108) AS HoraIni
+                    FROM dbo.Visitas v
+                    WHERE v.Data >= CAST(GETDATE() AS DATE)
+                      AND v.Forzada = 1
+                      AND v.idAgenda IS NOT NULL
+                `)
+            ]);
+
             for (const row of (agRes.recordset || [])) {
-                if (row.IdAgenda && row.CentroAlias) {
-                    agendaCentroById.set(Number(row.IdAgenda), String(row.CentroAlias).trim());
+                const idAg = Number(row.IdAgenda);
+                const normName = String(row.NombreAgenda || '').trim().toUpperCase();
+                if (idAg && normName) {
+                    agendaIdByName.set(normName, idAg);
+                    agendaHoursById.set(idAg, {
+                        startMin: hhmmToMin(row.HoraInicio || '08:00'),
+                        endMin: hhmmToMin(row.HoraFinal || '22:00')
+                    });
                 }
-                if (row.NombreAgenda && row.CentroAlias) {
-                    agendaCentroByName.set(String(row.NombreAgenda).trim().toUpperCase(), String(row.CentroAlias).trim());
+                if (idAg && row.CentroAlias) {
+                    agendaCentroById.set(idAg, String(row.CentroAlias).trim());
+                }
+                if (normName && row.CentroAlias) {
+                    agendaCentroByName.set(normName, String(row.CentroAlias).trim());
+                }
+            }
+
+            for (const r of (restRes.recordset || [])) {
+                const key = `${r.IdAgenda}_${r.DiaSetmana}`;
+                if (!restriccionesByAgendaDia.has(key)) restriccionesByAgendaDia.set(key, []);
+                restriccionesByAgendaDia.get(key).push({
+                    idIntervalo: r.IdIntervalo,
+                    orden: r.orden,
+                    fechaIni: r.FechaInicio || '2000-01-01',
+                    fechaFin: r.FechaFin || '2099-12-31',
+                    startMin: hhmmToMin(r.HoraInici),
+                    endMin: hhmmToMin(r.HoraFi)
+                });
+            }
+
+            for (const r of (histRes.recordset || [])) {
+                if (!r.Fecha || !r.RealHora) continue;
+                const diaSetmana = getSalusDiaSetmana(r.Fecha);
+                const key = `${r.IdAgenda}_${diaSetmana}`;
+                if (!histRealByAgendaDia.has(key)) histRealByAgendaDia.set(key, { days: new Set(), mins: [] });
+                const h = histRealByAgendaDia.get(key);
+                h.days.add(r.Fecha);
+                h.mins.push(hhmmToMin(r.RealHora));
+            }
+
+            for (const r of (forzRes.recordset || [])) {
+                if (r.IdAgenda && r.Fecha && r.HoraIni) {
+                    forzadaKeys.add(`${r.IdAgenda}_${r.Fecha}_${r.HoraIni}`);
                 }
             }
         } catch (agMapErr) {
-            console.warn('⚠️ [SYNC-TURNOS] No se pudo cargar mapa de Centros por Agenda:', agMapErr.message);
+            console.warn('⚠️ [SYNC-TURNOS] No se pudo cargar mapa de Centros/Horarios/Restricciones:', agMapErr.message);
+        }
+
+        /**
+         * Evalúa con DOBLE VALIDACIÓN si un turno es sobreturno y cuál es el horario real de atención del profesional:
+         * 1. Marca explícita: Visitas.Forzada = 1 o palabra "SOBRETURNO" en motivo.
+         * 2. Doble validación automática (0 falsos positivos):
+         *    a) La agenda tiene franja abierta ese día (Habilitat=0 no cubre todo el día) y no es Guardia.
+         *    b) El turno cae en franja cerrada (Habilitat=0) en RestriccionesAgendas vigente para esa fecha.
+         *    c) El histórico real de consultorio (HoraIniciReal, últimos 60 días, >=5 atenciones en >=2 fechas del mismo día de semana)
+         *       confirma que >=80% de las atenciones reales ocurren dentro de la franja abierta y <5% (<=1 caso) cerca de la hora del turno.
+         */
+        function evaluateSobreturno({ idAgenda, agendaNombre, fechaStr, horaStr, motivo }) {
+            const normAg = String(agendaNombre || '').trim().toUpperCase();
+            if (!normAg || normAg.includes('GUARDIA')) {
+                return { es_sobreturno: false, horario_atencion_real: null };
+            }
+            const resolvedId = idAgenda || agendaIdByName.get(normAg);
+            if (!resolvedId) {
+                const explicitOnly = /sobreturno/i.test(String(motivo || ''));
+                return { es_sobreturno: explicitOnly, horario_atencion_real: null };
+            }
+
+            const diaSetmana = getSalusDiaSetmana(fechaStr);
+            const key = `${resolvedId}_${diaSetmana}`;
+            const agHours = agendaHoursById.get(resolvedId);
+            const allRests = restriccionesByAgendaDia.get(key) || [];
+
+            // Filtrar restricciones vigentes para fechaStr y tomar el intervalo prioritario (mayor orden / id)
+            const activeRests = allRests.filter(r => r.fechaIni <= fechaStr && r.fechaFin >= fechaStr);
+            let openIntervals = null;
+            if (agHours && activeRests.length > 0) {
+                const winningIntervalo = activeRests[0].idIntervalo;
+                const closed = activeRests
+                    .filter(r => r.idIntervalo === winningIntervalo)
+                    .map(r => [r.startMin, r.endMin])
+                    .sort((a, b) => a[0] - b[0]);
+
+                let open = [[agHours.startMin, agHours.endMin]];
+                for (const [cs, ce] of closed) {
+                    const next = [];
+                    for (const [os, oe] of open) {
+                        if (ce <= os || cs >= oe) {
+                            next.push([os, oe]);
+                        } else {
+                            if (cs > os) next.push([os, cs]);
+                            if (ce < oe) next.push([ce, oe]);
+                        }
+                    }
+                    open = next;
+                }
+                openIntervals = open;
+            }
+
+            const isExplicit = forzadaKeys.has(`${resolvedId}_${fechaStr}_${horaStr}`) || /sobreturno/i.test(String(motivo || ''));
+            const hist = histRealByAgendaDia.get(key);
+            const hasReliableHist = Boolean(hist && hist.days.size >= 2 && hist.mins.length >= 5);
+
+            // Si hay marca explícita en SALUS
+            if (isExplicit) {
+                let horarioReal = null;
+                if (openIntervals && openIntervals.length > 0) {
+                    horarioReal = formatOpenIntervalsReadable(openIntervals);
+                } else if (hasReliableHist) {
+                    const sortedMins = [...hist.mins].sort((a, b) => a - b);
+                    horarioReal = `${minToHhmm(sortedMins[0])} a ${minToHhmm(sortedMins[sortedMins.length - 1])} hs`;
+                }
+                return { es_sobreturno: true, horario_atencion_real: horarioReal };
+            }
+
+            // Doble validación automática
+            if (!openIntervals || openIntervals.length === 0 || !hasReliableHist) {
+                return { es_sobreturno: false, horario_atencion_real: null };
+            }
+
+            const tMin = hhmmToMin(horaStr);
+            const insideOpen = openIntervals.some(([os, oe]) => tMin >= os && tMin < oe);
+            if (insideOpen) {
+                return { es_sobreturno: false, horario_atencion_real: null };
+            }
+
+            const inOpenRealCount = hist.mins.filter(m => openIntervals.some(([os, oe]) => m >= os - 30 && m <= oe + 45)).length;
+            const pctInOpen = inOpenRealCount / hist.mins.length;
+
+            const nearVisitHourCount = hist.mins.filter(m => m >= tMin - 30 && m <= tMin + 45).length;
+            const pctNearVisit = nearVisitHourCount / hist.mins.length;
+
+            if (pctInOpen >= 0.80 && pctNearVisit < 0.05 && nearVisitHourCount <= 1) {
+                return {
+                    es_sobreturno: true,
+                    horario_atencion_real: formatOpenIntervalsReadable(openIntervals)
+                };
+            }
+
+            return { es_sobreturno: false, horario_atencion_real: null };
         }
 
         // 1. EXTRAER DE SALUS: Visitas con ASISTENCIA IS NULL y FECHA >= HOY
@@ -166,6 +393,14 @@ export async function syncTurnosActivos(pool, supabase) {
             const agenda = (r.AgendaNombre || r['TIPO AGENDA'] || '').trim();
             const id = generateTurnoId('salus', dni, fechaStr, horaStr, medico, agenda);
 
+            const sobreturnoInfo = evaluateSobreturno({
+                idAgenda: null,
+                agendaNombre: r.AgendaNombre,
+                fechaStr,
+                horaStr,
+                motivo: r.MOTIVO
+            });
+
             turnosMap.set(id, {
                 id,
                 dni,
@@ -189,6 +424,8 @@ export async function syncTurnosActivos(pool, supabase) {
                 tipo_agenda: r['TIPO AGENDA'] ? String(r['TIPO AGENDA']).trim() : null,
                 origen: 'salus_visita',
                 asistencia: null,
+                es_sobreturno: sobreturnoInfo.es_sobreturno,
+                horario_atencion_real: sobreturnoInfo.horario_atencion_real,
                 updated_at: new Date().toISOString()
             });
         }
@@ -271,6 +508,8 @@ export async function syncTurnosActivos(pool, supabase) {
                     tipo_agenda: agenda,
                     origen: 'turno_online',
                     asistencia: null,
+                    es_sobreturno: false,
+                    horario_atencion_real: null,
                     updated_at: new Date().toISOString()
                 });
                 onlineAdded++;
@@ -329,6 +568,8 @@ export async function syncTurnosActivos(pool, supabase) {
                                 tipo_agenda: subTurno.agenda || to.agenda_nombre || 'Online',
                                 origen: 'turno_online',
                                 asistencia: null,
+                                es_sobreturno: false,
+                                horario_atencion_real: null,
                                 updated_at: new Date().toISOString()
                             });
                         }

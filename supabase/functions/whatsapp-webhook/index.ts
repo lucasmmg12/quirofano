@@ -2610,11 +2610,22 @@ function formatTurnosActivosReply(turnos: any[], pacienteNombre?: string, isOthe
         : `¡Hola *${firstName}*! 🏥 Encontramos tu próxima cita agendada en *Sanatorio Argentino*:\n\n`;
 
     const turnosAMostrar = turnos.slice(0, 5);
+    let tieneAlgunSobreturno = false;
     for (let i = 0; i < turnosAMostrar.length; i++) {
         const t = turnosAMostrar[i];
         const num = turnosAMostrar.length > 1 ? `*Turno ${i + 1}:*\n` : '';
         reply += `${num}📅 *Fecha:* ${formatFechaAmigable(t.fecha)}\n`;
-        reply += `⏰ *Horario:* ${t.hora} hs\n`;
+        if (t.es_sobreturno) {
+            tieneAlgunSobreturno = true;
+            reply += `⚠️ *Modalidad:* *SOBRETURNO* _(registrado en agenda a las ${t.hora} hs)_\n`;
+            if (t.horario_atencion_real) {
+                reply += `⏰ *Horario real de atención del profesional:* *${t.horario_atencion_real}*\n`;
+            } else {
+                reply += `⏰ *Horario de referencia:* ${t.hora} hs\n`;
+            }
+        } else {
+            reply += `⏰ *Horario:* ${t.hora} hs\n`;
+        }
         if (t.tipo_visita && t.tipo_visita !== 'Turno Web Online') {
             reply += `🔬 *Estudio / Consulta:* ${t.tipo_visita}\n`;
             if (t.especialidad && t.especialidad !== 'Consulta Médica' && !t.tipo_visita.toLowerCase().includes(t.especialidad.toLowerCase())) {
@@ -2633,7 +2644,11 @@ function formatTurnosActivosReply(turnos: any[], pacienteNombre?: string, isOthe
         reply += `\n`;
     }
 
-    reply += `ℹ️ *Recomendación:* Recordar presentarse 15 minutos antes con el DNI físico y credencial de la cobertura médica.\n\n`;
+    if (tieneAlgunSobreturno) {
+        reply += `ℹ️ *Importante (Sobreturno):* Al tratarse de un *sobreturno*, debés presentarte dentro del *horario real de atención del profesional* indicado arriba (no en el horario de carga de agenda), con DNI físico y credencial de tu cobertura médica.\n\n`;
+    } else {
+        reply += `ℹ️ *Recomendación:* Recordar presentarse 15 minutos antes con el DNI físico y credencial de la cobertura médica.\n\n`;
+    }
     reply += `¿Cómo deseás continuar?\n` +
         `1️⃣ *Asistencia confirmada / Todo claro* (Finalizar consulta) ✅\n` +
         `2️⃣ *Reprogramar o cancelar turno* 🔄\n` +
