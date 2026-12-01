@@ -1050,9 +1050,48 @@ function detectAttachmentKind(url = '') {
     return 'iframe';
 }
 
+function getTaskStyle(tipo = '') {
+    const t = String(tipo).toLowerCase();
+    if (t.includes('correctiv') || t.includes('reparac') || t.includes('falla')) {
+        return { color: '#B45309', bg: '#FFFBEB', border: '#FDE68A', dot: '#D97706' };
+    }
+    if (t.includes('calibrac')) {
+        return { color: '#6D28D9', bg: '#F5F3FF', border: '#DDD6FE', dot: '#7C3AED' };
+    }
+    if (t.includes('auditor') || t.includes('inspecc')) {
+        return { color: '#047857', bg: '#ECFDF5', border: '#A7F3D0', dot: '#059669' };
+    }
+    return { color: '#0369A1', bg: '#E0F2FE', border: '#BAE6FD', dot: '#0284C7' };
+}
+
+function getEstadoBadgeStyle(estado = '') {
+    const e = String(estado).toLowerCase();
+    if (e.includes('operativo')) {
+        return { color: '#047857', bg: '#ECFDF5', border: '#A7F3D0', dot: '#059669' };
+    }
+    if (e.includes('revis')) {
+        return { color: '#B45309', bg: '#FFFBEB', border: '#FDE68A', dot: '#D97706' };
+    }
+    if (e.includes('fuera') || e.includes('taller') || e.includes('baja')) {
+        return { color: '#B91C1C', bg: '#FEF2F2', border: '#FECACA', dot: '#DC2626' };
+    }
+    return { color: '#475569', bg: '#F1F5F9', border: '#CBD5E1', dot: '#64748B' };
+}
+
+function formatFechaCorta(dateStr) {
+    if (!dateStr) return 'Sin fecha';
+    try {
+        const d = new Date(dateStr.length === 10 ? `${dateStr}T00:00:00` : dateStr);
+        return d.toLocaleDateString('es-AR', { day: '2-digit', month: 'short', year: 'numeric' });
+    } catch {
+        return dateStr;
+    }
+}
+
 function HistorialModal({ equipo, onClose }) {
     const [historial, setHistorial] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [filterTipo, setFilterTipo] = useState('TODOS');
     const [activeAttachment, setActiveAttachment] = useState(null); // { url, title, subtitle, kind }
     const [imgZoom, setImgZoom] = useState(1);
     const [imgRotate, setImgRotate] = useState(0);
@@ -1082,10 +1121,24 @@ function HistorialModal({ equipo, onClose }) {
         return () => window.removeEventListener('keydown', onKeyDown);
     }, [activeAttachment, onClose]);
 
+    const tiposDisponibles = useMemo(() => {
+        const set = new Set();
+        historial.forEach(item => { if (item.tipo_tarea) set.add(item.tipo_tarea); });
+        return Array.from(set);
+    }, [historial]);
+
+    const filteredHistorial = useMemo(() => {
+        if (filterTipo === 'TODOS') return historial;
+        return historial.filter(item => item.tipo_tarea === filterTipo);
+    }, [historial, filterTipo]);
+
+    const adjuntosCount = useMemo(
+        () => historial.filter(i => Boolean(i.doc_url)).length,
+        [historial]
+    );
+
     const openAttachmentViewer = (item) => {
-        const fechaStr = item.fecha_intervencion
-            ? new Date(item.fecha_intervencion + 'T00:00:00').toLocaleDateString('es-AR')
-            : '';
+        const fechaStr = formatFechaCorta(item.fecha_intervencion);
         setImgZoom(1);
         setImgRotate(0);
         setActiveAttachment({
@@ -1098,59 +1151,324 @@ function HistorialModal({ equipo, onClose }) {
         });
     };
 
+    const eqEstadoStyle = getEstadoBadgeStyle(equipo.estado_operativo);
+
     return (
         <div
             onClick={(e) => { if (e.target === e.currentTarget) onClose?.(); }}
-            style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(15,23,42,0.52)', backdropFilter: 'blur(2px)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}
+            style={{
+                position: 'fixed', inset: 0,
+                background: 'rgba(15, 23, 42, 0.56)',
+                backdropFilter: 'blur(3px)',
+                zIndex: 9999,
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                padding: '16px'
+            }}
         >
-            <div style={{ background: 'white', borderRadius: '16px', width: '92%', maxWidth: '640px', maxHeight: '90vh', display: 'flex', flexDirection: 'column', padding: '24px', boxShadow: '0 20px 25px -5px rgba(0,0,0,0.14)' }} className="animate-fade-in">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-                    <div>
-                        <h3 style={{ margin: 0, fontSize: '1.2rem', color: '#0D3B66', fontWeight: 800 }}>Historial del Equipo</h3>
-                        <p style={{ margin: '2px 0 0', fontSize: '0.88rem', color: '#64748b' }}>{equipo.nombre} ({equipo.marca})</p>
+            <div
+                style={{
+                    background: '#FFFFFF',
+                    borderRadius: '16px',
+                    width: '94%',
+                    maxWidth: '720px',
+                    maxHeight: '90vh',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    overflow: 'hidden',
+                    boxShadow: '0 24px 55px -12px rgba(13, 59, 102, 0.30)',
+                    border: '1px solid #E2E8F0'
+                }}
+                className="animate-fade-in"
+            >
+                {/* Header Institucional */}
+                <div style={{
+                    background: 'linear-gradient(135deg, #0D3B66 0%, #155E95 100%)',
+                    color: '#FFFFFF',
+                    padding: '18px 22px',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: '12px'
+                }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+                        <div style={{
+                            width: '40px', height: '40px', borderRadius: '10px',
+                            background: 'rgba(255,255,255,0.14)',
+                            border: '1px solid rgba(255,255,255,0.22)',
+                            display: 'flex', alignItems: 'center', justifyContent: 'center',
+                            flexShrink: 0
+                        }}>
+                            <History size={20} />
+                        </div>
+                        <div style={{ minWidth: 0 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                <h3 style={{ margin: 0, fontSize: '1.08rem', fontWeight: 800, letterSpacing: '-0.2px' }}>
+                                    Historial del Equipo
+                                </h3>
+                                {equipo.estado_operativo && (
+                                    <span style={{
+                                        display: 'inline-flex', alignItems: 'center', gap: '5px',
+                                        fontSize: '0.68rem', fontWeight: 800,
+                                        background: eqEstadoStyle.bg, color: eqEstadoStyle.color,
+                                        border: `1px solid ${eqEstadoStyle.border}`,
+                                        padding: '2px 8px', borderRadius: '999px'
+                                    }}>
+                                        <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: eqEstadoStyle.dot }} />
+                                        {equipo.estado_operativo}
+                                    </span>
+                                )}
+                            </div>
+                            <p style={{ margin: '2px 0 0', fontSize: '0.78rem', color: '#BAE6FD', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                {equipo.nombre}{equipo.marca ? ` · ${equipo.marca}` : ''}{equipo.modelo ? ` (${equipo.modelo})` : ''}
+                            </p>
+                        </div>
                     </div>
-                    <button onClick={onClose} style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', width: '32px', height: '32px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: '#64748b' }}><X size={18} /></button>
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        title="Cerrar (Esc)"
+                        style={{
+                            background: 'rgba(255,255,255,0.12)',
+                            border: '1px solid rgba(255,255,255,0.2)',
+                            borderRadius: '8px',
+                            width: '32px', height: '32px',
+                            display: 'flex', alignItems: 'center', justifyContent: 'center',
+                            cursor: 'pointer', color: '#FFFFFF', flexShrink: 0
+                        }}
+                    >
+                        <X size={17} />
+                    </button>
                 </div>
-                
-                <div style={{ flex: 1, overflowY: 'auto', paddingRight: '4px' }}>
+
+                {/* Banda de Resumen Ejecutivo + Filtros por Tipo */}
+                <div style={{
+                    background: '#F8FAFC',
+                    borderBottom: '1px solid #E2E8F0',
+                    padding: '12px 22px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '10px'
+                }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px' }}>
+                        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '9px', padding: '8px 10px' }}>
+                            <div style={{ fontSize: '0.64rem', fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Intervenciones</div>
+                            <div style={{ fontSize: '0.98rem', fontWeight: 900, color: '#0D3B66', marginTop: '2px' }}>{historial.length}</div>
+                        </div>
+                        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '9px', padding: '8px 10px' }}>
+                            <div style={{ fontSize: '0.64rem', fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Último Registro</div>
+                            <div style={{ fontSize: '0.8rem', fontWeight: 800, color: '#0F172A', marginTop: '3px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                {historial[0]?.fecha_intervencion ? formatFechaCorta(historial[0].fecha_intervencion) : '—'}
+                            </div>
+                        </div>
+                        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '9px', padding: '8px 10px' }}>
+                            <div style={{ fontSize: '0.64rem', fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Adjuntos</div>
+                            <div style={{ fontSize: '0.98rem', fontWeight: 900, color: '#0284C7', marginTop: '2px' }}>{adjuntosCount}</div>
+                        </div>
+                        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '9px', padding: '8px 10px' }}>
+                            <div style={{ fontSize: '0.64rem', fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Próx. Preventivo</div>
+                            <div style={{ fontSize: '0.8rem', fontWeight: 800, color: equipo.proximo_mantenimiento ? '#059669' : '#64748B', marginTop: '3px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                {equipo.proximo_mantenimiento ? formatFechaCorta(equipo.proximo_mantenimiento) : 'Sin programar'}
+                            </div>
+                        </div>
+                    </div>
+
+                    {tiposDisponibles.length > 1 && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                            <button
+                                type="button"
+                                onClick={() => setFilterTipo('TODOS')}
+                                style={{
+                                    border: filterTipo === 'TODOS' ? '1px solid #0D3B66' : '1px solid #CBD5E1',
+                                    background: filterTipo === 'TODOS' ? '#0D3B66' : '#FFFFFF',
+                                    color: filterTipo === 'TODOS' ? '#FFFFFF' : '#475569',
+                                    fontSize: '0.72rem', fontWeight: 700,
+                                    padding: '4px 10px', borderRadius: '999px', cursor: 'pointer'
+                                }}
+                            >
+                                Todos ({historial.length})
+                            </button>
+                            {tiposDisponibles.map(tipo => {
+                                const active = filterTipo === tipo;
+                                const st = getTaskStyle(tipo);
+                                const count = historial.filter(i => i.tipo_tarea === tipo).length;
+                                return (
+                                    <button
+                                        key={tipo}
+                                        type="button"
+                                        onClick={() => setFilterTipo(tipo)}
+                                        style={{
+                                            border: active ? `1px solid ${st.dot}` : '1px solid #CBD5E1',
+                                            background: active ? st.bg : '#FFFFFF',
+                                            color: active ? st.color : '#475569',
+                                            fontSize: '0.72rem', fontWeight: 700,
+                                            padding: '4px 10px', borderRadius: '999px', cursor: 'pointer',
+                                            display: 'inline-flex', alignItems: 'center', gap: '5px'
+                                        }}
+                                    >
+                                        <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: st.dot }} />
+                                        {tipo} ({count})
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    )}
+                </div>
+
+                {/* Cuerpo: Timeline Clínica Vertical */}
+                <div style={{ flex: 1, overflowY: 'auto', padding: '18px 22px', background: '#FFFFFF' }}>
                     {loading ? (
-                        <div style={{ textAlign: 'center', padding: '40px', color: '#64748b' }}>Cargando historial...</div>
-                    ) : historial.length === 0 ? (
-                        <div style={{ textAlign: 'center', padding: '40px', background: '#f8fafc', borderRadius: '8px', border: '1px dashed #cbd5e1' }}>
-                            <p style={{ margin: 0, color: '#64748b' }}>No hay registros de mantenimiento para este equipo.</p>
+                        <div style={{ textAlign: 'center', padding: '44px', color: '#64748b', fontSize: '0.88rem' }}>Cargando historial del equipo...</div>
+                    ) : filteredHistorial.length === 0 ? (
+                        <div style={{ textAlign: 'center', padding: '44px', background: '#f8fafc', borderRadius: '12px', border: '1px dashed #cbd5e1' }}>
+                            <p style={{ margin: 0, color: '#64748b', fontSize: '0.88rem' }}>No hay registros de mantenimiento para mostrar.</p>
                         </div>
                     ) : (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                            {historial.map(item => {
+                        <div style={{ position: 'relative', paddingLeft: '22px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                            {/* Línea vertical de timeline */}
+                            <div style={{
+                                position: 'absolute', left: '7px', top: '12px', bottom: '12px',
+                                width: '2px', background: '#E2E8F0', borderRadius: '2px'
+                            }} />
+
+                            {filteredHistorial.map((item, idx) => {
                                 const isPdf = detectAttachmentKind(item.doc_url) === 'pdf';
+                                const taskSt = getTaskStyle(item.tipo_tarea);
+                                const estSt = getEstadoBadgeStyle(item.estado_post);
                                 return (
-                                    <div key={item.id} style={{ border: '1px solid #e2e8f0', borderRadius: '10px', padding: '16px', background: 'white' }}>
-                                        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '8px', gap: '8px' }}>
-                                            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
-                                                <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#0284c7', background: '#e0f2fe', padding: '4px 9px', borderRadius: '6px' }}>{item.tipo_tarea}</span>
-                                                <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#64748b' }}>{new Date(item.fecha_intervencion + 'T00:00:00').toLocaleDateString('es-AR')}</span>
+                                    <div key={item.id} style={{ position: 'relative' }}>
+                                        {/* Nodo de la timeline */}
+                                        <span style={{
+                                            position: 'absolute', left: '-20px', top: '16px',
+                                            width: '12px', height: '12px', borderRadius: '50%',
+                                            background: taskSt.dot,
+                                            border: '2.5px solid #FFFFFF',
+                                            boxShadow: `0 0 0 2px ${taskSt.border}`
+                                        }} />
+
+                                        <div style={{
+                                            border: '1px solid #E2E8F0',
+                                            borderRadius: '12px',
+                                            padding: '14px 16px',
+                                            background: '#FFFFFF',
+                                            boxShadow: '0 1px 3px rgba(15,23,42,0.03)'
+                                        }}>
+                                            {/* Fila superior: Tipo + Fecha + Estado post */}
+                                            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
+                                                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
+                                                    <span style={{
+                                                        fontSize: '0.74rem', fontWeight: 800,
+                                                        color: taskSt.color, background: taskSt.bg,
+                                                        border: `1px solid ${taskSt.border}`,
+                                                        padding: '3px 9px', borderRadius: '6px'
+                                                    }}>
+                                                        {item.tipo_tarea}
+                                                    </span>
+                                                    <span style={{
+                                                        display: 'inline-flex', alignItems: 'center', gap: '4px',
+                                                        fontSize: '0.76rem', fontWeight: 700, color: '#475569'
+                                                    }}>
+                                                        <Clock size={12} color="#94A3B8" />
+                                                        {formatFechaCorta(item.fecha_intervencion)}
+                                                    </span>
+                                                    {idx === 0 && filterTipo === 'TODOS' && (
+                                                        <span style={{
+                                                            fontSize: '0.64rem', fontWeight: 800,
+                                                            color: '#0D3B66', background: '#E0F2FE',
+                                                            padding: '2px 7px', borderRadius: '999px',
+                                                            textTransform: 'uppercase'
+                                                        }}>
+                                                            Más reciente
+                                                        </span>
+                                                    )}
+                                                </div>
+
+                                                {item.estado_post && (
+                                                    <span style={{
+                                                        display: 'inline-flex', alignItems: 'center', gap: '5px',
+                                                        fontSize: '0.72rem', fontWeight: 700,
+                                                        color: estSt.color, background: estSt.bg,
+                                                        border: `1px solid ${estSt.border}`,
+                                                        padding: '3px 9px', borderRadius: '999px'
+                                                    }}>
+                                                        <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: estSt.dot }} />
+                                                        {item.estado_post}
+                                                    </span>
+                                                )}
                                             </div>
-                                            {item.estado_post && (
-                                                <span style={{ fontSize: '0.75rem', fontWeight: 600, color: '#475569', background: '#f1f5f9', padding: '4px 8px', borderRadius: '6px' }}>Estado: {item.estado_post}</span>
+
+                                            {/* Técnico */}
+                                            <div style={{ fontSize: '0.82rem', color: '#334155', marginBottom: item.notas || item.doc_url ? '10px' : 0 }}>
+                                                <span style={{ color: '#64748B', fontWeight: 600 }}>Técnico / Proveedor:</span>{' '}
+                                                <strong style={{ color: '#0F172A' }}>{item.responsable || 'No especificado'}</strong>
+                                            </div>
+
+                                            {/* Notas con barra lateral */}
+                                            {item.notas && (
+                                                <div style={{
+                                                    marginBottom: item.doc_url ? '12px' : 0,
+                                                    fontSize: '0.83rem',
+                                                    color: '#334155',
+                                                    background: '#F8FAFC',
+                                                    borderLeft: `3px solid ${taskSt.dot}`,
+                                                    padding: '9px 12px',
+                                                    borderRadius: '0 8px 8px 0',
+                                                    lineHeight: 1.45
+                                                }}>
+                                                    {item.notas}
+                                                </div>
+                                            )}
+
+                                            {/* Adjunto */}
+                                            {item.doc_url && (
+                                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => openAttachmentViewer(item)}
+                                                        style={{
+                                                            display: 'inline-flex', alignItems: 'center', gap: '7px',
+                                                            fontSize: '0.78rem', color: '#0D3B66', fontWeight: 700,
+                                                            border: '1px solid #BAE6FD', padding: '7px 13px',
+                                                            borderRadius: '8px', background: '#F0F9FF',
+                                                            cursor: 'pointer', transition: 'all 0.15s'
+                                                        }}
+                                                    >
+                                                        {isPdf ? <FileText size={14} color="#0284C7" /> : <ImageIcon size={14} color="#0284C7" />}
+                                                        Ver Registro Adjunto {isPdf ? '(PDF)' : '(Imagen)'}
+                                                    </button>
+                                                </div>
                                             )}
                                         </div>
-                                        <p style={{ margin: '0 0 8px', fontSize: '0.9rem', color: '#1e293b' }}><strong>Técnico:</strong> {item.responsable}</p>
-                                        {item.notas && <p style={{ margin: '0 0 12px', fontSize: '0.9rem', color: '#475569', background: '#f8fafc', padding: '8px 10px', borderRadius: '6px' }}>{item.notas}</p>}
-                                        {item.doc_url && (
-                                            <button
-                                                type="button"
-                                                onClick={() => openAttachmentViewer(item)}
-                                                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.84rem', color: '#0D3B66', fontWeight: 700, border: '1px solid #bae6fd', padding: '7px 13px', borderRadius: '8px', background: '#f0f9ff', cursor: 'pointer', transition: 'all 0.15s' }}
-                                            >
-                                                {isPdf ? <FileText size={14} color="#0284c7" /> : <ImageIcon size={14} color="#0284c7" />}
-                                                Ver Registro Adjunto
-                                            </button>
-                                        )}
                                     </div>
                                 );
                             })}
                         </div>
                     )}
+                </div>
+
+                {/* Footer */}
+                <div style={{
+                    padding: '12px 22px',
+                    borderTop: '1px solid #E2E8F0',
+                    background: '#F8FAFC',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center'
+                }}>
+                    <span style={{ fontSize: '0.75rem', color: '#64748B', fontWeight: 600 }}>
+                        Mostrando {filteredHistorial.length} de {historial.length} {historial.length === 1 ? 'registro' : 'registros'}
+                    </span>
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        style={{
+                            padding: '8px 16px', borderRadius: '8px',
+                            background: '#0D3B66', color: '#FFFFFF',
+                            border: 'none', fontSize: '0.8rem', fontWeight: 700,
+                            cursor: 'pointer'
+                        }}
+                    >
+                        Cerrar
+                    </button>
                 </div>
             </div>
 
