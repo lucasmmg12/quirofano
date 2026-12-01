@@ -3391,30 +3391,6 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                         {downloadingPdf ? 'Generando PDF...' : `Descargar PDF (${periodLabel})`}
                     </button>
 
-                    <button
-                        type="button"
-                        onClick={() => setShowMonthlyReportModal(true)}
-                        title="Ver vista previa completa e interactiva del Informe Mensual"
-                        style={{
-                            padding: '8px 14px',
-                            borderRadius: '8px',
-                            border: '1px solid #BAE6FD',
-                            background: '#F0F9FF',
-                            color: '#0284C7',
-                            fontSize: '0.76rem',
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '6px',
-                            boxShadow: '0 1px 3px rgba(2, 132, 199, 0.08)',
-                            transition: 'all 0.15s ease'
-                        }}
-                    >
-                        <FileText size={13} />
-                        Vista Previa Informe
-                    </button>
-
                 </div>
             </div>
 
