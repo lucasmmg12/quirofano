@@ -1,8 +1,8 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { 
-    Search, Plus, QrCode, Wrench, Shield, CheckCircle, AlertTriangle, 
+import {
+    Search, Plus, QrCode, Wrench, Shield, CheckCircle, AlertTriangle,
     X, AlertCircle, RefreshCw, Upload, Image as ImageIcon, MapPin, Pencil, History, Clock, Filter,
-    FileText, Download, ExternalLink, ZoomIn, ZoomOut, RotateCw
+    FileText, Download, ExternalLink, ZoomIn, ZoomOut, RotateCw, LayoutGrid, List, Activity
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { fetchSedes, fetchEquipos, crearEquipo, actualizarEquipo, registrarIntervencion, fetchIntervenciones } from '../services/activosService';
@@ -11,11 +11,13 @@ export default function ActivosPanel({ currentUser, addToast }) {
     const [equipos, setEquipos] = useState([]);
     const [sedes, setSedes] = useState([]);
     const [loading, setLoading] = useState(true);
-    
+
     // Filtros
     const [searchTerm, setSearchTerm] = useState('');
     const [filterSede, setFilterSede] = useState('');
+    const [filterStatus, setFilterStatus] = useState('TODOS'); // 'TODOS' | 'OPERATIVO' | 'REVISION'
     const [filterAlert30Days, setFilterAlert30Days] = useState(false);
+    const [viewMode, setViewMode] = useState('grid'); // 'grid' | 'table'
     const [currentPage, setCurrentPage] = useState(1);
     const pageSize = 50;
 
@@ -55,19 +57,25 @@ export default function ActivosPanel({ currentUser, addToast }) {
         return Math.ceil((target - today) / (1000 * 60 * 60 * 24));
     };
 
+    const isOperativoStatus = (status) => status === 'Operativo' || status === 'Operativo (Quedó OK)';
+
     // Estadísticas
     const stats = useMemo(() => {
         let total = equipos.length;
         let operativos = 0;
         let mantenimiento = 0;
         let alertas30d = 0;
+        const sedesMap = {};
 
         equipos.forEach(e => {
-            if (e.estado_operativo === 'Operativo' || e.estado_operativo === 'Operativo (Quedó OK)') {
+            if (isOperativoStatus(e.estado_operativo)) {
                 operativos++;
             } else {
                 mantenimiento++;
             }
+
+            const sName = e.activos_sedes?.nombre || 'Sin sede';
+            sedesMap[sName] = (sedesMap[sName] || 0) + 1;
 
             const days = getDaysUntilMaintenance(e.proximo_mantenimiento);
             if (days !== null && days <= 30) {
@@ -75,317 +83,709 @@ export default function ActivosPanel({ currentUser, addToast }) {
             }
         });
 
-        return { total, operativos, mantenimiento, alertas30d };
+        const disponibilidadPct = total > 0 ? Number(((operativos / total) * 100).toFixed(1)) : 0;
+        const revisionPct = total > 0 ? Number(((mantenimiento / total) * 100).toFixed(1)) : 0;
+        const sedesResumen = Object.entries(sedesMap)
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 3)
+            .map(([n, c]) => `${n} (${c})`)
+            .join(' · ');
+
+        return { total, operativos, mantenimiento, alertas30d, disponibilidadPct, revisionPct, sedesResumen, sedesCount: Object.keys(sedesMap).length };
     }, [equipos]);
 
     const filteredEquipos = useMemo(() => {
         return equipos.filter(e => {
-            const matchSearch = (e.nombre + ' ' + (e.modelo || '') + ' ' + (e.marca || '')).toLowerCase().includes(searchTerm.toLowerCase());
+            const matchSearch = `${e.nombre || ''} ${e.modelo || ''} ${e.marca || ''} ${e.activos_sedes?.nombre || ''}`
+                .toLowerCase()
+                .includes(searchTerm.toLowerCase());
             const matchSede = filterSede ? e.sede_id === filterSede : true;
-            
+            const matchStatus = filterStatus === 'TODOS'
+                ? true
+                : filterStatus === 'OPERATIVO'
+                    ? isOperativoStatus(e.estado_operativo)
+                    : !isOperativoStatus(e.estado_operativo);
+
             let matchAlert = true;
             if (filterAlert30Days) {
                 const days = getDaysUntilMaintenance(e.proximo_mantenimiento);
                 matchAlert = days !== null && days <= 30;
             }
 
-            return matchSearch && matchSede && matchAlert;
+            return matchSearch && matchSede && matchStatus && matchAlert;
         });
-    }, [equipos, searchTerm, filterSede, filterAlert30Days]);
+    }, [equipos, searchTerm, filterSede, filterStatus, filterAlert30Days]);
 
     useEffect(() => {
         setCurrentPage(1);
-    }, [searchTerm, filterSede, filterAlert30Days]);
+    }, [searchTerm, filterSede, filterStatus, filterAlert30Days]);
 
     const paginatedEquipos = useMemo(() => {
         const start = (currentPage - 1) * pageSize;
         return filteredEquipos.slice(start, start + pageSize);
     }, [filteredEquipos, currentPage, pageSize]);
 
-    const getStatusColor = (status) => {
-        switch (status) {
-            case 'Operativo': return { bg: '#dcfce7', text: '#16a34a' };
-            case 'Operativo (Quedó OK)': return { bg: '#dcfce7', text: '#16a34a' };
-            case 'Fuera de Servicio': return { bg: '#fee2e2', text: '#dc2626' };
-            case 'Fuera de Servicio (Taller)': return { bg: '#fee2e2', text: '#dc2626' };
-            case 'En Mantenimiento': return { bg: '#ffedd5', text: '#ea580c' };
-            case 'En Revisión': return { bg: '#ffedd5', text: '#ea580c' };
-            case 'En Calibración': return { bg: '#e0e7ff', text: '#4f46e5' };
-            case 'Baja Definitiva': return { bg: '#94a3b8', text: '#ffffff' }; // Gris oscuro / blanco para baja
-            default: return { bg: '#f1f5f9', text: '#64748b' };
+    const getStatusVisual = (status) => {
+        if (isOperativoStatus(status)) {
+            return { bg: '#ECFDF5', text: '#047857', border: '#A7F3D0', dot: '#059669', strip: 'linear-gradient(90deg, #10B981, #34D399)', isAlert: false };
         }
+        if (status === 'Fuera de Servicio' || status === 'Fuera de Servicio (Taller)') {
+            return { bg: '#FEF2F2', text: '#B91C1C', border: '#FECACA', dot: '#DC2626', strip: 'linear-gradient(90deg, #DC2626, #F87171)', isAlert: true };
+        }
+        if (status === 'Baja Definitiva') {
+            return { bg: '#F1F5F9', text: '#475569', border: '#CBD5E1', dot: '#64748B', strip: 'linear-gradient(90deg, #64748B, #94A3B8)', isAlert: true };
+        }
+        return { bg: '#FFFBEB', text: '#B45309', border: '#FDE68A', dot: '#D97706', strip: 'linear-gradient(90deg, #F59E0B, #FBBF24)', isAlert: true };
     };
 
     return (
-        <div className="content animate-fade-in" style={{ padding: '24px', width: '100%', maxWidth: '100%', margin: 0, fontFamily: "'Inter', sans-serif" }}>
-            
-            {/* Header & Controls */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '24px', flexWrap: 'wrap', gap: '16px' }}>
-                <div>
-                    <h2 style={{ margin: '0 0 8px', fontSize: '1.5rem', color: '#1e293b', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <Shield size={24} color="#3b82f6" /> Inventario de Activos Médicos
-                    </h2>
-                    <p style={{ margin: 0, color: '#64748b', fontSize: '0.9rem' }}>
-                        Gestión de equipamiento, trazabilidad y control de mantenimientos preventivos.
-                    </p>
+        <div className="content animate-fade-in" style={{ padding: '20px 24px 36px', width: '100%', maxWidth: '100%', margin: 0, fontFamily: "'Inter', sans-serif", display: 'flex', flexDirection: 'column', gap: '18px' }}>
+            {/* Estilos scoped + animaciones suaves al pasar el cursor */}
+            <style>{`
+                .activos-v2-kpi {
+                    background: #FFFFFF;
+                    border: 1px solid #E2E8F0;
+                    border-radius: 14px;
+                    padding: 16px 18px;
+                    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+                    display: flex;
+                    flex-direction: column;
+                    gap: 9px;
+                    position: relative;
+                    overflow: hidden;
+                    cursor: pointer;
+                    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease, border-color 0.22s ease;
+                }
+                .activos-v2-kpi:hover {
+                    transform: translateY(-4px);
+                    border-color: #93C5FD;
+                    box-shadow: 0 12px 26px -8px rgba(13, 59, 102, 0.14), 0 4px 10px -4px rgba(15, 23, 42, 0.05);
+                }
+                .activos-v2-kpi .activos-v2-kpi-icon {
+                    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+                }
+                .activos-v2-kpi:hover .activos-v2-kpi-icon {
+                    transform: scale(1.1) rotate(-4deg);
+                }
+
+                .activos-v2-card {
+                    background: #FFFFFF;
+                    border: 1px solid #E2E8F0;
+                    border-radius: 14px;
+                    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+                    display: flex;
+                    flex-direction: column;
+                    overflow: hidden;
+                    position: relative;
+                    transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.24s ease, border-color 0.24s ease;
+                }
+                .activos-v2-card:hover {
+                    transform: translateY(-5px);
+                    border-color: #93C5FD;
+                    box-shadow: 0 16px 32px -10px rgba(13, 59, 102, 0.16), 0 4px 12px -4px rgba(2, 132, 199, 0.08);
+                }
+                .activos-v2-card .activos-v2-avatar {
+                    transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease, border-color 0.2s ease;
+                }
+                .activos-v2-card:hover .activos-v2-avatar {
+                    transform: scale(1.08) rotate(-3deg);
+                }
+                .activos-v2-card .activos-v2-strip {
+                    height: 3.5px;
+                    width: 100%;
+                    transition: height 0.2s ease;
+                }
+                .activos-v2-card:hover .activos-v2-strip {
+                    height: 5px;
+                }
+
+                .activos-v2-btn {
+                    display: inline-flex;
+                    align-items: center;
+                    justify-content: center;
+                    gap: 5px;
+                    padding: 6.5px 10px;
+                    border-radius: 7px;
+                    border: 1px solid #E2E8F0;
+                    background: #FFFFFF;
+                    color: #475569;
+                    font-size: 0.75rem;
+                    font-weight: 700;
+                    cursor: pointer;
+                    transition: all 0.16s ease;
+                }
+                .activos-v2-btn:hover {
+                    border-color: #0284C7;
+                    color: #0284C7;
+                    background: #F0F9FF;
+                    transform: translateY(-1px);
+                }
+                .activos-v2-btn-primary {
+                    background: #F0F9FF;
+                    border-color: #BAE6FD;
+                    color: #0D3B66;
+                    flex: 1;
+                }
+                .activos-v2-btn-primary:hover {
+                    background: #0D3B66;
+                    border-color: #0D3B66;
+                    color: #FFFFFF;
+                }
+                .activos-v2-icon-btn {
+                    width: 30px;
+                    height: 30px;
+                    padding: 0;
+                    border-radius: 7px;
+                    border: 1px solid #E2E8F0;
+                    background: #FFFFFF;
+                    color: #64748B;
+                    display: inline-flex;
+                    align-items: center;
+                    justify-content: center;
+                    cursor: pointer;
+                    transition: all 0.16s ease;
+                }
+                .activos-v2-icon-btn:hover {
+                    border-color: #0D3B66;
+                    color: #0D3B66;
+                    background: #F1F5F9;
+                    transform: translateY(-1px);
+                }
+                .activos-v2-row {
+                    border-bottom: 1px solid #F1F5F9;
+                    transition: background-color 0.14s ease;
+                }
+                .activos-v2-row:hover {
+                    background: #F8FBFF;
+                }
+            `}</style>
+
+            {/* 1. ENCABEZADO INSTITUCIONAL */}
+            <div style={{
+                background: 'linear-gradient(135deg, #FFFFFF 0%, #F8FBFF 100%)',
+                border: '1px solid #E2E8F0',
+                borderRadius: '14px',
+                padding: '18px 22px',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: '14px',
+                boxShadow: '0 1px 3px rgba(15, 23, 42, 0.04)'
+            }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+                    <div style={{
+                        width: '46px', height: '46px', borderRadius: '12px',
+                        background: 'linear-gradient(135deg, #0D3B66 0%, #0284C7 100%)',
+                        color: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                        boxShadow: '0 6px 16px rgba(13, 59, 102, 0.22)', flexShrink: 0
+                    }}>
+                        <Shield size={22} />
+                    </div>
+                    <div>
+                        <h2 style={{ margin: 0, fontSize: '1.28rem', fontWeight: 800, color: '#0D3B66', letterSpacing: '-0.3px' }}>
+                            Inventario de Activos Médicos
+                        </h2>
+                        <p style={{ margin: '2px 0 0', color: '#64748B', fontSize: '0.8rem' }}>
+                            Trazabilidad de equipamiento biomédico, control de sedes y mantenimientos preventivos
+                        </p>
+                    </div>
                 </div>
-                
-                <div style={{ display: 'flex', gap: '12px' }}>
-                    <button 
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <button
+                        type="button"
                         onClick={() => setShowAltaModal(true)}
                         style={{
-                            background: '#2563eb', color: 'white', border: 'none', borderRadius: '8px',
-                            padding: '10px 16px', fontSize: '0.9rem', fontWeight: 600,
-                            display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer',
-                            boxShadow: '0 4px 6px -1px rgba(37, 99, 235, 0.1)'
+                            background: 'linear-gradient(135deg, #0D3B66 0%, #155E95 100%)',
+                            color: '#FFFFFF', border: 'none', borderRadius: '9px',
+                            padding: '9px 16px', fontSize: '0.82rem', fontWeight: 700,
+                            display: 'inline-flex', alignItems: 'center', gap: '7px', cursor: 'pointer',
+                            boxShadow: '0 3px 10px rgba(13, 59, 102, 0.22)'
                         }}
                     >
-                        <Plus size={18} /> Nuevo Equipo
+                        <Plus size={16} /> Nuevo Equipo
                     </button>
-                    <button 
+                    <button
+                        type="button"
                         onClick={loadData}
                         style={{
-                            background: 'white', color: '#475569', border: '1px solid #e2e8f0', borderRadius: '8px',
-                            padding: '10px 12px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer',
+                            background: '#FFFFFF', color: '#475569', border: '1px solid #E2E8F0', borderRadius: '9px',
+                            padding: '9px 11px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer'
                         }}
-                        title="Actualizar"
+                        title="Actualizar inventario"
                     >
-                        <RefreshCw size={18} className={loading ? 'spin' : ''} />
+                        <RefreshCw size={16} className={loading ? 'spin' : ''} />
                     </button>
                 </div>
             </div>
 
-            {/* Tarjetas de Estadísticas e Alertas */}
-            <div style={{ 
-                display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', 
-                gap: '16px', marginBottom: '24px' 
-            }}>
-                <div style={{ background: 'white', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
-                    <span style={{ fontSize: '0.8rem', color: '#64748b', fontWeight: 600 }}>Total Equipos</span>
-                    <div style={{ fontSize: '1.6rem', fontWeight: 800, color: '#0f172a', marginTop: '4px' }}>{stats.total}</div>
+            {/* 2. TARJETAS KPI CON JERARQUÍA Y ANIMACIÓN HOVER */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px' }}>
+                {/* KPI 1: Total Equipos */}
+                <div
+                    className="activos-v2-kpi"
+                    onClick={() => { setFilterStatus('TODOS'); setFilterAlert30Days(false); }}
+                    style={{ borderColor: filterStatus === 'TODOS' && !filterAlert30Days ? '#93C5FD' : '#E2E8F0' }}
+                >
+                    <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '3px', background: '#0D3B66' }} />
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <span style={{ fontSize: '0.7rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.4px', color: '#64748B' }}>Total Equipos</span>
+                        <div className="activos-v2-kpi-icon" style={{ width: '32px', height: '32px', borderRadius: '9px', background: '#E0F2FE', color: '#0D3B66', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                            <Shield size={16} />
+                        </div>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'baseline', gap: '9px' }}>
+                        <span style={{ fontSize: '1.7rem', fontWeight: 900, color: '#0F172A', letterSpacing: '-0.6px', lineHeight: 1 }}>{stats.total}</span>
+                        <span style={{ fontSize: '0.7rem', fontWeight: 700, padding: '2px 8px', borderRadius: '999px', background: '#E0F2FE', color: '#0D3B66' }}>
+                            {stats.sedesCount} {stats.sedesCount === 1 ? 'Sede' : 'Sedes'}
+                        </span>
+                    </div>
+                    <div style={{ fontSize: '0.72rem', color: '#64748B', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {stats.sedesResumen || 'Sin sedes registradas'}
+                    </div>
                 </div>
 
-                <div style={{ background: 'white', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
-                    <span style={{ fontSize: '0.8rem', color: '#16a34a', fontWeight: 600 }}>Operativos</span>
-                    <div style={{ fontSize: '1.6rem', fontWeight: 800, color: '#15803d', marginTop: '4px' }}>{stats.operativos}</div>
+                {/* KPI 2: Operativos */}
+                <div
+                    className="activos-v2-kpi"
+                    onClick={() => { setFilterStatus(filterStatus === 'OPERATIVO' ? 'TODOS' : 'OPERATIVO'); setFilterAlert30Days(false); }}
+                    style={{ borderColor: filterStatus === 'OPERATIVO' ? '#10B981' : '#E2E8F0' }}
+                >
+                    <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '3px', background: '#059669' }} />
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <span style={{ fontSize: '0.7rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.4px', color: '#64748B' }}>Operativos</span>
+                        <div className="activos-v2-kpi-icon" style={{ width: '32px', height: '32px', borderRadius: '9px', background: '#ECFDF5', color: '#059669', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                            <CheckCircle size={16} />
+                        </div>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'baseline', gap: '9px' }}>
+                        <span style={{ fontSize: '1.7rem', fontWeight: 900, color: '#059669', letterSpacing: '-0.6px', lineHeight: 1 }}>{stats.operativos}</span>
+                        <span style={{ fontSize: '0.7rem', fontWeight: 700, padding: '2px 8px', borderRadius: '999px', background: '#ECFDF5', color: '#047857' }}>
+                            {stats.disponibilidadPct}% disponibilidad
+                        </span>
+                    </div>
+                    <div style={{ width: '100%', height: '5px', borderRadius: '999px', background: '#E2E8F0', overflow: 'hidden' }}>
+                        <div style={{ height: '100%', width: `${stats.disponibilidadPct}%`, background: '#059669', borderRadius: '999px', transition: 'width 0.4s ease' }} />
+                    </div>
                 </div>
 
-                <div style={{ background: 'white', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
-                    <span style={{ fontSize: '0.8rem', color: '#ea580c', fontWeight: 600 }}>En Revisión / Taller</span>
-                    <div style={{ fontSize: '1.6rem', fontWeight: 800, color: '#c2410c', marginTop: '4px' }}>{stats.mantenimiento}</div>
+                {/* KPI 3: En Revisión / Taller */}
+                <div
+                    className="activos-v2-kpi"
+                    onClick={() => { setFilterStatus(filterStatus === 'REVISION' ? 'TODOS' : 'REVISION'); setFilterAlert30Days(false); }}
+                    style={{ borderColor: filterStatus === 'REVISION' ? '#D97706' : '#E2E8F0' }}
+                >
+                    <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '3px', background: '#D97706' }} />
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <span style={{ fontSize: '0.7rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.4px', color: '#64748B' }}>En Revisión / Taller</span>
+                        <div className="activos-v2-kpi-icon" style={{ width: '32px', height: '32px', borderRadius: '9px', background: '#FFFBEB', color: '#D97706', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                            <Wrench size={16} />
+                        </div>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'baseline', gap: '9px' }}>
+                        <span style={{ fontSize: '1.7rem', fontWeight: 900, color: '#D97706', letterSpacing: '-0.6px', lineHeight: 1 }}>{stats.mantenimiento}</span>
+                        <span style={{ fontSize: '0.7rem', fontWeight: 700, padding: '2px 8px', borderRadius: '999px', background: '#FFFBEB', color: '#B45309' }}>
+                            {stats.revisionPct}% del parque
+                        </span>
+                    </div>
+                    <div style={{ fontSize: '0.72rem', color: '#64748B' }}>
+                        {stats.mantenimiento > 0 ? 'Equipos en seguimiento o taller' : 'Todo el equipamiento operativo'}
+                    </div>
                 </div>
 
-                {/* Tarjeta Alerta Mantenimiento a 30 Días */}
-                <div 
+                {/* KPI 4: Preventivo 30 Días */}
+                <div
+                    className="activos-v2-kpi"
                     onClick={() => setFilterAlert30Days(!filterAlert30Days)}
-                    style={{ 
-                        background: filterAlert30Days ? '#fff7ed' : 'white', 
-                        padding: '16px 20px', borderRadius: '12px', 
-                        border: filterAlert30Days ? '2px solid #fdba74' : '1px solid #e2e8f0', 
-                        boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
-                        cursor: 'pointer', transition: 'all 0.2s'
+                    style={{
+                        background: filterAlert30Days ? '#FFFBEB' : '#FFFFFF',
+                        borderColor: filterAlert30Days ? '#F59E0B' : '#E2E8F0'
                     }}
                 >
+                    <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '3px', background: stats.alertas30d > 0 ? '#EA580C' : '#0284C7' }} />
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span style={{ fontSize: '0.8rem', color: '#c2410c', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px' }}>
-                            <Clock size={16} color="#ea580c" /> Vencimiento 30 Días
-                        </span>
-                        {stats.alertas30d > 0 && (
-                            <span style={{ background: '#ea580c', color: 'white', fontSize: '0.75rem', fontWeight: 800, padding: '2px 8px', borderRadius: '10px' }}>
-                                !
-                            </span>
-                        )}
+                        <span style={{ fontSize: '0.7rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.4px', color: '#64748B' }}>Preventivo (30 días)</span>
+                        <div className="activos-v2-kpi-icon" style={{ width: '32px', height: '32px', borderRadius: '9px', background: stats.alertas30d > 0 ? '#FFF7ED' : '#F0F9FF', color: stats.alertas30d > 0 ? '#EA580C' : '#0284C7', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                            <Clock size={16} />
+                        </div>
                     </div>
-                    <div style={{ fontSize: '1.6rem', fontWeight: 800, color: '#9a3412', marginTop: '4px' }}>
-                        {stats.alertas30d} {stats.alertas30d === 1 ? 'equipo' : 'equipos'}
+                    <div style={{ display: 'flex', alignItems: 'baseline', gap: '9px' }}>
+                        <span style={{ fontSize: '1.7rem', fontWeight: 900, color: stats.alertas30d > 0 ? '#EA580C' : '#0D3B66', letterSpacing: '-0.6px', lineHeight: 1 }}>{stats.alertas30d}</span>
+                        <span style={{
+                            fontSize: '0.7rem', fontWeight: 700, padding: '2px 8px', borderRadius: '999px',
+                            background: stats.alertas30d > 0 ? '#FEF2F2' : '#ECFDF5',
+                            color: stats.alertas30d > 0 ? '#DC2626' : '#059669'
+                        }}>
+                            {stats.alertas30d > 0 ? 'Requiere atención' : 'Al día'}
+                        </span>
+                    </div>
+                    <div style={{ fontSize: '0.72rem', color: '#64748B' }}>
+                        {stats.alertas30d > 0 ? 'Clic para filtrar próximos vencimientos' : 'Sin calibraciones vencidas en 30d'}
                     </div>
                 </div>
             </div>
 
             {/* Banner recordatorio de filtro de alertas activo */}
             {filterAlert30Days && (
-                <div style={{ background: '#fff7ed', border: '1px solid #fdba74', color: '#c2410c', padding: '12px 16px', borderRadius: '10px', marginBottom: '20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.9rem', fontWeight: 600 }}>
+                <div style={{ background: '#FFF7ED', border: '1px solid #FDBA74', color: '#C2410C', padding: '10px 16px', borderRadius: '10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.82rem', fontWeight: 600 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <AlertTriangle size={18} /> Mostrando únicamente equipos con mantenimiento vencido o con vencimiento en los próximos 30 días.
+                        <AlertTriangle size={16} /> Mostrando únicamente equipos con mantenimiento vencido o con vencimiento en los próximos 30 días.
                     </div>
-                    <button 
-                        onClick={() => setFilterAlert30Days(false)} 
-                        style={{ background: 'none', border: 'none', color: '#9a3412', fontWeight: 700, cursor: 'pointer', textDecoration: 'underline' }}
+                    <button
+                        type="button"
+                        onClick={() => setFilterAlert30Days(false)}
+                        style={{ background: 'none', border: 'none', color: '#9A3412', fontWeight: 800, cursor: 'pointer', textDecoration: 'underline' }}
                     >
                         Quitar filtro
                     </button>
                 </div>
             )}
 
-            {/* Filters */}
-            <div style={{ 
-                display: 'flex', flexWrap: 'wrap', gap: '16px', marginBottom: '24px', background: 'white', 
-                padding: '16px', borderRadius: '12px', border: '1px solid #e2e8f0' 
+            {/* 3. TOOLBAR UNIFICADA: BÚSQUEDA + PILLS DE ESTADO + SEDE + SWITCHER TARJETAS/TABLA */}
+            <div style={{
+                background: '#FFFFFF',
+                border: '1px solid #E2E8F0',
+                borderRadius: '14px',
+                padding: '12px 16px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: '12px',
+                boxShadow: '0 1px 3px rgba(15, 23, 42, 0.04)'
             }}>
-                <div style={{ flex: 1, position: 'relative' }}>
-                    <Search size={18} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
-                    <input 
-                        type="text" 
-                        placeholder="Buscar por nombre, marca o modelo..."
-                        value={searchTerm}
-                        onChange={e => setSearchTerm(e.target.value)}
-                        style={{
-                            width: '100%', padding: '10px 12px 10px 38px', borderRadius: '8px',
-                            border: '1px solid #cbd5e1', fontSize: '0.9rem', outline: 'none'
-                        }}
-                    />
-                </div>
-                <select 
-                    value={filterSede} 
-                    onChange={e => setFilterSede(e.target.value)}
-                    style={{
-                        padding: '10px 16px', borderRadius: '8px', border: '1px solid #cbd5e1', 
-                        fontSize: '0.9rem', outline: 'none', background: 'white', minWidth: '180px'
-                    }}
-                >
-                    <option value="">Todas las Sedes</option>
-                    {sedes.map(s => <option key={s.id} value={s.id}>{s.nombre}</option>)}
-                </select>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1, minWidth: '260px', flexWrap: 'wrap' }}>
+                    <div style={{ position: 'relative', flex: 1, minWidth: '210px', maxWidth: '360px' }}>
+                        <Search size={15} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: '#94A3B8' }} />
+                        <input
+                            type="text"
+                            placeholder="Buscar por equipo, marca, modelo o sede..."
+                            value={searchTerm}
+                            onChange={e => setSearchTerm(e.target.value)}
+                            style={{
+                                width: '100%', padding: '8.5px 12px 8.5px 35px', borderRadius: '9px',
+                                border: '1px solid #E2E8F0', background: '#F8FAFC', fontSize: '0.8rem', outline: 'none'
+                            }}
+                        />
+                    </div>
 
-                <button
-                    onClick={() => setFilterAlert30Days(!filterAlert30Days)}
-                    style={{
-                        padding: '10px 16px', borderRadius: '8px',
-                        border: filterAlert30Days ? '2px solid #ea580c' : '1px solid #cbd5e1',
-                        background: filterAlert30Days ? '#fff7ed' : 'white',
-                        color: filterAlert30Days ? '#c2410c' : '#475569',
-                        fontWeight: 600, fontSize: '0.85rem', cursor: 'pointer',
-                        display: 'flex', alignItems: 'center', gap: '6px'
-                    }}
-                >
-                    <Clock size={16} /> Ver Vencimientos (30 días)
-                </button>
+                    {/* Pills de estado */}
+                    <div style={{ display: 'inline-flex', background: '#F1F5F9', padding: '3px', borderRadius: '9px', border: '1px solid #E2E8F0', gap: '2px' }}>
+                        {[
+                            { key: 'TODOS', label: 'Todos', count: stats.total },
+                            { key: 'OPERATIVO', label: 'Operativos', count: stats.operativos },
+                            { key: 'REVISION', label: 'En Revisión', count: stats.mantenimiento }
+                        ].map(pill => {
+                            const active = filterStatus === pill.key;
+                            return (
+                                <button
+                                    key={pill.key}
+                                    type="button"
+                                    onClick={() => setFilterStatus(pill.key)}
+                                    style={{
+                                        border: 'none',
+                                        background: active ? '#FFFFFF' : 'transparent',
+                                        color: active ? '#0D3B66' : '#475569',
+                                        fontWeight: active ? 800 : 600,
+                                        fontSize: '0.75rem',
+                                        padding: '5.5px 10px',
+                                        borderRadius: '7px',
+                                        cursor: 'pointer',
+                                        display: 'inline-flex', alignItems: 'center', gap: '6px',
+                                        boxShadow: active ? '0 1px 3px rgba(15, 23, 42, 0.08)' : 'none'
+                                    }}
+                                >
+                                    {pill.label}
+                                    <span style={{
+                                        fontSize: '0.68rem', fontWeight: 800, padding: '1px 6px', borderRadius: '999px',
+                                        background: active ? '#E0F2FE' : '#E2E8F0',
+                                        color: active ? '#0284C7' : '#475569'
+                                    }}>
+                                        {pill.count}
+                                    </span>
+                                </button>
+                            );
+                        })}
+                    </div>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                    <select
+                        value={filterSede}
+                        onChange={e => setFilterSede(e.target.value)}
+                        style={{
+                            padding: '8px 12px', borderRadius: '9px', border: '1px solid #E2E8F0',
+                            fontSize: '0.8rem', fontWeight: 600, color: '#0F172A', outline: 'none', background: '#FFFFFF', minWidth: '165px', cursor: 'pointer'
+                        }}
+                    >
+                        <option value="">Todas las Sedes</option>
+                        {sedes.map(s => <option key={s.id} value={s.id}>{s.nombre}</option>)}
+                    </select>
+
+                    {/* Switcher Tarjetas | Tabla */}
+                    <div style={{ display: 'inline-flex', background: '#F1F5F9', padding: '3px', borderRadius: '9px', border: '1px solid #E2E8F0' }}>
+                        <button
+                            type="button"
+                            onClick={() => setViewMode('grid')}
+                            style={{
+                                border: 'none',
+                                background: viewMode === 'grid' ? '#FFFFFF' : 'transparent',
+                                color: viewMode === 'grid' ? '#0D3B66' : '#64748B',
+                                fontWeight: viewMode === 'grid' ? 800 : 600,
+                                padding: '5.5px 10px', borderRadius: '7px', fontSize: '0.75rem', cursor: 'pointer',
+                                display: 'inline-flex', alignItems: 'center', gap: '5px',
+                                boxShadow: viewMode === 'grid' ? '0 1px 3px rgba(15, 23, 42, 0.08)' : 'none'
+                            }}
+                        >
+                            <LayoutGrid size={13} /> Tarjetas
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setViewMode('table')}
+                            style={{
+                                border: 'none',
+                                background: viewMode === 'table' ? '#FFFFFF' : 'transparent',
+                                color: viewMode === 'table' ? '#0D3B66' : '#64748B',
+                                fontWeight: viewMode === 'table' ? 800 : 600,
+                                padding: '5.5px 10px', borderRadius: '7px', fontSize: '0.75rem', cursor: 'pointer',
+                                display: 'inline-flex', alignItems: 'center', gap: '5px',
+                                boxShadow: viewMode === 'table' ? '0 1px 3px rgba(15, 23, 42, 0.08)' : 'none'
+                            }}
+                        >
+                            <List size={13} /> Tabla
+                        </button>
+                    </div>
+                </div>
             </div>
 
-            {/* Grid de Equipos */}
+            {/* 4. CONTENIDO PRINCIPAL: GRILLA DE TARJETAS O TABLA CLÍNICA */}
             {loading ? (
-                <div style={{ textAlign: 'center', padding: '40px', color: '#64748b' }}>Cargando equipos...</div>
-            ) : filteredEquipos.length === 0 ? (
-                <div style={{ textAlign: 'center', padding: '60px', background: 'white', borderRadius: '12px', border: '1px dashed #cbd5e1' }}>
-                    <AlertCircle size={48} color="#cbd5e1" style={{ marginBottom: '16px' }} />
-                    <h3 style={{ margin: '0 0 8px', color: '#475569' }}>No se encontraron equipos</h3>
-                    <p style={{ margin: 0, color: '#94a3b8' }}>Ajusta los filtros o da de alta un nuevo activo.</p>
+                <div style={{ textAlign: 'center', padding: '48px', color: '#64748B', background: '#FFFFFF', borderRadius: '14px', border: '1px solid #E2E8F0' }}>
+                    Cargando equipamiento médico...
                 </div>
-            ) : (
-                <div style={{ 
-                    display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 280px), 1fr))', 
-                    gap: '20px' 
+            ) : filteredEquipos.length === 0 ? (
+                <div style={{ textAlign: 'center', padding: '56px', background: '#FFFFFF', borderRadius: '14px', border: '1px dashed #CBD5E1' }}>
+                    <AlertCircle size={44} color="#CBD5E1" style={{ marginBottom: '12px' }} />
+                    <h3 style={{ margin: '0 0 6px', color: '#475569', fontSize: '1rem' }}>No se encontraron equipos</h3>
+                    <p style={{ margin: 0, color: '#94A3B8', fontSize: '0.84rem' }}>Ajustá los filtros o registrá un nuevo activo médico.</p>
+                </div>
+            ) : viewMode === 'grid' ? (
+                <div style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 305px), 1fr))',
+                    gap: '16px'
                 }}>
-                    {paginatedEquipos.map((equipo, index) => {
-                        const colors = getStatusColor(equipo.estado_operativo);
-                        const cardBg = index % 2 === 0 ? 'white' : '#f0f9ff';
+                    {paginatedEquipos.map((equipo) => {
+                        const vis = getStatusVisual(equipo.estado_operativo);
                         const days = getDaysUntilMaintenance(equipo.proximo_mantenimiento);
+                        const mantLabel = days === null
+                            ? 'Sin programar'
+                            : days < 0
+                                ? `Vencido (${Math.abs(days)}d)`
+                                : new Date(equipo.proximo_mantenimiento + 'T00:00:00').toLocaleDateString('es-AR');
+                        const mantColor = days === null ? '#64748B' : days < 0 ? '#DC2626' : days <= 30 ? '#D97706' : '#059669';
 
                         return (
-                            <div key={equipo.id} style={{ 
-                                background: cardBg, borderRadius: '16px', border: '1px solid #e2e8f0',
-                                boxShadow: '0 4px 6px -1px rgba(0,0,0,0.05)', overflow: 'hidden',
-                                display: 'flex', flexDirection: 'column',
-                                transition: 'box-shadow 0.2s'
-                            }}>
-                                <div style={{ padding: '20px', borderBottom: '1px solid #f1f5f9', flex: 1 }}>
-                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '12px' }}>
-                                        <span style={{ 
-                                            background: colors.bg, color: colors.text, 
-                                            padding: '4px 10px', borderRadius: '20px', 
-                                            fontSize: '0.75rem', fontWeight: 700 
+                            <article key={equipo.id} className="activos-v2-card">
+                                <div className="activos-v2-strip" style={{ background: vis.strip }} />
+
+                                <div style={{ padding: '16px 18px 14px', display: 'flex', flexDirection: 'column', gap: '12px', flex: 1 }}>
+                                    {/* Fila superior: Estado + Sede */}
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                                        <span style={{
+                                            display: 'inline-flex', alignItems: 'center', gap: '6px',
+                                            background: vis.bg, color: vis.text, border: `1px solid ${vis.border}`,
+                                            padding: '3px 10px', borderRadius: '999px', fontSize: '0.7rem', fontWeight: 700
                                         }}>
+                                            <span style={{ width: '6.5px', height: '6.5px', borderRadius: '50%', background: vis.dot }} />
                                             {equipo.estado_operativo}
                                         </span>
-                                        <span style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.75rem', color: '#64748b', fontWeight: 600 }}>
-                                            <MapPin size={12} /> {equipo.activos_sedes?.nombre || 'Sede desc.'}
+                                        <span style={{
+                                            display: 'inline-flex', alignItems: 'center', gap: '4px',
+                                            fontSize: '0.7rem', fontWeight: 600, color: '#64748B',
+                                            background: '#F8FAFC', border: '1px solid #F1F5F9',
+                                            padding: '3px 8px', borderRadius: '6px'
+                                        }}>
+                                            <MapPin size={11} color="#0284C7" /> {equipo.activos_sedes?.nombre || 'Sede desc.'}
                                         </span>
                                     </div>
 
-                                    <h3 style={{ margin: '0 0 4px', fontSize: '1.1rem', color: '#1e293b' }}>{equipo.nombre}</h3>
-                                    <p style={{ margin: '0 0 12px', fontSize: '0.85rem', color: '#64748b' }}>
-                                        {equipo.marca} {equipo.modelo ? `- ${equipo.modelo}` : ''}
-                                    </p>
-
-                                    {/* Tag de Alerta de Próximo Mantenimiento */}
-                                    {days !== null && (
-                                        <div style={{ 
-                                            display: 'inline-flex', alignItems: 'center', gap: '6px',
-                                            padding: '4px 10px', borderRadius: '8px', fontSize: '0.75rem', fontWeight: 700,
-                                            background: days < 0 ? '#fef2f2' : days <= 30 ? '#fff7ed' : '#f0fdf4',
-                                            color: days < 0 ? '#dc2626' : days <= 30 ? '#ea580c' : '#16a34a',
-                                            border: `1px solid ${days < 0 ? '#fca5a5' : days <= 30 ? '#fdba74' : '#86efac'}`
-                                        }}>
-                                            <Clock size={12} />
-                                            {days < 0 
-                                                ? `Vencido hace ${Math.abs(days)}d (${new Date(equipo.proximo_mantenimiento + 'T00:00:00').toLocaleDateString('es-AR')})` 
-                                                : days <= 30 
-                                                    ? `Próx: ${days}d (${new Date(equipo.proximo_mantenimiento + 'T00:00:00').toLocaleDateString('es-AR')})`
-                                                    : `Próx: ${new Date(equipo.proximo_mantenimiento + 'T00:00:00').toLocaleDateString('es-AR')}`
-                                            }
+                                    {/* Identidad con avatar */}
+                                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px' }}>
+                                        <div
+                                            className="activos-v2-avatar"
+                                            style={{
+                                                width: '40px', height: '40px', borderRadius: '10px', flexShrink: 0,
+                                                background: vis.isAlert ? vis.bg : '#F0F9FF',
+                                                border: `1px solid ${vis.isAlert ? vis.border : '#E0F2FE'}`,
+                                                color: vis.isAlert ? vis.dot : '#0D3B66',
+                                                display: 'flex', alignItems: 'center', justifyContent: 'center'
+                                            }}
+                                        >
+                                            <Activity size={19} />
                                         </div>
-                                    )}
+                                        <div style={{ minWidth: 0 }}>
+                                            <h3
+                                                title={equipo.nombre}
+                                                style={{
+                                                    margin: 0, fontSize: '0.88rem', fontWeight: 800, color: '#0D3B66',
+                                                    lineHeight: 1.28, letterSpacing: '-0.15px',
+                                                    display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden'
+                                                }}
+                                            >
+                                                {equipo.nombre}
+                                            </h3>
+                                            <p style={{ margin: '3px 0 0', fontSize: '0.74rem', color: '#64748B', fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                                {[equipo.marca, equipo.modelo].filter(Boolean).join(' · ') || 'Sin marca/modelo especificado'}
+                                            </p>
+                                        </div>
+                                    </div>
+
+                                    {/* Bloque de metadatos técnicos */}
+                                    <div style={{
+                                        display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px',
+                                        background: '#F8FAFC', border: '1px solid #F1F5F9',
+                                        borderRadius: '9px', padding: '9px 11px', marginTop: 'auto'
+                                    }}>
+                                        <div>
+                                            <div style={{ fontSize: '0.62rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.3px', color: '#94A3B8' }}>Sede</div>
+                                            <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#334155', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                                {equipo.activos_sedes?.nombre || '—'}
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <div style={{ fontSize: '0.62rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.3px', color: '#94A3B8' }}>Próx. Preventivo</div>
+                                            <div style={{ fontSize: '0.74rem', fontWeight: 700, color: mantColor, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                                {mantLabel}
+                                            </div>
+                                        </div>
+                                    </div>
                                 </div>
 
-                                <div style={{ background: '#f8fafc', padding: '12px 20px', display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                                    <button 
-                                        onClick={() => setShowHistorialModal(equipo)}
-                                        style={{ 
-                                            background: 'white', border: '1px solid #cbd5e1', 
-                                            borderRadius: '6px', padding: '8px 12px', fontSize: '0.8rem', fontWeight: 600,
-                                            color: '#0ea5e9', display: 'flex', alignItems: 'center', gap: '6px',
-                                            cursor: 'pointer'
-                                        }}
-                                        title="Ver historial de intervenciones"
-                                    >
-                                        <History size={16} /> Historial
-                                    </button>
-                                    <button 
-                                        onClick={() => setShowIntervencionModal(equipo)}
-                                        style={{ 
-                                            flex: 1, background: 'white', border: '1px solid #cbd5e1', 
-                                            borderRadius: '6px', padding: '8px', fontSize: '0.8rem', fontWeight: 600,
-                                            color: '#334155', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px',
-                                            cursor: 'pointer'
-                                        }}
-                                    >
-                                        <Wrench size={14} /> Intervención
-                                    </button>
-                                    <button 
+                                {/* Footer en 1 sola fila ordenada */}
+                                <div style={{
+                                    borderTop: '1px solid #F1F5F9',
+                                    padding: '10px 14px',
+                                    background: '#FCFDFE',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'space-between',
+                                    gap: '6px'
+                                }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flex: 1 }}>
+                                        <button
+                                            type="button"
+                                            className="activos-v2-btn"
+                                            onClick={() => setShowHistorialModal(equipo)}
+                                            title="Ver historial de intervenciones"
+                                        >
+                                            <History size={13} /> Historial
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className="activos-v2-btn activos-v2-btn-primary"
+                                            onClick={() => setShowIntervencionModal(equipo)}
+                                            title="Registrar intervención o mantenimiento"
+                                        >
+                                            <Wrench size={13} /> Intervención
+                                        </button>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        className="activos-v2-icon-btn"
                                         onClick={() => setShowQRModal(equipo)}
-                                        style={{ 
-                                            background: 'white', border: '1px solid #cbd5e1', 
-                                            borderRadius: '6px', padding: '8px 12px', fontSize: '0.8rem', fontWeight: 600,
-                                            color: '#0284c7', display: 'flex', alignItems: 'center', gap: '6px',
-                                            cursor: 'pointer'
-                                        }}
                                         title="Generar etiqueta QR"
                                     >
-                                        <QrCode size={16} /> QR
+                                        <QrCode size={14} />
                                     </button>
-                                    <button 
+                                    <button
+                                        type="button"
+                                        className="activos-v2-icon-btn"
                                         onClick={() => setEditEquipo(equipo)}
-                                        style={{ 
-                                            background: 'white', border: '1px solid #cbd5e1', 
-                                            borderRadius: '6px', padding: '8px 12px', fontSize: '0.8rem', fontWeight: 600,
-                                            color: '#64748b', display: 'flex', alignItems: 'center', gap: '6px',
-                                            cursor: 'pointer'
-                                        }}
                                         title="Editar equipo"
                                     >
-                                        <Pencil size={16} />
+                                        <Pencil size={14} />
                                     </button>
                                 </div>
-                            </div>
+                            </article>
                         );
                     })}
+                </div>
+            ) : (
+                /* VISTA TABLA CLÍNICA DE AUDITORÍA */
+                <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '14px', boxShadow: '0 1px 3px rgba(15, 23, 42, 0.04)', overflowX: 'auto' }}>
+                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem' }}>
+                        <thead>
+                            <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0' }}>
+                                <th style={{ textAlign: 'left', padding: '12px 16px', fontSize: '0.7rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.4px', color: '#64748B' }}>Equipo / Marca y Modelo</th>
+                                <th style={{ textAlign: 'left', padding: '12px 16px', fontSize: '0.7rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.4px', color: '#64748B' }}>Estado</th>
+                                <th style={{ textAlign: 'left', padding: '12px 16px', fontSize: '0.7rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.4px', color: '#64748B' }}>Sede</th>
+                                <th style={{ textAlign: 'left', padding: '12px 16px', fontSize: '0.7rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.4px', color: '#64748B' }}>Próx. Preventivo</th>
+                                <th style={{ textAlign: 'right', padding: '12px 16px', fontSize: '0.7rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.4px', color: '#64748B' }}>Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {paginatedEquipos.map((equipo) => {
+                                const vis = getStatusVisual(equipo.estado_operativo);
+                                const days = getDaysUntilMaintenance(equipo.proximo_mantenimiento);
+                                const mantLabel = days === null
+                                    ? 'Sin programar'
+                                    : days < 0
+                                        ? `Vencido hace ${Math.abs(days)}d`
+                                        : new Date(equipo.proximo_mantenimiento + 'T00:00:00').toLocaleDateString('es-AR');
+                                const mantColor = days === null ? '#64748B' : days < 0 ? '#DC2626' : days <= 30 ? '#D97706' : '#059669';
+
+                                return (
+                                    <tr key={equipo.id} className="activos-v2-row">
+                                        <td style={{ padding: '12px 16px' }}>
+                                            <div style={{ fontWeight: 800, color: '#0D3B66' }}>{equipo.nombre}</div>
+                                            <div style={{ fontSize: '0.73rem', color: '#64748B' }}>{[equipo.marca, equipo.modelo].filter(Boolean).join(' · ') || '—'}</div>
+                                        </td>
+                                        <td style={{ padding: '12px 16px' }}>
+                                            <span style={{
+                                                display: 'inline-flex', alignItems: 'center', gap: '6px',
+                                                background: vis.bg, color: vis.text, border: `1px solid ${vis.border}`,
+                                                padding: '3px 10px', borderRadius: '999px', fontSize: '0.7rem', fontWeight: 700
+                                            }}>
+                                                <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: vis.dot }} />
+                                                {equipo.estado_operativo}
+                                            </span>
+                                        </td>
+                                        <td style={{ padding: '12px 16px', fontWeight: 600, color: '#334155' }}>
+                                            {equipo.activos_sedes?.nombre || '—'}
+                                        </td>
+                                        <td style={{ padding: '12px 16px', fontWeight: 700, color: mantColor }}>
+                                            {mantLabel}
+                                        </td>
+                                        <td style={{ padding: '12px 16px', textAlign: 'right' }}>
+                                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                                                <button type="button" className="activos-v2-btn" onClick={() => setShowHistorialModal(equipo)}>
+                                                    <History size={13} /> Historial
+                                                </button>
+                                                <button type="button" className="activos-v2-btn activos-v2-btn-primary" style={{ flex: 'none' }} onClick={() => setShowIntervencionModal(equipo)}>
+                                                    <Wrench size={13} /> Intervención
+                                                </button>
+                                                <button type="button" className="activos-v2-icon-btn" onClick={() => setShowQRModal(equipo)} title="QR">
+                                                    <QrCode size={14} />
+                                                </button>
+                                                <button type="button" className="activos-v2-icon-btn" onClick={() => setEditEquipo(equipo)} title="Editar">
+                                                    <Pencil size={14} />
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                );
+                            })}
+                        </tbody>
+                    </table>
                 </div>
             )}
 
             {/* Controles de Paginación */}
             {!loading && filteredEquipos.length > pageSize && (
                 <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '16px', marginTop: '24px' }}>
-                    <button 
+                    <button
                         disabled={currentPage === 1}
                         onClick={() => setCurrentPage(prev => prev - 1)}
                         style={{ padding: '8px 16px', borderRadius: '8px', border: '1px solid #cbd5e1', background: currentPage === 1 ? '#f8fafc' : 'white', cursor: currentPage === 1 ? 'not-allowed' : 'pointer', fontWeight: 600, color: '#475569' }}
@@ -395,7 +795,7 @@ export default function ActivosPanel({ currentUser, addToast }) {
                     <span style={{ fontSize: '0.9rem', color: '#64748b', fontWeight: 500 }}>
                         Página {currentPage} de {Math.ceil(filteredEquipos.length / pageSize)}
                     </span>
-                    <button 
+                    <button
                         disabled={currentPage >= Math.ceil(filteredEquipos.length / pageSize)}
                         onClick={() => setCurrentPage(prev => prev + 1)}
                         style={{ padding: '8px 16px', borderRadius: '8px', border: '1px solid #cbd5e1', background: currentPage >= Math.ceil(filteredEquipos.length / pageSize) ? '#f8fafc' : 'white', cursor: currentPage >= Math.ceil(filteredEquipos.length / pageSize) ? 'not-allowed' : 'pointer', fontWeight: 600, color: '#475569' }}
@@ -407,11 +807,11 @@ export default function ActivosPanel({ currentUser, addToast }) {
 
             {/* Modal Alta/Edición Equipo */}
             {(showAltaModal || editEquipo) && (
-                <AltaEquipoModal 
-                    sedes={sedes} 
+                <AltaEquipoModal
+                    sedes={sedes}
                     currentUser={currentUser}
                     equipoToEdit={editEquipo}
-                    onClose={() => { setShowAltaModal(false); setEditEquipo(null); }} 
+                    onClose={() => { setShowAltaModal(false); setEditEquipo(null); }}
                     onSuccess={() => { setShowAltaModal(false); setEditEquipo(null); loadData(); }}
                     addToast={addToast}
                 />
@@ -419,23 +819,23 @@ export default function ActivosPanel({ currentUser, addToast }) {
 
             {/* Modal QR */}
             {showQRModal && (
-                <QRModal 
-                    equipo={showQRModal} 
-                    onClose={() => setShowQRModal(null)} 
+                <QRModal
+                    equipo={showQRModal}
+                    onClose={() => setShowQRModal(null)}
                 />
             )}
 
             {/* Modal Intervención */}
             {showIntervencionModal && (
-                <IntervencionModal 
-                    equipo={showIntervencionModal} 
+                <IntervencionModal
+                    equipo={showIntervencionModal}
                     currentUser={currentUser}
-                    onClose={() => setShowIntervencionModal(null)} 
+                    onClose={() => setShowIntervencionModal(null)}
                     onSuccess={() => { setShowIntervencionModal(null); loadData(); }}
                     addToast={addToast}
                 />
             )}
-            
+
             {showHistorialModal && (
                 <HistorialModal equipo={showHistorialModal} onClose={() => setShowHistorialModal(null)} />
             )}
@@ -448,11 +848,11 @@ export default function ActivosPanel({ currentUser, addToast }) {
 // ---------------------------
 function AltaEquipoModal({ sedes, currentUser, equipoToEdit, onClose, onSuccess, addToast }) {
     const [form, setForm] = useState(equipoToEdit ? {
-        nombre: equipoToEdit.nombre || '', 
-        marca: equipoToEdit.marca || '', 
-        modelo: equipoToEdit.modelo || '', 
-        sede_id: equipoToEdit.sede_id || '', 
-        estado_operativo: equipoToEdit.estado_operativo || 'Operativo', 
+        nombre: equipoToEdit.nombre || '',
+        marca: equipoToEdit.marca || '',
+        modelo: equipoToEdit.modelo || '',
+        sede_id: equipoToEdit.sede_id || '',
+        estado_operativo: equipoToEdit.estado_operativo || 'Operativo',
         proximo_mantenimiento: equipoToEdit.proximo_mantenimiento || '',
         observaciones: equipoToEdit.observaciones || ''
     } : {
@@ -844,11 +1244,11 @@ function AltaEquipoModal({ sedes, currentUser, equipoToEdit, onClose, onSuccess,
 // ---------------------------
 function IntervencionModal({ equipo, currentUser, onClose, onSuccess, addToast }) {
     const [form, setForm] = useState({
-        tipo_tarea: 'Mantenimiento Preventivo', 
-        responsable: currentUser.nombre || '', 
+        tipo_tarea: 'Mantenimiento Preventivo',
+        responsable: currentUser.nombre || '',
         fecha_intervencion: new Date().toISOString().split('T')[0],
-        proximo_mantenimiento: equipo.proximo_mantenimiento || '', 
-        estado_post: equipo.estado_operativo, 
+        proximo_mantenimiento: equipo.proximo_mantenimiento || '',
+        estado_post: equipo.estado_operativo,
         notas: ''
     });
     const [file, setFile] = useState(null);
@@ -882,7 +1282,7 @@ function IntervencionModal({ equipo, currentUser, onClose, onSuccess, addToast }
     };
 
     const inputStyle = {
-        width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', 
+        width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1',
         fontSize: '0.9rem', marginBottom: '16px', outline: 'none', boxSizing: 'border-box'
     };
 
@@ -893,7 +1293,7 @@ function IntervencionModal({ equipo, currentUser, onClose, onSuccess, addToast }
                     <h3 style={{ margin: 0, fontSize: '1.2rem', color: '#1e293b' }}>Registrar Intervención</h3>
                     <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b' }}><X size={20} /></button>
                 </div>
-                
+
                 <div style={{ background: '#f8fafc', padding: '12px', borderRadius: '8px', marginBottom: '20px', border: '1px solid #e2e8f0' }}>
                     <p style={{ margin: '0 0 4px', fontSize: '0.8rem', color: '#64748b', fontWeight: 600 }}>Equipo seleccionado:</p>
                     <p style={{ margin: 0, fontSize: '1rem', color: '#0f172a', fontWeight: 700 }}>{equipo.nombre} ({equipo.marca})</p>
@@ -903,7 +1303,7 @@ function IntervencionModal({ equipo, currentUser, onClose, onSuccess, addToast }
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px' }}>
                         <div style={{ flex: '1 1 200px' }}>
                             <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: '#475569', marginBottom: '6px' }}>Tipo de Tarea *</label>
-                            <select required style={inputStyle} value={form.tipo_tarea} onChange={e => setForm({...form, tipo_tarea: e.target.value})}>
+                            <select required style={inputStyle} value={form.tipo_tarea} onChange={e => setForm({ ...form, tipo_tarea: e.target.value })}>
                                 <option value="Mantenimiento Preventivo">Mantenimiento Preventivo</option>
                                 <option value="Mantenimiento Correctivo">Mantenimiento Correctivo</option>
                                 <option value="Calibración">Calibración</option>
@@ -912,7 +1312,7 @@ function IntervencionModal({ equipo, currentUser, onClose, onSuccess, addToast }
                         </div>
                         <div style={{ flex: '1 1 200px' }}>
                             <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: '#475569', marginBottom: '6px' }}>Estado Final *</label>
-                            <select required style={inputStyle} value={form.estado_post} onChange={e => setForm({...form, estado_post: e.target.value})}>
+                            <select required style={inputStyle} value={form.estado_post} onChange={e => setForm({ ...form, estado_post: e.target.value })}>
                                 <option value="Operativo">Operativo (Quedó OK)</option>
                                 <option value="En Revisión">En Revisión (En progreso)</option>
                                 <option value="Fuera de Servicio (Taller)">Fuera de Servicio (Taller)</option>
@@ -922,16 +1322,16 @@ function IntervencionModal({ equipo, currentUser, onClose, onSuccess, addToast }
                     </div>
 
                     <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: '#475569', marginBottom: '6px' }}>Responsable / Técnico *</label>
-                    <input required type="text" style={inputStyle} value={form.responsable} onChange={e => setForm({...form, responsable: e.target.value})} />
+                    <input required type="text" style={inputStyle} value={form.responsable} onChange={e => setForm({ ...form, responsable: e.target.value })} />
 
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px' }}>
                         <div style={{ flex: '1 1 200px' }}>
                             <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: '#475569', marginBottom: '6px' }}>Fecha Actual *</label>
-                            <input required type="date" style={inputStyle} value={form.fecha_intervencion} onChange={e => setForm({...form, fecha_intervencion: e.target.value})} />
+                            <input required type="date" style={inputStyle} value={form.fecha_intervencion} onChange={e => setForm({ ...form, fecha_intervencion: e.target.value })} />
                         </div>
                         <div style={{ flex: '1 1 200px' }}>
                             <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: '#475569', marginBottom: '6px' }}>Próx. Mantenimiento</label>
-                            <input type="date" style={inputStyle} value={form.proximo_mantenimiento} onChange={e => setForm({...form, proximo_mantenimiento: e.target.value})} />
+                            <input type="date" style={inputStyle} value={form.proximo_mantenimiento} onChange={e => setForm({ ...form, proximo_mantenimiento: e.target.value })} />
                         </div>
                     </div>
 
@@ -949,10 +1349,10 @@ function IntervencionModal({ equipo, currentUser, onClose, onSuccess, addToast }
                     </div>
 
                     <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: '#475569', marginBottom: '6px' }}>Notas Técnicas</label>
-                    <textarea rows={2} style={{...inputStyle, resize: 'none'}} value={form.notas} onChange={e => setForm({...form, notas: e.target.value})} />
+                    <textarea rows={2} style={{ ...inputStyle, resize: 'none' }} value={form.notas} onChange={e => setForm({ ...form, notas: e.target.value })} />
 
                     <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: '#475569', marginBottom: '6px' }}>Adjuntar Certificado / Foto (Opcional)</label>
-                    <div style={{ 
+                    <div style={{
                         border: '1px dashed #cbd5e1', borderRadius: '8px', padding: '16px', textAlign: 'center',
                         background: '#f8fafc', marginBottom: '20px', position: 'relative'
                     }}>
@@ -991,7 +1391,7 @@ function QRModal({ equipo, onClose }) {
         <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.7)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <div style={{ background: 'white', borderRadius: '16px', width: '90%', maxWidth: '320px', padding: '32px 24px', textAlign: 'center', position: 'relative' }} className="animate-fade-in">
                 <button onClick={onClose} style={{ position: 'absolute', top: '16px', right: '16px', background: 'none', border: 'none', cursor: 'pointer', color: '#64748b' }}><X size={20} /></button>
-                
+
                 <Shield size={32} color="#3b82f6" style={{ marginBottom: '12px' }} />
                 <h3 style={{ margin: '0 0 4px', fontSize: '1.2rem', color: '#1e293b' }}>{equipo.nombre}</h3>
                 <p style={{ margin: '0 0 24px', fontSize: '0.9rem', color: '#64748b' }}>{equipo.marca}</p>
@@ -999,12 +1399,12 @@ function QRModal({ equipo, onClose }) {
                 <div style={{ background: 'white', padding: '16px', borderRadius: '12px', border: '2px solid #e2e8f0', display: 'inline-block', marginBottom: '24px' }}>
                     <QRCodeSVG value={qrUrl} size={180} level="H" />
                 </div>
-                
+
                 <p style={{ margin: '0 0 16px', fontSize: '0.8rem', color: '#94a3b8' }}>
                     Escanea este código con cualquier celular para acceder al historial de auditoría y registrar mantenimientos.
                 </p>
 
-                <button 
+                <button
                     onClick={() => window.print()}
                     style={{ padding: '10px 16px', borderRadius: '8px', background: '#f1f5f9', color: '#334155', border: '1px solid #cbd5e1', fontWeight: 600, cursor: 'pointer', width: '100%' }}
                 >
@@ -1014,7 +1414,7 @@ function QRModal({ equipo, onClose }) {
                 {/* Etiqueta imprimible oculta en pantalla */}
                 <div className="print-area print-only">
                     <div className="print-page" style={{ padding: '10mm', fontFamily: "'Inter', sans-serif", border: '2px solid #1e4078', borderRadius: '4mm' }}>
-                        
+
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4mm', marginBottom: '6mm', borderBottom: '3px solid #2563eb', paddingBottom: '4mm' }}>
                             <img src="/logosanatorio.png" alt="Sanatorio Argentino" style={{ height: '14mm', objectFit: 'contain' }} />
                             <div style={{ textAlign: 'left', color: '#1e4078' }}>
@@ -1022,13 +1422,13 @@ function QRModal({ equipo, onClose }) {
                                 <div style={{ fontSize: '9pt', fontWeight: 600, opacity: 0.8 }}>GESTIÓN DE ACTIVOS CMMS</div>
                             </div>
                         </div>
-                        
+
                         <div style={{ textAlign: 'center' }}>
                             <h2 style={{ fontSize: '16pt', margin: '0 0 2mm', color: '#0f172a', fontWeight: 800 }}>{equipo.nombre}</h2>
                             <h3 style={{ fontSize: '12pt', margin: '0 0 8mm', color: '#475569', fontWeight: 600 }}>{equipo.marca} {equipo.modelo ? `- ${equipo.modelo}` : ''}</h3>
-                            
+
                             <QRCodeSVG value={qrUrl} size={220} level="H" />
-                            
+
                             <p style={{ marginTop: '8mm', fontSize: '11pt', color: '#2563eb', fontWeight: 700 }}>
                                 Escanee el código para registrar una intervención técnica o consultar el historial.
                             </p>
