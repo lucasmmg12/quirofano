@@ -212,6 +212,7 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
 
     // Acordeón de Agentes desplegables
     const [expandedAgents, setExpandedAgents] = useState({});
+    const [showAuditGuide, setShowAuditGuide] = useState(false);
     // Modo de métrica para el gráfico de torta de asesoras: 'mensajes' | 'conversaciones'
     const [agentPieMetricMode, setAgentPieMetricMode] = useState('mensajes');
     // Estado para el Análisis Estratégico de Turnos SALUS (DxI, Chequeo, Prevenir, Kinesiología)
@@ -6049,16 +6050,30 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                     </div>
                 </div>
 
-                {/* 💡 GUÍA DIDÁCTICA Y GLOSARIO CLÍNICO DE INDICADORES (FRT, AHT, SLA & SALUS) */}
+                {/* 💡 GUÍA DIDÁCTICA Y GLOSARIO CLÍNICO DE INDICADORES (COLAPSADA POR DEFECTO) */}
                 <div style={{
                     background: '#F8FAFC',
                     borderRadius: '10px',
                     border: '1px solid #E2E8F0',
-                    padding: '14px 16px',
-                    marginBottom: '16px'
+                    padding: showAuditGuide ? '12px 16px 14px' : '10px 14px',
+                    marginBottom: '14px'
                 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px', flexWrap: 'wrap' }}>
-                        <Info size={16} color="#0284C7" />
+                    <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => setShowAuditGuide(prev => !prev)}
+                        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setShowAuditGuide(prev => !prev); } }}
+                        style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '8px',
+                            marginBottom: showAuditGuide ? '10px' : '0px',
+                            flexWrap: 'wrap',
+                            cursor: 'pointer',
+                            userSelect: 'none'
+                        }}
+                    >
+                        <Info size={15} color="#0284C7" />
                         <span style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0F2942' }}>
                             Guía de Auditoría: ¿Qué significa cada indicador de rendimiento?
                         </span>
@@ -6074,8 +6089,12 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                         }}>
                             Período Activo: {periodLabel}
                         </span>
+                        <span style={{ color: '#64748B', display: 'inline-flex', alignItems: 'center' }}>
+                            {showAuditGuide ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                        </span>
                     </div>
 
+                    {showAuditGuide && (
                     <div style={{
                         display: 'grid',
                         gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
@@ -6119,6 +6138,7 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                             </p>
                         </div>
                     </div>
+                    )}
                 </div>
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
