@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { 
-    BarChart3, Users, MessageSquare, Bot, RefreshCw, CheckCircle2, 
-    Sparkles, Activity, Calendar, ArrowUpRight, ArrowDownLeft, Send, 
+import {
+    BarChart3, Users, MessageSquare, Bot, RefreshCw, CheckCircle2,
+    Sparkles, Activity, Calendar, ArrowUpRight, ArrowDownLeft, Send,
     Inbox, Stethoscope, CalendarCheck, Clock, FileCheck, ShieldAlert,
-    ChevronRight, ChevronDown, ChevronUp, Check, AlertCircle, AlertTriangle, 
-    FileText, HelpCircle, PhoneCall, DollarSign, TrendingUp, X, 
+    ChevronRight, ChevronDown, ChevronUp, Check, AlertCircle, AlertTriangle,
+    FileText, HelpCircle, PhoneCall, DollarSign, TrendingUp, X,
     Calculator, Info, ShieldCheck, Zap, Award, UserCheck, Timer,
     CheckSquare, TrendingDown, Smile, UserX, Layers, Target, Cpu,
     ChevronLeft, Printer, FileDown,
@@ -109,17 +109,17 @@ export function getEffectiveOperatingHour(date) {
     const d = new Date(date);
     const day = d.getDay(); // 0 = Dom, 1 = Lun, ..., 6 = Sab
     const h = d.getHours();
-    
+
     // Domingo (cerrado) -> turno de apertura del Lunes a las 07:00
     if (day === 0) return 7;
-    
+
     // Sábado: abierto de 08:00 a 12:00
     if (day === 6) {
         if (h < 8) return 8; // madrugada previa
         if (h >= 12) return 7; // posterior al cierre del sábado -> pasa al Lunes 07:00
         return h;
     }
-    
+
     // Lunes a Viernes: abierto de 07:00 a 21:00
     if (h < 7) return 7; // noche/madrugada previa -> apertura 07:00
     if (h >= 21) return 7; // posterior al cierre -> apertura del día siguiente 07:00
@@ -129,7 +129,7 @@ export function getEffectiveOperatingHour(date) {
 export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentivos }) {
     const [loading, setLoading] = useState(true);
     const [streamingProgress, setStreamingProgress] = useState(null);
-    
+
     // Selector de vista: 'operativo' | 'ia_tokens'
     const [activeMetricsView, setActiveMetricsView] = useState('operativo');
 
@@ -777,14 +777,14 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                 ? Number(sessionStats.total_sessions)
                 : filteredConvs.length;
 
-            const avgConversationsPerPatient = uniquePatientsCount > 0 
-                ? Number((totalConversationsCount / uniquePatientsCount).toFixed(2)) 
+            const avgConversationsPerPatient = uniquePatientsCount > 0
+                ? Number((totalConversationsCount / uniquePatientsCount).toFixed(2))
                 : 0;
-            const avgMessagesPerConversation = totalConversationsCount > 0 
-                ? Number(((totalOut + totalIn) / totalConversationsCount).toFixed(1)) 
+            const avgMessagesPerConversation = totalConversationsCount > 0
+                ? Number(((totalOut + totalIn) / totalConversationsCount).toFixed(1))
                 : 0;
-            const multiSessionPatientsPct = uniquePatientsCount > 0 
-                ? Math.round((multiSessionPatientsCount / uniquePatientsCount) * 100) 
+            const multiSessionPatientsPct = uniquePatientsCount > 0
+                ? Math.round((multiSessionPatientsCount / uniquePatientsCount) * 100)
                 : 0;
 
             // ── E. Métricas de Calidad de Atención al Paciente & Tipos de Consulta ──
@@ -840,8 +840,8 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                 if (!arr || arr.length === 0) return 0;
                 const sorted = [...arr].sort((a, b) => a - b);
                 const mid = Math.floor(sorted.length / 2);
-                return sorted.length % 2 !== 0 
-                    ? Number(sorted[mid].toFixed(1)) 
+                return sorted.length % 2 !== 0
+                    ? Number(sorted[mid].toFixed(1))
                     : Number(((sorted[mid - 1] + sorted[mid]) / 2).toFixed(1));
             };
 
@@ -877,9 +877,9 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
 
                 // Excluir asignaciones de supervisión o barridos
                 const isAssignedToSupervisor = (
-                    assignedAgentId === 'lmarinero' || 
-                    assignedAgentId.includes('lucas') || 
-                    assignedAgentName.includes('lucas') || 
+                    assignedAgentId === 'lmarinero' ||
+                    assignedAgentId.includes('lucas') ||
+                    assignedAgentName.includes('lucas') ||
                     assignedAgentName.includes('marinero') ||
                     assignedAgentId === 'sistema' ||
                     assignedAgentName.includes('sistema')
@@ -890,7 +890,7 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                 if (!isAssignedToSupervisor) {
                     for (const ag of ALL_AGENTS_METRICS) {
                         if (
-                            assignedAgentId === ag.id || 
+                            assignedAgentId === ag.id ||
                             assignedAgentId === (ag.username || '').toLowerCase() ||
                             (ag.legacyId && assignedAgentId === ag.legacyId) ||
                             assignedAgentName.includes(ag.id) ||
@@ -1000,7 +1000,7 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                         for (const ag of ALL_AGENTS_METRICS) {
                             const aliases = ag.aliases || [ag.id, (ag.name || '').toLowerCase()];
                             if (
-                                closedById === ag.id || 
+                                closedById === ag.id ||
                                 (ag.username && closedById === ag.username.toLowerCase()) ||
                                 (ag.legacyId && closedById === ag.legacyId) ||
                                 aliases.some(al => closedById.includes(al) || closedByName.includes(al))
@@ -1051,11 +1051,11 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                     }
 
                     // Clasificación para Histograma SLA & Inactividad +24h (se excluyen de tiempos y métricas activas)
-                    const isInactive24h = r.includes('24h') || 
-                                          r.includes('inactividad') || 
-                                          r.includes('barrido') || 
-                                          r.includes('expir') ||
-                                          (totalResMin !== null && totalResMin >= 1440);
+                    const isInactive24h = r.includes('24h') ||
+                        r.includes('inactividad') ||
+                        r.includes('barrido') ||
+                        r.includes('expir') ||
+                        (totalResMin !== null && totalResMin >= 1440);
 
                     if (isInactive24h) {
                         archivedOver24hCount++;
@@ -1132,10 +1132,10 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
 
             const dayOfWeekDelays = DIAS_SEMANA_NOMBRES.map((name, dayIdx) => {
                 const times = responseTimesByDay[dayIdx] || [];
-                const avgMin = times.length > 0 
-                    ? Number((times.reduce((a, b) => a + b, 0) / times.length).toFixed(1)) 
+                const avgMin = times.length > 0
+                    ? Number((times.reduce((a, b) => a + b, 0) / times.length).toFixed(1))
                     : 0;
-                
+
                 if (times.length > 0 && avgMin >= 1 && avgMin > maxDelayValue) {
                     maxDelayValue = avgMin;
                     maxDelayDayName = name;
@@ -1429,8 +1429,24 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                 }
             };
 
-            // ── G. Tendencia Diaria de Mensajes y Gasto (Unificada con Gasto de Tokens de IA) ──
-            const activeAiSummary = localAiSummariesMap[targetMonthKey] || localAiSummariesMap['2026-10'] || null;
+            // ── G. Tendencia Diaria de Mensajes y Gasto (Unificada en vivo con Gasto de Tokens de IA) ──
+            let activeAiSummary = null;
+            try {
+                const aiRpcStart = filterStart ? filterStart.toISOString() : new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0).toISOString();
+                const aiRpcEnd = filterEnd ? filterEnd.toISOString() : new Date().toISOString();
+                const { data: liveAiData, error: liveAiErr } = await supabase.rpc('get_contact_center_ai_usage_summary', {
+                    p_start: aiRpcStart,
+                    p_end: aiRpcEnd
+                });
+                if (!liveAiErr && liveAiData) {
+                    activeAiSummary = liveAiData;
+                }
+            } catch (aiRpcErr) {
+                console.warn('[metrics] Fallback a cache local AI summary:', aiRpcErr);
+            }
+            if (!activeAiSummary) {
+                activeAiSummary = localAiSummariesMap[targetMonthKey] || null;
+            }
             const aiDailyByDayKey = {};
             if (activeAiSummary?.dailyMap) {
                 Object.values(activeAiSummary.dailyMap).forEach(dEntry => {
@@ -1455,38 +1471,38 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                     return (m1 - m2) || (d1 - d2);
                 })
                 .map(([fecha, enviados]) => {
-                const prevOut = runningOut;
-                runningOut += enviados;
-                const prevBillable = Math.max(0, prevOut - MENSAJES_GRATIS_MENSUALES);
-                const billableAcc = Math.max(0, runningOut - MENSAJES_GRATIS_MENSUALES);
-                const billableDay = Math.max(0, billableAcc - prevBillable);
-                const msgCostDayUsd = +(billableDay * COSTO_POR_MENSAJE_USD).toFixed(2);
-                const costoAccUsd = +(billableAcc * COSTO_POR_MENSAJE_USD).toFixed(2);
+                    const prevOut = runningOut;
+                    runningOut += enviados;
+                    const prevBillable = Math.max(0, prevOut - MENSAJES_GRATIS_MENSUALES);
+                    const billableAcc = Math.max(0, runningOut - MENSAJES_GRATIS_MENSUALES);
+                    const billableDay = Math.max(0, billableAcc - prevBillable);
+                    const msgCostDayUsd = +(billableDay * COSTO_POR_MENSAJE_USD).toFixed(2);
+                    const costoAccUsd = +(billableAcc * COSTO_POR_MENSAJE_USD).toFixed(2);
 
-                const aiDayObj = aiDailyByDayKey[fecha] || null;
-                const aiCostDayUsd = +(Number(aiDayObj?.costUsd || 0)).toFixed(2);
-                runningAiCostUsd = +(runningAiCostUsd + Number(aiDayObj?.costUsd || 0)).toFixed(2);
-                const aiTokensDay = Number(aiDayObj?.total || 0);
-                const totalDayCostUsd = +(msgCostDayUsd + aiCostDayUsd).toFixed(2);
-                const totalAccCostUsd = +(costoAccUsd + runningAiCostUsd).toFixed(2);
-                
-                return {
-                    fecha,
-                    label: fecha,
-                    enviados,
-                    acumulados: runningOut,
-                    msgCostUsd: msgCostDayUsd,
-                    msgCostDayUsd,
-                    costoAccUsd,
-                    aiCostUsd: aiCostDayUsd,
-                    aiCostDayUsd,
-                    aiCostAccUsd: runningAiCostUsd,
-                    aiTokensDay,
-                    totalDayCostUsd,
-                    totalAccCostUsd,
-                    limiteGratis: MENSAJES_GRATIS_MENSUALES
-                };
-            });
+                    const aiDayObj = aiDailyByDayKey[fecha] || null;
+                    const aiCostDayUsd = +(Number(aiDayObj?.costUsd || 0)).toFixed(2);
+                    runningAiCostUsd = +(runningAiCostUsd + Number(aiDayObj?.costUsd || 0)).toFixed(2);
+                    const aiTokensDay = Number(aiDayObj?.total || 0);
+                    const totalDayCostUsd = +(msgCostDayUsd + aiCostDayUsd).toFixed(2);
+                    const totalAccCostUsd = +(costoAccUsd + runningAiCostUsd).toFixed(2);
+
+                    return {
+                        fecha,
+                        label: fecha,
+                        enviados,
+                        acumulados: runningOut,
+                        msgCostUsd: msgCostDayUsd,
+                        msgCostDayUsd,
+                        costoAccUsd,
+                        aiCostUsd: aiCostDayUsd,
+                        aiCostDayUsd,
+                        aiCostAccUsd: runningAiCostUsd,
+                        aiTokensDay,
+                        totalDayCostUsd,
+                        totalAccCostUsd,
+                        limiteGratis: MENSAJES_GRATIS_MENSUALES
+                    };
+                });
 
             // ── H. Comparativa Histórica Mes a Mes (Bot vs Agentes + Desglose por Asesora + Costo Mensajes & Tokens IA) ──
             // El sistema de Contact Center WhatsApp comenzó sus operaciones en Octubre 2026 (meses previos no sumaban datos)
@@ -1586,16 +1602,16 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
             });
 
             // Promedios y Medianas Generales
-            const firstResponseAvg = allFirstResponseTimes.length > 0 
-                ? Number((allFirstResponseTimes.reduce((a, b) => a + b, 0) / allFirstResponseTimes.length).toFixed(1)) 
+            const firstResponseAvg = allFirstResponseTimes.length > 0
+                ? Number((allFirstResponseTimes.reduce((a, b) => a + b, 0) / allFirstResponseTimes.length).toFixed(1))
                 : 0;
 
             const agentFirstResponseAvg = allHumanResponseTimes.length > 0
                 ? Number((allHumanResponseTimes.reduce((a, b) => a + b, 0) / allHumanResponseTimes.length).toFixed(1))
                 : 0;
 
-            const resolutionAvg = allResolutionTimes.length > 0 
-                ? Math.round(allResolutionTimes.reduce((a, b) => a + b, 0) / allResolutionTimes.length) 
+            const resolutionAvg = allResolutionTimes.length > 0
+                ? Math.round(allResolutionTimes.reduce((a, b) => a + b, 0) / allResolutionTimes.length)
                 : 0;
 
             // Estadísticos de Calidad al Paciente
@@ -1794,11 +1810,11 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                 botOnlyConversationsCount = Math.max(0, totalConvsEntered - humanConversationsCount);
             }
 
-            const botConversationAutomationPct = totalConvsEntered > 0 
-                ? Math.round((botOnlyConversationsCount / totalConvsEntered) * 100) 
+            const botConversationAutomationPct = totalConvsEntered > 0
+                ? Math.round((botOnlyConversationsCount / totalConvsEntered) * 100)
                 : 0;
-            const humanConversationPct = totalConvsEntered > 0 
-                ? Math.max(0, 100 - botConversationAutomationPct) 
+            const humanConversationPct = totalConvsEntered > 0
+                ? Math.max(0, 100 - botConversationAutomationPct)
                 : 0;
 
             choicesTally.solicitar_turno = inquiryTypesMap.turnos || 0;
@@ -1915,7 +1931,7 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                         p_gap_hours: 1
                     });
                     if (Array.isArray(prevRpc) && prevRpc[0]) prevSessionStats = prevRpc[0];
-                } catch (_) {}
+                } catch (_) { }
 
                 const prevTotalSessions = Number(prevSessionStats?.total_sessions || 0) > 0
                     ? Number(prevSessionStats.total_sessions)
@@ -2068,8 +2084,8 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
         const operadoras = (metrics.byAgentList || []).filter(ag => {
             const id = (ag.id || '').toLowerCase();
             const n = (ag.name || '').toLowerCase();
-            const isExcluded = id === 'lmarinero' || id === 'otros' || id === 'otros_operadores' || 
-                               n.includes('lucas') || n.includes('marinero') || n.includes('otros') || n.includes('admisión');
+            const isExcluded = id === 'lmarinero' || id === 'otros' || id === 'otros_operadores' ||
+                n.includes('lucas') || n.includes('marinero') || n.includes('otros') || n.includes('admisión');
             if (isExcluded) return false;
             return allowedAgentIds.some(allowed => id.includes(allowed) || n.includes(allowed));
         });
@@ -2763,13 +2779,13 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                                     const tendBg = tendLower.includes('mejora')
                                         ? '#D9EAD3'
                                         : tendLower.includes('deterioro')
-                                        ? '#F4CCCC'
-                                        : '#FFE599';
+                                            ? '#F4CCCC'
+                                            : '#FFE599';
                                     const tendColor = tendLower.includes('mejora')
                                         ? '#166534'
                                         : tendLower.includes('deterioro')
-                                        ? '#991B1B'
-                                        : '#92400E';
+                                            ? '#991B1B'
+                                            : '#92400E';
 
                                     return (
                                         <tr key={ind.id} style={{ borderBottom: '1px solid #CBD5E1', background: '#FFFFFF' }}>
@@ -3096,8 +3112,8 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                                     {costChartViewMode === 'mensual'
                                         ? `Gráfico de Línea Mes a Mes: Gasto en Mensajes WhatsApp vs. Gasto en Tokens de IA (${costCurrencyMode})`
                                         : costChartViewMode === 'diario_acumulado'
-                                        ? `Curva de Gasto Acumulado en el Mes (${periodLabel}): Mensajes WhatsApp vs. Tokens de IA (${costCurrencyMode})`
-                                        : `Curva de Gasto Diario Neto (${periodLabel}): Mensajes WhatsApp vs. Tokens de IA (${costCurrencyMode})`}
+                                            ? `Curva de Gasto Acumulado en el Mes (${periodLabel}): Mensajes WhatsApp vs. Tokens de IA (${costCurrencyMode})`
+                                            : `Curva de Gasto Diario Neto (${periodLabel}): Mensajes WhatsApp vs. Tokens de IA (${costCurrencyMode})`}
                                 </div>
                                 <div style={{ fontSize: '0.7rem', color: '#64748B' }}>
                                     Ambas curvas expresadas en {costCurrencyMode} sobre el mismo eje para control presupuestario directo
@@ -3210,7 +3226,7 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '22px', paddingBottom: '30px' }}>
-            
+
             {/* ═════════════════════════════════════════════════════════════════ */}
             {/* CABECERA INSTITUCIONAL CON FILTROS TEMPORALES                    */}
             {/* ═════════════════════════════════════════════════════════════════ */}
@@ -3349,14 +3365,14 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                     {timeRange === 'custom' && (
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', background: '#F8FAFC', padding: '3px 8px', borderRadius: '8px', border: '1px solid #CBD5E1' }}>
                             <Calendar size={13} color="#0284C7" />
-                            <input 
+                            <input
                                 type="date"
                                 value={customStartDate}
                                 onChange={(e) => setCustomStartDate(e.target.value)}
                                 style={{ border: 'none', background: 'transparent', fontSize: '0.74rem', color: '#1E293B', fontWeight: 600, outline: 'none' }}
                             />
                             <span style={{ fontSize: '0.72rem', color: '#94A3B8' }}>al</span>
-                            <input 
+                            <input
                                 type="date"
                                 value={customEndDate}
                                 onChange={(e) => setCustomEndDate(e.target.value)}
@@ -3574,7 +3590,7 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
             ) : (
                 <>
                     {/* BANNER INFORMATIVO EN VISTA OPERATIVA HACIA TOKENS */}
-                    <div 
+                    <div
                         onClick={() => setActiveMetricsView('ia_tokens')}
                         style={{
                             background: '#F0F9FF', border: '1px solid #BAE6FD', borderRadius: '10px',
@@ -3596,3150 +3612,3150 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                     {/* ═════════════════════════════════════════════════════════════════ */}
                     {/* 1. KPI CARDS PRINCIPALES (CON TOTAL ENVIADOS CLICKEABLE)          */}
                     {/* ═════════════════════════════════════════════════════════════════ */}
-            <div style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
-                gap: '14px'
-            }}>
-                {/* 1. MENSAJES TOTALES ENVIADOS (CLICKEABLE -> ABRE CÁLCULO DE COSTOS) */}
-                <div 
-                    onClick={() => setCostModalOpen(true)}
-                    title="Toca aquí para calcular y auditar el gasto de WhatsApp (Free Tier 1.000 msgs + $0.026 USD)"
-                    style={{
-                        background: '#FFFFFF', borderRadius: '12px', padding: '18px 20px',
-                        border: '1.5px solid #BAE6FD', boxShadow: '0 2px 8px rgba(2, 132, 199, 0.08)',
-                        display: 'flex', flexDirection: 'column', justifyContent: 'space-between',
-                        cursor: 'pointer', position: 'relative', transition: 'all 0.2s ease',
-                        transform: 'translateY(0)'
-                    }}
-                    onMouseEnter={(e) => {
-                        e.currentTarget.style.transform = 'translateY(-2px)';
-                        e.currentTarget.style.boxShadow = '0 6px 16px rgba(2, 132, 199, 0.16)';
-                    }}
-                    onMouseLeave={(e) => {
-                        e.currentTarget.style.transform = 'translateY(0)';
-                        e.currentTarget.style.boxShadow = '0 2px 8px rgba(2, 132, 199, 0.08)';
-                    }}
-                >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                        <div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#0284C7', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
-                                    Total Enviados
-                                </span>
-                                <span style={{ background: '#E0F2FE', color: '#0369A1', fontSize: '0.65rem', fontWeight: 800, padding: '1px 6px', borderRadius: '4px' }}>
-                                    Ver Costo 💰
-                                </span>
-                            </div>
-                            <div style={{ fontSize: '2rem', fontWeight: 900, color: '#0F2942', marginTop: '4px' }}>
-                                {loading ? '...' : metrics.totalOutgoing.toLocaleString()}
-                            </div>
-                        </div>
-                        <div style={{
-                            width: '36px', height: '36px', borderRadius: '10px', background: '#EFF6FF',
-                            color: '#0284C7', display: 'flex', alignItems: 'center', justifyContent: 'center'
-                        }}>
-                            <Send size={18} />
-                        </div>
-                    </div>
-                    <div style={{ fontSize: '0.74rem', color: '#64748B', marginTop: '10px', display: 'flex', gap: '6px', alignItems: 'center' }}>
-                        <span style={{ color: '#0284C7', fontWeight: 700 }}>🤖 {botPct}% Bot</span>
-                        <span>•</span>
-                        <span style={{ color: '#059669', fontWeight: 700 }}>👩‍⚕️ {agentPct}% Agentes</span>
-                    </div>
-                    {/* Badge de estimación rápida de costo */}
-                    <div style={{ marginTop: '8px', paddingTop: '8px', borderTop: '1px dashed #E2E8F0', display: 'flex', justifyContent: 'space-between', fontSize: '0.7rem' }}>
-                        <span style={{ color: '#64748B' }}>Gasto Meta est.:</span>
-                        <strong style={{ color: costCalculations.totalUsd > 0 ? '#DC2626' : '#059669' }}>
-                            {costCalculations.totalUsd > 0 ? `$${costCalculations.totalUsd} USD` : 'GRATIS (en cupo)'}
-                        </strong>
-                    </div>
-                </div>
-
-                {/* 2. CONVERSACIONES INGRESADAS */}
-                <div style={{
-                    background: '#FFFFFF', borderRadius: '12px', padding: '18px 20px',
-                    border: '1px solid #E2E8F0', boxShadow: '0 1px 4px rgba(0,0,0,0.02)',
-                    display: 'flex', flexDirection: 'column', justifyContent: 'space-between'
-                }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                        <div>
-                            <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
-                                Conversaciones Ingresadas
-                            </span>
-                            <div style={{ fontSize: '2rem', fontWeight: 900, color: '#0F2942', marginTop: '4px' }}>
-                                {loading ? '...' : (metrics.totalConversations || 0).toLocaleString('es-AR')}
-                            </div>
-                        </div>
-                        <div style={{
-                            width: '36px', height: '36px', borderRadius: '10px', background: '#ECFDF5',
-                            color: '#059669', display: 'flex', alignItems: 'center', justifyContent: 'center'
-                        }}>
-                            <Inbox size={18} />
-                        </div>
-                    </div>
-                    <div style={{ fontSize: '0.74rem', color: '#059669', marginTop: '10px', fontWeight: 600 }}>
-                        {metrics.uniquePatientsCount ? `${metrics.uniquePatientsCount.toLocaleString('es-AR')} pacientes únicos` : 'Casos ingresados en el período'}
-                    </div>
-                </div>
-
-                {/* 3. DEMORA PROMEDIO 1RA RESPUESTA */}
-                <div style={{
-                    background: '#FFFFFF', borderRadius: '12px', padding: '18px 20px',
-                    border: '1px solid #E2E8F0', boxShadow: '0 1px 4px rgba(0,0,0,0.02)',
-                    display: 'flex', flexDirection: 'column', justifyContent: 'space-between'
-                }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                        <div>
-                            <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
-                                1ra Respuesta Promedio
-                            </span>
-                            <div style={{ fontSize: '2rem', fontWeight: 900, color: '#0284C7', marginTop: '4px' }}>
-                                {loading ? '...' : (metrics.firstResponseTimeAvgMin === 0 ? '< 1 min' : `${metrics.firstResponseTimeAvgMin} min`)}
-                            </div>
-                        </div>
-                        <div style={{
-                            width: '36px', height: '36px', borderRadius: '10px', background: '#EFF6FF',
-                            color: '#0284C7', display: 'flex', alignItems: 'center', justifyContent: 'center'
-                        }}>
-                            <Clock size={18} />
-                        </div>
-                    </div>
-                    <div style={{ fontSize: '0.74rem', color: '#64748B', marginTop: '10px' }}>
-                        {metrics.agentFirstResponseAvgMin > 0 
-                            ? `👩‍⚕️ Asesoras: ${metrics.agentFirstResponseAvgMin} min • 🤖 Bot: < 5 seg`
-                            : 'Tiempo hasta primer contacto (Inmediato por Bot)'}
-                    </div>
-                </div>
-
-                {/* 4. DÍA CON MAYOR DEMORA */}
-                <div style={{
-                    background: '#FFFFFF', borderRadius: '12px', padding: '18px 20px',
-                    border: '1px solid #E2E8F0', boxShadow: '0 1px 4px rgba(0,0,0,0.02)',
-                    display: 'flex', flexDirection: 'column', justifyContent: 'space-between'
-                }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                        <div>
-                            <span style={{ 
-                                fontSize: '0.72rem', 
-                                fontWeight: 800, 
-                                color: metrics.highestDelayDay ? '#DC2626' : '#059669', 
-                                textTransform: 'uppercase', 
-                                letterSpacing: '0.4px' 
-                            }}>
-                                {metrics.highestDelayDay ? 'Día de Mayor Demora' : 'Demora Semanal'}
-                            </span>
-                            <div style={{ 
-                                fontSize: metrics.highestDelayDay ? '1.5rem' : '1.35rem', 
-                                fontWeight: 900, 
-                                color: metrics.highestDelayDay ? '#DC2626' : '#059669', 
-                                marginTop: '4px' 
-                            }}>
-                                {loading ? '...' : (
-                                    metrics.highestDelayDay 
-                                        ? `${metrics.highestDelayDay} (${metrics.highestDelayValue || 0}m)` 
-                                        : 'Óptima (< 1 min)'
-                                )}
-                            </div>
-                        </div>
-                        <div style={{
-                            width: '36px', height: '36px', borderRadius: '10px', 
-                            background: metrics.highestDelayDay ? '#FEF2F2' : '#ECFDF5',
-                            color: metrics.highestDelayDay ? '#DC2626' : '#059669', 
-                            display: 'flex', alignItems: 'center', justifyContent: 'center'
-                        }}>
-                            {metrics.highestDelayDay ? <AlertTriangle size={18} /> : <CheckCircle2 size={18} />}
-                        </div>
-                    </div>
-                    <div style={{ fontSize: '0.74rem', color: '#64748B', marginTop: '10px' }}>
-                        {metrics.highestDelayDay 
-                            ? 'Cuello de botella semanal a reforzar' 
-                            : 'Sin cuellos de botella detectados en la semana'}
-                    </div>
-                </div>
-
-                {/* 5. CASOS FINALIZADOS ACTIVOS */}
-                <div style={{
-                    background: '#FFFFFF', borderRadius: '12px', padding: '18px 20px',
-                    border: '1px solid #E2E8F0', boxShadow: '0 1px 4px rgba(0,0,0,0.02)',
-                    display: 'flex', flexDirection: 'column', justifyContent: 'space-between'
-                }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                        <div>
-                            <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
-                                Casos Resueltos Activos
-                            </span>
-                            <div style={{ fontSize: '2rem', fontWeight: 900, color: '#8B5CF6', marginTop: '4px' }}>
-                                {loading ? '...' : (metrics.activeResolvedCount || 0).toLocaleString('es-AR')}
-                            </div>
-                        </div>
-                        <div style={{
-                            width: '36px', height: '36px', borderRadius: '10px', background: '#F5F3FF',
-                            color: '#8B5CF6', display: 'flex', alignItems: 'center', justifyContent: 'center'
-                        }}>
-                            <CheckCircle2 size={18} />
-                        </div>
-                    </div>
-                    <div style={{ fontSize: '0.72rem', color: '#64748B', marginTop: '10px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px' }}>
-                        <span>⚡ En &lt; 24hs de gestión</span>
-                        <span style={{ fontWeight: 700, color: '#475569', background: '#F1F5F9', padding: '2px 6px', borderRadius: '4px' }}>
-                            +{(metrics.patientQuality?.archivedOver24hCount || 0).toLocaleString('es-AR')} inactivos (+24h)
-                        </span>
-                    </div>
-                </div>
-
-            </div>
-
-            {/* ═════════════════════════════════════════════════════════════════ */}
-            {/* 1. SECCIÓN INCENTIVOS & DISTRIBUCIÓN OPERATIVA DE ASESORAS        */}
-            {/* ═════════════════════════════════════════════════════════════════ */}
-            <div style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(420px, 1fr))',
-                gap: '16px'
-            }}>
-                {/* ── TARJETA A: BOLSA 1 DE INCENTIVOS (50% PRODUCTIVIDAD) ── */}
-                <div style={{
-                    background: 'linear-gradient(135deg, #F0F9FF 0%, #E0F2FE 100%)',
-                    border: '1.5px solid #BAE6FD',
-                    borderRadius: '14px',
-                    padding: '18px 20px',
-                    boxShadow: '0 4px 12px rgba(2, 132, 199, 0.08)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '14px'
-                }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '10px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                            <div style={{
-                                width: '38px', height: '38px', borderRadius: '10px',
-                                background: 'linear-gradient(135deg, #0284C7 0%, #0369A1 100%)',
-                                color: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                boxShadow: '0 4px 10px rgba(2, 132, 199, 0.25)'
-                            }}>
-                                <Award size={20} />
-                            </div>
-                            <div>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                    <h3 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 800, color: '#0F2942' }}>
-                                        Bolsa 1 — Conversaciones del Período
-                                    </h3>
-                                    <span style={{
-                                        background: incentivoBolsa1.escalon >= 5 ? '#ECFDF5' : '#FFFBEB',
-                                        color: incentivoBolsa1.escalon >= 5 ? '#059669' : '#D97706',
-                                        fontSize: '0.66rem', fontWeight: 800, padding: '2px 8px', borderRadius: '20px',
-                                        border: `1px solid ${incentivoBolsa1.escalon >= 5 ? '#A7F3D0' : '#FDE68A'}`
-                                    }}>
-                                        {incentivoBolsa1.escalon === 10 ? '🏆 TOPE ALCANZADO' : incentivoBolsa1.escalon >= 5 ? '🎯 META SUPERADA' : `ESCALÓN ${incentivoBolsa1.escalon} / 10`}
-                                    </span>
-                                </div>
-                                <p style={{ margin: '2px 0 0', fontSize: '0.72rem', color: '#64748B' }}>
-                                    Base: {incentivoBolsa1.base.toLocaleString('es-AR')} • Meta: {incentivoBolsa1.meta.toLocaleString('es-AR')} • Tope: {incentivoBolsa1.tope.toLocaleString('es-AR')} convs (Máx: $69.735,29 ARS)
-                                </p>
-                            </div>
-                        </div>
-
-                        <div style={{ textAlign: 'right' }}>
-                            <div style={{ fontSize: '0.64rem', color: '#64748B', fontWeight: 700, textTransform: 'uppercase' }}>Monto Bolsa 1</div>
-                            <div style={{ fontSize: '1.35rem', fontWeight: 900, color: '#059669', lineHeight: 1.1 }}>
-                                ${incentivoBolsa1.monto.toLocaleString('es-AR')} <span style={{ fontSize: '0.72rem', color: '#64748B', fontWeight: 600 }}>ARS</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* BARRA DE PROGRESO DE LA BOLSA 1 */}
-                    <div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.7rem', color: '#64748B', marginBottom: '5px' }}>
-                            <span>
-                                Total Equipo: <strong style={{ color: '#0F2942' }}>{(incentivoBolsa1.totalConvs || 0).toLocaleString('es-AR')} convs</strong>
-                            </span>
-                            <span>
-                                {(incentivoBolsa1.totalConvs || 0) >= incentivoBolsa1.tope
-                                    ? '🎉 100% de la Bolsa 1 Logrado'
-                                    : `Faltan ${(Math.max(0, incentivoBolsa1.meta - (incentivoBolsa1.totalConvs || 0))).toLocaleString('es-AR')} convs p/ Meta`}
-                            </span>
-                        </div>
-
-                        <div style={{
-                            width: '100%', height: '12px', background: '#E2E8F0', borderRadius: '6px',
-                            overflow: 'hidden', position: 'relative'
-                        }}>
-                            <div style={{
-                                width: `${Math.min(100, Math.max(0, ((incentivoBolsa1.totalConvs || 0) / incentivoBolsa1.tope) * 100))}%`,
-                                height: '100%',
-                                background: (incentivoBolsa1.totalConvs || 0) >= incentivoBolsa1.tope
-                                    ? 'linear-gradient(90deg, #10B981, #059669)'
-                                    : (incentivoBolsa1.totalConvs || 0) >= incentivoBolsa1.meta
-                                    ? 'linear-gradient(90deg, #0284C7, #059669)'
-                                    : 'linear-gradient(90deg, #38BDF8, #0284C7)',
-                                transition: 'width 0.4s ease'
-                            }} />
-                        </div>
-
-                        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '5px', fontSize: '0.66rem', color: '#94A3B8' }}>
-                            <span>0</span>
-                            <span style={{ color: (incentivoBolsa1.totalConvs || 0) >= incentivoBolsa1.base ? '#0284C7' : '#94A3B8', fontWeight: 600 }}>Base: {incentivoBolsa1.base.toLocaleString('es-AR')}</span>
-                            <span style={{ color: (incentivoBolsa1.totalConvs || 0) >= incentivoBolsa1.meta ? '#059669' : '#94A3B8', fontWeight: 700 }}>🎯 Meta: {incentivoBolsa1.meta.toLocaleString('es-AR')} ($34.867)</span>
-                            <span style={{ color: (incentivoBolsa1.totalConvs || 0) >= incentivoBolsa1.tope ? '#059669' : '#94A3B8', fontWeight: 800 }}>🏆 Tope: {incentivoBolsa1.tope.toLocaleString('es-AR')} ($69.735)</span>
-                        </div>
-                    </div>
-
-                    {/* ENLACE AL TABLERO COMPLETO DE INCENTIVOS */}
-                    {onNavigateToIncentivos && (
-                        <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: '6px' }}>
-                            <button
-                                type="button"
-                                onClick={onNavigateToIncentivos}
-                                style={{
-                                    display: 'inline-flex', alignItems: 'center', gap: '6px',
-                                    padding: '6px 12px', borderRadius: '8px', border: 'none',
-                                    background: '#0F2942', color: '#FFFFFF', fontSize: '0.72rem',
-                                    fontWeight: 700, cursor: 'pointer'
-                                }}
-                            >
-                                <Target size={12} />
-                                Abrir Pestaña de Incentivos
-                            </button>
-                        </div>
-                    )}
-                </div>
-
-                {/* ── TARJETA B: GRÁFICO DE TORTA DE MENSAJES POR ASESORA (EXCLUYE LUCAS MARINERO) ── */}
-                <div style={{
-                    background: '#FFFFFF',
-                    border: '1px solid #E2E8F0',
-                    borderRadius: '14px',
-                    padding: '18px 20px',
-                    boxShadow: '0 2px 8px rgba(0,0,0,0.02)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    justifyContent: 'space-between',
-                    gap: '12px'
-                }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <div style={{
-                                width: '32px', height: '32px', borderRadius: '8px',
-                                background: '#ECFDF5', color: '#059669',
-                                display: 'flex', alignItems: 'center', justifyContent: 'center'
-                            }}>
-                                <Users size={16} />
-                            </div>
-                            <div>
-                                <h3 style={{ margin: 0, fontSize: '0.94rem', fontWeight: 800, color: '#0F2942' }}>
-                                    Distribución de Conversaciones del Equipo
-                                </h3>
-                                <p style={{ margin: '1px 0 0', fontSize: '0.7rem', color: '#64748B' }}>
-                                    Atención humana: {pieAsesorasData.reduce((s, a) => s + a.assignedCount, 0).toLocaleString('es-AR')} asignadas de {(metrics.totalConversations || 0).toLocaleString('es-AR')} totales ingresadas · {periodLabel}
-                                </p>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* GRÁFICO DE TORTA Y LISTA DE ASESORAS (SOLO ASIGNADAS) */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-                        <div style={{ width: '130px', height: '130px', flexShrink: 0, position: 'relative' }}>
-                            <ResponsiveContainer width="100%" height="100%">
-                                <PieChart>
-                                    <Pie
-                                        data={pieAsesorasData}
-                                        dataKey="value"
-                                        nameKey="name"
-                                        cx="50%"
-                                        cy="50%"
-                                        innerRadius={36}
-                                        outerRadius={58}
-                                        paddingAngle={3}
-                                    >
-                                        {pieAsesorasData.map((entry, index) => (
-                                            <Cell key={`cell-pie-${index}`} fill={entry.color} />
-                                        ))}
-                                    </Pie>
-                                    <Tooltip 
-                                        formatter={(val, name, item) => [
-                                            `${val.toLocaleString('es-AR')} asignadas (${item.payload.percentage}%)`,
-                                            item.payload.name
-                                        ]}
-                                        contentStyle={{ background: '#FFFFFF', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.72rem' }}
-                                    />
-                                </PieChart>
-                            </ResponsiveContainer>
-                            <div style={{
-                                position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)',
-                                textAlign: 'center', pointerEvents: 'none'
-                            }}>
-                                <div style={{ fontSize: '0.54rem', color: '#94A3B8', fontWeight: 700, textTransform: 'uppercase' }}>
-                                    Asignadas
-                                </div>
-                                <div style={{ fontSize: '0.86rem', fontWeight: 900, color: '#0F2942', lineHeight: 1 }}>
-                                    {pieAsesorasData.reduce((s, a) => s + a.assignedCount, 0).toLocaleString('es-AR')}
-                                </div>
-                                <div style={{ fontSize: '0.5rem', color: '#64748B', fontWeight: 600, marginTop: '2px' }}>
-                                    de {(metrics.totalConversations || 0).toLocaleString('es-AR')}
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* LISTA RESUMEN DE ASESORAS (SOLO ASIGNADAS) */}
-                        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                            {pieAsesorasData.map((ag) => (
-                                <div key={ag.id} style={{
-                                    display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                                    fontSize: '0.72rem', padding: '4px 8px', borderRadius: '6px',
-                                    background: '#F8FAFC'
-                                }}>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                        <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: ag.color, display: 'inline-block' }} />
-                                        <span style={{ fontWeight: 700, color: '#0F2942' }}>{ag.nombreCorto}</span>
-                                    </div>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                        <span title="Conversaciones Asignadas" style={{ color: '#0284C7', fontSize: '0.7rem' }}>
-                                            <strong>{ag.assignedCount.toLocaleString('es-AR')}</strong> asig.
-                                        </span>
-                                        <span style={{
-                                            fontSize: '0.64rem', fontWeight: 800, color: ag.color,
-                                            background: '#FFFFFF', padding: '1px 5px', borderRadius: '4px',
-                                            border: `1px solid ${ag.color}40`, minWidth: '32px', textAlign: 'center'
-                                        }}>
-                                            {ag.percentage}%
-                                        </span>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-
-                    {/* BANNER INFORMATIVO: CONVERSACIONES TOTALES INGRESADAS VS EQUIPO */}
                     <div style={{
-                        marginTop: '2px',
-                        padding: '6px 10px',
-                        background: '#F8FAFC',
-                        borderRadius: '8px',
-                        border: '1px solid #E2E8F0',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        fontSize: '0.66rem',
-                        color: '#64748B',
-                        flexWrap: 'wrap',
-                        gap: '6px'
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+                        gap: '14px'
                     }}>
-                        <span>
-                            🤖 <strong>{Math.max(0, (metrics.totalConversations || 0) - pieAsesorasData.reduce((s, a) => s + a.assignedCount, 0)).toLocaleString('es-AR')}</strong> auto-gestión bot Dora / barridos
-                        </span>
-                        <span style={{ color: '#0284C7', fontWeight: 700 }}>
-                            👩‍⚕️ <strong>{pieAsesorasData.reduce((s, a) => s + a.assignedCount, 0).toLocaleString('es-AR')}</strong> derivadas a asesoras
-                        </span>
-                    </div>
-                </div>
-            </div>
-
-            {/* ═════════════════════════════════════════════════════════════════ */}
-            {/* ANÁLISIS ESTRATÉGICO DE TURNOS SALUS: DXI · CHEQUEO · PREVENIR · KINESIO */}
-            {/* ═════════════════════════════════════════════════════════════════ */}
-            {(() => {
-                const currentMonthIso = getCurrentMonthKey();
-                const effectivePeriodo = salusServiciosMap[serviciosSelectedPeriodo]
-                    ? serviciosSelectedPeriodo
-                    : (salusServiciosMap[currentMonthIso] ? currentMonthIso : (salusServiciosMap['2026-10'] ? '2026-10' : '2026-09'));
-                const srvData = salusServiciosMap[effectivePeriodo] || null;
-                if (!srvData) return null;
-
-                const MESES_NOMBRES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
-                const formatPeriodoLabel = (pKey, withEnCurso = true) => {
-                    const [yStr, mStr] = String(pKey || '').split('-');
-                    const mIdx = Math.max(0, Math.min(11, (parseInt(mStr, 10) || 1) - 1));
-                    const base = `${MESES_NOMBRES[mIdx]} ${yStr}`;
-                    return (withEnCurso && pKey === currentMonthIso) ? `${base} (En Curso)` : base;
-                };
-
-                const fourthAgentKey = effectivePeriodo <= '2026-08' ? 'macosta' : 'eleal';
-                const fourthAgentShort = effectivePeriodo <= '2026-08' ? 'Antonella' : 'Érica';
-
-                const SERVICIOS_CARDS = [
-                    {
-                        key: 'diagnostico_imagenes',
-                        title: 'Diagnóstico por Imágenes',
-                        subtitle: 'Ecografías, Mamografías, Densitometría, TC, RX y Doppler',
-                        color: '#0284C7',
-                        bg: '#F0F9FF',
-                        border: '#BAE6FD',
-                        data: srvData.diagnostico_imagenes || { total: 0, pctSobreTotal: 0, porAgente: {}, subcategorias: [] }
-                    },
-                    {
-                        key: 'chequeo',
-                        title: 'Chequeo Preventivo',
-                        subtitle: 'Chequeo Preventivo Integral e Informe Médico',
-                        color: '#059669',
-                        bg: '#ECFDF5',
-                        border: '#A7F3D0',
-                        data: srvData.chequeo || { total: 0, pctSobreTotal: 0, porAgente: {}, subcategorias: [] }
-                    },
-                    {
-                        key: 'prevenir',
-                        title: 'Programa Prevenir',
-                        subtitle: 'Circuito Prevenir y Ginecología Prevenir',
-                        color: '#8B5CF6',
-                        bg: '#F5F3FF',
-                        border: '#DDD6FE',
-                        data: srvData.prevenir || { total: 0, pctSobreTotal: 0, porAgente: {}, subcategorias: [] }
-                    },
-                    {
-                        key: 'kinesiologia',
-                        title: 'Kinesiología y Rehabilitación',
-                        subtitle: 'Fisioterapia, Kinesioterapia, Piso Pélvico y Drenaje',
-                        color: '#D97706',
-                        bg: '#FFFBEB',
-                        border: '#FDE68A',
-                        data: srvData.kinesiologia || { total: 0, pctSobreTotal: 0, porAgente: {}, subcategorias: [] }
-                    },
-                    {
-                        key: 'otras_especialidades',
-                        title: 'Consultorios y Especialidades',
-                        subtitle: 'Ginecología, Pediatría, Cardiología, Clínica y resto de agendas',
-                        color: '#0F2942',
-                        bg: '#F8FAFC',
-                        border: '#CBD5E1',
-                        data: srvData.otras_especialidades || { total: 0, pctSobreTotal: 0, porAgente: {}, subcategorias: [] }
-                    }
-                ];
-
-                // Conciliación 100% por asesora (Estratégicos + Consultorios = Total SALUS)
-                const activeAgentCols = [
-                    { id: 'solivier', label: 'Sofía Olivier', short: 'Sofía', color: '#8B5CF6' },
-                    { id: 'vjacques', label: 'Virginia Jacques', short: 'Virginia', color: '#059669' },
-                    { id: 'daguilera', label: 'Daniela Aguilera', short: 'Daniela', color: '#E11D48' },
-                    { id: fourthAgentKey, label: fourthAgentKey === 'macosta' ? 'Antonella Acosta' : 'Érica Leal', short: fourthAgentShort, color: '#D97706' }
-                ];
-
-                const agentReconciliation = activeAgentCols.map(ag => {
-                    const est = (srvData.diagnostico_imagenes?.porAgente?.[ag.id] || 0)
-                        + (srvData.chequeo?.porAgente?.[ag.id] || 0)
-                        + (srvData.prevenir?.porAgente?.[ag.id] || 0)
-                        + (srvData.kinesiologia?.porAgente?.[ag.id] || 0);
-                    const cons = (srvData.otras_especialidades?.porAgente?.[ag.id] || 0);
-                    const total = est + cons;
-                    return { ...ag, estrategicos: est, consultorios: cons, total };
-                });
-
-                const activeCard = SERVICIOS_CARDS.find(c => c.key === activeServicioTab) || SERVICIOS_CARDS[0];
-                const allPeriodoKeysDesc = Array.from(new Set([
-                    currentMonthIso,
-                    '2026-11',
-                    '2026-10',
-                    '2026-09',
-                    '2026-08',
-                    ...Object.keys(salusServiciosMap)
-                ])).filter(k => Boolean(salusServiciosMap[k])).sort((a, b) => b.localeCompare(a));
-
-                const PERIODOS_DISPONIBLES = allPeriodoKeysDesc.map(k => ({
-                    key: k,
-                    label: formatPeriodoLabel(k, true)
-                }));
-                const allPeriodoKeysAsc = [...allPeriodoKeysDesc].reverse();
-
-                return (
-                    <div style={{
-                        background: '#FFFFFF',
-                        borderRadius: '14px',
-                        border: '1.5px solid #BAE6FD',
-                        padding: '22px',
-                        boxShadow: '0 4px 14px rgba(2, 132, 199, 0.06)',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '18px'
-                    }}>
-                        {/* Cabecera del Bloque Estratégico */}
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '12px' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                                <div style={{
-                                    width: '40px', height: '40px', borderRadius: '10px',
-                                    background: 'linear-gradient(135deg, #0F2942 0%, #0284C7 100%)',
-                                    color: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                    boxShadow: '0 3px 10px rgba(2, 132, 199, 0.22)'
-                                }}>
-                                    <Stethoscope size={20} />
-                                </div>
-                                <div>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                                        <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: '#0F2942' }}>
-                                            Turnos Otorgados por Servicio y Asesora (Auditoría 100% SALUS)
-                                        </h3>
-                                        <span style={{
-                                            fontSize: '0.68rem', fontWeight: 800, padding: '2px 9px', borderRadius: '999px',
-                                            background: '#E0F2FE', color: '#0369A1', border: '1px solid #BAE6FD'
-                                        }}>
-                                            Total: {(srvData.totalTurnosAnalizados || 0).toLocaleString('es-AR')} turnos · 4 Estratégicos: {(srvData.totalEstrategicos || 0).toLocaleString('es-AR')} ({srvData.pctEstrategicos || 0}%) + Consultorios: {(srvData.otras_especialidades?.total || 0).toLocaleString('es-AR')} ({srvData.otras_especialidades?.pctSobreTotal || 0}%)
-                                        </span>
-                                    </div>
-                                    <p style={{ margin: '3px 0 0', fontSize: '0.75rem', color: '#64748B' }}>
-                                        Conciliación exacta del 100% de turnos agendados en SALUS por asesora: <strong>Diagnóstico por Imágenes</strong>, <strong>Chequeo Preventivo</strong>, <strong>Programa Prevenir</strong>, <strong>Kinesiología</strong> y <strong>Consultorios</strong>.
-                                    </p>
-                                </div>
-                            </div>
-
-                            {/* Selector de Mes del Análisis SALUS */}
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', background: '#F1F5F9', padding: '4px', borderRadius: '10px', border: '1px solid #E2E8F0' }}>
-                                {PERIODOS_DISPONIBLES.map(p => (
-                                    <button
-                                        key={p.key}
-                                        type="button"
-                                        onClick={() => setServiciosSelectedPeriodo(p.key)}
-                                        style={{
-                                            padding: '6px 12px',
-                                            borderRadius: '7px',
-                                            border: 'none',
-                                            fontSize: '0.73rem',
-                                            fontWeight: 700,
-                                            cursor: 'pointer',
-                                            background: effectivePeriodo === p.key ? '#0F2942' : 'transparent',
-                                            color: effectivePeriodo === p.key ? '#FFFFFF' : '#475569',
-                                            transition: 'all 0.15s ease'
-                                        }}
-                                    >
-                                        {p.label}
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-
-                        {/* Barra de Conciliación Oficial por Asesora (100% Turnos SALUS = 4 Servicios Estratégicos + Consultorios) */}
-                        <div style={{
-                            background: '#F8FAFC',
-                            border: '1px solid #CBD5E1',
-                            borderRadius: '11px',
-                            padding: '10px 14px',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            flexWrap: 'wrap',
-                            gap: '10px'
-                        }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '7px', fontSize: '0.75rem', fontWeight: 800, color: '#0F2942' }}>
-                                <CalendarCheck size={15} color="#0284C7" />
-                                <span>Conciliación por Asesora ({formatPeriodoLabel(effectivePeriodo, true)}):</span>
-                            </div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                                {agentReconciliation.map(ag => (
-                                    <div
-                                        key={ag.id}
-                                        title={`${ag.label}: ${ag.estrategicos.toLocaleString('es-AR')} en 4 Servicios Estratégicos + ${ag.consultorios.toLocaleString('es-AR')} en Consultorios = ${ag.total.toLocaleString('es-AR')} turnos SALUS`}
-                                        style={{
-                                            background: '#FFFFFF',
-                                            border: '1px solid #E2E8F0',
-                                            borderLeft: `3.5px solid ${ag.color}`,
-                                            borderRadius: '8px',
-                                            padding: '5px 10px',
-                                            fontSize: '0.72rem',
-                                            color: '#334155',
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            gap: '6px'
-                                        }}
-                                    >
-                                        <strong style={{ color: '#0F2942' }}>{ag.short}:</strong>
-                                        <span style={{ fontWeight: 900, color: ag.color, fontSize: '0.82rem' }}>{ag.total.toLocaleString('es-AR')}</span>
-                                        <span style={{ fontSize: '0.64rem', color: '#64748B' }}>
-                                            ({ag.estrategicos.toLocaleString('es-AR')} est. + {ag.consultorios.toLocaleString('es-AR')} cons.)
-                                        </span>
-                                    </div>
-                                ))}
-                                <div style={{
-                                    background: '#0F2942',
-                                    color: '#FFFFFF',
-                                    borderRadius: '8px',
-                                    padding: '6px 11px',
-                                    fontSize: '0.73rem',
-                                    fontWeight: 800
-                                }}>
-                                    Total Equipo: {(srvData.totalTurnosAnalizados || 0).toLocaleString('es-AR')} turnos
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* 5 Tarjetas KPI (4 Servicios Estratégicos + Consultorios = 100% de Turnos SALUS) */}
-                        <div style={{
-                            display: 'grid',
-                            gridTemplateColumns: 'repeat(auto-fit, minmax(205px, 1fr))',
-                            gap: '12px'
-                        }}>
-                            {SERVICIOS_CARDS.map(card => {
-                                const isSelected = activeServicioTab === card.key;
-                                const porAg = card.data.porAgente || {};
-                                return (
-                                    <div
-                                        key={card.key}
-                                        onClick={() => setActiveServicioTab(card.key)}
-                                        style={{
-                                            background: isSelected ? card.bg : '#FFFFFF',
-                                            border: `1.5px solid ${isSelected ? card.color : '#E2E8F0'}`,
-                                            borderRadius: '12px',
-                                            padding: '15px 16px',
-                                            cursor: 'pointer',
-                                            transition: 'all 0.18s ease',
-                                            boxShadow: isSelected ? `0 4px 12px ${card.color}22` : '0 1px 3px rgba(0,0,0,0.02)',
-                                            display: 'flex',
-                                            flexDirection: 'column',
-                                            justifyContent: 'space-between',
-                                            gap: '10px'
-                                        }}
-                                    >
-                                        <div>
-                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
-                                                <span style={{ fontSize: '0.73rem', fontWeight: 800, color: card.color, textTransform: 'uppercase', letterSpacing: '0.3px' }}>
-                                                    {card.title}
-                                                </span>
-                                                <span style={{
-                                                    fontSize: '0.68rem', fontWeight: 800, padding: '2px 7px', borderRadius: '12px',
-                                                    background: card.bg, color: card.color, border: `1px solid ${card.border}`
-                                                }}>
-                                                    {card.data.pctSobreTotal || 0}% del total
-                                                </span>
-                                            </div>
-                                            <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px', marginTop: '6px' }}>
-                                                <span style={{ fontSize: '1.85rem', fontWeight: 900, color: '#0F2942', lineHeight: 1.1 }}>
-                                                    {(card.data.total || 0).toLocaleString('es-AR')}
-                                                </span>
-                                                <span style={{ fontSize: '0.74rem', color: '#64748B', fontWeight: 600 }}>
-                                                    turnos otorgados
-                                                </span>
-                                            </div>
-                                            <div style={{ fontSize: '0.69rem', color: '#64748B', marginTop: '3px' }}>
-                                                {card.subtitle}
-                                            </div>
-                                        </div>
-
-                                        {/* Mini desglose por asesora dentro de la tarjeta */}
-                                        <div style={{
-                                            paddingTop: '8px',
-                                            borderTop: '1px dashed #CBD5E1',
-                                            display: 'grid',
-                                            gridTemplateColumns: 'repeat(2, 1fr)',
-                                            gap: '4px 8px',
-                                            fontSize: '0.68rem',
-                                            color: '#475569'
-                                        }}>
-                                            <span>👩‍⚕️ <strong>Sofía:</strong> {(porAg.solivier || 0).toLocaleString('es-AR')}</span>
-                                            <span>👩‍⚕️ <strong>Virginia:</strong> {(porAg.vjacques || 0).toLocaleString('es-AR')}</span>
-                                            <span>👩‍⚕️ <strong>Daniela:</strong> {(porAg.daguilera || 0).toLocaleString('es-AR')}</span>
-                                            <span>👩‍⚕️ <strong>{fourthAgentShort}:</strong> {(porAg[fourthAgentKey] || 0).toLocaleString('es-AR')}</span>
-                                        </div>
-                                    </div>
-                                );
-                            })}
-                        </div>
-
-                        {/* Panel de Desglose de Subcategorías del Servicio Seleccionado + Tabla Comparativa Mes a Mes */}
-                        <div style={{
-                            display: 'grid',
-                            gridTemplateColumns: 'repeat(auto-fit, minmax(420px, 1fr))',
-                            gap: '16px'
-                        }}>
-                            {/* Columna Izquierda: Desglose de Prácticas / Agendas de la Categoría Seleccionada */}
-                            <div style={{
-                                background: '#F8FAFC',
-                                borderRadius: '12px',
-                                border: '1px solid #E2E8F0',
-                                padding: '16px',
-                                display: 'flex',
-                                flexDirection: 'column',
-                                gap: '10px'
-                            }}>
-                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                    <div>
-                                        <h4 style={{ margin: 0, fontSize: '0.88rem', fontWeight: 800, color: '#0F2942' }}>
-                                            Desglose de {activeCard.title} ({formatPeriodoLabel(effectivePeriodo, true)})
-                                        </h4>
-                                        <p style={{ margin: '2px 0 0', fontSize: '0.7rem', color: '#64748B' }}>
-                                            Participación por modalidad / agenda y operadora que asignó el turno
-                                        </p>
-                                    </div>
-                                    <span style={{
-                                        fontSize: '0.72rem', fontWeight: 800, color: activeCard.color,
-                                        background: activeCard.bg, border: `1px solid ${activeCard.border}`,
-                                        padding: '3px 10px', borderRadius: '20px'
-                                    }}>
-                                        Total: {(activeCard.data.total || 0).toLocaleString('es-AR')} turnos
-                                    </span>
-                                </div>
-
-                                <div style={{ overflowX: 'auto', maxHeight: '360px', overflowY: 'auto', background: '#FFFFFF', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
-                                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.73rem', textAlign: 'left' }}>
-                                        <thead style={{ position: 'sticky', top: 0, zIndex: 1 }}>
-                                            <tr style={{ background: '#F1F5F9', borderBottom: '1px solid #E2E8F0', color: '#475569', fontWeight: 800 }}>
-                                                <th style={{ padding: '8px 10px' }}>Práctica / Modalidad</th>
-                                                <th style={{ padding: '8px 10px', textAlign: 'right' }}>Turnos</th>
-                                                <th style={{ padding: '8px 10px', textAlign: 'right' }}>% Área</th>
-                                                <th style={{ padding: '8px 10px', textAlign: 'right', color: '#8B5CF6' }}>Sofía</th>
-                                                <th style={{ padding: '8px 10px', textAlign: 'right', color: '#059669' }}>Virginia</th>
-                                                <th style={{ padding: '8px 10px', textAlign: 'right', color: '#E11D48' }}>Daniela</th>
-                                                <th style={{ padding: '8px 10px', textAlign: 'right', color: '#D97706' }}>{fourthAgentShort}</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {(activeCard.data.subcategorias || []).map((sub, idx) => (
-                                                <tr key={sub.nombre || idx} style={{ borderBottom: '1px solid #F1F5F9' }}>
-                                                    <td style={{ padding: '8px 10px', fontWeight: 700, color: '#0F2942' }}>{sub.nombre}</td>
-                                                    <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 800, color: activeCard.color }}>
-                                                        {(sub.total || 0).toLocaleString('es-AR')}
-                                                    </td>
-                                                    <td style={{ padding: '8px 10px', textAlign: 'right', color: '#64748B', fontWeight: 600 }}>
-                                                        {sub.pctSobreCategoria || 0}%
-                                                    </td>
-                                                    <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 600 }}>{(sub.solivier || 0).toLocaleString('es-AR')}</td>
-                                                    <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 600 }}>{(sub.vjacques || 0).toLocaleString('es-AR')}</td>
-                                                    <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 600 }}>{(sub.daguilera || 0).toLocaleString('es-AR')}</td>
-                                                    <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 600 }}>{(sub[fourthAgentKey] || 0).toLocaleString('es-AR')}</td>
-                                                </tr>
-                                            ))}
-                                        </tbody>
-                                        <tfoot>
-                                            <tr style={{ background: '#F8FAFC', borderTop: '2px solid #CBD5E1', fontWeight: 800, color: '#0F2942' }}>
-                                                <td style={{ padding: '8px 10px' }}>TOTAL {activeCard.title.toUpperCase()}</td>
-                                                <td style={{ padding: '8px 10px', textAlign: 'right', color: activeCard.color }}>
-                                                    {(activeCard.data.total || 0).toLocaleString('es-AR')}
-                                                </td>
-                                                <td style={{ padding: '8px 10px', textAlign: 'right', color: '#64748B' }}>100%</td>
-                                                <td style={{ padding: '8px 10px', textAlign: 'right', color: '#8B5CF6' }}>
-                                                    {(activeCard.data.porAgente?.solivier || 0).toLocaleString('es-AR')}
-                                                </td>
-                                                <td style={{ padding: '8px 10px', textAlign: 'right', color: '#059669' }}>
-                                                    {(activeCard.data.porAgente?.vjacques || 0).toLocaleString('es-AR')}
-                                                </td>
-                                                <td style={{ padding: '8px 10px', textAlign: 'right', color: '#E11D48' }}>
-                                                    {(activeCard.data.porAgente?.daguilera || 0).toLocaleString('es-AR')}
-                                                </td>
-                                                <td style={{ padding: '8px 10px', textAlign: 'right', color: '#D97706' }}>
-                                                    {(activeCard.data.porAgente?.[fourthAgentKey] || 0).toLocaleString('es-AR')}
-                                                </td>
-                                            </tr>
-                                        </tfoot>
-                                    </table>
-                                </div>
-                            </div>
-
-                            {/* Columna Derecha: Comparativa Histórica Mes a Mes (Agosto, Septiembre, Octubre, Noviembre) */}
-                            <div style={{
-                                background: '#F8FAFC',
-                                borderRadius: '12px',
-                                border: '1px solid #E2E8F0',
-                                padding: '16px',
-                                display: 'flex',
-                                flexDirection: 'column',
-                                gap: '10px',
-                                justifyContent: 'space-between'
-                            }}>
-                                <div>
-                                    <h4 style={{ margin: 0, fontSize: '0.88rem', fontWeight: 800, color: '#0F2942' }}>
-                                        Evolución Mes a Mes por Servicio Estratégico y Consultorios
-                                    </h4>
-                                    <p style={{ margin: '2px 0 0', fontSize: '0.7rem', color: '#64748B' }}>
-                                        Conciliación mensual completa: 4 servicios estratégicos + Consultorios = Total Contact Center
-                                    </p>
-                                </div>
-
-                                <div style={{ overflowX: 'auto', background: '#FFFFFF', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
-                                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.72rem', textAlign: 'left' }}>
-                                        <thead>
-                                            <tr style={{ background: '#F1F5F9', borderBottom: '1px solid #E2E8F0', color: '#475569', fontWeight: 800 }}>
-                                                <th style={{ padding: '8px 9px' }}>Período</th>
-                                                <th style={{ padding: '8px 9px', textAlign: 'right', color: '#0284C7' }}>Dx. Imágenes</th>
-                                                <th style={{ padding: '8px 9px', textAlign: 'right', color: '#059669' }}>Chequeo</th>
-                                                <th style={{ padding: '8px 9px', textAlign: 'right', color: '#8B5CF6' }}>Prevenir</th>
-                                                <th style={{ padding: '8px 9px', textAlign: 'right', color: '#D97706' }}>Kinesio</th>
-                                                <th style={{ padding: '8px 9px', textAlign: 'right', color: '#0F2942' }}>Subtotal 4 Áreas</th>
-                                                <th style={{ padding: '8px 9px', textAlign: 'right', color: '#334155' }}>Consultorios</th>
-                                                <th style={{ padding: '8px 9px', textAlign: 'right', color: '#0F2942' }}>Total CC</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {allPeriodoKeysAsc.map(pKey => {
-                                                const rowP = salusServiciosMap[pKey];
-                                                if (!rowP) return null;
-                                                const isAct = effectivePeriodo === pKey;
-                                                const labelMes = formatPeriodoLabel(pKey, true);
-                                                return (
-                                                    <tr
-                                                        key={pKey}
-                                                        onClick={() => setServiciosSelectedPeriodo(pKey)}
-                                                        style={{
-                                                            borderBottom: '1px solid #F1F5F9',
-                                                            background: isAct ? '#F0F9FF' : '#FFFFFF',
-                                                            cursor: 'pointer'
-                                                        }}
-                                                    >
-                                                        <td style={{ padding: '9px 9px', fontWeight: 800, color: '#0F2942' }}>
-                                                            {labelMes}
-                                                        </td>
-                                                        <td style={{ padding: '9px 9px', textAlign: 'right', fontWeight: 700, color: '#0284C7' }}>
-                                                            {(rowP.diagnostico_imagenes?.total || 0).toLocaleString('es-AR')} <span style={{ fontSize: '0.64rem', color: '#64748B' }}>({rowP.diagnostico_imagenes?.pctSobreTotal || 0}%)</span>
-                                                        </td>
-                                                        <td style={{ padding: '9px 9px', textAlign: 'right', fontWeight: 700, color: '#059669' }}>
-                                                            {(rowP.chequeo?.total || 0).toLocaleString('es-AR')} <span style={{ fontSize: '0.64rem', color: '#64748B' }}>({rowP.chequeo?.pctSobreTotal || 0}%)</span>
-                                                        </td>
-                                                        <td style={{ padding: '9px 9px', textAlign: 'right', fontWeight: 700, color: '#8B5CF6' }}>
-                                                            {(rowP.prevenir?.total || 0).toLocaleString('es-AR')} <span style={{ fontSize: '0.64rem', color: '#64748B' }}>({rowP.prevenir?.pctSobreTotal || 0}%)</span>
-                                                        </td>
-                                                        <td style={{ padding: '9px 9px', textAlign: 'right', fontWeight: 700, color: '#D97706' }}>
-                                                            {(rowP.kinesiologia?.total || 0).toLocaleString('es-AR')} <span style={{ fontSize: '0.64rem', color: '#64748B' }}>({rowP.kinesiologia?.pctSobreTotal || 0}%)</span>
-                                                        </td>
-                                                        <td style={{ padding: '9px 9px', textAlign: 'right', fontWeight: 800, color: '#0F2942', background: '#F8FAFC' }}>
-                                                            {(rowP.totalEstrategicos || 0).toLocaleString('es-AR')} ({rowP.pctEstrategicos || 0}%)
-                                                        </td>
-                                                        <td style={{ padding: '9px 9px', textAlign: 'right', fontWeight: 700, color: '#334155' }}>
-                                                            {(rowP.otras_especialidades?.total || 0).toLocaleString('es-AR')} <span style={{ fontSize: '0.64rem', color: '#64748B' }}>({rowP.otras_especialidades?.pctSobreTotal || 0}%)</span>
-                                                        </td>
-                                                        <td style={{ padding: '9px 9px', textAlign: 'right', fontWeight: 900, color: '#0F2942' }}>
-                                                            {(rowP.totalTurnosAnalizados || 0).toLocaleString('es-AR')}
-                                                        </td>
-                                                    </tr>
-                                                );
-                                            })}
-                                        </tbody>
-                                    </table>
-                                </div>
-
-                                <div style={{
-                                    fontSize: '0.7rem', color: '#475569', background: '#EFF6FF',
-                                    border: '1px solid #BFDBFE', borderRadius: '8px', padding: '8px 12px',
-                                    display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px'
-                                }}>
-                                    <span>
-                                        📌 <strong>Conciliación Auditada ({formatPeriodoLabel(effectivePeriodo, true)}):</strong> La suma de las 5 tarjetas por cada asesora coincide exactamente con el <strong>100% de sus turnos otorgados en SALUS ({(srvData.totalTurnosAnalizados || 0).toLocaleString('es-AR')})</strong>.
-                                    </span>
-                                    <span style={{ fontWeight: 700, color: '#0369A1' }}>
-                                        Estratégicos: {(srvData.totalEstrategicos || 0).toLocaleString('es-AR')} ({srvData.pctEstrategicos || 0}%) · Consultorios: {(srvData.otras_especialidades?.total || 0).toLocaleString('es-AR')} ({srvData.otras_especialidades?.pctSobreTotal || 0}%)
-                                    </span>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                );
-            })()}
-
-            {/* ═════════════════════════════════════════════════════════════════ */}
-            {/* MATRIZ EJECUTIVA PA-11 + GRÁFICO DE LÍNEA UNIFICADO DE GASTOS     */}
-            {/* ═════════════════════════════════════════════════════════════════ */}
-            {renderExecutiveReportAndCostsSection(false)}
-
-            {/* ═════════════════════════════════════════════════════════════════ */}
-            {/* COMPARATIVA HISTÓRICA MES A MES: BOT VS ASESORAS Y COSTOS META   */}
-            {/* ═════════════════════════════════════════════════════════════════ */}
-            <div style={{
-                background: '#FFFFFF', borderRadius: '14px', border: '1px solid #E2E8F0',
-                padding: '22px', boxShadow: '0 1px 4px rgba(0,0,0,0.02)', display: 'flex', flexDirection: 'column', gap: '16px'
-            }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <div style={{
-                            width: '34px', height: '34px', borderRadius: '8px',
-                            background: '#F0F9FF', color: '#0284C7',
-                            display: 'flex', alignItems: 'center', justifyContent: 'center'
-                        }}>
-                            <BarChart3 size={18} />
-                        </div>
-                        <div>
-                            <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 800, color: '#0F2942' }}>
-                                Evolución Mensual: Automatización Bot vs Asesoras Humanas y Costos Meta
-                            </h3>
-                            <p style={{ margin: '2px 0 0', fontSize: '0.74rem', color: '#64748B' }}>
-                                Evolución histórica desde el inicio operativo en Octubre 2026 (Regla Meta: 1.000 msgs gratis/mes, luego $0.026 USD/msg saliente)
-                            </p>
-                        </div>
-                    </div>
-
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span style={{
-                            fontSize: '0.72rem', fontWeight: 700, padding: '4px 10px', borderRadius: '20px',
-                            background: '#EFF6FF', color: '#0284C7', border: '1px solid #BFDBFE'
-                        }}>
-                            🤖 Bot: {botPct}% ({periodLabel})
-                        </span>
-                        <span style={{
-                            fontSize: '0.72rem', fontWeight: 700, padding: '4px 10px', borderRadius: '20px',
-                            background: '#F0FDF4', color: '#166534', border: '1px solid #BBF7D0'
-                        }}>
-                            👩‍⚕️ Asesoras: {agentPct}% ({periodLabel})
-                        </span>
-                    </div>
-                </div>
-
-                {/* GRÁFICO DE BARRAS APILADAS MES A MES */}
-                <div style={{ width: '100%', height: '220px' }}>
-                    <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={metrics.monthlyComparison || []} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
-                            <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
-                            <XAxis dataKey="mes" tick={{ fontSize: 11, fill: '#64748B' }} />
-                            <YAxis tick={{ fontSize: 11, fill: '#64748B' }} allowDecimals={false} />
-                            <Tooltip 
-                                cursor={{ fill: 'rgba(2, 132, 199, 0.05)' }}
-                                contentStyle={{ background: '#FFFFFF', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.74rem' }}
-                                formatter={(val, name) => [`${val.toLocaleString('es-AR')} msgs`, name]}
-                            />
-                            <Legend wrapperStyle={{ fontSize: '0.74rem', paddingTop: '6px' }} />
-                            <Bar dataKey="bot" name="Bot Sanatorio (Automatizado)" stackId="a" fill="#38BDF8" maxBarSize={60} radius={[0, 0, 0, 0]} />
-                            <Bar dataKey="agentes" name="Asesoras Humanas" stackId="a" fill="#0F2942" maxBarSize={60} radius={[4, 4, 0, 0]} />
-                        </BarChart>
-                    </ResponsiveContainer>
-                </div>
-
-                {/* TABLA COMPARATIVA MES A MES CON DESGLOSE POR AGENTE Y COSTO META */}
-                <div style={{ overflowX: 'auto', border: '1px solid #E2E8F0', borderRadius: '10px' }}>
-                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.74rem', textAlign: 'left' }}>
-                        <thead>
-                            <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', color: '#475569', fontWeight: 800 }}>
-                                <th style={{ padding: '10px 14px' }}>Mes</th>
-                                <th style={{ padding: '10px 14px', textAlign: 'right' }}>Total Enviados</th>
-                                <th style={{ padding: '10px 14px', textAlign: 'right' }}>Bot Sanatorio</th>
-                                <th style={{ padding: '10px 14px', textAlign: 'right' }}>Asesoras Totales</th>
-                                <th style={{ padding: '10px 14px', textAlign: 'right', color: '#0284C7' }}>Virginia J.</th>
-                                <th style={{ padding: '10px 14px', textAlign: 'right', color: '#8B5CF6' }}>Sofía O.</th>
-                                <th style={{ padding: '10px 14px', textAlign: 'right', color: '#10B981' }}>Daniela A.</th>
-                                <th style={{ padding: '10px 14px', textAlign: 'right', color: '#F59E0B' }}>Érica L.</th>
-                                <th style={{ padding: '10px 14px', textAlign: 'right', color: '#059669' }}>Gratis Meta</th>
-                                <th style={{ padding: '10px 14px', textAlign: 'right', color: '#DC2626' }}>Facturables</th>
-                                <th style={{ padding: '10px 14px', textAlign: 'right' }}>Costo USD</th>
-                                <th style={{ padding: '10px 14px', textAlign: 'right' }}>Costo ARS</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {(metrics.monthlyComparison || []).map((m, idx) => (
-                                <tr key={m.mes || idx} style={{
-                                    borderBottom: '1px solid #F1F5F9',
-                                    background: idx % 2 === 0 ? '#FFFFFF' : '#FAFAFA'
-                                }}>
-                                    <td style={{ padding: '9px 14px', fontWeight: 800, color: '#0F2942' }}>{m.mes}</td>
-                                    <td style={{ padding: '9px 14px', textAlign: 'right', fontWeight: 700 }}>{m.enviados?.toLocaleString('es-AR')}</td>
-                                    <td style={{ padding: '9px 14px', textAlign: 'right', color: '#0284C7', fontWeight: 600 }}>
-                                        {m.bot?.toLocaleString('es-AR')} ({m.botPct || 0}%)
-                                    </td>
-                                    <td style={{ padding: '9px 14px', textAlign: 'right', color: '#0F2942', fontWeight: 700 }}>
-                                        {m.agentes?.toLocaleString('es-AR')} ({m.agentPct || 0}%)
-                                    </td>
-                                    <td style={{ padding: '9px 14px', textAlign: 'right', color: '#0284C7', fontWeight: 600 }}>{m.virginia?.toLocaleString('es-AR') || 0}</td>
-                                    <td style={{ padding: '9px 14px', textAlign: 'right', color: '#8B5CF6', fontWeight: 600 }}>{m.sofia?.toLocaleString('es-AR') || 0}</td>
-                                    <td style={{ padding: '9px 14px', textAlign: 'right', color: '#10B981', fontWeight: 600 }}>{m.daniela?.toLocaleString('es-AR') || 0}</td>
-                                    <td style={{ padding: '9px 14px', textAlign: 'right', color: '#F59E0B', fontWeight: 600 }}>{m.erica?.toLocaleString('es-AR') || 0}</td>
-                                    <td style={{ padding: '9px 14px', textAlign: 'right', color: '#059669', fontWeight: 600 }}>{m.gratis?.toLocaleString('es-AR')}</td>
-                                    <td style={{ padding: '9px 14px', textAlign: 'right', color: '#DC2626', fontWeight: 700 }}>{m.facturables?.toLocaleString('es-AR')}</td>
-                                    <td style={{ padding: '9px 14px', textAlign: 'right', fontWeight: 800, color: '#0F2942' }}>${m.costoUsd?.toFixed(2)}</td>
-                                    <td style={{ padding: '9px 14px', textAlign: 'right', fontWeight: 800, color: '#059669' }}>${m.costoArs?.toLocaleString('es-AR')}</td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
-            {/* ═════════════════════════════════════════════════════════════════ */}
-            {/* DEMANDA CLÍNICA Y TIPOS DE CONSULTA DEL PACIENTE (TRIAGE)         */}
-            {/* ═════════════════════════════════════════════════════════════════ */}
-            <div style={{
-                background: '#FFFFFF', borderRadius: '14px', border: '1px solid #E2E8F0',
-                padding: '22px', boxShadow: '0 1px 4px rgba(0,0,0,0.02)', display: 'flex', flexDirection: 'column', gap: '16px'
-            }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <div style={{
-                            width: '34px', height: '34px', borderRadius: '8px',
-                            background: '#ECFDF5', color: '#059669',
-                            display: 'flex', alignItems: 'center', justifyContent: 'center'
-                        }}>
-                            <Stethoscope size={18} />
-                        </div>
-                        <div>
-                            <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 800, color: '#0F2942' }}>
-                                Tipos de Consulta del Paciente (Demanda y Triage Clínico)
-                            </h3>
-                            <p style={{ margin: '2px 0 0', fontSize: '0.74rem', color: '#64748B' }}>
-                                Distribución sobre <strong>{(metrics.totalConversations || 0).toLocaleString('es-AR')} conversaciones totales</strong> del período según el triage inicial registrado
-                            </p>
-                        </div>
-                    </div>
-
-                </div>
-
-                {/* TARJETAS DE CATEGORÍAS CLÍNICAS */}
-                <div style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
-                    gap: '12px'
-                }}>
-                    {inquiryBreakdown.map((item) => (
-                        <div key={item.key} style={{
-                            padding: '12px 14px', borderRadius: '10px',
-                            background: '#FFFFFF', border: '1px solid #E2E8F0',
-                            display: 'flex', flexDirection: 'column', gap: '6px'
-                        }}>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                <span style={{ fontSize: '0.74rem', fontWeight: 700, color: '#0F2942' }}>
-                                    {item.label}
-                                </span>
-                                <span style={{
-                                    fontSize: '0.66rem', fontWeight: 800, color: item.color,
-                                    background: `${item.color}15`, padding: '2px 6px', borderRadius: '4px'
-                                }}>
-                                    {item.pct}%
-                                </span>
-                            </div>
-                            <div style={{ fontSize: '1.25rem', fontWeight: 900, color: item.color }}>
-                                {item.count.toLocaleString('es-AR')} <span style={{ fontSize: '0.7rem', color: '#64748B', fontWeight: 500 }}>convs</span>
-                            </div>
-                            <div style={{ height: '4px', background: '#F1F5F9', borderRadius: '2px', overflow: 'hidden' }}>
-                                <div style={{
-                                    height: '100%',
-                                    width: `${item.pct}%`,
-                                    background: item.color,
-                                    borderRadius: '2px',
-                                    transition: 'width 0.4s ease'
-                                }} />
-                            </div>
-                        </div>
-                    ))}
-                </div>
-            </div>
-
-            {/* ═════════════════════════════════════════════════════════════════ */}
-            {/* 2. GRÁFICOS: DEMANDA POR HORARIOS Y GASTO DÍA A DÍA               */}
-            {/* ═════════════════════════════════════════════════════════════════ */}
-            <div style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(460px, 1fr))',
-                gap: '18px'
-            }}>
-                {/* ── GRÁFICO 1: DEMANDA DE PACIENTES POR HORARIOS ── */}
-                <div style={{
-                    background: '#FFFFFF', borderRadius: '14px', border: '1px solid #E2E8F0',
-                    padding: '22px', boxShadow: '0 1px 4px rgba(0,0,0,0.02)', display: 'flex', flexDirection: 'column'
-                }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: '#EFF6FF', color: '#0284C7', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                <Clock size={16} />
-                            </div>
-                            <div>
-                                <h3 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 800, color: '#0F2942' }}>
-                                    Demanda por Horarios (¿Cuándo escriben los pacientes?)
-                                </h3>
-                                <p style={{ margin: '1px 0 0', fontSize: '0.72rem', color: '#64748B' }}>
-                                    Distribución de mensajes entrantes a lo largo de las 24 hs
-                                </p>
-                            </div>
-                        </div>
-
-                        {metrics.peakHourInfo && metrics.peakHourInfo.cantidad > 0 && (
-                            <span style={{
-                                fontSize: '0.72rem', fontWeight: 800, padding: '3px 10px', borderRadius: '20px',
-                                background: '#FEF3C7', color: '#B45309', border: '1px solid #FCD34D'
-                            }}>
-                                ⚡ Pico: {metrics.peakHourInfo.hora} ({metrics.peakHourInfo.cantidad} msgs)
-                            </span>
-                        )}
-                    </div>
-
-                    <div style={{ width: '100%', height: '240px' }}>
-                        <ResponsiveContainer width="100%" height="100%">
-                            <AreaChart data={metrics.hourlyDemand} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                                <defs>
-                                    <linearGradient id="colorPacientes" x1="0" y1="0" x2="0" y2="1">
-                                        <stop offset="5%" stopColor="#0284C7" stopOpacity={0.8}/>
-                                        <stop offset="95%" stopColor="#0284C7" stopOpacity={0.05}/>
-                                    </linearGradient>
-                                </defs>
-                                <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
-                                <XAxis dataKey="hora" tick={{ fontSize: 10, fill: '#64748B' }} interval={2} />
-                                <YAxis tick={{ fontSize: 10, fill: '#64748B' }} allowDecimals={false} />
-                                <Tooltip 
-                                    contentStyle={{ background: '#FFFFFF', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.75rem' }}
-                                    formatter={(val) => [`${val} mensajes de pacientes`, 'Volumen']}
-                                />
-                                <Area type="monotone" dataKey="pacientes" stroke="#0284C7" strokeWidth={2.5} fillOpacity={1} fill="url(#colorPacientes)" />
-                            </AreaChart>
-                        </ResponsiveContainer>
-                    </div>
-
-                    <div style={{ marginTop: '12px', fontSize: '0.72rem', color: '#64748B', background: '#F8FAFC', padding: '8px 12px', borderRadius: '8px' }}>
-                        💡 <strong>Recomendación operativa:</strong> Concentrar las agentes de respuesta inmediata en las franjas de mayor concurrencia para mantener el tiempo de respuesta bajo.
-                    </div>
-                </div>
-
-                {/* ── GRÁFICO 2: MONITOREO DE GASTO EN WHATSAPP (DÍA A DÍA) ── */}
-                <div style={{
-                    background: '#FFFFFF', borderRadius: '14px', border: '1px solid #E2E8F0',
-                    padding: '22px', boxShadow: '0 1px 4px rgba(0,0,0,0.02)', display: 'flex', flexDirection: 'column'
-                }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: '#ECFDF5', color: '#059669', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                <DollarSign size={16} />
-                            </div>
-                            <div>
-                                <h3 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 800, color: '#0F2942' }}>
-                                    Monitoreo de Gasto Día a Día ($ USD)
-                                </h3>
-                                <p style={{ margin: '1px 0 0', fontSize: '0.72rem', color: '#64748B' }}>
-                                    Evolución de mensajes salientes vs Free Tier de 1.000 msgs
-                                </p>
-                            </div>
-                        </div>
-
-                        <button
-                            type="button"
+                        {/* 1. MENSAJES TOTALES ENVIADOS (CLICKEABLE -> ABRE CÁLCULO DE COSTOS) */}
+                        <div
                             onClick={() => setCostModalOpen(true)}
+                            title="Toca aquí para calcular y auditar el gasto de WhatsApp (Free Tier 1.000 msgs + $0.026 USD)"
                             style={{
-                                padding: '4px 10px', borderRadius: '6px', border: '1px solid #BAE6FD',
-                                background: '#F0F9FF', color: '#0284C7', fontSize: '0.72rem', fontWeight: 700,
-                                cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px'
+                                background: '#FFFFFF', borderRadius: '12px', padding: '18px 20px',
+                                border: '1.5px solid #BAE6FD', boxShadow: '0 2px 8px rgba(2, 132, 199, 0.08)',
+                                display: 'flex', flexDirection: 'column', justifyContent: 'space-between',
+                                cursor: 'pointer', position: 'relative', transition: 'all 0.2s ease',
+                                transform: 'translateY(0)'
+                            }}
+                            onMouseEnter={(e) => {
+                                e.currentTarget.style.transform = 'translateY(-2px)';
+                                e.currentTarget.style.boxShadow = '0 6px 16px rgba(2, 132, 199, 0.16)';
+                            }}
+                            onMouseLeave={(e) => {
+                                e.currentTarget.style.transform = 'translateY(0)';
+                                e.currentTarget.style.boxShadow = '0 2px 8px rgba(2, 132, 199, 0.08)';
                             }}
                         >
-                            <Calculator size={12} /> Ver Detalle
-                        </button>
-                    </div>
-
-                    <div style={{ width: '100%', height: '240px' }}>
-                        <ResponsiveContainer width="100%" height="100%">
-                            <LineChart data={metrics.dailyTrend} margin={{ top: 10, right: 15, left: -20, bottom: 0 }}>
-                                <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
-                                <XAxis dataKey="fecha" tick={{ fontSize: 10, fill: '#64748B' }} />
-                                <YAxis tick={{ fontSize: 10, fill: '#64748B' }} allowDecimals={false} />
-                                <Tooltip 
-                                    contentStyle={{ background: '#FFFFFF', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.75rem' }}
-                                    formatter={(val, name) => [
-                                        name === 'costoAccUsd' ? `$${val} USD` : val, 
-                                        name === 'costoAccUsd' ? 'Gasto Acumulado' : 'Mensajes Enviados'
-                                    ]}
-                                />
-                                <Legend wrapperStyle={{ fontSize: '0.72rem' }} />
-                                <Line type="monotone" dataKey="enviados" name="Enviados por día" stroke="#0284C7" strokeWidth={2} dot={{ r: 3 }} />
-                                <Line type="monotone" dataKey="costoAccUsd" name="Gasto Acumulado (USD)" stroke="#DC2626" strokeWidth={2.5} dot={{ r: 4 }} />
-                            </LineChart>
-                        </ResponsiveContainer>
-                    </div>
-
-                    <div style={{ marginTop: '12px', fontSize: '0.72rem', color: '#64748B', background: '#F8FAFC', padding: '8px 12px', borderRadius: '8px' }}>
-                        📊 <strong>Regla Meta:</strong> Cuota gratuita mensual: <strong>1.000 msgs</strong>. Superado el cupo: <strong>$0.026 USD/mensaje</strong> saliente.
-                    </div>
-                </div>
-            </div>
-
-            {/* ═════════════════════════════════════════════════════════════════ */}
-            {/* 3. GRÁFICO: DEMORA PROMEDIO POR DÍA DE LA SEMANA (LUNES A DOM)    */}
-            {/* ═════════════════════════════════════════════════════════════════ */}
-            <div style={{
-                background: '#FFFFFF', borderRadius: '14px', border: '1px solid #E2E8F0',
-                padding: '22px', boxShadow: '0 1px 4px rgba(0,0,0,0.02)'
-            }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '10px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <div style={{ 
-                            width: '32px', height: '32px', borderRadius: '8px', 
-                            background: metrics.highestDelayDay ? '#FEF2F2' : '#EFF6FF', 
-                            color: metrics.highestDelayDay ? '#DC2626' : '#0284C7', 
-                            display: 'flex', alignItems: 'center', justifyContent: 'center' 
-                        }}>
-                            <TrendingUp size={16} />
-                        </div>
-                        <div>
-                            <h3 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 800, color: '#0F2942' }}>
-                                Demora Promedio por Día de la Semana (¿Qué día se espera más?)
-                            </h3>
-                            <p style={{ margin: '1px 0 0', fontSize: '0.72rem', color: '#64748B' }}>
-                                Comparativa de minutos promedio de espera desde el mensaje del paciente hasta la respuesta
-                            </p>
-                        </div>
-                    </div>
-
-                    {metrics.highestDelayDay ? (
-                        <div style={{
-                            padding: '6px 14px', borderRadius: '8px', background: '#FEF2F2',
-                            border: '1px solid #FECACA', display: 'flex', alignItems: 'center', gap: '6px'
-                        }}>
-                            <AlertTriangle size={14} color="#DC2626" />
-                            <span style={{ fontSize: '0.75rem', fontWeight: 800, color: '#991B1B' }}>
-                                Día Crítico: {metrics.highestDelayDay} ({metrics.highestDelayValue || 0} min)
-                            </span>
-                        </div>
-                    ) : (
-                        <div style={{
-                            padding: '6px 14px', borderRadius: '8px', background: '#ECFDF5',
-                            border: '1px solid #A7F3D0', display: 'flex', alignItems: 'center', gap: '6px'
-                        }}>
-                            <CheckCircle2 size={14} color="#059669" />
-                            <span style={{ fontSize: '0.75rem', fontWeight: 800, color: '#065F46' }}>
-                                Flujo Fluido: Sin demoras críticas
-                            </span>
-                        </div>
-                    )}
-                </div>
-
-                <div style={{ width: '100%', height: '220px' }}>
-                    <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={metrics.dayOfWeekDelays} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                            <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
-                            <XAxis dataKey="dia" tick={{ fontSize: 11, fill: '#64748B' }} />
-                            <YAxis tick={{ fontSize: 10, fill: '#64748B' }} unit="m" domain={[0, 'auto']} />
-                            <Tooltip 
-                                cursor={{ fill: 'rgba(2, 132, 199, 0.06)', radius: 6 }}
-                                contentStyle={{ background: '#FFFFFF', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.75rem', boxShadow: '0 4px 12px rgba(0,0,0,0.06)' }}
-                                formatter={(val) => {
-                                    const num = Number(val) || 0;
-                                    if (num === 0) return ['Respuesta inmediata (< 1 min)', 'Demora Promedio'];
-                                    if (num < 1) return [`${Math.round(num * 60)} segundos`, 'Demora Promedio'];
-                                    return [`${num} minutos promedio`, 'Demora Promedio'];
-                                }}
-                                labelFormatter={(label, payload) => {
-                                    const m = payload?.[0]?.payload?.muestras || 0;
-                                    return `${label} (${m} ${m === 1 ? 'consulta analizada' : 'consultas analizadas'})`;
-                                }}
-                            />
-                            <Bar dataKey="demoraPromedioMin" name="Minutos de Demora" radius={[6, 6, 0, 0]} minPointSize={6}>
-                                {metrics.dayOfWeekDelays.map((entry, index) => (
-                                    <Cell 
-                                        key={`cell-${index}`} 
-                                        fill={entry.dia === metrics.highestDelayDay && metrics.highestDelayDay ? '#DC2626' : (entry.muestras > 0 ? '#0284C7' : '#E2E8F0')} 
-                                    />
-                                ))}
-                            </Bar>
-                        </BarChart>
-                    </ResponsiveContainer>
-                </div>
-            </div>
-
-            {/* ═════════════════════════════════════════════════════════════════ */}
-            {/* ═════════════════════════════════════════════════════════════════ */}
-            {/* 3.B PANEL DE CALIDAD DE ATENCIÓN AL PACIENTE & TIEMPOS OPERATIVOS */}
-            {/* ═════════════════════════════════════════════════════════════════ */}
-            <div style={{
-                background: '#FFFFFF', borderRadius: '14px', border: '1px solid #E2E8F0',
-                padding: showQualityPanel ? '20px 22px' : '14px 20px', boxShadow: '0 1px 4px rgba(0,0,0,0.02)', display: 'flex', flexDirection: 'column', gap: showQualityPanel ? '18px' : '0px'
-            }}>
-                <div
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => setShowQualityPanel(prev => !prev)}
-                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setShowQualityPanel(prev => !prev); } }}
-                    style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', cursor: 'pointer', userSelect: 'none' }}
-                >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <div style={{
-                            width: '36px', height: '36px', borderRadius: '10px',
-                            background: 'linear-gradient(135deg, #0284C7 0%, #0369A1 100%)',
-                            color: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                            boxShadow: '0 2px 8px rgba(2, 132, 199, 0.25)'
-                        }}>
-                            <ShieldCheck size={20} />
-                        </div>
-                        <div>
-                            <h3 style={{ margin: 0, fontSize: '1.02rem', fontWeight: 800, color: '#0F2942' }}>
-                                Panel Clínico de Tiempos & Calidad de Atención al Paciente
-                            </h3>
-                            <p style={{ margin: '2px 0 0', fontSize: '0.74rem', color: '#64748B' }}>
-                                Medición exhaustiva de tiempos de espera en cola, velocidad de 1er contacto humano, resolución neta (AHT) y retención del paciente
-                            </p>
-                        </div>
-                    </div>
-
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <div style={{
-                            display: 'flex', alignItems: 'center', gap: '8px',
-                            padding: '6px 12px', borderRadius: '10px',
-                            background: metrics.slaStats?.cumplimientoPct >= 85 ? '#F0FDF4' : '#FFFBEB',
-                            border: `1px solid ${metrics.slaStats?.cumplimientoPct >= 85 ? '#86EFAC' : '#FDE68A'}`
-                        }}>
-                            {metrics.slaStats?.cumplimientoPct >= 85 ? (
-                                <CheckCircle2 size={15} color="#059669" />
-                            ) : (
-                                <AlertTriangle size={15} color="#D97706" />
-                            )}
-                            <span style={{ fontSize: '0.78rem', fontWeight: 800, color: metrics.slaStats?.cumplimientoPct >= 85 ? '#166534' : '#92400E' }}>
-                                {metrics.slaStats?.cumplimientoPct || 0}% Cumplimiento General de SLA
-                            </span>
-                        </div>
-                        <span style={{
-                            width: '28px', height: '28px', borderRadius: '8px',
-                            background: '#F1F5F9', color: '#475569',
-                            display: 'inline-flex', alignItems: 'center', justifyContent: 'center'
-                        }}>
-                            {showQualityPanel ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-                        </span>
-                    </div>
-                </div>
-
-                {showQualityPanel && (
-                <>
-                {/* ── CUADRÍCULA DE 5 INDICADORES DE CALIDAD (CADA UNO COLAPSADO POR DEFECTO) ── */}
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px', alignItems: 'start' }}>
-                    
-                    {/* 1. TIEMPO DE ESPERA EN COLA (QUEUE WAIT TIME) */}
-                    <div
-                        role="button"
-                        tabIndex={0}
-                        onClick={() => toggleQualityCard('queue')}
-                        style={{
-                            background: '#FFFFFF', borderRadius: '12px', padding: '14px 16px',
-                            border: '1.5px solid #BAE6FD', display: 'flex', flexDirection: 'column', gap: '8px',
-                            boxShadow: '0 2px 6px rgba(2, 132, 199, 0.05)', cursor: 'pointer', userSelect: 'none'
-                        }}
-                    >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
-                            <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#0369A1', textTransform: 'uppercase', letterSpacing: '0.3px' }}>
-                                Espera en Cola (Cola a Asesora)
-                            </span>
-                            <span style={{ color: '#0284C7', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                                <Clock size={15} />
-                                {expandedQualityCards.queue ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                            </span>
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px' }}>
-                            <div style={{ fontSize: '1.75rem', fontWeight: 900, color: '#0F2942' }}>
-                                {loading ? '...' : (metrics.patientQuality?.queueWaitAvgMin === 0 ? '< 1 min' : `${metrics.patientQuality?.queueWaitAvgMin} min`)}
-                            </div>
-                            <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#0284C7' }}>
-                                Promedio
-                            </span>
-                        </div>
-                        {expandedQualityCards.queue && (
-                            <>
-                                <div style={{ fontSize: '0.72rem', color: '#475569', background: '#F8FAFC', padding: '4px 8px', borderRadius: '6px', border: '1px solid #E2E8F0' }}>
-                                    Mediana: <strong>{metrics.patientQuality?.queueWaitMedianMin || 0} min</strong> • {metrics.patientQuality?.queueWaitUnder5mPct || 0}% en &lt; 5 min
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                                <div>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                        <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#0284C7', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+                                            Total Enviados
+                                        </span>
+                                        <span style={{ background: '#E0F2FE', color: '#0369A1', fontSize: '0.65rem', fontWeight: 800, padding: '1px 6px', borderRadius: '4px' }}>
+                                            Ver Costo 💰
+                                        </span>
+                                    </div>
+                                    <div style={{ fontSize: '2rem', fontWeight: 900, color: '#0F2942', marginTop: '4px' }}>
+                                        {loading ? '...' : metrics.totalOutgoing.toLocaleString()}
+                                    </div>
                                 </div>
-                                <div style={{ fontSize: '0.68rem', color: '#64748B' }}>
-                                    Desde que el paciente pide atención hasta que una asesora toma el chat
-                                </div>
-                            </>
-                        )}
-                    </div>
-
-                    {/* 2. TIEMPO HASTA 1ER CONTACTO CON LA ASESORA (AGENT FRT) */}
-                    <div
-                        role="button"
-                        tabIndex={0}
-                        onClick={() => toggleQualityCard('frt')}
-                        style={{
-                            background: '#FFFFFF', borderRadius: '12px', padding: '14px 16px',
-                            border: '1.5px solid #A7F3D0', display: 'flex', flexDirection: 'column', gap: '8px',
-                            boxShadow: '0 2px 6px rgba(5, 150, 105, 0.05)', cursor: 'pointer', userSelect: 'none'
-                        }}
-                    >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
-                            <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#065F46', textTransform: 'uppercase', letterSpacing: '0.3px' }}>
-                                1er Contacto con Asesora (FRT)
-                            </span>
-                            <span style={{ color: '#059669', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                                <UserCheck size={15} />
-                                {expandedQualityCards.frt ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                            </span>
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px' }}>
-                            <div style={{ fontSize: '1.75rem', fontWeight: 900, color: '#0F2942' }}>
-                                {loading ? '...' : (metrics.patientQuality?.agentFRTAvgMin === 0 ? '< 1 min' : `${metrics.patientQuality?.agentFRTAvgMin} min`)}
-                            </div>
-                            <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#059669' }}>
-                                Promedio
-                            </span>
-                        </div>
-                        {expandedQualityCards.frt && (
-                            <>
-                                <div style={{ fontSize: '0.72rem', color: '#166534', background: '#F0FDF4', padding: '4px 8px', borderRadius: '6px', border: '1px solid #BBF7D0' }}>
-                                    Mediana: <strong>{metrics.patientQuality?.agentFRTMedianMin || 0} min</strong> • {metrics.patientQuality?.agentFRTUnder3mPct || 0}% en &lt; 3 min
-                                </div>
-                                <div style={{ fontSize: '0.68rem', color: '#64748B' }}>
-                                    Tiempo de respuesta de la operadora tras auto-asignarse la ficha
-                                </div>
-                            </>
-                        )}
-                    </div>
-
-                    {/* 3. TIEMPO PROMEDIO DE RESOLUCIÓN POR CHAT (AHT - HANDLE TIME) */}
-                    <div
-                        role="button"
-                        tabIndex={0}
-                        onClick={() => toggleQualityCard('aht')}
-                        style={{
-                            background: '#FFFFFF', borderRadius: '12px', padding: '14px 16px',
-                            border: '1.5px solid #DDD6FE', display: 'flex', flexDirection: 'column', gap: '8px',
-                            boxShadow: '0 2px 6px rgba(139, 92, 246, 0.05)', cursor: 'pointer', userSelect: 'none'
-                        }}
-                    >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
-                            <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#5B21B6', textTransform: 'uppercase', letterSpacing: '0.3px' }}>
-                                Resolución Neta (AHT Operativo)
-                            </span>
-                            <span style={{ color: '#8B5CF6', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                                <CheckSquare size={15} />
-                                {expandedQualityCards.aht ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                            </span>
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px' }}>
-                            <div style={{ fontSize: '1.75rem', fontWeight: 900, color: '#0F2942' }}>
-                                {loading ? '...' : (metrics.patientQuality?.handleTimeAvgMin === 0 ? '< 5 min' : `${metrics.patientQuality?.handleTimeAvgMin} min`)}
-                            </div>
-                            <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#8B5CF6' }}>
-                                Promedio
-                            </span>
-                        </div>
-                        {expandedQualityCards.aht && (
-                            <>
-                                <div style={{ fontSize: '0.72rem', color: '#5B21B6', background: '#F5F3FF', padding: '4px 8px', borderRadius: '6px', border: '1px solid #DDD6FE' }}>
-                                    Mediana: <strong>{metrics.patientQuality?.handleTimeMedianMin || 0} min</strong> • {metrics.patientQuality?.totalHandleCases || 0} casos analizados
-                                </div>
-                                <div style={{ fontSize: '0.68rem', color: '#64748B' }}>
-                                    Específicamente entre que lo agarra el agente y lo finaliza
-                                </div>
-                            </>
-                        )}
-                    </div>
-
-                    {/* 4. CALIDAD, RETENCIÓN & FCR */}
-                    <div
-                        role="button"
-                        tabIndex={0}
-                        onClick={() => toggleQualityCard('fcr')}
-                        style={{
-                            background: '#FFFFFF', borderRadius: '12px', padding: '14px 16px',
-                            border: '1.5px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: '8px',
-                            boxShadow: '0 2px 6px rgba(0,0,0,0.02)', cursor: 'pointer', userSelect: 'none'
-                        }}
-                    >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
-                            <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.3px' }}>
-                                Resolución 1er Contacto (FCR)
-                            </span>
-                            <span style={{ color: '#0284C7', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                                <Target size={15} />
-                                {expandedQualityCards.fcr ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                            </span>
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px' }}>
-                            <div style={{ fontSize: '1.75rem', fontWeight: 900, color: '#059669' }}>
-                                {loading ? '...' : `${metrics.patientQuality?.fcrPct || 100}%`}
-                            </div>
-                            <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#059669' }}>
-                                Éxito FCR
-                            </span>
-                        </div>
-                        {expandedQualityCards.fcr && (
-                            <>
-                                <div style={{ fontSize: '0.72rem', color: '#475569', background: '#F8FAFC', padding: '4px 8px', borderRadius: '6px', border: '1px solid #E2E8F0' }}>
-                                    Abandono en Cola: <strong style={{ color: (metrics.patientQuality?.abandonmentRate || 0) > 8 ? '#DC2626' : '#059669' }}>{metrics.patientQuality?.abandonmentRate || 0}%</strong> ({metrics.patientQuality?.totalAbandoned || 0} casos)
-                                </div>
-                                <div style={{ fontSize: '0.68rem', color: '#64748B' }}>
-                                    Pacientes cuya consulta fue resuelta sin reingreso en 24 hs
-                                </div>
-                            </>
-                        )}
-                    </div>
-
-                    {/* 5. ARCHIVADOS POR INACTIVIDAD (+24H SIN RESPUESTA) */}
-                    <div
-                        role="button"
-                        tabIndex={0}
-                        onClick={() => toggleQualityCard('archived')}
-                        style={{
-                            background: '#FFFFFF', borderRadius: '12px', padding: '14px 16px',
-                            border: '1.5px solid #CBD5E1', display: 'flex', flexDirection: 'column', gap: '8px',
-                            boxShadow: '0 2px 6px rgba(100, 116, 139, 0.05)', cursor: 'pointer', userSelect: 'none'
-                        }}
-                    >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
-                            <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.3px' }}>
-                                Archivados +24h (Inactivos)
-                            </span>
-                            <span style={{ color: '#475569', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                                <Clock size={15} />
-                                {expandedQualityCards.archived ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                            </span>
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px' }}>
-                            <div style={{ fontSize: '1.75rem', fontWeight: 900, color: '#0F2942' }}>
-                                {loading ? '...' : (metrics.patientQuality?.archivedOver24hCount || 0)}
-                            </div>
-                            <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#64748B' }}>
-                                Casos (+24h)
-                            </span>
-                        </div>
-                        {expandedQualityCards.archived && (
-                            <>
-                                <div style={{ fontSize: '0.72rem', color: '#475569', background: '#F8FAFC', padding: '4px 8px', borderRadius: '6px', border: '1px solid #E2E8F0' }}>
-                                    Representa el <strong>{metrics.patientQuality?.archivedOver24hPct || 0}%</strong> de todas las finalizaciones
-                                </div>
-                                <div style={{ fontSize: '0.68rem', color: '#64748B' }}>
-                                    Conversaciones archivadas porque el paciente no volvió a responder y Meta expiró la ventana
-                                </div>
-                            </>
-                        )}
-                    </div>
-
-                </div>
-
-                {/* ── GRÁFICO: CURVA HORARIA DE DEMORA DE ESPERA (¿A QUÉ HORA ESPERAN MÁS?) ── */}
-                <div style={{
-                    background: '#F8FAFC', borderRadius: '12px', border: '1px solid #E2E8F0',
-                    padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: '14px'
-                }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <div style={{ width: '30px', height: '30px', borderRadius: '8px', background: '#EFF6FF', color: '#0284C7', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                <Timer size={16} />
-                            </div>
-                            <div>
-                                <h4 style={{ margin: 0, fontSize: '0.94rem', fontWeight: 800, color: '#0F2942' }}>
-                                    Curva Horaria de Demora del Paciente (Minutos de Espera en Cola según Hora de Ingreso)
-                                </h4>
-                                <p style={{ margin: '1px 0 0', fontSize: '0.72rem', color: '#64748B' }}>
-                                    Permite detectar en qué franjas horarias se generan los cuellos de botella · Horario de Atención: Lun a Vie 07:00–21:00 hs, Sáb 08:00–12:00 hs (mensajes fuera de horario no computan demora hasta la apertura)
-                                </p>
-                            </div>
-                        </div>
-
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                            {/* Toggle Selector de Franja: Operativa vs 24hs */}
-                            <div style={{ display: 'inline-flex', background: '#E2E8F0', padding: '2px', borderRadius: '6px', fontSize: '0.7rem' }}>
-                                <button
-                                    type="button"
-                                    onClick={() => setWaitCurveMode('operativo')}
-                                    style={{
-                                        border: 'none',
-                                        background: waitCurveMode === 'operativo' ? '#FFFFFF' : 'transparent',
-                                        color: waitCurveMode === 'operativo' ? '#0284C7' : '#64748B',
-                                        fontWeight: waitCurveMode === 'operativo' ? 800 : 500,
-                                        padding: '3px 9px',
-                                        borderRadius: '4px',
-                                        cursor: 'pointer',
-                                        boxShadow: waitCurveMode === 'operativo' ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
-                                        transition: 'all 0.15s ease'
-                                    }}
-                                >
-                                    Horario Operativo (07-21 hs)
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => setWaitCurveMode('24hs')}
-                                    style={{
-                                        border: 'none',
-                                        background: waitCurveMode === '24hs' ? '#FFFFFF' : 'transparent',
-                                        color: waitCurveMode === '24hs' ? '#0284C7' : '#64748B',
-                                        fontWeight: waitCurveMode === '24hs' ? 800 : 500,
-                                        padding: '3px 9px',
-                                        borderRadius: '4px',
-                                        cursor: 'pointer',
-                                        boxShadow: waitCurveMode === '24hs' ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
-                                        transition: 'all 0.15s ease'
-                                    }}
-                                >
-                                    24 Horas
-                                </button>
-                            </div>
-
-                            {metrics.patientQuality?.peakWaitHour && (
-                                <span style={{
-                                    fontSize: '0.72rem', fontWeight: 800, padding: '4px 10px', borderRadius: '20px',
-                                    background: '#FEF2F2', color: '#DC2626', border: '1px solid #FECACA', display: 'flex', alignItems: 'center', gap: '6px'
+                                <div style={{
+                                    width: '36px', height: '36px', borderRadius: '10px', background: '#EFF6FF',
+                                    color: '#0284C7', display: 'flex', alignItems: 'center', justifyContent: 'center'
                                 }}>
-                                    <AlertTriangle size={13} />
-                                    Pico de Demora: {metrics.patientQuality.peakWaitHour} (~{metrics.patientQuality.peakWaitValMin} min)
+                                    <Send size={18} />
+                                </div>
+                            </div>
+                            <div style={{ fontSize: '0.74rem', color: '#64748B', marginTop: '10px', display: 'flex', gap: '6px', alignItems: 'center' }}>
+                                <span style={{ color: '#0284C7', fontWeight: 700 }}>🤖 {botPct}% Bot</span>
+                                <span>•</span>
+                                <span style={{ color: '#059669', fontWeight: 700 }}>👩‍⚕️ {agentPct}% Agentes</span>
+                            </div>
+                            {/* Badge de estimación rápida de costo */}
+                            <div style={{ marginTop: '8px', paddingTop: '8px', borderTop: '1px dashed #E2E8F0', display: 'flex', justifyContent: 'space-between', fontSize: '0.7rem' }}>
+                                <span style={{ color: '#64748B' }}>Gasto Meta est.:</span>
+                                <strong style={{ color: costCalculations.totalUsd > 0 ? '#DC2626' : '#059669' }}>
+                                    {costCalculations.totalUsd > 0 ? `$${costCalculations.totalUsd} USD` : 'GRATIS (en cupo)'}
+                                </strong>
+                            </div>
+                        </div>
+
+                        {/* 2. CONVERSACIONES INGRESADAS */}
+                        <div style={{
+                            background: '#FFFFFF', borderRadius: '12px', padding: '18px 20px',
+                            border: '1px solid #E2E8F0', boxShadow: '0 1px 4px rgba(0,0,0,0.02)',
+                            display: 'flex', flexDirection: 'column', justifyContent: 'space-between'
+                        }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                                <div>
+                                    <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+                                        Conversaciones Ingresadas
+                                    </span>
+                                    <div style={{ fontSize: '2rem', fontWeight: 900, color: '#0F2942', marginTop: '4px' }}>
+                                        {loading ? '...' : (metrics.totalConversations || 0).toLocaleString('es-AR')}
+                                    </div>
+                                </div>
+                                <div style={{
+                                    width: '36px', height: '36px', borderRadius: '10px', background: '#ECFDF5',
+                                    color: '#059669', display: 'flex', alignItems: 'center', justifyContent: 'center'
+                                }}>
+                                    <Inbox size={18} />
+                                </div>
+                            </div>
+                            <div style={{ fontSize: '0.74rem', color: '#059669', marginTop: '10px', fontWeight: 600 }}>
+                                {metrics.uniquePatientsCount ? `${metrics.uniquePatientsCount.toLocaleString('es-AR')} pacientes únicos` : 'Casos ingresados en el período'}
+                            </div>
+                        </div>
+
+                        {/* 3. DEMORA PROMEDIO 1RA RESPUESTA */}
+                        <div style={{
+                            background: '#FFFFFF', borderRadius: '12px', padding: '18px 20px',
+                            border: '1px solid #E2E8F0', boxShadow: '0 1px 4px rgba(0,0,0,0.02)',
+                            display: 'flex', flexDirection: 'column', justifyContent: 'space-between'
+                        }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                                <div>
+                                    <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+                                        1ra Respuesta Promedio
+                                    </span>
+                                    <div style={{ fontSize: '2rem', fontWeight: 900, color: '#0284C7', marginTop: '4px' }}>
+                                        {loading ? '...' : (metrics.firstResponseTimeAvgMin === 0 ? '< 1 min' : `${metrics.firstResponseTimeAvgMin} min`)}
+                                    </div>
+                                </div>
+                                <div style={{
+                                    width: '36px', height: '36px', borderRadius: '10px', background: '#EFF6FF',
+                                    color: '#0284C7', display: 'flex', alignItems: 'center', justifyContent: 'center'
+                                }}>
+                                    <Clock size={18} />
+                                </div>
+                            </div>
+                            <div style={{ fontSize: '0.74rem', color: '#64748B', marginTop: '10px' }}>
+                                {metrics.agentFirstResponseAvgMin > 0
+                                    ? `👩‍⚕️ Asesoras: ${metrics.agentFirstResponseAvgMin} min • 🤖 Bot: < 5 seg`
+                                    : 'Tiempo hasta primer contacto (Inmediato por Bot)'}
+                            </div>
+                        </div>
+
+                        {/* 4. DÍA CON MAYOR DEMORA */}
+                        <div style={{
+                            background: '#FFFFFF', borderRadius: '12px', padding: '18px 20px',
+                            border: '1px solid #E2E8F0', boxShadow: '0 1px 4px rgba(0,0,0,0.02)',
+                            display: 'flex', flexDirection: 'column', justifyContent: 'space-between'
+                        }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                                <div>
+                                    <span style={{
+                                        fontSize: '0.72rem',
+                                        fontWeight: 800,
+                                        color: metrics.highestDelayDay ? '#DC2626' : '#059669',
+                                        textTransform: 'uppercase',
+                                        letterSpacing: '0.4px'
+                                    }}>
+                                        {metrics.highestDelayDay ? 'Día de Mayor Demora' : 'Demora Semanal'}
+                                    </span>
+                                    <div style={{
+                                        fontSize: metrics.highestDelayDay ? '1.5rem' : '1.35rem',
+                                        fontWeight: 900,
+                                        color: metrics.highestDelayDay ? '#DC2626' : '#059669',
+                                        marginTop: '4px'
+                                    }}>
+                                        {loading ? '...' : (
+                                            metrics.highestDelayDay
+                                                ? `${metrics.highestDelayDay} (${metrics.highestDelayValue || 0}m)`
+                                                : 'Óptima (< 1 min)'
+                                        )}
+                                    </div>
+                                </div>
+                                <div style={{
+                                    width: '36px', height: '36px', borderRadius: '10px',
+                                    background: metrics.highestDelayDay ? '#FEF2F2' : '#ECFDF5',
+                                    color: metrics.highestDelayDay ? '#DC2626' : '#059669',
+                                    display: 'flex', alignItems: 'center', justifyContent: 'center'
+                                }}>
+                                    {metrics.highestDelayDay ? <AlertTriangle size={18} /> : <CheckCircle2 size={18} />}
+                                </div>
+                            </div>
+                            <div style={{ fontSize: '0.74rem', color: '#64748B', marginTop: '10px' }}>
+                                {metrics.highestDelayDay
+                                    ? 'Cuello de botella semanal a reforzar'
+                                    : 'Sin cuellos de botella detectados en la semana'}
+                            </div>
+                        </div>
+
+                        {/* 5. CASOS FINALIZADOS ACTIVOS */}
+                        <div style={{
+                            background: '#FFFFFF', borderRadius: '12px', padding: '18px 20px',
+                            border: '1px solid #E2E8F0', boxShadow: '0 1px 4px rgba(0,0,0,0.02)',
+                            display: 'flex', flexDirection: 'column', justifyContent: 'space-between'
+                        }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                                <div>
+                                    <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+                                        Casos Resueltos Activos
+                                    </span>
+                                    <div style={{ fontSize: '2rem', fontWeight: 900, color: '#8B5CF6', marginTop: '4px' }}>
+                                        {loading ? '...' : (metrics.activeResolvedCount || 0).toLocaleString('es-AR')}
+                                    </div>
+                                </div>
+                                <div style={{
+                                    width: '36px', height: '36px', borderRadius: '10px', background: '#F5F3FF',
+                                    color: '#8B5CF6', display: 'flex', alignItems: 'center', justifyContent: 'center'
+                                }}>
+                                    <CheckCircle2 size={18} />
+                                </div>
+                            </div>
+                            <div style={{ fontSize: '0.72rem', color: '#64748B', marginTop: '10px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px' }}>
+                                <span>⚡ En &lt; 24hs de gestión</span>
+                                <span style={{ fontWeight: 700, color: '#475569', background: '#F1F5F9', padding: '2px 6px', borderRadius: '4px' }}>
+                                    +{(metrics.patientQuality?.archivedOver24hCount || 0).toLocaleString('es-AR')} inactivos (+24h)
                                 </span>
+                            </div>
+                        </div>
+
+                    </div>
+
+                    {/* ═════════════════════════════════════════════════════════════════ */}
+                    {/* 1. SECCIÓN INCENTIVOS & DISTRIBUCIÓN OPERATIVA DE ASESORAS        */}
+                    {/* ═════════════════════════════════════════════════════════════════ */}
+                    <div style={{
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(auto-fit, minmax(420px, 1fr))',
+                        gap: '16px'
+                    }}>
+                        {/* ── TARJETA A: BOLSA 1 DE INCENTIVOS (50% PRODUCTIVIDAD) ── */}
+                        <div style={{
+                            background: 'linear-gradient(135deg, #F0F9FF 0%, #E0F2FE 100%)',
+                            border: '1.5px solid #BAE6FD',
+                            borderRadius: '14px',
+                            padding: '18px 20px',
+                            boxShadow: '0 4px 12px rgba(2, 132, 199, 0.08)',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '14px'
+                        }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '10px' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                    <div style={{
+                                        width: '38px', height: '38px', borderRadius: '10px',
+                                        background: 'linear-gradient(135deg, #0284C7 0%, #0369A1 100%)',
+                                        color: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                        boxShadow: '0 4px 10px rgba(2, 132, 199, 0.25)'
+                                    }}>
+                                        <Award size={20} />
+                                    </div>
+                                    <div>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                            <h3 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 800, color: '#0F2942' }}>
+                                                Bolsa 1 — Conversaciones del Período
+                                            </h3>
+                                            <span style={{
+                                                background: incentivoBolsa1.escalon >= 5 ? '#ECFDF5' : '#FFFBEB',
+                                                color: incentivoBolsa1.escalon >= 5 ? '#059669' : '#D97706',
+                                                fontSize: '0.66rem', fontWeight: 800, padding: '2px 8px', borderRadius: '20px',
+                                                border: `1px solid ${incentivoBolsa1.escalon >= 5 ? '#A7F3D0' : '#FDE68A'}`
+                                            }}>
+                                                {incentivoBolsa1.escalon === 10 ? '🏆 TOPE ALCANZADO' : incentivoBolsa1.escalon >= 5 ? '🎯 META SUPERADA' : `ESCALÓN ${incentivoBolsa1.escalon} / 10`}
+                                            </span>
+                                        </div>
+                                        <p style={{ margin: '2px 0 0', fontSize: '0.72rem', color: '#64748B' }}>
+                                            Base: {incentivoBolsa1.base.toLocaleString('es-AR')} • Meta: {incentivoBolsa1.meta.toLocaleString('es-AR')} • Tope: {incentivoBolsa1.tope.toLocaleString('es-AR')} convs (Máx: $69.735,29 ARS)
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <div style={{ textAlign: 'right' }}>
+                                    <div style={{ fontSize: '0.64rem', color: '#64748B', fontWeight: 700, textTransform: 'uppercase' }}>Monto Bolsa 1</div>
+                                    <div style={{ fontSize: '1.35rem', fontWeight: 900, color: '#059669', lineHeight: 1.1 }}>
+                                        ${incentivoBolsa1.monto.toLocaleString('es-AR')} <span style={{ fontSize: '0.72rem', color: '#64748B', fontWeight: 600 }}>ARS</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* BARRA DE PROGRESO DE LA BOLSA 1 */}
+                            <div>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.7rem', color: '#64748B', marginBottom: '5px' }}>
+                                    <span>
+                                        Total Equipo: <strong style={{ color: '#0F2942' }}>{(incentivoBolsa1.totalConvs || 0).toLocaleString('es-AR')} convs</strong>
+                                    </span>
+                                    <span>
+                                        {(incentivoBolsa1.totalConvs || 0) >= incentivoBolsa1.tope
+                                            ? '🎉 100% de la Bolsa 1 Logrado'
+                                            : `Faltan ${(Math.max(0, incentivoBolsa1.meta - (incentivoBolsa1.totalConvs || 0))).toLocaleString('es-AR')} convs p/ Meta`}
+                                    </span>
+                                </div>
+
+                                <div style={{
+                                    width: '100%', height: '12px', background: '#E2E8F0', borderRadius: '6px',
+                                    overflow: 'hidden', position: 'relative'
+                                }}>
+                                    <div style={{
+                                        width: `${Math.min(100, Math.max(0, ((incentivoBolsa1.totalConvs || 0) / incentivoBolsa1.tope) * 100))}%`,
+                                        height: '100%',
+                                        background: (incentivoBolsa1.totalConvs || 0) >= incentivoBolsa1.tope
+                                            ? 'linear-gradient(90deg, #10B981, #059669)'
+                                            : (incentivoBolsa1.totalConvs || 0) >= incentivoBolsa1.meta
+                                                ? 'linear-gradient(90deg, #0284C7, #059669)'
+                                                : 'linear-gradient(90deg, #38BDF8, #0284C7)',
+                                        transition: 'width 0.4s ease'
+                                    }} />
+                                </div>
+
+                                <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '5px', fontSize: '0.66rem', color: '#94A3B8' }}>
+                                    <span>0</span>
+                                    <span style={{ color: (incentivoBolsa1.totalConvs || 0) >= incentivoBolsa1.base ? '#0284C7' : '#94A3B8', fontWeight: 600 }}>Base: {incentivoBolsa1.base.toLocaleString('es-AR')}</span>
+                                    <span style={{ color: (incentivoBolsa1.totalConvs || 0) >= incentivoBolsa1.meta ? '#059669' : '#94A3B8', fontWeight: 700 }}>🎯 Meta: {incentivoBolsa1.meta.toLocaleString('es-AR')} ($34.867)</span>
+                                    <span style={{ color: (incentivoBolsa1.totalConvs || 0) >= incentivoBolsa1.tope ? '#059669' : '#94A3B8', fontWeight: 800 }}>🏆 Tope: {incentivoBolsa1.tope.toLocaleString('es-AR')} ($69.735)</span>
+                                </div>
+                            </div>
+
+                            {/* ENLACE AL TABLERO COMPLETO DE INCENTIVOS */}
+                            {onNavigateToIncentivos && (
+                                <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: '6px' }}>
+                                    <button
+                                        type="button"
+                                        onClick={onNavigateToIncentivos}
+                                        style={{
+                                            display: 'inline-flex', alignItems: 'center', gap: '6px',
+                                            padding: '6px 12px', borderRadius: '8px', border: 'none',
+                                            background: '#0F2942', color: '#FFFFFF', fontSize: '0.72rem',
+                                            fontWeight: 700, cursor: 'pointer'
+                                        }}
+                                    >
+                                        <Target size={12} />
+                                        Abrir Pestaña de Incentivos
+                                    </button>
+                                </div>
                             )}
                         </div>
-                    </div>
 
-                    <div style={{ width: '100%', height: '210px' }}>
-                        <ResponsiveContainer width="100%" height="100%">
-                            <BarChart 
-                                data={(waitCurveMode === 'operativo' 
-                                    ? (metrics.patientQuality?.hourlyWaitCurve || []).filter(d => d.isOperatingHour)
-                                    : (metrics.patientQuality?.hourlyWaitCurve || [])
-                                )} 
-                                margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
-                            >
-                                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
-                                <XAxis 
-                                    dataKey="hora" 
-                                    tick={{ fontSize: 10, fill: '#64748B' }} 
-                                    interval={waitCurveMode === 'operativo' ? 0 : 1} 
-                                />
-                                <YAxis tick={{ fontSize: 10, fill: '#64748B' }} unit="m" allowDecimals={false} />
-                                <Tooltip 
-                                    cursor={{ fill: 'rgba(2, 132, 199, 0.06)', radius: 4 }}
-                                    contentStyle={{ background: '#FFFFFF', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.74rem' }}
-                                    formatter={(val, name, item) => [
-                                        item.payload.isOperatingHour 
-                                            ? `${val} minutos promedio (${item.payload.casos || 0} pacientes)`
-                                            : (item.payload.casos > 0 
-                                                ? `0 min operativos · Servicio Cerrado (${item.payload.casos} msgs recibidos fuera de horario se computan en apertura)` 
-                                                : '0 min · Servicio Cerrado'),
-                                        'Demora en Cola'
-                                    ]}
-                                />
-                                <Bar dataKey="esperaMin" name="Minutos de Espera" radius={[4, 4, 0, 0]}>
-                                    {(waitCurveMode === 'operativo' 
-                                        ? (metrics.patientQuality?.hourlyWaitCurve || []).filter(d => d.isOperatingHour)
-                                        : (metrics.patientQuality?.hourlyWaitCurve || [])
-                                    ).map((entry, index) => (
-                                        <Cell 
-                                            key={`bar-${index}`} 
-                                            fill={entry.esperaMin >= 15 ? '#DC2626' : (entry.esperaMin >= 8 ? '#D97706' : '#0284C7')} 
-                                        />
-                                    ))}
-                                </Bar>
-                            </BarChart>
-                        </ResponsiveContainer>
-                    </div>
-
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', fontSize: '0.7rem', color: '#64748B', borderTop: '1px dashed #CBD5E1', paddingTop: '8px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-                            <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#0284C7', display: 'inline-block' }}></span>
-                                &lt; 8 min (Excelente)
-                            </span>
-                            <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#D97706', display: 'inline-block' }}></span>
-                                8 - 15 min (Atención)
-                            </span>
-                            <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#DC2626', display: 'inline-block' }}></span>
-                                &gt; 15 min (Refuerzo necesario)
-                            </span>
-                        </div>
-                        <span>
-                            {waitCurveMode === 'operativo' ? 'Franja operativa activa (07:00 a 21:00 hs) · ' : 'Vista 24 hs completa · '}
-                            Cómputo en base a {metrics.patientQuality?.totalQueuedCases || 0} esperas registradas (excluye tiempo inhábil)
-                        </span>
-                    </div>
-                </div>
-
-                {/* ── GRÁFICO: MAPA DE CALOR DE AFLUENCIA DE PACIENTES (¿A QUÉ HORA ESCRIBEN POR PRIMERA VEZ?) ── */}
-                {(() => {
-                    const heatmap = metrics.patientQuality?.incomingHeatmap;
-                    const isNewMetric = heatmapMetric === 'nuevos';
-                    const maxVal = isNewMetric ? (heatmap?.maxCellNew || 1) : (heatmap?.maxCellAll || 1);
-                    const peakCell = isNewMetric ? heatmap?.peakCellNew : heatmap?.peakCellAll;
-                    const displayHours = heatmapMode === 'operativo' 
-                        ? [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21] 
-                        : Array.from({ length: 24 }, (_, i) => i);
-
-                    const getCellColor = (count) => {
-                        if (!count || count === 0) {
-                            return { bg: '#F8FAFC', border: '#F1F5F9', text: '#94A3B8', fontWeight: 500 };
-                        }
-                        const intensity = maxVal > 0 ? count / maxVal : 0;
-                        if (intensity < 0.20) {
-                            return { bg: '#EFF6FF', border: '#DBEAFE', text: '#0284C7', fontWeight: 600 };
-                        }
-                        if (intensity < 0.45) {
-                            return { bg: '#BAE6FD', border: '#7DD3FC', text: '#0369A1', fontWeight: 700 };
-                        }
-                        if (intensity < 0.70) {
-                            return { bg: '#38BDF8', border: '#0284C7', text: '#082F49', fontWeight: 800 };
-                        }
-                        if (intensity < 0.88) {
-                            return { bg: '#0284C7', border: '#0369A1', text: '#FFFFFF', fontWeight: 800 };
-                        }
-                        return { bg: '#EA580C', border: '#C2410C', text: '#FFFFFF', fontWeight: 900 };
-                    };
-
-                    const getIntensityLabel = (intensity) => {
-                        if (intensity === 0) return 'Sin afluencia';
-                        if (intensity < 0.20) return 'Baja afluencia';
-                        if (intensity < 0.45) return 'Afluencia moderada';
-                        if (intensity < 0.70) return 'Afluencia alta';
-                        if (intensity < 0.88) return 'Afluencia muy alta';
-                        return 'Pico máximo crítico 🔥';
-                    };
-
-                    return (
+                        {/* ── TARJETA B: GRÁFICO DE TORTA DE MENSAJES POR ASESORA (EXCLUYE LUCAS MARINERO) ── */}
                         <div style={{
-                            background: '#F8FAFC', borderRadius: '12px', border: '1px solid #E2E8F0',
-                            padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: '14px'
+                            background: '#FFFFFF',
+                            border: '1px solid #E2E8F0',
+                            borderRadius: '14px',
+                            padding: '18px 20px',
+                            boxShadow: '0 2px 8px rgba(0,0,0,0.02)',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            justifyContent: 'space-between',
+                            gap: '12px'
                         }}>
-                            {/* Cabecera del Mapa de Calor */}
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                                     <div style={{
                                         width: '32px', height: '32px', borderRadius: '8px',
-                                        background: 'linear-gradient(135deg, #FFF7ED 0%, #FFEDD5 100%)',
-                                        color: '#EA580C', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                        border: '1px solid #FED7AA', boxShadow: '0 2px 6px rgba(234, 88, 12, 0.12)'
+                                        background: '#ECFDF5', color: '#059669',
+                                        display: 'flex', alignItems: 'center', justifyContent: 'center'
                                     }}>
-                                        <Flame size={17} />
+                                        <Users size={16} />
                                     </div>
                                     <div>
-                                        <h4 style={{ margin: 0, fontSize: '0.94rem', fontWeight: 800, color: '#0F2942' }}>
-                                            Mapa de Calor de Afluencia de Pacientes (Horarios de Entrada por Primera Vez)
-                                        </h4>
-                                        <p style={{ margin: '1px 0 0', fontSize: '0.72rem', color: '#64748B' }}>
-                                            Identifica en qué días y franjas horarias nos escriben mayoritariamente para planificar turnos y dotación de asesoras
+                                        <h3 style={{ margin: 0, fontSize: '0.94rem', fontWeight: 800, color: '#0F2942' }}>
+                                            Distribución de Conversaciones del Equipo
+                                        </h3>
+                                        <p style={{ margin: '1px 0 0', fontSize: '0.7rem', color: '#64748B' }}>
+                                            Atención humana: {pieAsesorasData.reduce((s, a) => s + a.assignedCount, 0).toLocaleString('es-AR')} asignadas de {(metrics.totalConversations || 0).toLocaleString('es-AR')} totales ingresadas · {periodLabel}
                                         </p>
                                     </div>
                                 </div>
+                            </div>
 
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                                    {/* Selector: Todas las Consultas vs Pacientes Nuevos */}
-                                    <div style={{ display: 'inline-flex', background: '#E2E8F0', padding: '2px', borderRadius: '6px', fontSize: '0.7rem' }}>
-                                        <button
-                                            type="button"
-                                            onClick={() => setHeatmapMetric('todos')}
-                                            style={{
-                                                border: 'none',
-                                                background: heatmapMetric === 'todos' ? '#FFFFFF' : 'transparent',
-                                                color: heatmapMetric === 'todos' ? '#0284C7' : '#64748B',
-                                                fontWeight: heatmapMetric === 'todos' ? 800 : 500,
-                                                padding: '3px 9px', borderRadius: '4px', cursor: 'pointer',
-                                                boxShadow: heatmapMetric === 'todos' ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
-                                                transition: 'all 0.15s ease'
-                                            }}
-                                        >
-                                            Todas las Consultas
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => setHeatmapMetric('nuevos')}
-                                            style={{
-                                                border: 'none',
-                                                background: heatmapMetric === 'nuevos' ? '#FFFFFF' : 'transparent',
-                                                color: heatmapMetric === 'nuevos' ? '#0284C7' : '#64748B',
-                                                fontWeight: heatmapMetric === 'nuevos' ? 800 : 500,
-                                                padding: '3px 9px', borderRadius: '4px', cursor: 'pointer',
-                                                boxShadow: heatmapMetric === 'nuevos' ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
-                                                transition: 'all 0.15s ease'
-                                            }}
-                                        >
-                                            Pacientes Nuevos (1er Contacto)
-                                        </button>
+                            {/* GRÁFICO DE TORTA Y LISTA DE ASESORAS (SOLO ASIGNADAS) */}
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+                                <div style={{ width: '130px', height: '130px', flexShrink: 0, position: 'relative' }}>
+                                    <ResponsiveContainer width="100%" height="100%">
+                                        <PieChart>
+                                            <Pie
+                                                data={pieAsesorasData}
+                                                dataKey="value"
+                                                nameKey="name"
+                                                cx="50%"
+                                                cy="50%"
+                                                innerRadius={36}
+                                                outerRadius={58}
+                                                paddingAngle={3}
+                                            >
+                                                {pieAsesorasData.map((entry, index) => (
+                                                    <Cell key={`cell-pie-${index}`} fill={entry.color} />
+                                                ))}
+                                            </Pie>
+                                            <Tooltip
+                                                formatter={(val, name, item) => [
+                                                    `${val.toLocaleString('es-AR')} asignadas (${item.payload.percentage}%)`,
+                                                    item.payload.name
+                                                ]}
+                                                contentStyle={{ background: '#FFFFFF', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.72rem' }}
+                                            />
+                                        </PieChart>
+                                    </ResponsiveContainer>
+                                    <div style={{
+                                        position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)',
+                                        textAlign: 'center', pointerEvents: 'none'
+                                    }}>
+                                        <div style={{ fontSize: '0.54rem', color: '#94A3B8', fontWeight: 700, textTransform: 'uppercase' }}>
+                                            Asignadas
+                                        </div>
+                                        <div style={{ fontSize: '0.86rem', fontWeight: 900, color: '#0F2942', lineHeight: 1 }}>
+                                            {pieAsesorasData.reduce((s, a) => s + a.assignedCount, 0).toLocaleString('es-AR')}
+                                        </div>
+                                        <div style={{ fontSize: '0.5rem', color: '#64748B', fontWeight: 600, marginTop: '2px' }}>
+                                            de {(metrics.totalConversations || 0).toLocaleString('es-AR')}
+                                        </div>
                                     </div>
+                                </div>
 
-                                    {/* Selector: Operativo vs 24hs */}
-                                    <div style={{ display: 'inline-flex', background: '#E2E8F0', padding: '2px', borderRadius: '6px', fontSize: '0.7rem' }}>
-                                        <button
-                                            type="button"
-                                            onClick={() => setHeatmapMode('operativo')}
-                                            style={{
-                                                border: 'none',
-                                                background: heatmapMode === 'operativo' ? '#FFFFFF' : 'transparent',
-                                                color: heatmapMode === 'operativo' ? '#0284C7' : '#64748B',
-                                                fontWeight: heatmapMode === 'operativo' ? 800 : 500,
-                                                padding: '3px 9px', borderRadius: '4px', cursor: 'pointer',
-                                                boxShadow: heatmapMode === 'operativo' ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
-                                                transition: 'all 0.15s ease'
-                                            }}
-                                        >
-                                            07-21 hs
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => setHeatmapMode('24hs')}
-                                            style={{
-                                                border: 'none',
-                                                background: heatmapMode === '24hs' ? '#FFFFFF' : 'transparent',
-                                                color: heatmapMode === '24hs' ? '#0284C7' : '#64748B',
-                                                fontWeight: heatmapMode === '24hs' ? 800 : 500,
-                                                padding: '3px 9px', borderRadius: '4px', cursor: 'pointer',
-                                                boxShadow: heatmapMode === '24hs' ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
-                                                transition: 'all 0.15s ease'
-                                            }}
-                                        >
-                                            24 Horas
-                                        </button>
-                                    </div>
-
-                                    {/* Selector: Vista Matriz vs Curva */}
-                                    <div style={{ display: 'inline-flex', background: '#E2E8F0', padding: '2px', borderRadius: '6px', fontSize: '0.7rem' }}>
-                                        <button
-                                            type="button"
-                                            onClick={() => setHeatmapView('matriz')}
-                                            style={{
-                                                border: 'none',
-                                                background: heatmapView === 'matriz' ? '#FFFFFF' : 'transparent',
-                                                color: heatmapView === 'matriz' ? '#0284C7' : '#64748B',
-                                                fontWeight: heatmapView === 'matriz' ? 800 : 500,
-                                                padding: '3px 8px', borderRadius: '4px', cursor: 'pointer',
-                                                display: 'flex', alignItems: 'center', gap: '4px',
-                                                boxShadow: heatmapView === 'matriz' ? '0 1px 2px rgba(0,0,0,0.06)' : 'none'
-                                            }}
-                                        >
-                                            <Grid size={12} />
-                                            Matriz 2D
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => setHeatmapView('curva')}
-                                            style={{
-                                                border: 'none',
-                                                background: heatmapView === 'curva' ? '#FFFFFF' : 'transparent',
-                                                color: heatmapView === 'curva' ? '#0284C7' : '#64748B',
-                                                fontWeight: heatmapView === 'curva' ? 800 : 500,
-                                                padding: '3px 8px', borderRadius: '4px', cursor: 'pointer',
-                                                display: 'flex', alignItems: 'center', gap: '4px',
-                                                boxShadow: heatmapView === 'curva' ? '0 1px 2px rgba(0,0,0,0.06)' : 'none'
-                                            }}
-                                        >
-                                            <BarChart3 size={12} />
-                                            Curva Horaria
-                                        </button>
-                                    </div>
-
-                                    {peakCell && (
-                                        <span style={{
-                                            fontSize: '0.72rem', fontWeight: 800, padding: '4px 10px', borderRadius: '20px',
-                                            background: '#FFF7ED', color: '#EA580C', border: '1px solid #FED7AA',
-                                            display: 'flex', alignItems: 'center', gap: '6px'
+                                {/* LISTA RESUMEN DE ASESORAS (SOLO ASIGNADAS) */}
+                                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                                    {pieAsesorasData.map((ag) => (
+                                        <div key={ag.id} style={{
+                                            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                                            fontSize: '0.72rem', padding: '4px 8px', borderRadius: '6px',
+                                            background: '#F8FAFC'
                                         }}>
-                                            <Flame size={13} />
-                                            Pico: {peakCell.dayName} a las {peakCell.hour} ({peakCell.count} pac.)
-                                        </span>
-                                    )}
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                                <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: ag.color, display: 'inline-block' }} />
+                                                <span style={{ fontWeight: 700, color: '#0F2942' }}>{ag.nombreCorto}</span>
+                                            </div>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                                <span title="Conversaciones Asignadas" style={{ color: '#0284C7', fontSize: '0.7rem' }}>
+                                                    <strong>{ag.assignedCount.toLocaleString('es-AR')}</strong> asig.
+                                                </span>
+                                                <span style={{
+                                                    fontSize: '0.64rem', fontWeight: 800, color: ag.color,
+                                                    background: '#FFFFFF', padding: '1px 5px', borderRadius: '4px',
+                                                    border: `1px solid ${ag.color}40`, minWidth: '32px', textAlign: 'center'
+                                                }}>
+                                                    {ag.percentage}%
+                                                </span>
+                                            </div>
+                                        </div>
+                                    ))}
                                 </div>
                             </div>
 
-                            {/* 4 Franjas Horarias Clave (KPI Cards de Afluencia) */}
-                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '10px' }}>
-                                <div style={{ background: '#FFFFFF', border: '1px solid #BAE6FD', borderRadius: '10px', padding: '10px 14px', display: 'flex', alignItems: 'center', gap: '12px' }}>
-                                    <div style={{ width: '34px', height: '34px', borderRadius: '8px', background: '#EFF6FF', color: '#0284C7', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                        <Sun size={18} />
-                                    </div>
-                                    <div>
-                                        <div style={{ fontSize: '0.68rem', color: '#64748B', fontWeight: 700 }}>Mañana (07–13 hs)</div>
-                                        <div style={{ fontSize: '1.05rem', fontWeight: 900, color: '#0F2942' }}>
-                                            {heatmap?.franjas?.manana?.count || 0}
-                                            <span style={{ fontSize: '0.7rem', color: '#0284C7', fontWeight: 700, marginLeft: '6px' }}>
-                                                ({heatmap?.franjas?.manana?.pct || 0}%)
-                                            </span>
-                                        </div>
-                                        <div style={{ fontSize: '0.62rem', color: '#0369A1', fontWeight: 600 }}>Franja pico principal</div>
-                                    </div>
-                                </div>
-
-                                <div style={{ background: '#FFFFFF', border: '1px solid #FED7AA', borderRadius: '10px', padding: '10px 14px', display: 'flex', alignItems: 'center', gap: '12px' }}>
-                                    <div style={{ width: '34px', height: '34px', borderRadius: '8px', background: '#FFF7ED', color: '#EA580C', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                        <Coffee size={18} />
-                                    </div>
-                                    <div>
-                                        <div style={{ fontSize: '0.68rem', color: '#64748B', fontWeight: 700 }}>Siesta (13–16 hs)</div>
-                                        <div style={{ fontSize: '1.05rem', fontWeight: 900, color: '#0F2942' }}>
-                                            {heatmap?.franjas?.siesta?.count || 0}
-                                            <span style={{ fontSize: '0.7rem', color: '#EA580C', fontWeight: 700, marginLeft: '6px' }}>
-                                                ({heatmap?.franjas?.siesta?.pct || 0}%)
-                                            </span>
-                                        </div>
-                                        <div style={{ fontSize: '0.62rem', color: '#C2410C', fontWeight: 600 }}>Flujo moderado continuo</div>
-                                    </div>
-                                </div>
-
-                                <div style={{ background: '#FFFFFF', border: '1px solid #DDD6FE', borderRadius: '10px', padding: '10px 14px', display: 'flex', alignItems: 'center', gap: '12px' }}>
-                                    <div style={{ width: '34px', height: '34px', borderRadius: '8px', background: '#F5F3FF', color: '#7C3AED', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                        <Activity size={18} />
-                                    </div>
-                                    <div>
-                                        <div style={{ fontSize: '0.68rem', color: '#64748B', fontWeight: 700 }}>Tarde (16–21 hs)</div>
-                                        <div style={{ fontSize: '1.05rem', fontWeight: 900, color: '#0F2942' }}>
-                                            {heatmap?.franjas?.tarde?.count || 0}
-                                            <span style={{ fontSize: '0.7rem', color: '#7C3AED', fontWeight: 700, marginLeft: '6px' }}>
-                                                ({heatmap?.franjas?.tarde?.pct || 0}%)
-                                            </span>
-                                        </div>
-                                        <div style={{ fontSize: '0.62rem', color: '#6D28D9', fontWeight: 600 }}>Segundo turno de atención</div>
-                                    </div>
-                                </div>
-
-                                <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '10px', padding: '10px 14px', display: 'flex', alignItems: 'center', gap: '12px' }}>
-                                    <div style={{ width: '34px', height: '34px', borderRadius: '8px', background: '#F1F5F9', color: '#475569', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                        <Moon size={18} />
-                                    </div>
-                                    <div>
-                                        <div style={{ fontSize: '0.68rem', color: '#64748B', fontWeight: 700 }}>Fuera de Horario (21–07 hs & Dom)</div>
-                                        <div style={{ fontSize: '1.05rem', fontWeight: 900, color: '#0F2942' }}>
-                                            {heatmap?.offHours?.count || 0}
-                                            <span style={{ fontSize: '0.7rem', color: '#64748B', fontWeight: 700, marginLeft: '6px' }}>
-                                                ({heatmap?.offHours?.pct || 0}%)
-                                            </span>
-                                        </div>
-                                        <div style={{ fontSize: '0.62rem', color: '#64748B', fontWeight: 600 }}>Demanda latente / en espera</div>
-                                    </div>
-                                </div>
+                            {/* BANNER INFORMATIVO: CONVERSACIONES TOTALES INGRESADAS VS EQUIPO */}
+                            <div style={{
+                                marginTop: '2px',
+                                padding: '6px 10px',
+                                background: '#F8FAFC',
+                                borderRadius: '8px',
+                                border: '1px solid #E2E8F0',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                fontSize: '0.66rem',
+                                color: '#64748B',
+                                flexWrap: 'wrap',
+                                gap: '6px'
+                            }}>
+                                <span>
+                                    🤖 <strong>{Math.max(0, (metrics.totalConversations || 0) - pieAsesorasData.reduce((s, a) => s + a.assignedCount, 0)).toLocaleString('es-AR')}</strong> auto-gestión bot Dora / barridos
+                                </span>
+                                <span style={{ color: '#0284C7', fontWeight: 700 }}>
+                                    👩‍⚕️ <strong>{pieAsesorasData.reduce((s, a) => s + a.assignedCount, 0).toLocaleString('es-AR')}</strong> derivadas a asesoras
+                                </span>
                             </div>
+                        </div>
+                    </div>
 
-                            {/* Vista 1: Matriz de Calor 2D (Día de Semana x Hora) */}
-                            {heatmapView === 'matriz' ? (
-                                <div style={{ width: '100%', overflowX: 'auto', paddingBottom: '4px' }}>
-                                    <div style={{ minWidth: heatmapMode === 'operativo' ? '700px' : '900px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                                        {/* Fila de Encabezado de Horas */}
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px', paddingLeft: '54px', paddingRight: '90px' }}>
-                                            {displayHours.map(h => {
-                                                const isPeakH = (heatmap?.peakHour?.hora || '').startsWith(h.toString().padStart(2, '0'));
-                                                return (
-                                                    <div
-                                                        key={`header-h-${h}`}
-                                                        style={{
-                                                            flex: 1, textAlign: 'center', fontSize: '10.5px',
-                                                            color: isPeakH ? '#EA580C' : '#64748B',
-                                                            fontWeight: isPeakH ? 800 : 600,
-                                                            padding: '2px 0'
-                                                        }}
-                                                    >
-                                                        {h.toString().padStart(2, '0')}h
-                                                    </div>
-                                                );
-                                            })}
+                    {/* ═════════════════════════════════════════════════════════════════ */}
+                    {/* ANÁLISIS ESTRATÉGICO DE TURNOS SALUS: DXI · CHEQUEO · PREVENIR · KINESIO */}
+                    {/* ═════════════════════════════════════════════════════════════════ */}
+                    {(() => {
+                        const currentMonthIso = getCurrentMonthKey();
+                        const effectivePeriodo = salusServiciosMap[serviciosSelectedPeriodo]
+                            ? serviciosSelectedPeriodo
+                            : (salusServiciosMap[currentMonthIso] ? currentMonthIso : (salusServiciosMap['2026-10'] ? '2026-10' : '2026-09'));
+                        const srvData = salusServiciosMap[effectivePeriodo] || null;
+                        if (!srvData) return null;
+
+                        const MESES_NOMBRES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+                        const formatPeriodoLabel = (pKey, withEnCurso = true) => {
+                            const [yStr, mStr] = String(pKey || '').split('-');
+                            const mIdx = Math.max(0, Math.min(11, (parseInt(mStr, 10) || 1) - 1));
+                            const base = `${MESES_NOMBRES[mIdx]} ${yStr}`;
+                            return (withEnCurso && pKey === currentMonthIso) ? `${base} (En Curso)` : base;
+                        };
+
+                        const fourthAgentKey = effectivePeriodo <= '2026-08' ? 'macosta' : 'eleal';
+                        const fourthAgentShort = effectivePeriodo <= '2026-08' ? 'Antonella' : 'Érica';
+
+                        const SERVICIOS_CARDS = [
+                            {
+                                key: 'diagnostico_imagenes',
+                                title: 'Diagnóstico por Imágenes',
+                                subtitle: 'Ecografías, Mamografías, Densitometría, TC, RX y Doppler',
+                                color: '#0284C7',
+                                bg: '#F0F9FF',
+                                border: '#BAE6FD',
+                                data: srvData.diagnostico_imagenes || { total: 0, pctSobreTotal: 0, porAgente: {}, subcategorias: [] }
+                            },
+                            {
+                                key: 'chequeo',
+                                title: 'Chequeo Preventivo',
+                                subtitle: 'Chequeo Preventivo Integral e Informe Médico',
+                                color: '#059669',
+                                bg: '#ECFDF5',
+                                border: '#A7F3D0',
+                                data: srvData.chequeo || { total: 0, pctSobreTotal: 0, porAgente: {}, subcategorias: [] }
+                            },
+                            {
+                                key: 'prevenir',
+                                title: 'Programa Prevenir',
+                                subtitle: 'Circuito Prevenir y Ginecología Prevenir',
+                                color: '#8B5CF6',
+                                bg: '#F5F3FF',
+                                border: '#DDD6FE',
+                                data: srvData.prevenir || { total: 0, pctSobreTotal: 0, porAgente: {}, subcategorias: [] }
+                            },
+                            {
+                                key: 'kinesiologia',
+                                title: 'Kinesiología y Rehabilitación',
+                                subtitle: 'Fisioterapia, Kinesioterapia, Piso Pélvico y Drenaje',
+                                color: '#D97706',
+                                bg: '#FFFBEB',
+                                border: '#FDE68A',
+                                data: srvData.kinesiologia || { total: 0, pctSobreTotal: 0, porAgente: {}, subcategorias: [] }
+                            },
+                            {
+                                key: 'otras_especialidades',
+                                title: 'Consultorios y Especialidades',
+                                subtitle: 'Ginecología, Pediatría, Cardiología, Clínica y resto de agendas',
+                                color: '#0F2942',
+                                bg: '#F8FAFC',
+                                border: '#CBD5E1',
+                                data: srvData.otras_especialidades || { total: 0, pctSobreTotal: 0, porAgente: {}, subcategorias: [] }
+                            }
+                        ];
+
+                        // Conciliación 100% por asesora (Estratégicos + Consultorios = Total SALUS)
+                        const activeAgentCols = [
+                            { id: 'solivier', label: 'Sofía Olivier', short: 'Sofía', color: '#8B5CF6' },
+                            { id: 'vjacques', label: 'Virginia Jacques', short: 'Virginia', color: '#059669' },
+                            { id: 'daguilera', label: 'Daniela Aguilera', short: 'Daniela', color: '#E11D48' },
+                            { id: fourthAgentKey, label: fourthAgentKey === 'macosta' ? 'Antonella Acosta' : 'Érica Leal', short: fourthAgentShort, color: '#D97706' }
+                        ];
+
+                        const agentReconciliation = activeAgentCols.map(ag => {
+                            const est = (srvData.diagnostico_imagenes?.porAgente?.[ag.id] || 0)
+                                + (srvData.chequeo?.porAgente?.[ag.id] || 0)
+                                + (srvData.prevenir?.porAgente?.[ag.id] || 0)
+                                + (srvData.kinesiologia?.porAgente?.[ag.id] || 0);
+                            const cons = (srvData.otras_especialidades?.porAgente?.[ag.id] || 0);
+                            const total = est + cons;
+                            return { ...ag, estrategicos: est, consultorios: cons, total };
+                        });
+
+                        const activeCard = SERVICIOS_CARDS.find(c => c.key === activeServicioTab) || SERVICIOS_CARDS[0];
+                        const allPeriodoKeysDesc = Array.from(new Set([
+                            currentMonthIso,
+                            '2026-11',
+                            '2026-10',
+                            '2026-09',
+                            '2026-08',
+                            ...Object.keys(salusServiciosMap)
+                        ])).filter(k => Boolean(salusServiciosMap[k])).sort((a, b) => b.localeCompare(a));
+
+                        const PERIODOS_DISPONIBLES = allPeriodoKeysDesc.map(k => ({
+                            key: k,
+                            label: formatPeriodoLabel(k, true)
+                        }));
+                        const allPeriodoKeysAsc = [...allPeriodoKeysDesc].reverse();
+
+                        return (
+                            <div style={{
+                                background: '#FFFFFF',
+                                borderRadius: '14px',
+                                border: '1.5px solid #BAE6FD',
+                                padding: '22px',
+                                boxShadow: '0 4px 14px rgba(2, 132, 199, 0.06)',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: '18px'
+                            }}>
+                                {/* Cabecera del Bloque Estratégico */}
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '12px' }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                                        <div style={{
+                                            width: '40px', height: '40px', borderRadius: '10px',
+                                            background: 'linear-gradient(135deg, #0F2942 0%, #0284C7 100%)',
+                                            color: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                            boxShadow: '0 3px 10px rgba(2, 132, 199, 0.22)'
+                                        }}>
+                                            <Stethoscope size={20} />
                                         </div>
+                                        <div>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                                <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: '#0F2942' }}>
+                                                    Turnos Otorgados por Servicio y Asesora (Auditoría 100% SALUS)
+                                                </h3>
+                                                <span style={{
+                                                    fontSize: '0.68rem', fontWeight: 800, padding: '2px 9px', borderRadius: '999px',
+                                                    background: '#E0F2FE', color: '#0369A1', border: '1px solid #BAE6FD'
+                                                }}>
+                                                    Total: {(srvData.totalTurnosAnalizados || 0).toLocaleString('es-AR')} turnos · 4 Estratégicos: {(srvData.totalEstrategicos || 0).toLocaleString('es-AR')} ({srvData.pctEstrategicos || 0}%) + Consultorios: {(srvData.otras_especialidades?.total || 0).toLocaleString('es-AR')} ({srvData.otras_especialidades?.pctSobreTotal || 0}%)
+                                                </span>
+                                            </div>
+                                            <p style={{ margin: '3px 0 0', fontSize: '0.75rem', color: '#64748B' }}>
+                                                Conciliación exacta del 100% de turnos agendados en SALUS por asesora: <strong>Diagnóstico por Imágenes</strong>, <strong>Chequeo Preventivo</strong>, <strong>Programa Prevenir</strong>, <strong>Kinesiología</strong> y <strong>Consultorios</strong>.
+                                            </p>
+                                        </div>
+                                    </div>
 
-                                        {/* Filas de los Días de la Semana */}
-                                        {(heatmap?.matrix || []).map(dayRow => {
-                                            const isPeakDay = dayRow.dayName === heatmap?.peakDay?.day;
-                                            return (
-                                                <div
-                                                    key={`row-${dayRow.dayIdx}`}
-                                                    style={{
-                                                        display: 'flex', alignItems: 'center', gap: '4px',
-                                                        background: '#FFFFFF', padding: '3px 6px', borderRadius: '8px',
-                                                        border: isPeakDay ? '1.5px solid #FED7AA' : '1px solid #F1F5F9'
-                                                    }}
-                                                >
-                                                    {/* Nombre del Día */}
-                                                    <div style={{
-                                                        width: '44px', fontSize: '11px', fontWeight: 800,
-                                                        color: isPeakDay ? '#EA580C' : '#334155',
-                                                        display: 'flex', alignItems: 'center', gap: '4px'
-                                                    }}>
-                                                        {dayRow.dayShort}
-                                                        {isPeakDay && <Flame size={10} color="#EA580C" />}
-                                                    </div>
+                                    {/* Selector de Mes del Análisis SALUS */}
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', background: '#F1F5F9', padding: '4px', borderRadius: '10px', border: '1px solid #E2E8F0' }}>
+                                        {PERIODOS_DISPONIBLES.map(p => (
+                                            <button
+                                                key={p.key}
+                                                type="button"
+                                                onClick={() => setServiciosSelectedPeriodo(p.key)}
+                                                style={{
+                                                    padding: '6px 12px',
+                                                    borderRadius: '7px',
+                                                    border: 'none',
+                                                    fontSize: '0.73rem',
+                                                    fontWeight: 700,
+                                                    cursor: 'pointer',
+                                                    background: effectivePeriodo === p.key ? '#0F2942' : 'transparent',
+                                                    color: effectivePeriodo === p.key ? '#FFFFFF' : '#475569',
+                                                    transition: 'all 0.15s ease'
+                                                }}
+                                            >
+                                                {p.label}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
 
-                                                    {/* Celdas de Calor */}
-                                                    {displayHours.map(h => {
-                                                        const cell = dayRow.hours[h];
-                                                        const count = isNewMetric ? (cell?.newPatientsCount || 0) : (cell?.count || 0);
-                                                        const intensity = maxVal > 0 ? count / maxVal : 0;
-                                                        const styleProps = getCellColor(count);
-                                                        const isHovered = heatmapHoveredCell && heatmapHoveredCell.dayIdx === dayRow.dayIdx && heatmapHoveredCell.hour === h;
+                                {/* Barra de Conciliación Oficial por Asesora (100% Turnos SALUS = 4 Servicios Estratégicos + Consultorios) */}
+                                <div style={{
+                                    background: '#F8FAFC',
+                                    border: '1px solid #CBD5E1',
+                                    borderRadius: '11px',
+                                    padding: '10px 14px',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'space-between',
+                                    flexWrap: 'wrap',
+                                    gap: '10px'
+                                }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '7px', fontSize: '0.75rem', fontWeight: 800, color: '#0F2942' }}>
+                                        <CalendarCheck size={15} color="#0284C7" />
+                                        <span>Conciliación por Asesora ({formatPeriodoLabel(effectivePeriodo, true)}):</span>
+                                    </div>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                        {agentReconciliation.map(ag => (
+                                            <div
+                                                key={ag.id}
+                                                title={`${ag.label}: ${ag.estrategicos.toLocaleString('es-AR')} en 4 Servicios Estratégicos + ${ag.consultorios.toLocaleString('es-AR')} en Consultorios = ${ag.total.toLocaleString('es-AR')} turnos SALUS`}
+                                                style={{
+                                                    background: '#FFFFFF',
+                                                    border: '1px solid #E2E8F0',
+                                                    borderLeft: `3.5px solid ${ag.color}`,
+                                                    borderRadius: '8px',
+                                                    padding: '5px 10px',
+                                                    fontSize: '0.72rem',
+                                                    color: '#334155',
+                                                    display: 'flex',
+                                                    alignItems: 'center',
+                                                    gap: '6px'
+                                                }}
+                                            >
+                                                <strong style={{ color: '#0F2942' }}>{ag.short}:</strong>
+                                                <span style={{ fontWeight: 900, color: ag.color, fontSize: '0.82rem' }}>{ag.total.toLocaleString('es-AR')}</span>
+                                                <span style={{ fontSize: '0.64rem', color: '#64748B' }}>
+                                                    ({ag.estrategicos.toLocaleString('es-AR')} est. + {ag.consultorios.toLocaleString('es-AR')} cons.)
+                                                </span>
+                                            </div>
+                                        ))}
+                                        <div style={{
+                                            background: '#0F2942',
+                                            color: '#FFFFFF',
+                                            borderRadius: '8px',
+                                            padding: '6px 11px',
+                                            fontSize: '0.73rem',
+                                            fontWeight: 800
+                                        }}>
+                                            Total Equipo: {(srvData.totalTurnosAnalizados || 0).toLocaleString('es-AR')} turnos
+                                        </div>
+                                    </div>
+                                </div>
 
-                                                        return (
-                                                            <div
-                                                                key={`cell-${dayRow.dayIdx}-${h}`}
-                                                                onMouseEnter={() => setHeatmapHoveredCell({
-                                                                    dayIdx: dayRow.dayIdx,
-                                                                    dayName: dayRow.dayName,
-                                                                    hour: h,
-                                                                    hourLabel: `${h.toString().padStart(2, '0')}:00 hs`,
-                                                                    count,
-                                                                    pctDay: dayRow.totalDay > 0 ? Number(((count / dayRow.totalDay) * 100).toFixed(1)) : 0,
-                                                                    intensity,
-                                                                    isOperatingHour: cell?.isOperatingHour
-                                                                })}
-                                                                onMouseLeave={() => setHeatmapHoveredCell(null)}
-                                                                style={{
-                                                                    flex: 1,
-                                                                    height: '32px',
-                                                                    backgroundColor: styleProps.bg,
-                                                                    border: `1px solid ${isHovered ? '#0284C7' : styleProps.border}`,
-                                                                    borderRadius: '6px',
-                                                                    display: 'flex',
-                                                                    alignItems: 'center',
-                                                                    justifyContent: 'center',
-                                                                    fontSize: '11px',
-                                                                    color: styleProps.text,
-                                                                    fontWeight: styleProps.fontWeight,
-                                                                    cursor: 'pointer',
-                                                                    transform: isHovered ? 'scale(1.08)' : 'scale(1)',
-                                                                    boxShadow: isHovered ? '0 4px 10px rgba(2, 132, 199, 0.22)' : 'none',
-                                                                    transition: 'all 0.12s ease',
-                                                                    position: 'relative',
-                                                                    zIndex: isHovered ? 2 : 1
-                                                                }}
-                                                            >
-                                                                {count > 0 ? count : '·'}
-                                                            </div>
-                                                        );
-                                                    })}
-
-                                                    {/* Total del Día a la derecha */}
-                                                    <div style={{
-                                                        width: '84px', textAlign: 'right', display: 'flex', flexDirection: 'column',
-                                                        justifyContent: 'center', alignItems: 'flex-end', paddingRight: '4px'
-                                                    }}>
-                                                        <span style={{ fontSize: '0.78rem', fontWeight: 800, color: '#0F2942' }}>
-                                                            {isNewMetric ? dayRow.totalNewDay : dayRow.totalDay}
-                                                            <span style={{ fontSize: '0.62rem', color: '#64748B', fontWeight: 600, marginLeft: '3px' }}>
-                                                                ({dayRow.pctDay}%)
-                                                            </span>
+                                {/* 5 Tarjetas KPI (4 Servicios Estratégicos + Consultorios = 100% de Turnos SALUS) */}
+                                <div style={{
+                                    display: 'grid',
+                                    gridTemplateColumns: 'repeat(auto-fit, minmax(205px, 1fr))',
+                                    gap: '12px'
+                                }}>
+                                    {SERVICIOS_CARDS.map(card => {
+                                        const isSelected = activeServicioTab === card.key;
+                                        const porAg = card.data.porAgente || {};
+                                        return (
+                                            <div
+                                                key={card.key}
+                                                onClick={() => setActiveServicioTab(card.key)}
+                                                style={{
+                                                    background: isSelected ? card.bg : '#FFFFFF',
+                                                    border: `1.5px solid ${isSelected ? card.color : '#E2E8F0'}`,
+                                                    borderRadius: '12px',
+                                                    padding: '15px 16px',
+                                                    cursor: 'pointer',
+                                                    transition: 'all 0.18s ease',
+                                                    boxShadow: isSelected ? `0 4px 12px ${card.color}22` : '0 1px 3px rgba(0,0,0,0.02)',
+                                                    display: 'flex',
+                                                    flexDirection: 'column',
+                                                    justifyContent: 'space-between',
+                                                    gap: '10px'
+                                                }}
+                                            >
+                                                <div>
+                                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
+                                                        <span style={{ fontSize: '0.73rem', fontWeight: 800, color: card.color, textTransform: 'uppercase', letterSpacing: '0.3px' }}>
+                                                            {card.title}
                                                         </span>
-                                                        <div style={{ width: '48px', height: '4px', background: '#E2E8F0', borderRadius: '2px', overflow: 'hidden', marginTop: '2px' }}>
-                                                            <div style={{
-                                                                width: `${Math.min(100, (dayRow.pctDay * 2.5))}%`,
-                                                                height: '100%',
-                                                                background: isPeakDay ? '#EA580C' : '#0284C7',
-                                                                borderRadius: '2px'
-                                                            }} />
-                                                        </div>
+                                                        <span style={{
+                                                            fontSize: '0.68rem', fontWeight: 800, padding: '2px 7px', borderRadius: '12px',
+                                                            background: card.bg, color: card.color, border: `1px solid ${card.border}`
+                                                        }}>
+                                                            {card.data.pctSobreTotal || 0}% del total
+                                                        </span>
+                                                    </div>
+                                                    <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px', marginTop: '6px' }}>
+                                                        <span style={{ fontSize: '1.85rem', fontWeight: 900, color: '#0F2942', lineHeight: 1.1 }}>
+                                                            {(card.data.total || 0).toLocaleString('es-AR')}
+                                                        </span>
+                                                        <span style={{ fontSize: '0.74rem', color: '#64748B', fontWeight: 600 }}>
+                                                            turnos otorgados
+                                                        </span>
+                                                    </div>
+                                                    <div style={{ fontSize: '0.69rem', color: '#64748B', marginTop: '3px' }}>
+                                                        {card.subtitle}
                                                     </div>
                                                 </div>
-                                            );
-                                        })}
 
-                                        {/* Fila de Acumulado Horario Inferior */}
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px', paddingLeft: '54px', paddingRight: '90px', paddingTop: '4px' }}>
-                                            {displayHours.map(h => {
-                                                const hData = heatmap?.hourlySummary?.[h];
-                                                const hTotal = isNewMetric ? (hData?.newPatientsTotal || 0) : (hData?.total || 0);
-                                                const isPeakH = (heatmap?.peakHour?.hora || '').startsWith(h.toString().padStart(2, '0'));
-                                                return (
-                                                    <div
-                                                        key={`foot-h-${h}`}
-                                                        style={{
-                                                            flex: 1, textAlign: 'center', fontSize: '9.5px',
-                                                            color: isPeakH ? '#EA580C' : '#64748B',
-                                                            fontWeight: isPeakH ? 800 : 600,
-                                                            background: isPeakH ? '#FFF7ED' : 'transparent',
-                                                            borderRadius: '4px', padding: '2px 0'
-                                                        }}
-                                                    >
-                                                        {hTotal > 0 ? hTotal : '-'}
-                                                    </div>
-                                                );
-                                            })}
+                                                {/* Mini desglose por asesora dentro de la tarjeta */}
+                                                <div style={{
+                                                    paddingTop: '8px',
+                                                    borderTop: '1px dashed #CBD5E1',
+                                                    display: 'grid',
+                                                    gridTemplateColumns: 'repeat(2, 1fr)',
+                                                    gap: '4px 8px',
+                                                    fontSize: '0.68rem',
+                                                    color: '#475569'
+                                                }}>
+                                                    <span>👩‍⚕️ <strong>Sofía:</strong> {(porAg.solivier || 0).toLocaleString('es-AR')}</span>
+                                                    <span>👩‍⚕️ <strong>Virginia:</strong> {(porAg.vjacques || 0).toLocaleString('es-AR')}</span>
+                                                    <span>👩‍⚕️ <strong>Daniela:</strong> {(porAg.daguilera || 0).toLocaleString('es-AR')}</span>
+                                                    <span>👩‍⚕️ <strong>{fourthAgentShort}:</strong> {(porAg[fourthAgentKey] || 0).toLocaleString('es-AR')}</span>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+
+                                {/* Panel de Desglose de Subcategorías del Servicio Seleccionado + Tabla Comparativa Mes a Mes */}
+                                <div style={{
+                                    display: 'grid',
+                                    gridTemplateColumns: 'repeat(auto-fit, minmax(420px, 1fr))',
+                                    gap: '16px'
+                                }}>
+                                    {/* Columna Izquierda: Desglose de Prácticas / Agendas de la Categoría Seleccionada */}
+                                    <div style={{
+                                        background: '#F8FAFC',
+                                        borderRadius: '12px',
+                                        border: '1px solid #E2E8F0',
+                                        padding: '16px',
+                                        display: 'flex',
+                                        flexDirection: 'column',
+                                        gap: '10px'
+                                    }}>
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                            <div>
+                                                <h4 style={{ margin: 0, fontSize: '0.88rem', fontWeight: 800, color: '#0F2942' }}>
+                                                    Desglose de {activeCard.title} ({formatPeriodoLabel(effectivePeriodo, true)})
+                                                </h4>
+                                                <p style={{ margin: '2px 0 0', fontSize: '0.7rem', color: '#64748B' }}>
+                                                    Participación por modalidad / agenda y operadora que asignó el turno
+                                                </p>
+                                            </div>
+                                            <span style={{
+                                                fontSize: '0.72rem', fontWeight: 800, color: activeCard.color,
+                                                background: activeCard.bg, border: `1px solid ${activeCard.border}`,
+                                                padding: '3px 10px', borderRadius: '20px'
+                                            }}>
+                                                Total: {(activeCard.data.total || 0).toLocaleString('es-AR')} turnos
+                                            </span>
+                                        </div>
+
+                                        <div style={{ overflowX: 'auto', maxHeight: '360px', overflowY: 'auto', background: '#FFFFFF', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
+                                            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.73rem', textAlign: 'left' }}>
+                                                <thead style={{ position: 'sticky', top: 0, zIndex: 1 }}>
+                                                    <tr style={{ background: '#F1F5F9', borderBottom: '1px solid #E2E8F0', color: '#475569', fontWeight: 800 }}>
+                                                        <th style={{ padding: '8px 10px' }}>Práctica / Modalidad</th>
+                                                        <th style={{ padding: '8px 10px', textAlign: 'right' }}>Turnos</th>
+                                                        <th style={{ padding: '8px 10px', textAlign: 'right' }}>% Área</th>
+                                                        <th style={{ padding: '8px 10px', textAlign: 'right', color: '#8B5CF6' }}>Sofía</th>
+                                                        <th style={{ padding: '8px 10px', textAlign: 'right', color: '#059669' }}>Virginia</th>
+                                                        <th style={{ padding: '8px 10px', textAlign: 'right', color: '#E11D48' }}>Daniela</th>
+                                                        <th style={{ padding: '8px 10px', textAlign: 'right', color: '#D97706' }}>{fourthAgentShort}</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    {(activeCard.data.subcategorias || []).map((sub, idx) => (
+                                                        <tr key={sub.nombre || idx} style={{ borderBottom: '1px solid #F1F5F9' }}>
+                                                            <td style={{ padding: '8px 10px', fontWeight: 700, color: '#0F2942' }}>{sub.nombre}</td>
+                                                            <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 800, color: activeCard.color }}>
+                                                                {(sub.total || 0).toLocaleString('es-AR')}
+                                                            </td>
+                                                            <td style={{ padding: '8px 10px', textAlign: 'right', color: '#64748B', fontWeight: 600 }}>
+                                                                {sub.pctSobreCategoria || 0}%
+                                                            </td>
+                                                            <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 600 }}>{(sub.solivier || 0).toLocaleString('es-AR')}</td>
+                                                            <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 600 }}>{(sub.vjacques || 0).toLocaleString('es-AR')}</td>
+                                                            <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 600 }}>{(sub.daguilera || 0).toLocaleString('es-AR')}</td>
+                                                            <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 600 }}>{(sub[fourthAgentKey] || 0).toLocaleString('es-AR')}</td>
+                                                        </tr>
+                                                    ))}
+                                                </tbody>
+                                                <tfoot>
+                                                    <tr style={{ background: '#F8FAFC', borderTop: '2px solid #CBD5E1', fontWeight: 800, color: '#0F2942' }}>
+                                                        <td style={{ padding: '8px 10px' }}>TOTAL {activeCard.title.toUpperCase()}</td>
+                                                        <td style={{ padding: '8px 10px', textAlign: 'right', color: activeCard.color }}>
+                                                            {(activeCard.data.total || 0).toLocaleString('es-AR')}
+                                                        </td>
+                                                        <td style={{ padding: '8px 10px', textAlign: 'right', color: '#64748B' }}>100%</td>
+                                                        <td style={{ padding: '8px 10px', textAlign: 'right', color: '#8B5CF6' }}>
+                                                            {(activeCard.data.porAgente?.solivier || 0).toLocaleString('es-AR')}
+                                                        </td>
+                                                        <td style={{ padding: '8px 10px', textAlign: 'right', color: '#059669' }}>
+                                                            {(activeCard.data.porAgente?.vjacques || 0).toLocaleString('es-AR')}
+                                                        </td>
+                                                        <td style={{ padding: '8px 10px', textAlign: 'right', color: '#E11D48' }}>
+                                                            {(activeCard.data.porAgente?.daguilera || 0).toLocaleString('es-AR')}
+                                                        </td>
+                                                        <td style={{ padding: '8px 10px', textAlign: 'right', color: '#D97706' }}>
+                                                            {(activeCard.data.porAgente?.[fourthAgentKey] || 0).toLocaleString('es-AR')}
+                                                        </td>
+                                                    </tr>
+                                                </tfoot>
+                                            </table>
+                                        </div>
+                                    </div>
+
+                                    {/* Columna Derecha: Comparativa Histórica Mes a Mes (Agosto, Septiembre, Octubre, Noviembre) */}
+                                    <div style={{
+                                        background: '#F8FAFC',
+                                        borderRadius: '12px',
+                                        border: '1px solid #E2E8F0',
+                                        padding: '16px',
+                                        display: 'flex',
+                                        flexDirection: 'column',
+                                        gap: '10px',
+                                        justifyContent: 'space-between'
+                                    }}>
+                                        <div>
+                                            <h4 style={{ margin: 0, fontSize: '0.88rem', fontWeight: 800, color: '#0F2942' }}>
+                                                Evolución Mes a Mes por Servicio Estratégico y Consultorios
+                                            </h4>
+                                            <p style={{ margin: '2px 0 0', fontSize: '0.7rem', color: '#64748B' }}>
+                                                Conciliación mensual completa: 4 servicios estratégicos + Consultorios = Total Contact Center
+                                            </p>
+                                        </div>
+
+                                        <div style={{ overflowX: 'auto', background: '#FFFFFF', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
+                                            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.72rem', textAlign: 'left' }}>
+                                                <thead>
+                                                    <tr style={{ background: '#F1F5F9', borderBottom: '1px solid #E2E8F0', color: '#475569', fontWeight: 800 }}>
+                                                        <th style={{ padding: '8px 9px' }}>Período</th>
+                                                        <th style={{ padding: '8px 9px', textAlign: 'right', color: '#0284C7' }}>Dx. Imágenes</th>
+                                                        <th style={{ padding: '8px 9px', textAlign: 'right', color: '#059669' }}>Chequeo</th>
+                                                        <th style={{ padding: '8px 9px', textAlign: 'right', color: '#8B5CF6' }}>Prevenir</th>
+                                                        <th style={{ padding: '8px 9px', textAlign: 'right', color: '#D97706' }}>Kinesio</th>
+                                                        <th style={{ padding: '8px 9px', textAlign: 'right', color: '#0F2942' }}>Subtotal 4 Áreas</th>
+                                                        <th style={{ padding: '8px 9px', textAlign: 'right', color: '#334155' }}>Consultorios</th>
+                                                        <th style={{ padding: '8px 9px', textAlign: 'right', color: '#0F2942' }}>Total CC</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    {allPeriodoKeysAsc.map(pKey => {
+                                                        const rowP = salusServiciosMap[pKey];
+                                                        if (!rowP) return null;
+                                                        const isAct = effectivePeriodo === pKey;
+                                                        const labelMes = formatPeriodoLabel(pKey, true);
+                                                        return (
+                                                            <tr
+                                                                key={pKey}
+                                                                onClick={() => setServiciosSelectedPeriodo(pKey)}
+                                                                style={{
+                                                                    borderBottom: '1px solid #F1F5F9',
+                                                                    background: isAct ? '#F0F9FF' : '#FFFFFF',
+                                                                    cursor: 'pointer'
+                                                                }}
+                                                            >
+                                                                <td style={{ padding: '9px 9px', fontWeight: 800, color: '#0F2942' }}>
+                                                                    {labelMes}
+                                                                </td>
+                                                                <td style={{ padding: '9px 9px', textAlign: 'right', fontWeight: 700, color: '#0284C7' }}>
+                                                                    {(rowP.diagnostico_imagenes?.total || 0).toLocaleString('es-AR')} <span style={{ fontSize: '0.64rem', color: '#64748B' }}>({rowP.diagnostico_imagenes?.pctSobreTotal || 0}%)</span>
+                                                                </td>
+                                                                <td style={{ padding: '9px 9px', textAlign: 'right', fontWeight: 700, color: '#059669' }}>
+                                                                    {(rowP.chequeo?.total || 0).toLocaleString('es-AR')} <span style={{ fontSize: '0.64rem', color: '#64748B' }}>({rowP.chequeo?.pctSobreTotal || 0}%)</span>
+                                                                </td>
+                                                                <td style={{ padding: '9px 9px', textAlign: 'right', fontWeight: 700, color: '#8B5CF6' }}>
+                                                                    {(rowP.prevenir?.total || 0).toLocaleString('es-AR')} <span style={{ fontSize: '0.64rem', color: '#64748B' }}>({rowP.prevenir?.pctSobreTotal || 0}%)</span>
+                                                                </td>
+                                                                <td style={{ padding: '9px 9px', textAlign: 'right', fontWeight: 700, color: '#D97706' }}>
+                                                                    {(rowP.kinesiologia?.total || 0).toLocaleString('es-AR')} <span style={{ fontSize: '0.64rem', color: '#64748B' }}>({rowP.kinesiologia?.pctSobreTotal || 0}%)</span>
+                                                                </td>
+                                                                <td style={{ padding: '9px 9px', textAlign: 'right', fontWeight: 800, color: '#0F2942', background: '#F8FAFC' }}>
+                                                                    {(rowP.totalEstrategicos || 0).toLocaleString('es-AR')} ({rowP.pctEstrategicos || 0}%)
+                                                                </td>
+                                                                <td style={{ padding: '9px 9px', textAlign: 'right', fontWeight: 700, color: '#334155' }}>
+                                                                    {(rowP.otras_especialidades?.total || 0).toLocaleString('es-AR')} <span style={{ fontSize: '0.64rem', color: '#64748B' }}>({rowP.otras_especialidades?.pctSobreTotal || 0}%)</span>
+                                                                </td>
+                                                                <td style={{ padding: '9px 9px', textAlign: 'right', fontWeight: 900, color: '#0F2942' }}>
+                                                                    {(rowP.totalTurnosAnalizados || 0).toLocaleString('es-AR')}
+                                                                </td>
+                                                            </tr>
+                                                        );
+                                                    })}
+                                                </tbody>
+                                            </table>
+                                        </div>
+
+                                        <div style={{
+                                            fontSize: '0.7rem', color: '#475569', background: '#EFF6FF',
+                                            border: '1px solid #BFDBFE', borderRadius: '8px', padding: '8px 12px',
+                                            display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px'
+                                        }}>
+                                            <span>
+                                                📌 <strong>Conciliación Auditada ({formatPeriodoLabel(effectivePeriodo, true)}):</strong> La suma de las 5 tarjetas por cada asesora coincide exactamente con el <strong>100% de sus turnos otorgados en SALUS ({(srvData.totalTurnosAnalizados || 0).toLocaleString('es-AR')})</strong>.
+                                            </span>
+                                            <span style={{ fontWeight: 700, color: '#0369A1' }}>
+                                                Estratégicos: {(srvData.totalEstrategicos || 0).toLocaleString('es-AR')} ({srvData.pctEstrategicos || 0}%) · Consultorios: {(srvData.otras_especialidades?.total || 0).toLocaleString('es-AR')} ({srvData.otras_especialidades?.pctSobreTotal || 0}%)
+                                            </span>
                                         </div>
                                     </div>
                                 </div>
-                            ) : (
-                                /* Vista 2: Curva de Barras de Afluencia Horaria Consolidada */
-                                <div style={{ width: '100%', height: '220px' }}>
-                                    <ResponsiveContainer width="100%" height="100%">
-                                        <BarChart
-                                            data={(heatmapMode === 'operativo' 
-                                                ? (heatmap?.hourlySummary || []).filter(h => h.isOperatingHour)
-                                                : (heatmap?.hourlySummary || [])
-                                            )}
-                                            margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
-                                        >
-                                            <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
-                                            <XAxis 
-                                                dataKey="hora" 
-                                                tick={{ fontSize: 10, fill: '#64748B' }}
-                                                interval={heatmapMode === 'operativo' ? 0 : 1}
-                                            />
-                                            <YAxis tick={{ fontSize: 10, fill: '#64748B' }} allowDecimals={false} />
-                                            <Tooltip
-                                                cursor={{ fill: 'rgba(2, 132, 199, 0.06)', radius: 4 }}
-                                                contentStyle={{ background: '#FFFFFF', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.74rem' }}
-                                                formatter={(val, name, item) => [
-                                                    `${val} pacientes entrantes (${item.payload.pct}% del total)`,
-                                                    isNewMetric ? 'Pacientes Nuevos' : 'Consultas Entrantes'
-                                                ]}
-                                            />
-                                            <Bar dataKey={isNewMetric ? 'newPatientsTotal' : 'total'} name="Pacientes Entrantes" radius={[4, 4, 0, 0]}>
-                                                {(heatmapMode === 'operativo' 
-                                                    ? (heatmap?.hourlySummary || []).filter(h => h.isOperatingHour)
-                                                    : (heatmap?.hourlySummary || [])
-                                                ).map((entry, index) => {
-                                                    const val = isNewMetric ? entry.newPatientsTotal : entry.total;
-                                                    const cProps = getCellColor(val);
-                                                    return (
-                                                        <Cell key={`bar-heat-${index}`} fill={cProps.bg === '#F8FAFC' ? '#CBD5E1' : cProps.bg} />
-                                                    );
-                                                })}
-                                            </Bar>
-                                        </BarChart>
-                                    </ResponsiveContainer>
-                                </div>
-                            )}
+                            </div>
+                        );
+                    })()}
 
-                            {/* Detalle flotante interactivo de celda hovered */}
-                            {heatmapHoveredCell && (
+                    {/* ═════════════════════════════════════════════════════════════════ */}
+                    {/* MATRIZ EJECUTIVA PA-11 + GRÁFICO DE LÍNEA UNIFICADO DE GASTOS     */}
+                    {/* ═════════════════════════════════════════════════════════════════ */}
+                    {renderExecutiveReportAndCostsSection(false)}
+
+                    {/* ═════════════════════════════════════════════════════════════════ */}
+                    {/* COMPARATIVA HISTÓRICA MES A MES: BOT VS ASESORAS Y COSTOS META   */}
+                    {/* ═════════════════════════════════════════════════════════════════ */}
+                    <div style={{
+                        background: '#FFFFFF', borderRadius: '14px', border: '1px solid #E2E8F0',
+                        padding: '22px', boxShadow: '0 1px 4px rgba(0,0,0,0.02)', display: 'flex', flexDirection: 'column', gap: '16px'
+                    }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                                 <div style={{
-                                    background: '#FFFFFF', border: '1px solid #BAE6FD', borderRadius: '8px',
-                                    padding: '6px 14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                                    fontSize: '0.74rem', color: '#0F2942', boxShadow: '0 2px 8px rgba(2, 132, 199, 0.08)'
+                                    width: '34px', height: '34px', borderRadius: '8px',
+                                    background: '#F0F9FF', color: '#0284C7',
+                                    display: 'flex', alignItems: 'center', justifyContent: 'center'
                                 }}>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                        <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: getCellColor(heatmapHoveredCell.count).bg }} />
-                                        <span>
-                                            <strong>{heatmapHoveredCell.dayName} a las {heatmapHoveredCell.hourLabel}:</strong> {heatmapHoveredCell.count} {isNewMetric ? 'pacientes nuevos' : 'consultas'} ({heatmapHoveredCell.pctDay}% de la afluencia de ese día)
+                                    <BarChart3 size={18} />
+                                </div>
+                                <div>
+                                    <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 800, color: '#0F2942' }}>
+                                        Evolución Mensual: Automatización Bot vs Asesoras Humanas y Costos Meta
+                                    </h3>
+                                    <p style={{ margin: '2px 0 0', fontSize: '0.74rem', color: '#64748B' }}>
+                                        Evolución histórica desde el inicio operativo en Octubre 2026 (Regla Meta: 1.000 msgs gratis/mes, luego $0.026 USD/msg saliente)
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                <span style={{
+                                    fontSize: '0.72rem', fontWeight: 700, padding: '4px 10px', borderRadius: '20px',
+                                    background: '#EFF6FF', color: '#0284C7', border: '1px solid #BFDBFE'
+                                }}>
+                                    🤖 Bot: {botPct}% ({periodLabel})
+                                </span>
+                                <span style={{
+                                    fontSize: '0.72rem', fontWeight: 700, padding: '4px 10px', borderRadius: '20px',
+                                    background: '#F0FDF4', color: '#166534', border: '1px solid #BBF7D0'
+                                }}>
+                                    👩‍⚕️ Asesoras: {agentPct}% ({periodLabel})
+                                </span>
+                            </div>
+                        </div>
+
+                        {/* GRÁFICO DE BARRAS APILADAS MES A MES */}
+                        <div style={{ width: '100%', height: '220px' }}>
+                            <ResponsiveContainer width="100%" height="100%">
+                                <BarChart data={metrics.monthlyComparison || []} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
+                                    <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
+                                    <XAxis dataKey="mes" tick={{ fontSize: 11, fill: '#64748B' }} />
+                                    <YAxis tick={{ fontSize: 11, fill: '#64748B' }} allowDecimals={false} />
+                                    <Tooltip
+                                        cursor={{ fill: 'rgba(2, 132, 199, 0.05)' }}
+                                        contentStyle={{ background: '#FFFFFF', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.74rem' }}
+                                        formatter={(val, name) => [`${val.toLocaleString('es-AR')} msgs`, name]}
+                                    />
+                                    <Legend wrapperStyle={{ fontSize: '0.74rem', paddingTop: '6px' }} />
+                                    <Bar dataKey="bot" name="Bot Sanatorio (Automatizado)" stackId="a" fill="#38BDF8" maxBarSize={60} radius={[0, 0, 0, 0]} />
+                                    <Bar dataKey="agentes" name="Asesoras Humanas" stackId="a" fill="#0F2942" maxBarSize={60} radius={[4, 4, 0, 0]} />
+                                </BarChart>
+                            </ResponsiveContainer>
+                        </div>
+
+                        {/* TABLA COMPARATIVA MES A MES CON DESGLOSE POR AGENTE Y COSTO META */}
+                        <div style={{ overflowX: 'auto', border: '1px solid #E2E8F0', borderRadius: '10px' }}>
+                            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.74rem', textAlign: 'left' }}>
+                                <thead>
+                                    <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', color: '#475569', fontWeight: 800 }}>
+                                        <th style={{ padding: '10px 14px' }}>Mes</th>
+                                        <th style={{ padding: '10px 14px', textAlign: 'right' }}>Total Enviados</th>
+                                        <th style={{ padding: '10px 14px', textAlign: 'right' }}>Bot Sanatorio</th>
+                                        <th style={{ padding: '10px 14px', textAlign: 'right' }}>Asesoras Totales</th>
+                                        <th style={{ padding: '10px 14px', textAlign: 'right', color: '#0284C7' }}>Virginia J.</th>
+                                        <th style={{ padding: '10px 14px', textAlign: 'right', color: '#8B5CF6' }}>Sofía O.</th>
+                                        <th style={{ padding: '10px 14px', textAlign: 'right', color: '#10B981' }}>Daniela A.</th>
+                                        <th style={{ padding: '10px 14px', textAlign: 'right', color: '#F59E0B' }}>Érica L.</th>
+                                        <th style={{ padding: '10px 14px', textAlign: 'right', color: '#059669' }}>Gratis Meta</th>
+                                        <th style={{ padding: '10px 14px', textAlign: 'right', color: '#DC2626' }}>Facturables</th>
+                                        <th style={{ padding: '10px 14px', textAlign: 'right' }}>Costo USD</th>
+                                        <th style={{ padding: '10px 14px', textAlign: 'right' }}>Costo ARS</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {(metrics.monthlyComparison || []).map((m, idx) => (
+                                        <tr key={m.mes || idx} style={{
+                                            borderBottom: '1px solid #F1F5F9',
+                                            background: idx % 2 === 0 ? '#FFFFFF' : '#FAFAFA'
+                                        }}>
+                                            <td style={{ padding: '9px 14px', fontWeight: 800, color: '#0F2942' }}>{m.mes}</td>
+                                            <td style={{ padding: '9px 14px', textAlign: 'right', fontWeight: 700 }}>{m.enviados?.toLocaleString('es-AR')}</td>
+                                            <td style={{ padding: '9px 14px', textAlign: 'right', color: '#0284C7', fontWeight: 600 }}>
+                                                {m.bot?.toLocaleString('es-AR')} ({m.botPct || 0}%)
+                                            </td>
+                                            <td style={{ padding: '9px 14px', textAlign: 'right', color: '#0F2942', fontWeight: 700 }}>
+                                                {m.agentes?.toLocaleString('es-AR')} ({m.agentPct || 0}%)
+                                            </td>
+                                            <td style={{ padding: '9px 14px', textAlign: 'right', color: '#0284C7', fontWeight: 600 }}>{m.virginia?.toLocaleString('es-AR') || 0}</td>
+                                            <td style={{ padding: '9px 14px', textAlign: 'right', color: '#8B5CF6', fontWeight: 600 }}>{m.sofia?.toLocaleString('es-AR') || 0}</td>
+                                            <td style={{ padding: '9px 14px', textAlign: 'right', color: '#10B981', fontWeight: 600 }}>{m.daniela?.toLocaleString('es-AR') || 0}</td>
+                                            <td style={{ padding: '9px 14px', textAlign: 'right', color: '#F59E0B', fontWeight: 600 }}>{m.erica?.toLocaleString('es-AR') || 0}</td>
+                                            <td style={{ padding: '9px 14px', textAlign: 'right', color: '#059669', fontWeight: 600 }}>{m.gratis?.toLocaleString('es-AR')}</td>
+                                            <td style={{ padding: '9px 14px', textAlign: 'right', color: '#DC2626', fontWeight: 700 }}>{m.facturables?.toLocaleString('es-AR')}</td>
+                                            <td style={{ padding: '9px 14px', textAlign: 'right', fontWeight: 800, color: '#0F2942' }}>${m.costoUsd?.toFixed(2)}</td>
+                                            <td style={{ padding: '9px 14px', textAlign: 'right', fontWeight: 800, color: '#059669' }}>${m.costoArs?.toLocaleString('es-AR')}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    {/* ═════════════════════════════════════════════════════════════════ */}
+                    {/* DEMANDA CLÍNICA Y TIPOS DE CONSULTA DEL PACIENTE (TRIAGE)         */}
+                    {/* ═════════════════════════════════════════════════════════════════ */}
+                    <div style={{
+                        background: '#FFFFFF', borderRadius: '14px', border: '1px solid #E2E8F0',
+                        padding: '22px', boxShadow: '0 1px 4px rgba(0,0,0,0.02)', display: 'flex', flexDirection: 'column', gap: '16px'
+                    }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                <div style={{
+                                    width: '34px', height: '34px', borderRadius: '8px',
+                                    background: '#ECFDF5', color: '#059669',
+                                    display: 'flex', alignItems: 'center', justifyContent: 'center'
+                                }}>
+                                    <Stethoscope size={18} />
+                                </div>
+                                <div>
+                                    <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 800, color: '#0F2942' }}>
+                                        Tipos de Consulta del Paciente (Demanda y Triage Clínico)
+                                    </h3>
+                                    <p style={{ margin: '2px 0 0', fontSize: '0.74rem', color: '#64748B' }}>
+                                        Distribución sobre <strong>{(metrics.totalConversations || 0).toLocaleString('es-AR')} conversaciones totales</strong> del período según el triage inicial registrado
+                                    </p>
+                                </div>
+                            </div>
+
+                        </div>
+
+                        {/* TARJETAS DE CATEGORÍAS CLÍNICAS */}
+                        <div style={{
+                            display: 'grid',
+                            gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+                            gap: '12px'
+                        }}>
+                            {inquiryBreakdown.map((item) => (
+                                <div key={item.key} style={{
+                                    padding: '12px 14px', borderRadius: '10px',
+                                    background: '#FFFFFF', border: '1px solid #E2E8F0',
+                                    display: 'flex', flexDirection: 'column', gap: '6px'
+                                }}>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                        <span style={{ fontSize: '0.74rem', fontWeight: 700, color: '#0F2942' }}>
+                                            {item.label}
+                                        </span>
+                                        <span style={{
+                                            fontSize: '0.66rem', fontWeight: 800, color: item.color,
+                                            background: `${item.color}15`, padding: '2px 6px', borderRadius: '4px'
+                                        }}>
+                                            {item.pct}%
                                         </span>
                                     </div>
-                                    <span style={{ fontSize: '0.7rem', fontWeight: 800, color: heatmapHoveredCell.intensity >= 0.88 ? '#EA580C' : '#0284C7' }}>
-                                        {getIntensityLabel(heatmapHoveredCell.intensity)}
-                                    </span>
-                                </div>
-                            )}
-
-                            {/* Leyenda cromática y pie de información */}
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', fontSize: '0.7rem', color: '#64748B', borderTop: '1px dashed #CBD5E1', paddingTop: '8px' }}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                                    <span style={{ fontWeight: 700, color: '#334155' }}>Intensidad de Entrada:</span>
-                                    <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                        <span style={{ width: '12px', height: '12px', borderRadius: '3px', background: '#F8FAFC', border: '1px solid #E2E8F0', display: 'inline-block' }}></span>
-                                        0 (Sin demanda)
-                                    </span>
-                                    <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                        <span style={{ width: '12px', height: '12px', borderRadius: '3px', background: '#EFF6FF', border: '1px solid #DBEAFE', display: 'inline-block' }}></span>
-                                        Baja
-                                    </span>
-                                    <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                        <span style={{ width: '12px', height: '12px', borderRadius: '3px', background: '#BAE6FD', border: '1px solid #7DD3FC', display: 'inline-block' }}></span>
-                                        Media
-                                    </span>
-                                    <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                        <span style={{ width: '12px', height: '12px', borderRadius: '3px', background: '#38BDF8', border: '1px solid #0284C7', display: 'inline-block' }}></span>
-                                        Alta
-                                    </span>
-                                    <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                        <span style={{ width: '12px', height: '12px', borderRadius: '3px', background: '#0284C7', border: '1px solid #0369A1', display: 'inline-block' }}></span>
-                                        Muy Alta
-                                    </span>
-                                    <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                        <span style={{ width: '12px', height: '12px', borderRadius: '3px', background: '#EA580C', border: '1px solid #C2410C', display: 'inline-block' }}></span>
-                                        Pico Máximo 🔥
-                                    </span>
-                                </div>
-                                <span>
-                                    {heatmapMode === 'operativo' ? 'Franja operativa (07:00 a 21:00 hs) · ' : 'Vista 24 hs completa · '}
-                                    Cómputo en base a {heatmap?.totalIncoming || 0} mensajes de entrada analizados
-                                </span>
-                            </div>
-                        </div>
-                    );
-                })()}
-
-                {/* ── ENVEJECIMIENTO DE COLA ACTIVA (QUEUE AGING EN TIEMPO REAL) ── */}
-                <div style={{
-                    background: '#F8FAFC', borderRadius: '10px', border: '1px solid #E2E8F0',
-                    padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: '10px'
-                }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                            <Zap size={14} color="#0284C7" />
-                            <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#0F2942' }}>
-                                Envejecimiento de la Cola Activa ({metrics.queueAging?.totalActivas || 0} conversaciones abiertas en este instante)
-                            </span>
-                        </div>
-                        <span style={{ fontSize: '0.68rem', color: '#64748B' }}>
-                            Tiempos de inactividad de chats no archivados
-                        </span>
-                    </div>
-
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '8px' }}>
-                        <div style={{ background: '#ECFDF5', border: '1px solid #A7F3D0', borderRadius: '8px', padding: '8px 10px', textAlign: 'center' }}>
-                            <div style={{ fontSize: '0.66rem', fontWeight: 800, color: '#047857' }}>&lt; 15 min</div>
-                            <div style={{ fontSize: '1.15rem', fontWeight: 900, color: '#065F46' }}>{metrics.queueAging?.menos15m || 0}</div>
-                            <div style={{ fontSize: '0.62rem', color: '#047857' }}>Al día</div>
-                        </div>
-                        <div style={{ background: '#EFF6FF', border: '1px solid #BFDBFE', borderRadius: '8px', padding: '8px 10px', textAlign: 'center' }}>
-                            <div style={{ fontSize: '0.66rem', fontWeight: 800, color: '#1D4ED8' }}>15 a 60 min</div>
-                            <div style={{ fontSize: '1.15rem', fontWeight: 900, color: '#1E40AF' }}>{metrics.queueAging?.de15ma1h || 0}</div>
-                            <div style={{ fontSize: '0.62rem', color: '#1D4ED8' }}>En curso</div>
-                        </div>
-                        <div style={{ background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: '8px', padding: '8px 10px', textAlign: 'center' }}>
-                            <div style={{ fontSize: '0.66rem', fontWeight: 800, color: '#B45309' }}>1 a 4 horas</div>
-                            <div style={{ fontSize: '1.15rem', fontWeight: 900, color: '#92400E' }}>{metrics.queueAging?.de1ha4h || 0}</div>
-                            <div style={{ fontSize: '0.62rem', color: '#B45309' }}>Atención requerida</div>
-                        </div>
-                        <div style={{ background: metrics.queueAging?.mas4h > 0 ? '#FEF2F2' : '#F8FAFC', border: `1px solid ${metrics.queueAging?.mas4h > 0 ? '#FECACA' : '#E2E8F0'}`, borderRadius: '8px', padding: '8px 10px', textAlign: 'center' }}>
-                            <div style={{ fontSize: '0.66rem', fontWeight: 800, color: metrics.queueAging?.mas4h > 0 ? '#DC2626' : '#64748B' }}>&gt; 4 horas</div>
-                            <div style={{ fontSize: '1.15rem', fontWeight: 900, color: metrics.queueAging?.mas4h > 0 ? '#991B1B' : '#64748B' }}>{metrics.queueAging?.mas4h || 0}</div>
-                            <div style={{ fontSize: '0.62rem', color: metrics.queueAging?.mas4h > 0 ? '#DC2626' : '#64748B' }}>Demorado</div>
-                        </div>
-                    </div>
-                </div>
-
-                {/* ── HISTOGRAMA DE TIEMPOS DE RESOLUCIÓN & 1ER MENSAJE (SLA) ── */}
-                <div style={{
-                    background: '#FFFFFF', borderRadius: '14px', border: '1.5px solid #E2E8F0',
-                    padding: '20px 22px', display: 'flex', flexDirection: 'column', gap: '18px',
-                    boxShadow: '0 2px 8px rgba(0,0,0,0.03)'
-                }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '12px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                            <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: 'linear-gradient(135deg, #0284C7 0%, #0369A1 100%)', color: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 4px 10px rgba(2, 132, 199, 0.3)' }}>
-                                <BarChart3 size={18} />
-                            </div>
-                            <div>
-                                <h4 style={{ margin: 0, fontSize: '1rem', fontWeight: 800, color: '#0F2942' }}>
-                                    Histograma de Resolución de Casos (SLA en Minutos y Horas)
-                                </h4>
-                                <p style={{ margin: '2px 0 0', fontSize: '0.74rem', color: '#64748B' }}>
-                                    Distribución de tiempos de resolución de casos activos en menos de 24 horas (&lt; 5m, 5-30m, 1h, 4h, 12h y hasta 24h)
-                                </p>
-                            </div>
-                        </div>
-
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                            <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#0369A1', background: '#F0F9FF', border: '1px solid #BAE6FD', padding: '4px 10px', borderRadius: '8px' }}>
-                                ⚡ Resolución Inmediata (&lt; 30m): {(metrics.patientQuality?.resolutionHistogram?.[0]?.pct || 0) + (metrics.patientQuality?.resolutionHistogram?.[1]?.pct || 0)}%
-                            </span>
-                            <span 
-                                title="Conversaciones cerradas por inactividad (+24hs sin respuesta del paciente o barridos de cola)"
-                                style={{
-                                    fontSize: '0.72rem', fontWeight: 800, color: '#475569', background: '#F1F5F9', border: '1px solid #CBD5E1', padding: '4px 10px', borderRadius: '8px', display: 'inline-flex', alignItems: 'center', gap: '4px'
-                                }}
-                            >
-                                <Clock size={12} color="#64748B" />
-                                +24hs Inactivos: {(metrics.patientQuality?.archivedOver24hCount || 0).toLocaleString('es-AR')} casos
-                            </span>
-                        </div>
-                    </div>
-
-                    {/* Gráfico de Barras Histograma */}
-                    <div style={{ width: '100%', height: '230px' }}>
-                        <ResponsiveContainer width="100%" height="100%">
-                            <BarChart data={metrics.patientQuality?.resolutionHistogram || []} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
-                                <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
-                                <XAxis dataKey="range" tick={{ fontSize: 11, fill: '#475569', fontWeight: 600 }} />
-                                <YAxis tick={{ fontSize: 10, fill: '#64748B' }} allowDecimals={false} />
-                                <Tooltip
-                                    contentStyle={{ background: '#FFFFFF', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.76rem', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}
-                                    formatter={(val, name, item) => [
-                                        `${val} conversaciones (${item.payload.pct}% del total) • Nivel: ${item.payload.sla}`,
-                                        'Volumen de Casos'
-                                    ]}
-                                />
-                                <Bar dataKey="casos" radius={[6, 6, 0, 0]}>
-                                    {(metrics.patientQuality?.resolutionHistogram || []).map((entry, index) => (
-                                        <Cell key={`res-cell-${index}`} fill={entry.color} />
-                                    ))}
-                                </Bar>
-                            </BarChart>
-                        </ResponsiveContainer>
-                    </div>
-
-                    {/* Tarjetas Pills del Histograma */}
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: '8px' }}>
-                        {(metrics.patientQuality?.resolutionHistogram || []).map((b, i) => (
-                            <div key={i} style={{
-                                padding: '8px 10px',
-                                borderRadius: '10px',
-                                border: `1.5px solid ${b.color}33`,
-                                background: `${b.color}0D`,
-                                textAlign: 'center'
-                            }}>
-                                <div style={{ fontSize: '0.68rem', fontWeight: 800, color: b.color }}>{b.range}</div>
-                                <div style={{ fontSize: '1.25rem', fontWeight: 900, color: '#0F2942', margin: '2px 0' }}>{b.casos}</div>
-                                <div style={{ fontSize: '0.64rem', color: '#64748B', fontWeight: 600 }}>{b.pct}% de casos</div>
-                            </div>
-                        ))}
-                        {/* PÍLDORA INFORMATIVA SEPARADA DE +24H */}
-                        <div style={{
-                            padding: '8px 10px',
-                            borderRadius: '10px',
-                            border: '1.5px dashed #94A3B8',
-                            background: '#F8FAFC',
-                            textAlign: 'center',
-                            opacity: 0.95
-                        }}>
-                            <div style={{ fontSize: '0.68rem', fontWeight: 800, color: '#64748B' }}>+24 hs (Inactivos)</div>
-                            <div style={{ fontSize: '1.25rem', fontWeight: 900, color: '#64748B', margin: '2px 0' }}>
-                                {(metrics.patientQuality?.archivedOver24hCount || 0).toLocaleString('es-AR')}
-                            </div>
-                            <div style={{ fontSize: '0.62rem', color: '#94A3B8', fontWeight: 600 }}>Cierre inactividad</div>
-                        </div>
-                    </div>
-
-                    {/* ── SECCIÓN COMPLEMENTARIA: VELOCIDAD AL 1ER MENSAJE DE ASESORAS (FRT) ── */}
-                    <div style={{ borderTop: '1px dashed #CBD5E1', paddingTop: '16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                <Clock size={16} color="#059669" />
-                                <span style={{ fontSize: '0.86rem', fontWeight: 800, color: '#0F2942' }}>
-                                    Velocidad al 1er Mensaje Enviado por las Asesoras (¿Cada cuánto le respondemos al paciente?)
-                                </span>
-                            </div>
-                            <span style={{ fontSize: '0.72rem', color: '#475569' }}>
-                                Mediana global: <strong>{metrics.patientQuality?.agentFRTMedianMin || 0} min</strong> (Promedio: {metrics.patientQuality?.agentFRTAvgMin || 0} min)
-                            </span>
-                        </div>
-
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '8px' }}>
-                            {(metrics.patientQuality?.frtHistogram || []).map((frt, idx) => (
-                                <div key={idx} style={{
-                                    background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '8px',
-                                    padding: '8px 10px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px'
-                                }}>
-                                    <span style={{ fontSize: '0.66rem', fontWeight: 800, color: frt.color }}>{frt.label}</span>
-                                    <span style={{ fontSize: '1.1rem', fontWeight: 900, color: '#0F2942' }}>{frt.casos}</span>
-                                    <span style={{ fontSize: '0.62rem', color: '#64748B' }}>{frt.pct}% de respuestas</span>
+                                    <div style={{ fontSize: '1.25rem', fontWeight: 900, color: item.color }}>
+                                        {item.count.toLocaleString('es-AR')} <span style={{ fontSize: '0.7rem', color: '#64748B', fontWeight: 500 }}>convs</span>
+                                    </div>
+                                    <div style={{ height: '4px', background: '#F1F5F9', borderRadius: '2px', overflow: 'hidden' }}>
+                                        <div style={{
+                                            height: '100%',
+                                            width: `${item.pct}%`,
+                                            background: item.color,
+                                            borderRadius: '2px',
+                                            transition: 'width 0.4s ease'
+                                        }} />
+                                    </div>
                                 </div>
                             ))}
                         </div>
                     </div>
-                </div>
-                </>
-                )}
 
-            </div>
-
-            {/* ═════════════════════════════════════════════════════════════════ */}
-            {/* 4. MÉTRICAS DESPLEGABLES POR CADA AGENTE OPERATIVO                */}
-            {/* ═════════════════════════════════════════════════════════════════ */}
-            <div style={{
-                background: '#FFFFFF', borderRadius: '14px', border: '1px solid #E2E8F0',
-                padding: '22px', boxShadow: '0 1px 4px rgba(0,0,0,0.02)'
-            }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px', flexWrap: 'wrap', gap: '10px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: '#ECFDF5', color: '#059669', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                            <Users size={18} />
-                        </div>
-                        <div>
-                            <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 800, color: '#0F2942' }}>
-                                Rendimiento Desplegable por Asesora y Tiempos de Atención
-                            </h3>
-                            <p style={{ margin: '1px 0 0', fontSize: '0.74rem', color: '#64748B' }}>
-                                Despliega cada asesora para auditar su volumen, turnos SALUS, velocidad de 1er contacto (FRT) y tiempo neto de resolución (AHT)
-                            </p>
-                        </div>
-                    </div>
-
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                        <span style={{
-                            padding: '5px 11px',
-                            borderRadius: '8px',
-                            background: '#F0FDF4',
-                            color: '#166534',
-                            border: '1px solid #BBF7D0',
-                            fontSize: '0.74rem',
-                            fontWeight: 800,
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '6px'
-                        }}>
-                            <CalendarCheck size={14} color="#166534" />
-                            🏥 Total Turnos SALUS Equipo ({periodLabel}): {metrics.byAgentList.reduce((acc, a) => acc + (Number(a.turnosSalus) || 0), 0).toLocaleString('es-AR')} turnos
-                        </span>
-                        <span style={{ fontSize: '0.75rem', color: '#64748B', fontWeight: 600 }}>
-                            {metrics.byAgentList.length} Asesoras Activas
-                        </span>
-                    </div>
-                </div>
-
-                {/* 💡 GUÍA DIDÁCTICA Y GLOSARIO CLÍNICO DE INDICADORES (COLAPSADA POR DEFECTO) */}
-                <div style={{
-                    background: '#F8FAFC',
-                    borderRadius: '10px',
-                    border: '1px solid #E2E8F0',
-                    padding: showAuditGuide ? '12px 16px 14px' : '10px 14px',
-                    marginBottom: '14px'
-                }}>
-                    <div
-                        role="button"
-                        tabIndex={0}
-                        onClick={() => setShowAuditGuide(prev => !prev)}
-                        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setShowAuditGuide(prev => !prev); } }}
-                        style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '8px',
-                            marginBottom: showAuditGuide ? '10px' : '0px',
-                            flexWrap: 'wrap',
-                            cursor: 'pointer',
-                            userSelect: 'none'
-                        }}
-                    >
-                        <Info size={15} color="#0284C7" />
-                        <span style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0F2942' }}>
-                            Guía de Auditoría: ¿Qué significa cada indicador de rendimiento?
-                        </span>
-                        <span style={{
-                            fontSize: '0.68rem',
-                            color: '#0369A1',
-                            background: '#E0F2FE',
-                            border: '1px solid #BAE6FD',
-                            padding: '2px 8px',
-                            borderRadius: '6px',
-                            fontWeight: 700,
-                            marginLeft: 'auto'
-                        }}>
-                            Período Activo: {periodLabel}
-                        </span>
-                        <span style={{ color: '#64748B', display: 'inline-flex', alignItems: 'center' }}>
-                            {showAuditGuide ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-                        </span>
-                    </div>
-
-                    {showAuditGuide && (
+                    {/* ═════════════════════════════════════════════════════════════════ */}
+                    {/* 2. GRÁFICOS: DEMANDA POR HORARIOS Y GASTO DÍA A DÍA               */}
+                    {/* ═════════════════════════════════════════════════════════════════ */}
                     <div style={{
                         display: 'grid',
-                        gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
-                        gap: '10px',
-                        fontSize: '0.73rem',
-                        lineHeight: '1.4'
+                        gridTemplateColumns: 'repeat(auto-fit, minmax(460px, 1fr))',
+                        gap: '18px'
                     }}>
-                        <div style={{ background: '#FFFFFF', padding: '10px 12px', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
-                            <div style={{ fontWeight: 800, color: '#059669', display: 'flex', alignItems: 'center', gap: '5px', marginBottom: '3px' }}>
-                                <Clock size={13} /> 1er Contacto (FRT - First Response Time)
-                            </div>
-                            <p style={{ margin: 0, color: '#475569' }}>
-                                Mide cuántos minutos espera el paciente desde que el Bot le transfiere la consulta hasta que la asesora envía su <strong>primer mensaje humano</strong>. Meta óptima: &lt; 15 min (evita abandono de consulta).
-                            </p>
-                        </div>
-
-                        <div style={{ background: '#FFFFFF', padding: '10px 12px', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
-                            <div style={{ fontWeight: 800, color: '#7C3AED', display: 'flex', alignItems: 'center', gap: '5px', marginBottom: '3px' }}>
-                                <Timer size={13} /> Tiempo de Gestión (AHT - Handle Time)
-                            </div>
-                            <p style={{ margin: 0, color: '#475569' }}>
-                                Tiempo neto que la asesora pasa gestionando la consulta del paciente, <strong>desde que toma el chat hasta que pulsa Finalizar</strong>. Mide la agilidad para resolver y tipificar el trámite.
-                            </p>
-                        </div>
-
-                        <div style={{ background: '#FFFFFF', padding: '10px 12px', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
-                            <div style={{ fontWeight: 800, color: '#D97706', display: 'flex', alignItems: 'center', gap: '5px', marginBottom: '3px' }}>
-                                <Zap size={13} /> Cumplimiento SLA (&lt;15 min)
-                            </div>
-                            <p style={{ margin: 0, color: '#475569' }}>
-                                Porcentaje de chats respondidos <strong>dentro de los primeros 15 minutos</strong> de espera (Meta institucional: ≥ 80%). Un porcentaje bajo revela momentos de cola acumulada en horas pico.
-                            </p>
-                        </div>
-
-                        <div style={{ background: '#FFFFFF', padding: '10px 12px', borderRadius: '8px', border: '1px solid #BAE6FD' }}>
-                            <div style={{ fontWeight: 800, color: '#0369A1', display: 'flex', alignItems: 'center', gap: '5px', marginBottom: '3px' }}>
-                                <CalendarCheck size={13} /> Turnos Brindados en SALUS
-                            </div>
-                            <p style={{ margin: 0, color: '#475569' }}>
-                                Cantidad oficial de <strong>turnos médicos agendados directamente en el sistema SALUS</strong> por la asesora en el período seleccionado. Refleja la producción asistencial efectiva.
-                            </p>
-                        </div>
-                    </div>
-                    )}
-                </div>
-
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                    {metrics.byAgentList.map(ag => {
-                        const isExp = !!expandedAgents[ag.id];
-                        const totalAsesorasConvs = metrics.byAgentList.reduce((acc, a) => acc + (a.conversationsCount || 0), 0) || 1;
-                        const convPct = Math.round(((ag.conversationsCount || 0) / totalAsesorasConvs) * 100);
-
-                        return (
-                            <div 
-                                key={ag.id}
-                                style={{
-                                    borderRadius: '10px',
-                                    border: isExp ? `1.5px solid ${ag.color}` : '1px solid #E2E8F0',
-                                    background: '#FFFFFF',
-                                    overflow: 'hidden',
-                                    transition: 'all 0.15s ease'
-                                }}
-                            >
-                                {/* HEADER DESPLEGABLE DE LA AGENTE */}
-                                <div 
-                                    onClick={() => toggleAgentExpanded(ag.id)}
-                                    style={{
-                                        padding: '12px 16px',
-                                        background: isExp ? '#F8FAFC' : '#FFFFFF',
-                                        cursor: 'pointer',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'space-between',
-                                        userSelect: 'none'
-                                    }}
-                                >
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                                        <div style={{
-                                            width: '34px', height: '34px', borderRadius: '50%',
-                                            background: ag.color, color: '#FFFFFF',
-                                            display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                            fontSize: '0.78rem', fontWeight: 800, flexShrink: 0
-                                        }}>
-                                            {ag.avatar}
-                                        </div>
-                                        <div>
-                                            <div style={{ fontSize: '0.88rem', fontWeight: 800, color: '#0F2942' }}>
-                                                {ag.name}
-                                            </div>
-                                            <div style={{ fontSize: '0.7rem', color: '#64748B' }}>
-                                                {ag.role}
-                                            </div>
-                                        </div>
+                        {/* ── GRÁFICO 1: DEMANDA DE PACIENTES POR HORARIOS ── */}
+                        <div style={{
+                            background: '#FFFFFF', borderRadius: '14px', border: '1px solid #E2E8F0',
+                            padding: '22px', boxShadow: '0 1px 4px rgba(0,0,0,0.02)', display: 'flex', flexDirection: 'column'
+                        }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                    <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: '#EFF6FF', color: '#0284C7', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                        <Clock size={16} />
                                     </div>
-
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-                                        {/* CONVERSACIONES ASIGNADAS */}
-                                        <div style={{ textAlign: 'right' }}>
-                                            <div style={{ fontSize: '0.92rem', fontWeight: 800, color: '#0F2942' }}>
-                                                {(ag.conversationsCount || 0).toLocaleString('es-AR')} asignadas
-                                            </div>
-                                            <div style={{ fontSize: '0.68rem', color: '#64748B' }}>
-                                                {convPct}% de la demanda
-                                            </div>
-                                        </div>
-
-                                        {/* BADGE DESTACADO: TURNOS SALUS */}
-                                        <div 
-                                            title="Cantidad oficial de turnos médicos agendados en SALUS durante el período"
-                                            style={{
-                                                padding: '4px 9px', borderRadius: '6px', background: '#F0FDF4',
-                                                color: '#166534', fontSize: '0.7rem', fontWeight: 800, border: '1px solid #BBF7D0',
-                                                display: 'inline-flex', alignItems: 'center', gap: '4px'
-                                            }}
-                                        >
-                                            <CalendarCheck size={12} color="#166534" />
-                                            🏥 {(ag.turnosSalus !== undefined ? ag.turnosSalus : (ag.resolvedReasons?.['Turno Otorgado con Éxito'] || 0)).toLocaleString('es-AR')} turnos SALUS
-                                        </div>
-
-
-
-                                        <div 
-                                            title="FRT: Tiempo hasta que la asesora envía su 1er mensaje humano"
-                                            style={{
-                                                padding: '4px 8px', borderRadius: '6px', background: '#F1F5F9',
-                                                color: '#475569', fontSize: '0.7rem', fontWeight: 700
-                                            }}
-                                        >
-                                            ⚡ FRT: {ag.avgAgentFRTMin || ag.avgResponseTimeMin}m
-                                        </div>
-
-                                        <div 
-                                            title="AHT: Tiempo neto que la asesora dedica a gestionar el chat hasta cerrarlo"
-                                            style={{
-                                                padding: '4px 8px', borderRadius: '6px', background: '#F5F3FF',
-                                                color: '#6D28D9', fontSize: '0.7rem', fontWeight: 700, border: '1px solid #DDD6FE'
-                                            }}
-                                        >
-                                            🎯 AHT: {ag.avgHandleTimeMin > 0 ? `${ag.avgHandleTimeMin}m` : '< 5m'}
-                                        </div>
-
-                                        <div style={{ color: '#94A3B8' }}>
-                                            {isExp ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
-                                        </div>
+                                    <div>
+                                        <h3 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 800, color: '#0F2942' }}>
+                                            Demanda por Horarios (¿Cuándo escriben los pacientes?)
+                                        </h3>
+                                        <p style={{ margin: '1px 0 0', fontSize: '0.72rem', color: '#64748B' }}>
+                                            Distribución de mensajes entrantes a lo largo de las 24 hs
+                                        </p>
                                     </div>
                                 </div>
 
-                                {/* CONTENIDO EXPANDIBLE DE LA AGENTE */}
-                                {isExp && (
-                                    <div style={{
-                                        padding: '16px 20px',
-                                        borderTop: '1px solid #E2E8F0',
-                                        background: '#FAFAFA',
-                                        display: 'flex',
-                                        flexDirection: 'column',
-                                        gap: '14px'
+                                {metrics.peakHourInfo && metrics.peakHourInfo.cantidad > 0 && (
+                                    <span style={{
+                                        fontSize: '0.72rem', fontWeight: 800, padding: '3px 10px', borderRadius: '20px',
+                                        background: '#FEF3C7', color: '#B45309', border: '1px solid #FCD34D'
                                     }}>
-                                        {/* TARJETAS INTERNAS */}
-                                        <div style={{
-                                            display: 'grid',
-                                            gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))',
-                                            gap: '10px'
-                                        }}>
-                                            {/* 1. TURNOS SALUS OFICIALES */}
-                                            <div style={{
-                                                background: '#FFFFFF', padding: '10px 14px', borderRadius: '8px',
-                                                border: '1.5px solid #BAE6FD', boxShadow: '0 1px 3px rgba(2, 132, 199, 0.08)'
-                                            }}>
-                                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                                                    <div style={{ fontSize: '0.68rem', color: '#0369A1', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                                        <CalendarCheck size={13} color="#0284C7" />
-                                                        Turnos en SALUS
-                                                    </div>
-                                                    <span style={{ fontSize: '0.6rem', background: '#E0F2FE', color: '#0369A1', padding: '1px 5px', borderRadius: '4px', fontWeight: 700 }}>
-                                                        Oficial
-                                                    </span>
-                                                </div>
-                                                <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#0284C7', marginTop: '2px' }}>
-                                                    {(ag.turnosSalus !== undefined ? ag.turnosSalus : (ag.resolvedReasons?.['Turno Otorgado con Éxito'] || 0)).toLocaleString('es-AR')}
-                                                    <span style={{ fontSize: '0.72rem', fontWeight: 600, color: '#64748B', marginLeft: '3px' }}>dados</span>
-                                                </div>
-                                                <div style={{ fontSize: '0.62rem', color: '#64748B', marginTop: '1px' }}>
-                                                    {ag.asistenciaPctSalus 
-                                                        ? `${(ag.asistidasSalus || 0).toLocaleString('es-AR')} asist. s/ ${(ag.citasTotalesSalus || 0).toLocaleString('es-AR')} citas (${ag.asistenciaPctSalus}%)`
-                                                        : 'Agendados en agenda médica SALUS'}
-                                                </div>
-                                            </div>
+                                        ⚡ Pico: {metrics.peakHourInfo.hora} ({metrics.peakHourInfo.cantidad} msgs)
+                                    </span>
+                                )}
+                            </div>
 
-                                            <div style={{ background: '#FFFFFF', padding: '10px 14px', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
-                                                <div style={{ fontSize: '0.68rem', color: '#0284C7', fontWeight: 700 }}>Conversaciones Asignadas</div>
-                                                <div style={{ fontSize: '1.2rem', fontWeight: 800, color: '#0369A1', marginTop: '2px' }}>{(ag.conversationsCount || 0).toLocaleString('es-AR')}</div>
-                                                <div style={{ fontSize: '0.62rem', color: '#64748B' }}>Casos atendidos en el período</div>
-                                            </div>
+                            <div style={{ width: '100%', height: '240px' }}>
+                                <ResponsiveContainer width="100%" height="100%">
+                                    <AreaChart data={metrics.hourlyDemand} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                                        <defs>
+                                            <linearGradient id="colorPacientes" x1="0" y1="0" x2="0" y2="1">
+                                                <stop offset="5%" stopColor="#0284C7" stopOpacity={0.8} />
+                                                <stop offset="95%" stopColor="#0284C7" stopOpacity={0.05} />
+                                            </linearGradient>
+                                        </defs>
+                                        <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
+                                        <XAxis dataKey="hora" tick={{ fontSize: 10, fill: '#64748B' }} interval={2} />
+                                        <YAxis tick={{ fontSize: 10, fill: '#64748B' }} allowDecimals={false} />
+                                        <Tooltip
+                                            contentStyle={{ background: '#FFFFFF', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.75rem' }}
+                                            formatter={(val) => [`${val} mensajes de pacientes`, 'Volumen']}
+                                        />
+                                        <Area type="monotone" dataKey="pacientes" stroke="#0284C7" strokeWidth={2.5} fillOpacity={1} fill="url(#colorPacientes)" />
+                                    </AreaChart>
+                                </ResponsiveContainer>
+                            </div>
 
-                                            <div style={{ background: '#FFFFFF', padding: '10px 14px', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
-                                                <div style={{ fontSize: '0.68rem', color: '#065F46', fontWeight: 700 }}>Conversaciones Finalizadas</div>
-                                                <div style={{ fontSize: '1.2rem', fontWeight: 800, color: '#059669', marginTop: '2px' }}>{(ag.resolvedCount || 0).toLocaleString('es-AR')}</div>
-                                                <div style={{ fontSize: '0.62rem', color: '#64748B' }}>
-                                                    {ag.conversationsCount > 0 ? `${Math.round(((ag.resolvedCount || 0) / ag.conversationsCount) * 100)}% resueltas activas` : 'Cierres registrados'}
-                                                </div>
-                                            </div>
+                            <div style={{ marginTop: '12px', fontSize: '0.72rem', color: '#64748B', background: '#F8FAFC', padding: '8px 12px', borderRadius: '8px' }}>
+                                💡 <strong>Recomendación operativa:</strong> Concentrar las agentes de respuesta inmediata en las franjas de mayor concurrencia para mantener el tiempo de respuesta bajo.
+                            </div>
+                        </div>
 
-                                            {/* FRT CON EXPLICACIÓN PEDAGÓGICA */}
-                                            <div 
-                                                title="FRT (First Response Time): Minutos que el paciente esperó hasta recibir el 1er mensaje humano de la asesora."
-                                                style={{ background: '#FFFFFF', padding: '10px 14px', borderRadius: '8px', border: '1px solid #E2E8F0' }}
-                                            >
-                                                <div style={{ fontSize: '0.68rem', color: '#059669', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                                    <Clock size={12} /> 1er Contacto (FRT)
-                                                </div>
-                                                <div style={{ fontSize: '1.2rem', fontWeight: 800, color: '#059669', marginTop: '2px' }}>
-                                                    {ag.avgAgentFRTMin || ag.avgResponseTimeMin} min
-                                                </div>
-                                                <div style={{ fontSize: '0.62rem', color: '#64748B' }}>
-                                                    Espera hasta 1er msj de asesora
-                                                </div>
-                                            </div>
+                        {/* ── GRÁFICO 2: MONITOREO DE GASTO EN WHATSAPP (DÍA A DÍA) ── */}
+                        <div style={{
+                            background: '#FFFFFF', borderRadius: '14px', border: '1px solid #E2E8F0',
+                            padding: '22px', boxShadow: '0 1px 4px rgba(0,0,0,0.02)', display: 'flex', flexDirection: 'column'
+                        }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                    <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: '#ECFDF5', color: '#059669', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                        <DollarSign size={16} />
+                                    </div>
+                                    <div>
+                                        <h3 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 800, color: '#0F2942' }}>
+                                            Monitoreo de Gasto Día a Día ($ USD)
+                                        </h3>
+                                        <p style={{ margin: '1px 0 0', fontSize: '0.72rem', color: '#64748B' }}>
+                                            Evolución de mensajes salientes vs Free Tier de 1.000 msgs
+                                        </p>
+                                    </div>
+                                </div>
 
-                                            {/* AHT CON EXPLICACIÓN PEDAGÓGICA */}
-                                            <div 
-                                                title="AHT (Average Handling Time): Tiempo neto que dura la atención del chat desde que la asesora lo toma hasta que lo cierra."
-                                                style={{ background: '#FFFFFF', padding: '10px 14px', borderRadius: '8px', border: '1px solid #E2E8F0' }}
-                                            >
-                                                <div style={{ fontSize: '0.68rem', color: '#7C3AED', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                                    <Timer size={12} /> Gestión Neta (AHT)
-                                                </div>
-                                                <div style={{ fontSize: '1.2rem', fontWeight: 800, color: '#8B5CF6', marginTop: '2px' }}>
-                                                    {ag.avgHandleTimeMin > 0 ? `${ag.avgHandleTimeMin}m` : '< 5m'}
-                                                </div>
-                                                <div style={{ fontSize: '0.62rem', color: '#64748B' }}>
-                                                    Mediana: {ag.medianHandleTimeMin || 0}m de gestión
-                                                </div>
-                                            </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setCostModalOpen(true)}
+                                    style={{
+                                        padding: '4px 10px', borderRadius: '6px', border: '1px solid #BAE6FD',
+                                        background: '#F0F9FF', color: '#0284C7', fontSize: '0.72rem', fontWeight: 700,
+                                        cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px'
+                                    }}
+                                >
+                                    <Calculator size={12} /> Ver Detalle
+                                </button>
+                            </div>
 
-                                            {/* SLA CON EXPLICACIÓN PEDAGÓGICA */}
-                                            <div 
-                                                title="SLA: Porcentaje de consultas donde la asesora envió su 1er mensaje en menos de 15 minutos (Meta institucional: ≥80%)."
-                                                style={{ background: '#FFFFFF', padding: '10px 14px', borderRadius: '8px', border: '1px solid #E2E8F0' }}
-                                            >
-                                                <div style={{ fontSize: '0.68rem', color: '#D97706', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                                    <Zap size={12} /> Cumplimiento SLA
+                            <div style={{ width: '100%', height: '240px' }}>
+                                <ResponsiveContainer width="100%" height="100%">
+                                    <LineChart data={metrics.dailyTrend} margin={{ top: 10, right: 15, left: -20, bottom: 0 }}>
+                                        <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
+                                        <XAxis dataKey="fecha" tick={{ fontSize: 10, fill: '#64748B' }} />
+                                        <YAxis tick={{ fontSize: 10, fill: '#64748B' }} allowDecimals={false} />
+                                        <Tooltip
+                                            contentStyle={{ background: '#FFFFFF', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.75rem' }}
+                                            formatter={(val, name) => [
+                                                name === 'costoAccUsd' ? `$${val} USD` : val,
+                                                name === 'costoAccUsd' ? 'Gasto Acumulado' : 'Mensajes Enviados'
+                                            ]}
+                                        />
+                                        <Legend wrapperStyle={{ fontSize: '0.72rem' }} />
+                                        <Line type="monotone" dataKey="enviados" name="Enviados por día" stroke="#0284C7" strokeWidth={2} dot={{ r: 3 }} />
+                                        <Line type="monotone" dataKey="costoAccUsd" name="Gasto Acumulado (USD)" stroke="#DC2626" strokeWidth={2.5} dot={{ r: 4 }} />
+                                    </LineChart>
+                                </ResponsiveContainer>
+                            </div>
+
+                            <div style={{ marginTop: '12px', fontSize: '0.72rem', color: '#64748B', background: '#F8FAFC', padding: '8px 12px', borderRadius: '8px' }}>
+                                📊 <strong>Regla Meta:</strong> Cuota gratuita mensual: <strong>1.000 msgs</strong>. Superado el cupo: <strong>$0.026 USD/mensaje</strong> saliente.
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* ═════════════════════════════════════════════════════════════════ */}
+                    {/* 3. GRÁFICO: DEMORA PROMEDIO POR DÍA DE LA SEMANA (LUNES A DOM)    */}
+                    {/* ═════════════════════════════════════════════════════════════════ */}
+                    <div style={{
+                        background: '#FFFFFF', borderRadius: '14px', border: '1px solid #E2E8F0',
+                        padding: '22px', boxShadow: '0 1px 4px rgba(0,0,0,0.02)'
+                    }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '10px' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                <div style={{
+                                    width: '32px', height: '32px', borderRadius: '8px',
+                                    background: metrics.highestDelayDay ? '#FEF2F2' : '#EFF6FF',
+                                    color: metrics.highestDelayDay ? '#DC2626' : '#0284C7',
+                                    display: 'flex', alignItems: 'center', justifyContent: 'center'
+                                }}>
+                                    <TrendingUp size={16} />
+                                </div>
+                                <div>
+                                    <h3 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 800, color: '#0F2942' }}>
+                                        Demora Promedio por Día de la Semana (¿Qué día se espera más?)
+                                    </h3>
+                                    <p style={{ margin: '1px 0 0', fontSize: '0.72rem', color: '#64748B' }}>
+                                        Comparativa de minutos promedio de espera desde el mensaje del paciente hasta la respuesta
+                                    </p>
+                                </div>
+                            </div>
+
+                            {metrics.highestDelayDay ? (
+                                <div style={{
+                                    padding: '6px 14px', borderRadius: '8px', background: '#FEF2F2',
+                                    border: '1px solid #FECACA', display: 'flex', alignItems: 'center', gap: '6px'
+                                }}>
+                                    <AlertTriangle size={14} color="#DC2626" />
+                                    <span style={{ fontSize: '0.75rem', fontWeight: 800, color: '#991B1B' }}>
+                                        Día Crítico: {metrics.highestDelayDay} ({metrics.highestDelayValue || 0} min)
+                                    </span>
+                                </div>
+                            ) : (
+                                <div style={{
+                                    padding: '6px 14px', borderRadius: '8px', background: '#ECFDF5',
+                                    border: '1px solid #A7F3D0', display: 'flex', alignItems: 'center', gap: '6px'
+                                }}>
+                                    <CheckCircle2 size={14} color="#059669" />
+                                    <span style={{ fontSize: '0.75rem', fontWeight: 800, color: '#065F46' }}>
+                                        Flujo Fluido: Sin demoras críticas
+                                    </span>
+                                </div>
+                            )}
+                        </div>
+
+                        <div style={{ width: '100%', height: '220px' }}>
+                            <ResponsiveContainer width="100%" height="100%">
+                                <BarChart data={metrics.dayOfWeekDelays} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                                    <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
+                                    <XAxis dataKey="dia" tick={{ fontSize: 11, fill: '#64748B' }} />
+                                    <YAxis tick={{ fontSize: 10, fill: '#64748B' }} unit="m" domain={[0, 'auto']} />
+                                    <Tooltip
+                                        cursor={{ fill: 'rgba(2, 132, 199, 0.06)', radius: 6 }}
+                                        contentStyle={{ background: '#FFFFFF', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.75rem', boxShadow: '0 4px 12px rgba(0,0,0,0.06)' }}
+                                        formatter={(val) => {
+                                            const num = Number(val) || 0;
+                                            if (num === 0) return ['Respuesta inmediata (< 1 min)', 'Demora Promedio'];
+                                            if (num < 1) return [`${Math.round(num * 60)} segundos`, 'Demora Promedio'];
+                                            return [`${num} minutos promedio`, 'Demora Promedio'];
+                                        }}
+                                        labelFormatter={(label, payload) => {
+                                            const m = payload?.[0]?.payload?.muestras || 0;
+                                            return `${label} (${m} ${m === 1 ? 'consulta analizada' : 'consultas analizadas'})`;
+                                        }}
+                                    />
+                                    <Bar dataKey="demoraPromedioMin" name="Minutos de Demora" radius={[6, 6, 0, 0]} minPointSize={6}>
+                                        {metrics.dayOfWeekDelays.map((entry, index) => (
+                                            <Cell
+                                                key={`cell-${index}`}
+                                                fill={entry.dia === metrics.highestDelayDay && metrics.highestDelayDay ? '#DC2626' : (entry.muestras > 0 ? '#0284C7' : '#E2E8F0')}
+                                            />
+                                        ))}
+                                    </Bar>
+                                </BarChart>
+                            </ResponsiveContainer>
+                        </div>
+                    </div>
+
+                    {/* ═════════════════════════════════════════════════════════════════ */}
+                    {/* ═════════════════════════════════════════════════════════════════ */}
+                    {/* 3.B PANEL DE CALIDAD DE ATENCIÓN AL PACIENTE & TIEMPOS OPERATIVOS */}
+                    {/* ═════════════════════════════════════════════════════════════════ */}
+                    <div style={{
+                        background: '#FFFFFF', borderRadius: '14px', border: '1px solid #E2E8F0',
+                        padding: showQualityPanel ? '20px 22px' : '14px 20px', boxShadow: '0 1px 4px rgba(0,0,0,0.02)', display: 'flex', flexDirection: 'column', gap: showQualityPanel ? '18px' : '0px'
+                    }}>
+                        <div
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => setShowQualityPanel(prev => !prev)}
+                            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setShowQualityPanel(prev => !prev); } }}
+                            style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', cursor: 'pointer', userSelect: 'none' }}
+                        >
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                <div style={{
+                                    width: '36px', height: '36px', borderRadius: '10px',
+                                    background: 'linear-gradient(135deg, #0284C7 0%, #0369A1 100%)',
+                                    color: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                    boxShadow: '0 2px 8px rgba(2, 132, 199, 0.25)'
+                                }}>
+                                    <ShieldCheck size={20} />
+                                </div>
+                                <div>
+                                    <h3 style={{ margin: 0, fontSize: '1.02rem', fontWeight: 800, color: '#0F2942' }}>
+                                        Panel Clínico de Tiempos & Calidad de Atención al Paciente
+                                    </h3>
+                                    <p style={{ margin: '2px 0 0', fontSize: '0.74rem', color: '#64748B' }}>
+                                        Medición exhaustiva de tiempos de espera en cola, velocidad de 1er contacto humano, resolución neta (AHT) y retención del paciente
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                <div style={{
+                                    display: 'flex', alignItems: 'center', gap: '8px',
+                                    padding: '6px 12px', borderRadius: '10px',
+                                    background: metrics.slaStats?.cumplimientoPct >= 85 ? '#F0FDF4' : '#FFFBEB',
+                                    border: `1px solid ${metrics.slaStats?.cumplimientoPct >= 85 ? '#86EFAC' : '#FDE68A'}`
+                                }}>
+                                    {metrics.slaStats?.cumplimientoPct >= 85 ? (
+                                        <CheckCircle2 size={15} color="#059669" />
+                                    ) : (
+                                        <AlertTriangle size={15} color="#D97706" />
+                                    )}
+                                    <span style={{ fontSize: '0.78rem', fontWeight: 800, color: metrics.slaStats?.cumplimientoPct >= 85 ? '#166534' : '#92400E' }}>
+                                        {metrics.slaStats?.cumplimientoPct || 0}% Cumplimiento General de SLA
+                                    </span>
+                                </div>
+                                <span style={{
+                                    width: '28px', height: '28px', borderRadius: '8px',
+                                    background: '#F1F5F9', color: '#475569',
+                                    display: 'inline-flex', alignItems: 'center', justifyContent: 'center'
+                                }}>
+                                    {showQualityPanel ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                                </span>
+                            </div>
+                        </div>
+
+                        {showQualityPanel && (
+                            <>
+                                {/* ── CUADRÍCULA DE 5 INDICADORES DE CALIDAD (CADA UNO COLAPSADO POR DEFECTO) ── */}
+                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px', alignItems: 'start' }}>
+
+                                    {/* 1. TIEMPO DE ESPERA EN COLA (QUEUE WAIT TIME) */}
+                                    <div
+                                        role="button"
+                                        tabIndex={0}
+                                        onClick={() => toggleQualityCard('queue')}
+                                        style={{
+                                            background: '#FFFFFF', borderRadius: '12px', padding: '14px 16px',
+                                            border: '1.5px solid #BAE6FD', display: 'flex', flexDirection: 'column', gap: '8px',
+                                            boxShadow: '0 2px 6px rgba(2, 132, 199, 0.05)', cursor: 'pointer', userSelect: 'none'
+                                        }}
+                                    >
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
+                                            <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#0369A1', textTransform: 'uppercase', letterSpacing: '0.3px' }}>
+                                                Espera en Cola (Cola a Asesora)
+                                            </span>
+                                            <span style={{ color: '#0284C7', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                                <Clock size={15} />
+                                                {expandedQualityCards.queue ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                                            </span>
+                                        </div>
+                                        <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px' }}>
+                                            <div style={{ fontSize: '1.75rem', fontWeight: 900, color: '#0F2942' }}>
+                                                {loading ? '...' : (metrics.patientQuality?.queueWaitAvgMin === 0 ? '< 1 min' : `${metrics.patientQuality?.queueWaitAvgMin} min`)}
+                                            </div>
+                                            <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#0284C7' }}>
+                                                Promedio
+                                            </span>
+                                        </div>
+                                        {expandedQualityCards.queue && (
+                                            <>
+                                                <div style={{ fontSize: '0.72rem', color: '#475569', background: '#F8FAFC', padding: '4px 8px', borderRadius: '6px', border: '1px solid #E2E8F0' }}>
+                                                    Mediana: <strong>{metrics.patientQuality?.queueWaitMedianMin || 0} min</strong> • {metrics.patientQuality?.queueWaitUnder5mPct || 0}% en &lt; 5 min
                                                 </div>
-                                                <div style={{ fontSize: '1.2rem', fontWeight: 800, color: ag.slaCumplimientoPct >= 80 ? '#059669' : '#D97706', marginTop: '2px' }}>
-                                                    {ag.slaCumplimientoPct}%
+                                                <div style={{ fontSize: '0.68rem', color: '#64748B' }}>
+                                                    Desde que el paciente pide atención hasta que una asesora toma el chat
                                                 </div>
-                                                <div style={{ fontSize: '0.62rem', color: '#64748B' }}>
-                                                    Chats en &lt;15m (Meta: ≥80%)
+                                            </>
+                                        )}
+                                    </div>
+
+                                    {/* 2. TIEMPO HASTA 1ER CONTACTO CON LA ASESORA (AGENT FRT) */}
+                                    <div
+                                        role="button"
+                                        tabIndex={0}
+                                        onClick={() => toggleQualityCard('frt')}
+                                        style={{
+                                            background: '#FFFFFF', borderRadius: '12px', padding: '14px 16px',
+                                            border: '1.5px solid #A7F3D0', display: 'flex', flexDirection: 'column', gap: '8px',
+                                            boxShadow: '0 2px 6px rgba(5, 150, 105, 0.05)', cursor: 'pointer', userSelect: 'none'
+                                        }}
+                                    >
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
+                                            <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#065F46', textTransform: 'uppercase', letterSpacing: '0.3px' }}>
+                                                1er Contacto con Asesora (FRT)
+                                            </span>
+                                            <span style={{ color: '#059669', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                                <UserCheck size={15} />
+                                                {expandedQualityCards.frt ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                                            </span>
+                                        </div>
+                                        <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px' }}>
+                                            <div style={{ fontSize: '1.75rem', fontWeight: 900, color: '#0F2942' }}>
+                                                {loading ? '...' : (metrics.patientQuality?.agentFRTAvgMin === 0 ? '< 1 min' : `${metrics.patientQuality?.agentFRTAvgMin} min`)}
+                                            </div>
+                                            <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#059669' }}>
+                                                Promedio
+                                            </span>
+                                        </div>
+                                        {expandedQualityCards.frt && (
+                                            <>
+                                                <div style={{ fontSize: '0.72rem', color: '#166534', background: '#F0FDF4', padding: '4px 8px', borderRadius: '6px', border: '1px solid #BBF7D0' }}>
+                                                    Mediana: <strong>{metrics.patientQuality?.agentFRTMedianMin || 0} min</strong> • {metrics.patientQuality?.agentFRTUnder3mPct || 0}% en &lt; 3 min
                                                 </div>
+                                                <div style={{ fontSize: '0.68rem', color: '#64748B' }}>
+                                                    Tiempo de respuesta de la operadora tras auto-asignarse la ficha
+                                                </div>
+                                            </>
+                                        )}
+                                    </div>
+
+                                    {/* 3. TIEMPO PROMEDIO DE RESOLUCIÓN POR CHAT (AHT - HANDLE TIME) */}
+                                    <div
+                                        role="button"
+                                        tabIndex={0}
+                                        onClick={() => toggleQualityCard('aht')}
+                                        style={{
+                                            background: '#FFFFFF', borderRadius: '12px', padding: '14px 16px',
+                                            border: '1.5px solid #DDD6FE', display: 'flex', flexDirection: 'column', gap: '8px',
+                                            boxShadow: '0 2px 6px rgba(139, 92, 246, 0.05)', cursor: 'pointer', userSelect: 'none'
+                                        }}
+                                    >
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
+                                            <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#5B21B6', textTransform: 'uppercase', letterSpacing: '0.3px' }}>
+                                                Resolución Neta (AHT Operativo)
+                                            </span>
+                                            <span style={{ color: '#8B5CF6', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                                <CheckSquare size={15} />
+                                                {expandedQualityCards.aht ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                                            </span>
+                                        </div>
+                                        <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px' }}>
+                                            <div style={{ fontSize: '1.75rem', fontWeight: 900, color: '#0F2942' }}>
+                                                {loading ? '...' : (metrics.patientQuality?.handleTimeAvgMin === 0 ? '< 5 min' : `${metrics.patientQuality?.handleTimeAvgMin} min`)}
+                                            </div>
+                                            <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#8B5CF6' }}>
+                                                Promedio
+                                            </span>
+                                        </div>
+                                        {expandedQualityCards.aht && (
+                                            <>
+                                                <div style={{ fontSize: '0.72rem', color: '#5B21B6', background: '#F5F3FF', padding: '4px 8px', borderRadius: '6px', border: '1px solid #DDD6FE' }}>
+                                                    Mediana: <strong>{metrics.patientQuality?.handleTimeMedianMin || 0} min</strong> • {metrics.patientQuality?.totalHandleCases || 0} casos analizados
+                                                </div>
+                                                <div style={{ fontSize: '0.68rem', color: '#64748B' }}>
+                                                    Específicamente entre que lo agarra el agente y lo finaliza
+                                                </div>
+                                            </>
+                                        )}
+                                    </div>
+
+                                    {/* 4. CALIDAD, RETENCIÓN & FCR */}
+                                    <div
+                                        role="button"
+                                        tabIndex={0}
+                                        onClick={() => toggleQualityCard('fcr')}
+                                        style={{
+                                            background: '#FFFFFF', borderRadius: '12px', padding: '14px 16px',
+                                            border: '1.5px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: '8px',
+                                            boxShadow: '0 2px 6px rgba(0,0,0,0.02)', cursor: 'pointer', userSelect: 'none'
+                                        }}
+                                    >
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
+                                            <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.3px' }}>
+                                                Resolución 1er Contacto (FCR)
+                                            </span>
+                                            <span style={{ color: '#0284C7', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                                <Target size={15} />
+                                                {expandedQualityCards.fcr ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                                            </span>
+                                        </div>
+                                        <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px' }}>
+                                            <div style={{ fontSize: '1.75rem', fontWeight: 900, color: '#059669' }}>
+                                                {loading ? '...' : `${metrics.patientQuality?.fcrPct || 100}%`}
+                                            </div>
+                                            <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#059669' }}>
+                                                Éxito FCR
+                                            </span>
+                                        </div>
+                                        {expandedQualityCards.fcr && (
+                                            <>
+                                                <div style={{ fontSize: '0.72rem', color: '#475569', background: '#F8FAFC', padding: '4px 8px', borderRadius: '6px', border: '1px solid #E2E8F0' }}>
+                                                    Abandono en Cola: <strong style={{ color: (metrics.patientQuality?.abandonmentRate || 0) > 8 ? '#DC2626' : '#059669' }}>{metrics.patientQuality?.abandonmentRate || 0}%</strong> ({metrics.patientQuality?.totalAbandoned || 0} casos)
+                                                </div>
+                                                <div style={{ fontSize: '0.68rem', color: '#64748B' }}>
+                                                    Pacientes cuya consulta fue resuelta sin reingreso en 24 hs
+                                                </div>
+                                            </>
+                                        )}
+                                    </div>
+
+                                    {/* 5. ARCHIVADOS POR INACTIVIDAD (+24H SIN RESPUESTA) */}
+                                    <div
+                                        role="button"
+                                        tabIndex={0}
+                                        onClick={() => toggleQualityCard('archived')}
+                                        style={{
+                                            background: '#FFFFFF', borderRadius: '12px', padding: '14px 16px',
+                                            border: '1.5px solid #CBD5E1', display: 'flex', flexDirection: 'column', gap: '8px',
+                                            boxShadow: '0 2px 6px rgba(100, 116, 139, 0.05)', cursor: 'pointer', userSelect: 'none'
+                                        }}
+                                    >
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
+                                            <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.3px' }}>
+                                                Archivados +24h (Inactivos)
+                                            </span>
+                                            <span style={{ color: '#475569', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                                <Clock size={15} />
+                                                {expandedQualityCards.archived ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                                            </span>
+                                        </div>
+                                        <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px' }}>
+                                            <div style={{ fontSize: '1.75rem', fontWeight: 900, color: '#0F2942' }}>
+                                                {loading ? '...' : (metrics.patientQuality?.archivedOver24hCount || 0)}
+                                            </div>
+                                            <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#64748B' }}>
+                                                Casos (+24h)
+                                            </span>
+                                        </div>
+                                        {expandedQualityCards.archived && (
+                                            <>
+                                                <div style={{ fontSize: '0.72rem', color: '#475569', background: '#F8FAFC', padding: '4px 8px', borderRadius: '6px', border: '1px solid #E2E8F0' }}>
+                                                    Representa el <strong>{metrics.patientQuality?.archivedOver24hPct || 0}%</strong> de todas las finalizaciones
+                                                </div>
+                                                <div style={{ fontSize: '0.68rem', color: '#64748B' }}>
+                                                    Conversaciones archivadas porque el paciente no volvió a responder y Meta expiró la ventana
+                                                </div>
+                                            </>
+                                        )}
+                                    </div>
+
+                                </div>
+
+                                {/* ── GRÁFICO: CURVA HORARIA DE DEMORA DE ESPERA (¿A QUÉ HORA ESPERAN MÁS?) ── */}
+                                <div style={{
+                                    background: '#F8FAFC', borderRadius: '12px', border: '1px solid #E2E8F0',
+                                    padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: '14px'
+                                }}>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                            <div style={{ width: '30px', height: '30px', borderRadius: '8px', background: '#EFF6FF', color: '#0284C7', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                                <Timer size={16} />
+                                            </div>
+                                            <div>
+                                                <h4 style={{ margin: 0, fontSize: '0.94rem', fontWeight: 800, color: '#0F2942' }}>
+                                                    Curva Horaria de Demora del Paciente (Minutos de Espera en Cola según Hora de Ingreso)
+                                                </h4>
+                                                <p style={{ margin: '1px 0 0', fontSize: '0.72rem', color: '#64748B' }}>
+                                                    Permite detectar en qué franjas horarias se generan los cuellos de botella · Horario de Atención: Lun a Vie 07:00–21:00 hs, Sáb 08:00–12:00 hs (mensajes fuera de horario no computan demora hasta la apertura)
+                                                </p>
                                             </div>
                                         </div>
 
-                                        {/* GRÁFICOS Y ANALÍTICA DE RENDIMIENTO DE LA AGENTE */}
-                                        <div style={{
-                                            display: 'grid',
-                                            gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
-                                            gap: '14px',
-                                            marginTop: '4px'
-                                        }}>
-                                            {/* GRÁFICO 1: CURVA DE INTENSIDAD HORARIA */}
-                                            <div style={{
-                                                background: '#FFFFFF',
-                                                padding: '14px 16px',
-                                                borderRadius: '10px',
-                                                border: '1px solid #E2E8F0',
-                                                boxShadow: '0 1px 2px rgba(0,0,0,0.03)'
-                                            }}>
-                                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px', flexWrap: 'wrap', gap: '6px' }}>
-                                                    <div>
-                                                        <div style={{ fontSize: '0.8rem', fontWeight: 800, color: '#0F2942', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                                            <Clock size={14} color={ag.color} />
-                                                            Curva de Despachos por Franja Horaria
-                                                        </div>
-                                                        <div style={{ fontSize: '0.64rem', color: '#64748B' }}>
-                                                            Distribución de respuestas de 07:00 a 21:00 hs · Período: {periodLabel}
-                                                        </div>
-                                                    </div>
-                                                    <span style={{
-                                                        padding: '3px 8px',
-                                                        borderRadius: '6px',
-                                                        background: `${ag.color}15`,
-                                                        color: ag.color,
-                                                        fontSize: '0.68rem',
-                                                        fontWeight: 800,
-                                                        border: `1px solid ${ag.color}35`
-                                                    }}>
-                                                        Pico: {ag.peakHour} ({ag.peakCount || 0} msgs)
-                                                    </span>
-                                                </div>
-                                                <div style={{ width: '100%', height: '170px' }}>
-                                                    <ResponsiveContainer width="100%" height="100%">
-                                                        <AreaChart data={ag.hourlyChartData || []} margin={{ top: 8, right: 10, left: -22, bottom: 0 }}>
-                                                            <defs>
-                                                                <linearGradient id={`grad-agent-${ag.id}`} x1="0" y1="0" x2="0" y2="1">
-                                                                    <stop offset="5%" stopColor={ag.color} stopOpacity={0.4} />
-                                                                    <stop offset="95%" stopColor={ag.color} stopOpacity={0.02} />
-                                                                </linearGradient>
-                                                            </defs>
-                                                            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />
-                                                            <XAxis dataKey="hora" tick={{ fontSize: 9, fill: '#64748B' }} interval={2} tickLine={false} />
-                                                            <YAxis tick={{ fontSize: 9, fill: '#64748B' }} allowDecimals={false} tickLine={false} />
-                                                            <Tooltip 
-                                                                content={({ active, payload, label }) => {
-                                                                    if (active && payload && payload.length) {
-                                                                        const dataItem = payload[0].payload || {};
-                                                                        return (
-                                                                            <div style={{
-                                                                                background: '#FFFFFF',
-                                                                                padding: '8px 12px',
-                                                                                borderRadius: '8px',
-                                                                                border: '1px solid #E2E8F0',
-                                                                                boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)',
-                                                                                fontSize: '0.72rem'
-                                                                            }}>
-                                                                                <div style={{ fontWeight: 800, color: '#0F2942', marginBottom: '2px' }}>{label} hs</div>
-                                                                                <div style={{ color: ag.color, fontWeight: 800 }}>
-                                                                                    {Number(payload[0].value || 0).toLocaleString('es-AR')} mensajes enviados
-                                                                                </div>
-                                                                                {dataItem.gestiones > 0 && (
-                                                                                    <div style={{ color: '#64748B', fontSize: '0.66rem', marginTop: '2px' }}>
-                                                                                        {dataItem.gestiones} conversaciones gestionadas
-                                                                                    </div>
-                                                                                )}
-                                                                            </div>
-                                                                        );
-                                                                    }
-                                                                    return null;
-                                                                }}
-                                                            />
-                                                            <Area 
-                                                                type="monotone" 
-                                                                dataKey="mensajes" 
-                                                                stroke={ag.color} 
-                                                                strokeWidth={2.5} 
-                                                                fillOpacity={1} 
-                                                                fill={`url(#grad-agent-${ag.id})`} 
-                                                                dot={{ r: 2.5, fill: ag.color }}
-                                                                activeDot={{ r: 5, stroke: '#FFFFFF', strokeWidth: 2 }}
-                                                            />
-                                                        </AreaChart>
-                                                    </ResponsiveContainer>
-                                                </div>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                            {/* Toggle Selector de Franja: Operativa vs 24hs */}
+                                            <div style={{ display: 'inline-flex', background: '#E2E8F0', padding: '2px', borderRadius: '6px', fontSize: '0.7rem' }}>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setWaitCurveMode('operativo')}
+                                                    style={{
+                                                        border: 'none',
+                                                        background: waitCurveMode === 'operativo' ? '#FFFFFF' : 'transparent',
+                                                        color: waitCurveMode === 'operativo' ? '#0284C7' : '#64748B',
+                                                        fontWeight: waitCurveMode === 'operativo' ? 800 : 500,
+                                                        padding: '3px 9px',
+                                                        borderRadius: '4px',
+                                                        cursor: 'pointer',
+                                                        boxShadow: waitCurveMode === 'operativo' ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
+                                                        transition: 'all 0.15s ease'
+                                                    }}
+                                                >
+                                                    Horario Operativo (07-21 hs)
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setWaitCurveMode('24hs')}
+                                                    style={{
+                                                        border: 'none',
+                                                        background: waitCurveMode === '24hs' ? '#FFFFFF' : 'transparent',
+                                                        color: waitCurveMode === '24hs' ? '#0284C7' : '#64748B',
+                                                        fontWeight: waitCurveMode === '24hs' ? 800 : 500,
+                                                        padding: '3px 9px',
+                                                        borderRadius: '4px',
+                                                        cursor: 'pointer',
+                                                        boxShadow: waitCurveMode === '24hs' ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
+                                                        transition: 'all 0.15s ease'
+                                                    }}
+                                                >
+                                                    24 Horas
+                                                </button>
                                             </div>
 
-                                            {/* GRÁFICO 2: EVOLUCIÓN DIARIA EN EL PERÍODO SELECCIONADO */}
-                                            <div style={{
-                                                background: '#FFFFFF',
-                                                padding: '14px 16px',
-                                                borderRadius: '10px',
-                                                border: '1px solid #E2E8F0',
-                                                boxShadow: '0 1px 2px rgba(0,0,0,0.03)'
-                                            }}>
-                                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px', flexWrap: 'wrap', gap: '6px' }}>
-                                                    <div>
-                                                        <div style={{ fontSize: '0.8rem', fontWeight: 800, color: '#0F2942', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                                            <Calendar size={14} color="#059669" />
-                                                            Evolución Diaria de Respuestas
-                                                        </div>
-                                                        <div style={{ fontSize: '0.64rem', color: '#64748B' }}>
-                                                            Volumen de despachos día por día · Período: {periodLabel}
-                                                        </div>
-                                                    </div>
-                                                    <span style={{
-                                                        padding: '3px 8px',
-                                                        borderRadius: '6px',
-                                                        background: '#ECFDF5',
-                                                        color: '#047857',
-                                                        fontSize: '0.68rem',
-                                                        fontWeight: 800,
-                                                        border: '1px solid #A7F3D0'
+                                            {metrics.patientQuality?.peakWaitHour && (
+                                                <span style={{
+                                                    fontSize: '0.72rem', fontWeight: 800, padding: '4px 10px', borderRadius: '20px',
+                                                    background: '#FEF2F2', color: '#DC2626', border: '1px solid #FECACA', display: 'flex', alignItems: 'center', gap: '6px'
+                                                }}>
+                                                    <AlertTriangle size={13} />
+                                                    Pico de Demora: {metrics.patientQuality.peakWaitHour} (~{metrics.patientQuality.peakWaitValMin} min)
+                                                </span>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    <div style={{ width: '100%', height: '210px' }}>
+                                        <ResponsiveContainer width="100%" height="100%">
+                                            <BarChart
+                                                data={(waitCurveMode === 'operativo'
+                                                    ? (metrics.patientQuality?.hourlyWaitCurve || []).filter(d => d.isOperatingHour)
+                                                    : (metrics.patientQuality?.hourlyWaitCurve || [])
+                                                )}
+                                                margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
+                                            >
+                                                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                                                <XAxis
+                                                    dataKey="hora"
+                                                    tick={{ fontSize: 10, fill: '#64748B' }}
+                                                    interval={waitCurveMode === 'operativo' ? 0 : 1}
+                                                />
+                                                <YAxis tick={{ fontSize: 10, fill: '#64748B' }} unit="m" allowDecimals={false} />
+                                                <Tooltip
+                                                    cursor={{ fill: 'rgba(2, 132, 199, 0.06)', radius: 4 }}
+                                                    contentStyle={{ background: '#FFFFFF', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.74rem' }}
+                                                    formatter={(val, name, item) => [
+                                                        item.payload.isOperatingHour
+                                                            ? `${val} minutos promedio (${item.payload.casos || 0} pacientes)`
+                                                            : (item.payload.casos > 0
+                                                                ? `0 min operativos · Servicio Cerrado (${item.payload.casos} msgs recibidos fuera de horario se computan en apertura)`
+                                                                : '0 min · Servicio Cerrado'),
+                                                        'Demora en Cola'
+                                                    ]}
+                                                />
+                                                <Bar dataKey="esperaMin" name="Minutos de Espera" radius={[4, 4, 0, 0]}>
+                                                    {(waitCurveMode === 'operativo'
+                                                        ? (metrics.patientQuality?.hourlyWaitCurve || []).filter(d => d.isOperatingHour)
+                                                        : (metrics.patientQuality?.hourlyWaitCurve || [])
+                                                    ).map((entry, index) => (
+                                                        <Cell
+                                                            key={`bar-${index}`}
+                                                            fill={entry.esperaMin >= 15 ? '#DC2626' : (entry.esperaMin >= 8 ? '#D97706' : '#0284C7')}
+                                                        />
+                                                    ))}
+                                                </Bar>
+                                            </BarChart>
+                                        </ResponsiveContainer>
+                                    </div>
+
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', fontSize: '0.7rem', color: '#64748B', borderTop: '1px dashed #CBD5E1', paddingTop: '8px' }}>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+                                            <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                                <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#0284C7', display: 'inline-block' }}></span>
+                                                &lt; 8 min (Excelente)
+                                            </span>
+                                            <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                                <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#D97706', display: 'inline-block' }}></span>
+                                                8 - 15 min (Atención)
+                                            </span>
+                                            <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                                <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#DC2626', display: 'inline-block' }}></span>
+                                                &gt; 15 min (Refuerzo necesario)
+                                            </span>
+                                        </div>
+                                        <span>
+                                            {waitCurveMode === 'operativo' ? 'Franja operativa activa (07:00 a 21:00 hs) · ' : 'Vista 24 hs completa · '}
+                                            Cómputo en base a {metrics.patientQuality?.totalQueuedCases || 0} esperas registradas (excluye tiempo inhábil)
+                                        </span>
+                                    </div>
+                                </div>
+
+                                {/* ── GRÁFICO: MAPA DE CALOR DE AFLUENCIA DE PACIENTES (¿A QUÉ HORA ESCRIBEN POR PRIMERA VEZ?) ── */}
+                                {(() => {
+                                    const heatmap = metrics.patientQuality?.incomingHeatmap;
+                                    const isNewMetric = heatmapMetric === 'nuevos';
+                                    const maxVal = isNewMetric ? (heatmap?.maxCellNew || 1) : (heatmap?.maxCellAll || 1);
+                                    const peakCell = isNewMetric ? heatmap?.peakCellNew : heatmap?.peakCellAll;
+                                    const displayHours = heatmapMode === 'operativo'
+                                        ? [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21]
+                                        : Array.from({ length: 24 }, (_, i) => i);
+
+                                    const getCellColor = (count) => {
+                                        if (!count || count === 0) {
+                                            return { bg: '#F8FAFC', border: '#F1F5F9', text: '#94A3B8', fontWeight: 500 };
+                                        }
+                                        const intensity = maxVal > 0 ? count / maxVal : 0;
+                                        if (intensity < 0.20) {
+                                            return { bg: '#EFF6FF', border: '#DBEAFE', text: '#0284C7', fontWeight: 600 };
+                                        }
+                                        if (intensity < 0.45) {
+                                            return { bg: '#BAE6FD', border: '#7DD3FC', text: '#0369A1', fontWeight: 700 };
+                                        }
+                                        if (intensity < 0.70) {
+                                            return { bg: '#38BDF8', border: '#0284C7', text: '#082F49', fontWeight: 800 };
+                                        }
+                                        if (intensity < 0.88) {
+                                            return { bg: '#0284C7', border: '#0369A1', text: '#FFFFFF', fontWeight: 800 };
+                                        }
+                                        return { bg: '#EA580C', border: '#C2410C', text: '#FFFFFF', fontWeight: 900 };
+                                    };
+
+                                    const getIntensityLabel = (intensity) => {
+                                        if (intensity === 0) return 'Sin afluencia';
+                                        if (intensity < 0.20) return 'Baja afluencia';
+                                        if (intensity < 0.45) return 'Afluencia moderada';
+                                        if (intensity < 0.70) return 'Afluencia alta';
+                                        if (intensity < 0.88) return 'Afluencia muy alta';
+                                        return 'Pico máximo crítico 🔥';
+                                    };
+
+                                    return (
+                                        <div style={{
+                                            background: '#F8FAFC', borderRadius: '12px', border: '1px solid #E2E8F0',
+                                            padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: '14px'
+                                        }}>
+                                            {/* Cabecera del Mapa de Calor */}
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                                    <div style={{
+                                                        width: '32px', height: '32px', borderRadius: '8px',
+                                                        background: 'linear-gradient(135deg, #FFF7ED 0%, #FFEDD5 100%)',
+                                                        color: '#EA580C', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                                        border: '1px solid #FED7AA', boxShadow: '0 2px 6px rgba(234, 88, 12, 0.12)'
                                                     }}>
-                                                        Total: {ag.count.toLocaleString('es-AR')} msgs
-                                                    </span>
+                                                        <Flame size={17} />
+                                                    </div>
+                                                    <div>
+                                                        <h4 style={{ margin: 0, fontSize: '0.94rem', fontWeight: 800, color: '#0F2942' }}>
+                                                            Mapa de Calor de Afluencia de Pacientes (Horarios de Entrada por Primera Vez)
+                                                        </h4>
+                                                        <p style={{ margin: '1px 0 0', fontSize: '0.72rem', color: '#64748B' }}>
+                                                            Identifica en qué días y franjas horarias nos escriben mayoritariamente para planificar turnos y dotación de asesoras
+                                                        </p>
+                                                    </div>
                                                 </div>
-                                                <div style={{ width: '100%', height: '170px' }}>
-                                                    {ag.dailyChartData && ag.dailyChartData.length > 0 ? (
-                                                        <ResponsiveContainer width="100%" height="100%">
-                                                            <BarChart data={ag.dailyChartData} margin={{ top: 8, right: 10, left: -22, bottom: 0 }}>
-                                                                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />
-                                                                <XAxis dataKey="dia" tick={{ fontSize: 9, fill: '#64748B' }} tickLine={false} />
-                                                                <YAxis tick={{ fontSize: 9, fill: '#64748B' }} allowDecimals={false} tickLine={false} />
-                                                                <Tooltip 
-                                                                    content={({ active, payload, label }) => {
-                                                                        if (active && payload && payload.length) {
-                                                                            return (
-                                                                                <div style={{
-                                                                                    background: '#FFFFFF',
-                                                                                    padding: '6px 10px',
-                                                                                    borderRadius: '6px',
-                                                                                    border: '1px solid #E2E8F0',
-                                                                                    boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)',
-                                                                                    fontSize: '0.72rem'
-                                                                                }}>
-                                                                                    <div style={{ fontWeight: 700, color: '#0F2942' }}>Día: {label}</div>
-                                                                                    <div style={{ color: '#059669', fontWeight: 800 }}>{payload[0].value} mensajes enviados</div>
-                                                                                </div>
-                                                                            );
-                                                                        }
-                                                                        return null;
-                                                                    }}
-                                                                />
-                                                                <Bar dataKey="mensajes" fill={ag.color} radius={[4, 4, 0, 0]} />
-                                                            </BarChart>
-                                                        </ResponsiveContainer>
-                                                    ) : (
-                                                        <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#94A3B8', fontSize: '0.76rem' }}>
-                                                            Sin despachos registrados en el período seleccionado
-                                                        </div>
+
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                                    {/* Selector: Todas las Consultas vs Pacientes Nuevos */}
+                                                    <div style={{ display: 'inline-flex', background: '#E2E8F0', padding: '2px', borderRadius: '6px', fontSize: '0.7rem' }}>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setHeatmapMetric('todos')}
+                                                            style={{
+                                                                border: 'none',
+                                                                background: heatmapMetric === 'todos' ? '#FFFFFF' : 'transparent',
+                                                                color: heatmapMetric === 'todos' ? '#0284C7' : '#64748B',
+                                                                fontWeight: heatmapMetric === 'todos' ? 800 : 500,
+                                                                padding: '3px 9px', borderRadius: '4px', cursor: 'pointer',
+                                                                boxShadow: heatmapMetric === 'todos' ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
+                                                                transition: 'all 0.15s ease'
+                                                            }}
+                                                        >
+                                                            Todas las Consultas
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setHeatmapMetric('nuevos')}
+                                                            style={{
+                                                                border: 'none',
+                                                                background: heatmapMetric === 'nuevos' ? '#FFFFFF' : 'transparent',
+                                                                color: heatmapMetric === 'nuevos' ? '#0284C7' : '#64748B',
+                                                                fontWeight: heatmapMetric === 'nuevos' ? 800 : 500,
+                                                                padding: '3px 9px', borderRadius: '4px', cursor: 'pointer',
+                                                                boxShadow: heatmapMetric === 'nuevos' ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
+                                                                transition: 'all 0.15s ease'
+                                                            }}
+                                                        >
+                                                            Pacientes Nuevos (1er Contacto)
+                                                        </button>
+                                                    </div>
+
+                                                    {/* Selector: Operativo vs 24hs */}
+                                                    <div style={{ display: 'inline-flex', background: '#E2E8F0', padding: '2px', borderRadius: '6px', fontSize: '0.7rem' }}>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setHeatmapMode('operativo')}
+                                                            style={{
+                                                                border: 'none',
+                                                                background: heatmapMode === 'operativo' ? '#FFFFFF' : 'transparent',
+                                                                color: heatmapMode === 'operativo' ? '#0284C7' : '#64748B',
+                                                                fontWeight: heatmapMode === 'operativo' ? 800 : 500,
+                                                                padding: '3px 9px', borderRadius: '4px', cursor: 'pointer',
+                                                                boxShadow: heatmapMode === 'operativo' ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
+                                                                transition: 'all 0.15s ease'
+                                                            }}
+                                                        >
+                                                            07-21 hs
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setHeatmapMode('24hs')}
+                                                            style={{
+                                                                border: 'none',
+                                                                background: heatmapMode === '24hs' ? '#FFFFFF' : 'transparent',
+                                                                color: heatmapMode === '24hs' ? '#0284C7' : '#64748B',
+                                                                fontWeight: heatmapMode === '24hs' ? 800 : 500,
+                                                                padding: '3px 9px', borderRadius: '4px', cursor: 'pointer',
+                                                                boxShadow: heatmapMode === '24hs' ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
+                                                                transition: 'all 0.15s ease'
+                                                            }}
+                                                        >
+                                                            24 Horas
+                                                        </button>
+                                                    </div>
+
+                                                    {/* Selector: Vista Matriz vs Curva */}
+                                                    <div style={{ display: 'inline-flex', background: '#E2E8F0', padding: '2px', borderRadius: '6px', fontSize: '0.7rem' }}>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setHeatmapView('matriz')}
+                                                            style={{
+                                                                border: 'none',
+                                                                background: heatmapView === 'matriz' ? '#FFFFFF' : 'transparent',
+                                                                color: heatmapView === 'matriz' ? '#0284C7' : '#64748B',
+                                                                fontWeight: heatmapView === 'matriz' ? 800 : 500,
+                                                                padding: '3px 8px', borderRadius: '4px', cursor: 'pointer',
+                                                                display: 'flex', alignItems: 'center', gap: '4px',
+                                                                boxShadow: heatmapView === 'matriz' ? '0 1px 2px rgba(0,0,0,0.06)' : 'none'
+                                                            }}
+                                                        >
+                                                            <Grid size={12} />
+                                                            Matriz 2D
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setHeatmapView('curva')}
+                                                            style={{
+                                                                border: 'none',
+                                                                background: heatmapView === 'curva' ? '#FFFFFF' : 'transparent',
+                                                                color: heatmapView === 'curva' ? '#0284C7' : '#64748B',
+                                                                fontWeight: heatmapView === 'curva' ? 800 : 500,
+                                                                padding: '3px 8px', borderRadius: '4px', cursor: 'pointer',
+                                                                display: 'flex', alignItems: 'center', gap: '4px',
+                                                                boxShadow: heatmapView === 'curva' ? '0 1px 2px rgba(0,0,0,0.06)' : 'none'
+                                                            }}
+                                                        >
+                                                            <BarChart3 size={12} />
+                                                            Curva Horaria
+                                                        </button>
+                                                    </div>
+
+                                                    {peakCell && (
+                                                        <span style={{
+                                                            fontSize: '0.72rem', fontWeight: 800, padding: '4px 10px', borderRadius: '20px',
+                                                            background: '#FFF7ED', color: '#EA580C', border: '1px solid #FED7AA',
+                                                            display: 'flex', alignItems: 'center', gap: '6px'
+                                                        }}>
+                                                            <Flame size={13} />
+                                                            Pico: {peakCell.dayName} a las {peakCell.hour} ({peakCell.count} pac.)
+                                                        </span>
                                                     )}
                                                 </div>
                                             </div>
-                                        </div>
 
-                                        {/* FILA 2: DISTRIBUCIÓN DE TRÁMITES RESUELTOS & CALIDAD SLA */}
-                                        <div style={{
-                                            display: 'grid',
-                                            gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
-                                            gap: '14px'
-                                        }}>
-                                            {/* PANEL: TRÁMITES Y MOTIVOS DE FINALIZACIÓN */}
-                                            <div style={{
-                                                background: '#FFFFFF',
-                                                padding: '14px 16px',
-                                                borderRadius: '10px',
-                                                border: '1px solid #E2E8F0',
-                                                display: 'flex',
-                                                flexDirection: 'column',
-                                                gap: '10px'
-                                            }}>
-                                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                                            {/* 4 Franjas Horarias Clave (KPI Cards de Afluencia) */}
+                                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '10px' }}>
+                                                <div style={{ background: '#FFFFFF', border: '1px solid #BAE6FD', borderRadius: '10px', padding: '10px 14px', display: 'flex', alignItems: 'center', gap: '12px' }}>
+                                                    <div style={{ width: '34px', height: '34px', borderRadius: '8px', background: '#EFF6FF', color: '#0284C7', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                                        <Sun size={18} />
+                                                    </div>
                                                     <div>
-                                                        <div style={{ fontSize: '0.8rem', fontWeight: 800, color: '#0F2942', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                                            <CheckCircle2 size={14} color="#059669" />
-                                                            Trámites y Consultas Finalizadas
+                                                        <div style={{ fontSize: '0.68rem', color: '#64748B', fontWeight: 700 }}>Mañana (07–13 hs)</div>
+                                                        <div style={{ fontSize: '1.05rem', fontWeight: 900, color: '#0F2942' }}>
+                                                            {heatmap?.franjas?.manana?.count || 0}
+                                                            <span style={{ fontSize: '0.7rem', color: '#0284C7', fontWeight: 700, marginLeft: '6px' }}>
+                                                                ({heatmap?.franjas?.manana?.pct || 0}%)
+                                                            </span>
                                                         </div>
-                                                        <div style={{ fontSize: '0.64rem', color: '#64748B' }}>
-                                                            Tipología de gestiones resueltas por la asesora
-                                                        </div>
+                                                        <div style={{ fontSize: '0.62rem', color: '#0369A1', fontWeight: 600 }}>Franja pico principal</div>
                                                     </div>
-                                                    <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#059669' }}>
-                                                        {ag.resolvedCount} cerrados
-                                                    </span>
                                                 </div>
 
-                                                {/* INCLUIR TURNOS SALUS EN LA DISTRIBUCIÓN DE TRÁMITES */}
-                                                <div style={{
-                                                    background: '#F0FDF4',
-                                                    padding: '8px 12px',
-                                                    borderRadius: '8px',
-                                                    border: '1px solid #BBF7D0',
-                                                    display: 'flex',
-                                                    alignItems: 'center',
-                                                    justifyContent: 'space-between'
-                                                }}>
-                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                                        <CalendarCheck size={16} color="#15803D" />
-                                                        <div>
-                                                            <div style={{ fontSize: '0.74rem', fontWeight: 800, color: '#14532D' }}>
-                                                                Turnos Médicos Otorgados en SALUS
-                                                            </div>
-                                                            <div style={{ fontSize: '0.62rem', color: '#166534' }}>
-                                                                Citas creadas formalmente en agenda médica hospitalaria (1 chat puede agendar varios turnos)
-                                                            </div>
-                                                        </div>
+                                                <div style={{ background: '#FFFFFF', border: '1px solid #FED7AA', borderRadius: '10px', padding: '10px 14px', display: 'flex', alignItems: 'center', gap: '12px' }}>
+                                                    <div style={{ width: '34px', height: '34px', borderRadius: '8px', background: '#FFF7ED', color: '#EA580C', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                                        <Coffee size={18} />
                                                     </div>
-                                                    <span style={{ fontSize: '1rem', fontWeight: 900, color: '#15803D' }}>
-                                                        {(ag.turnosSalus !== undefined ? ag.turnosSalus : (ag.resolvedReasons?.['Turno Otorgado con Éxito'] || 0)).toLocaleString('es-AR')}
-                                                    </span>
+                                                    <div>
+                                                        <div style={{ fontSize: '0.68rem', color: '#64748B', fontWeight: 700 }}>Siesta (13–16 hs)</div>
+                                                        <div style={{ fontSize: '1.05rem', fontWeight: 900, color: '#0F2942' }}>
+                                                            {heatmap?.franjas?.siesta?.count || 0}
+                                                            <span style={{ fontSize: '0.7rem', color: '#EA580C', fontWeight: 700, marginLeft: '6px' }}>
+                                                                ({heatmap?.franjas?.siesta?.pct || 0}%)
+                                                            </span>
+                                                        </div>
+                                                        <div style={{ fontSize: '0.62rem', color: '#C2410C', fontWeight: 600 }}>Flujo moderado continuo</div>
+                                                    </div>
                                                 </div>
 
-                                                <div style={{ fontSize: '0.64rem', fontWeight: 700, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.3px', marginTop: '2px' }}>
-                                                    Desglose de Chats Finalizados en WhatsApp ({ag.resolvedCount} chats):
+                                                <div style={{ background: '#FFFFFF', border: '1px solid #DDD6FE', borderRadius: '10px', padding: '10px 14px', display: 'flex', alignItems: 'center', gap: '12px' }}>
+                                                    <div style={{ width: '34px', height: '34px', borderRadius: '8px', background: '#F5F3FF', color: '#7C3AED', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                                        <Activity size={18} />
+                                                    </div>
+                                                    <div>
+                                                        <div style={{ fontSize: '0.68rem', color: '#64748B', fontWeight: 700 }}>Tarde (16–21 hs)</div>
+                                                        <div style={{ fontSize: '1.05rem', fontWeight: 900, color: '#0F2942' }}>
+                                                            {heatmap?.franjas?.tarde?.count || 0}
+                                                            <span style={{ fontSize: '0.7rem', color: '#7C3AED', fontWeight: 700, marginLeft: '6px' }}>
+                                                                ({heatmap?.franjas?.tarde?.pct || 0}%)
+                                                            </span>
+                                                        </div>
+                                                        <div style={{ fontSize: '0.62rem', color: '#6D28D9', fontWeight: 600 }}>Segundo turno de atención</div>
+                                                    </div>
                                                 </div>
 
-                                                {ag.reasonsChartData && ag.reasonsChartData.length > 0 ? (
-                                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '4px' }}>
-                                                        {ag.reasonsChartData.slice(0, 5).map((rItem, idx) => {
-                                                            const pctMotivo = ag.resolvedCount > 0 ? Math.round((rItem.cantidad / ag.resolvedCount) * 100) : 0;
-                                                            return (
-                                                                <div key={idx} style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
-                                                                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.7rem' }}>
-                                                                        <span style={{ fontWeight: 600, color: '#334155' }}>{rItem.motivo}</span>
-                                                                        <span style={{ fontWeight: 700, color: '#0F2942' }}>{rItem.cantidad} ({pctMotivo}%)</span>
+                                                <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '10px', padding: '10px 14px', display: 'flex', alignItems: 'center', gap: '12px' }}>
+                                                    <div style={{ width: '34px', height: '34px', borderRadius: '8px', background: '#F1F5F9', color: '#475569', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                                        <Moon size={18} />
+                                                    </div>
+                                                    <div>
+                                                        <div style={{ fontSize: '0.68rem', color: '#64748B', fontWeight: 700 }}>Fuera de Horario (21–07 hs & Dom)</div>
+                                                        <div style={{ fontSize: '1.05rem', fontWeight: 900, color: '#0F2942' }}>
+                                                            {heatmap?.offHours?.count || 0}
+                                                            <span style={{ fontSize: '0.7rem', color: '#64748B', fontWeight: 700, marginLeft: '6px' }}>
+                                                                ({heatmap?.offHours?.pct || 0}%)
+                                                            </span>
+                                                        </div>
+                                                        <div style={{ fontSize: '0.62rem', color: '#64748B', fontWeight: 600 }}>Demanda latente / en espera</div>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            {/* Vista 1: Matriz de Calor 2D (Día de Semana x Hora) */}
+                                            {heatmapView === 'matriz' ? (
+                                                <div style={{ width: '100%', overflowX: 'auto', paddingBottom: '4px' }}>
+                                                    <div style={{ minWidth: heatmapMode === 'operativo' ? '700px' : '900px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                                                        {/* Fila de Encabezado de Horas */}
+                                                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px', paddingLeft: '54px', paddingRight: '90px' }}>
+                                                            {displayHours.map(h => {
+                                                                const isPeakH = (heatmap?.peakHour?.hora || '').startsWith(h.toString().padStart(2, '0'));
+                                                                return (
+                                                                    <div
+                                                                        key={`header-h-${h}`}
+                                                                        style={{
+                                                                            flex: 1, textAlign: 'center', fontSize: '10.5px',
+                                                                            color: isPeakH ? '#EA580C' : '#64748B',
+                                                                            fontWeight: isPeakH ? 800 : 600,
+                                                                            padding: '2px 0'
+                                                                        }}
+                                                                    >
+                                                                        {h.toString().padStart(2, '0')}h
                                                                     </div>
-                                                                    <div style={{ width: '100%', height: '5px', background: '#F1F5F9', borderRadius: '4px', overflow: 'hidden' }}>
-                                                                        <div style={{
-                                                                            width: `${Math.min(pctMotivo, 100)}%`,
-                                                                            height: '100%',
-                                                                            background: idx === 0 ? '#059669' : idx === 1 ? '#0284C7' : idx === 2 ? '#8B5CF6' : '#64748B',
-                                                                            borderRadius: '4px'
-                                                                        }} />
+                                                                );
+                                                            })}
+                                                        </div>
+
+                                                        {/* Filas de los Días de la Semana */}
+                                                        {(heatmap?.matrix || []).map(dayRow => {
+                                                            const isPeakDay = dayRow.dayName === heatmap?.peakDay?.day;
+                                                            return (
+                                                                <div
+                                                                    key={`row-${dayRow.dayIdx}`}
+                                                                    style={{
+                                                                        display: 'flex', alignItems: 'center', gap: '4px',
+                                                                        background: '#FFFFFF', padding: '3px 6px', borderRadius: '8px',
+                                                                        border: isPeakDay ? '1.5px solid #FED7AA' : '1px solid #F1F5F9'
+                                                                    }}
+                                                                >
+                                                                    {/* Nombre del Día */}
+                                                                    <div style={{
+                                                                        width: '44px', fontSize: '11px', fontWeight: 800,
+                                                                        color: isPeakDay ? '#EA580C' : '#334155',
+                                                                        display: 'flex', alignItems: 'center', gap: '4px'
+                                                                    }}>
+                                                                        {dayRow.dayShort}
+                                                                        {isPeakDay && <Flame size={10} color="#EA580C" />}
+                                                                    </div>
+
+                                                                    {/* Celdas de Calor */}
+                                                                    {displayHours.map(h => {
+                                                                        const cell = dayRow.hours[h];
+                                                                        const count = isNewMetric ? (cell?.newPatientsCount || 0) : (cell?.count || 0);
+                                                                        const intensity = maxVal > 0 ? count / maxVal : 0;
+                                                                        const styleProps = getCellColor(count);
+                                                                        const isHovered = heatmapHoveredCell && heatmapHoveredCell.dayIdx === dayRow.dayIdx && heatmapHoveredCell.hour === h;
+
+                                                                        return (
+                                                                            <div
+                                                                                key={`cell-${dayRow.dayIdx}-${h}`}
+                                                                                onMouseEnter={() => setHeatmapHoveredCell({
+                                                                                    dayIdx: dayRow.dayIdx,
+                                                                                    dayName: dayRow.dayName,
+                                                                                    hour: h,
+                                                                                    hourLabel: `${h.toString().padStart(2, '0')}:00 hs`,
+                                                                                    count,
+                                                                                    pctDay: dayRow.totalDay > 0 ? Number(((count / dayRow.totalDay) * 100).toFixed(1)) : 0,
+                                                                                    intensity,
+                                                                                    isOperatingHour: cell?.isOperatingHour
+                                                                                })}
+                                                                                onMouseLeave={() => setHeatmapHoveredCell(null)}
+                                                                                style={{
+                                                                                    flex: 1,
+                                                                                    height: '32px',
+                                                                                    backgroundColor: styleProps.bg,
+                                                                                    border: `1px solid ${isHovered ? '#0284C7' : styleProps.border}`,
+                                                                                    borderRadius: '6px',
+                                                                                    display: 'flex',
+                                                                                    alignItems: 'center',
+                                                                                    justifyContent: 'center',
+                                                                                    fontSize: '11px',
+                                                                                    color: styleProps.text,
+                                                                                    fontWeight: styleProps.fontWeight,
+                                                                                    cursor: 'pointer',
+                                                                                    transform: isHovered ? 'scale(1.08)' : 'scale(1)',
+                                                                                    boxShadow: isHovered ? '0 4px 10px rgba(2, 132, 199, 0.22)' : 'none',
+                                                                                    transition: 'all 0.12s ease',
+                                                                                    position: 'relative',
+                                                                                    zIndex: isHovered ? 2 : 1
+                                                                                }}
+                                                                            >
+                                                                                {count > 0 ? count : '·'}
+                                                                            </div>
+                                                                        );
+                                                                    })}
+
+                                                                    {/* Total del Día a la derecha */}
+                                                                    <div style={{
+                                                                        width: '84px', textAlign: 'right', display: 'flex', flexDirection: 'column',
+                                                                        justifyContent: 'center', alignItems: 'flex-end', paddingRight: '4px'
+                                                                    }}>
+                                                                        <span style={{ fontSize: '0.78rem', fontWeight: 800, color: '#0F2942' }}>
+                                                                            {isNewMetric ? dayRow.totalNewDay : dayRow.totalDay}
+                                                                            <span style={{ fontSize: '0.62rem', color: '#64748B', fontWeight: 600, marginLeft: '3px' }}>
+                                                                                ({dayRow.pctDay}%)
+                                                                            </span>
+                                                                        </span>
+                                                                        <div style={{ width: '48px', height: '4px', background: '#E2E8F0', borderRadius: '2px', overflow: 'hidden', marginTop: '2px' }}>
+                                                                            <div style={{
+                                                                                width: `${Math.min(100, (dayRow.pctDay * 2.5))}%`,
+                                                                                height: '100%',
+                                                                                background: isPeakDay ? '#EA580C' : '#0284C7',
+                                                                                borderRadius: '2px'
+                                                                            }} />
+                                                                        </div>
                                                                     </div>
                                                                 </div>
                                                             );
                                                         })}
-                                                    </div>
-                                                ) : (
-                                                    <div style={{ padding: '20px 10px', textAlign: 'center', color: '#94A3B8', fontSize: '0.74rem' }}>
-                                                        {ag.resolvedCount > 0 ? `${ag.resolvedCount} casos resueltos en gestión general.` : 'Sin casos finalizados en el período seleccionado.'}
-                                                    </div>
-                                                )}
-                                            </div>
 
-                                            {/* PANEL: VELOCIDAD Y CUMPLIMIENTO SLA CON EXPLICACIÓN CLARA */}
-                                            <div style={{
-                                                background: '#FFFFFF',
-                                                padding: '14px 16px',
-                                                borderRadius: '10px',
-                                                border: '1px solid #E2E8F0',
-                                                display: 'flex',
-                                                flexDirection: 'column',
-                                                gap: '10px'
-                                            }}>
-                                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                                                    <div>
-                                                        <div style={{ fontSize: '0.8rem', fontWeight: 800, color: '#0F2942', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                                            <Zap size={14} color="#D97706" />
-                                                            Velocidad de Respuesta & Niveles SLA
-                                                        </div>
-                                                        <div style={{ fontSize: '0.64rem', color: '#64748B' }}>
-                                                            Desglose de demoras antes del 1er contacto humano
+                                                        {/* Fila de Acumulado Horario Inferior */}
+                                                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px', paddingLeft: '54px', paddingRight: '90px', paddingTop: '4px' }}>
+                                                            {displayHours.map(h => {
+                                                                const hData = heatmap?.hourlySummary?.[h];
+                                                                const hTotal = isNewMetric ? (hData?.newPatientsTotal || 0) : (hData?.total || 0);
+                                                                const isPeakH = (heatmap?.peakHour?.hora || '').startsWith(h.toString().padStart(2, '0'));
+                                                                return (
+                                                                    <div
+                                                                        key={`foot-h-${h}`}
+                                                                        style={{
+                                                                            flex: 1, textAlign: 'center', fontSize: '9.5px',
+                                                                            color: isPeakH ? '#EA580C' : '#64748B',
+                                                                            fontWeight: isPeakH ? 800 : 600,
+                                                                            background: isPeakH ? '#FFF7ED' : 'transparent',
+                                                                            borderRadius: '4px', padding: '2px 0'
+                                                                        }}
+                                                                    >
+                                                                        {hTotal > 0 ? hTotal : '-'}
+                                                                    </div>
+                                                                );
+                                                            })}
                                                         </div>
                                                     </div>
-                                                    <span style={{
-                                                        padding: '2px 8px',
-                                                        borderRadius: '6px',
-                                                        background: ag.slaCumplimientoPct >= 80 ? '#ECFDF5' : '#FFFBEB',
-                                                        color: ag.slaCumplimientoPct >= 80 ? '#047857' : '#B45309',
-                                                        fontSize: '0.68rem',
-                                                        fontWeight: 800
-                                                    }}>
-                                                        {ag.slaCumplimientoPct}% en SLA (&lt;15m)
+                                                </div>
+                                            ) : (
+                                                /* Vista 2: Curva de Barras de Afluencia Horaria Consolidada */
+                                                <div style={{ width: '100%', height: '220px' }}>
+                                                    <ResponsiveContainer width="100%" height="100%">
+                                                        <BarChart
+                                                            data={(heatmapMode === 'operativo'
+                                                                ? (heatmap?.hourlySummary || []).filter(h => h.isOperatingHour)
+                                                                : (heatmap?.hourlySummary || [])
+                                                            )}
+                                                            margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
+                                                        >
+                                                            <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                                                            <XAxis
+                                                                dataKey="hora"
+                                                                tick={{ fontSize: 10, fill: '#64748B' }}
+                                                                interval={heatmapMode === 'operativo' ? 0 : 1}
+                                                            />
+                                                            <YAxis tick={{ fontSize: 10, fill: '#64748B' }} allowDecimals={false} />
+                                                            <Tooltip
+                                                                cursor={{ fill: 'rgba(2, 132, 199, 0.06)', radius: 4 }}
+                                                                contentStyle={{ background: '#FFFFFF', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.74rem' }}
+                                                                formatter={(val, name, item) => [
+                                                                    `${val} pacientes entrantes (${item.payload.pct}% del total)`,
+                                                                    isNewMetric ? 'Pacientes Nuevos' : 'Consultas Entrantes'
+                                                                ]}
+                                                            />
+                                                            <Bar dataKey={isNewMetric ? 'newPatientsTotal' : 'total'} name="Pacientes Entrantes" radius={[4, 4, 0, 0]}>
+                                                                {(heatmapMode === 'operativo'
+                                                                    ? (heatmap?.hourlySummary || []).filter(h => h.isOperatingHour)
+                                                                    : (heatmap?.hourlySummary || [])
+                                                                ).map((entry, index) => {
+                                                                    const val = isNewMetric ? entry.newPatientsTotal : entry.total;
+                                                                    const cProps = getCellColor(val);
+                                                                    return (
+                                                                        <Cell key={`bar-heat-${index}`} fill={cProps.bg === '#F8FAFC' ? '#CBD5E1' : cProps.bg} />
+                                                                    );
+                                                                })}
+                                                            </Bar>
+                                                        </BarChart>
+                                                    </ResponsiveContainer>
+                                                </div>
+                                            )}
+
+                                            {/* Detalle flotante interactivo de celda hovered */}
+                                            {heatmapHoveredCell && (
+                                                <div style={{
+                                                    background: '#FFFFFF', border: '1px solid #BAE6FD', borderRadius: '8px',
+                                                    padding: '6px 14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                                                    fontSize: '0.74rem', color: '#0F2942', boxShadow: '0 2px 8px rgba(2, 132, 199, 0.08)'
+                                                }}>
+                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                                        <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: getCellColor(heatmapHoveredCell.count).bg }} />
+                                                        <span>
+                                                            <strong>{heatmapHoveredCell.dayName} a las {heatmapHoveredCell.hourLabel}:</strong> {heatmapHoveredCell.count} {isNewMetric ? 'pacientes nuevos' : 'consultas'} ({heatmapHoveredCell.pctDay}% de la afluencia de ese día)
+                                                        </span>
+                                                    </div>
+                                                    <span style={{ fontSize: '0.7rem', fontWeight: 800, color: heatmapHoveredCell.intensity >= 0.88 ? '#EA580C' : '#0284C7' }}>
+                                                        {getIntensityLabel(heatmapHoveredCell.intensity)}
                                                     </span>
                                                 </div>
+                                            )}
 
-                                                {/* EXPLICACIÓN DIDÁCTICA DEL SLA */}
-                                                <div style={{
-                                                    fontSize: '0.67rem',
-                                                    color: '#475569',
-                                                    background: '#F8FAFC',
-                                                    padding: '8px 10px',
-                                                    borderRadius: '6px',
-                                                    border: '1px solid #E2E8F0',
-                                                    lineHeight: '1.35'
-                                                }}>
-                                                    <strong>¿Qué mide este semáforo?</strong> Evalúa qué porcentaje de pacientes esperaron <strong>menos de 15 minutos</strong> para ser atendidos. La meta institucional es ≥ 80%. Los casos en rojo (&gt;1h) corresponden a colas de espera formadas en horas pico o fuera de turno.
+                                            {/* Leyenda cromática y pie de información */}
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', fontSize: '0.7rem', color: '#64748B', borderTop: '1px dashed #CBD5E1', paddingTop: '8px' }}>
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                                                    <span style={{ fontWeight: 700, color: '#334155' }}>Intensidad de Entrada:</span>
+                                                    <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                                        <span style={{ width: '12px', height: '12px', borderRadius: '3px', background: '#F8FAFC', border: '1px solid #E2E8F0', display: 'inline-block' }}></span>
+                                                        0 (Sin demanda)
+                                                    </span>
+                                                    <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                                        <span style={{ width: '12px', height: '12px', borderRadius: '3px', background: '#EFF6FF', border: '1px solid #DBEAFE', display: 'inline-block' }}></span>
+                                                        Baja
+                                                    </span>
+                                                    <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                                        <span style={{ width: '12px', height: '12px', borderRadius: '3px', background: '#BAE6FD', border: '1px solid #7DD3FC', display: 'inline-block' }}></span>
+                                                        Media
+                                                    </span>
+                                                    <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                                        <span style={{ width: '12px', height: '12px', borderRadius: '3px', background: '#38BDF8', border: '1px solid #0284C7', display: 'inline-block' }}></span>
+                                                        Alta
+                                                    </span>
+                                                    <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                                        <span style={{ width: '12px', height: '12px', borderRadius: '3px', background: '#0284C7', border: '1px solid #0369A1', display: 'inline-block' }}></span>
+                                                        Muy Alta
+                                                    </span>
+                                                    <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                                        <span style={{ width: '12px', height: '12px', borderRadius: '3px', background: '#EA580C', border: '1px solid #C2410C', display: 'inline-block' }}></span>
+                                                        Pico Máximo 🔥
+                                                    </span>
                                                 </div>
+                                                <span>
+                                                    {heatmapMode === 'operativo' ? 'Franja operativa (07:00 a 21:00 hs) · ' : 'Vista 24 hs completa · '}
+                                                    Cómputo en base a {heatmap?.totalIncoming || 0} mensajes de entrada analizados
+                                                </span>
+                                            </div>
+                                        </div>
+                                    );
+                                })()}
 
-                                                {/* BARRA SEGMENTADA */}
-                                                <div style={{ marginTop: '2px' }}>
-                                                    <div style={{
-                                                        width: '100%',
-                                                        height: '10px',
-                                                        background: '#F1F5F9',
-                                                        borderRadius: '6px',
-                                                        overflow: 'hidden',
-                                                        display: 'flex'
-                                                    }}>
-                                                        <div 
-                                                            style={{ width: `${ag.slaBreakdown?.optimoPct || 0}%`, background: '#10B981', transition: 'width 0.3s' }} 
-                                                            title={`Óptimo (<15m): ${ag.slaBreakdown?.optimoPct || 0}%`}
-                                                        />
-                                                        <div 
-                                                            style={{ width: `${ag.slaBreakdown?.aceptablePct || 0}%`, background: '#F59E0B', transition: 'width 0.3s' }} 
-                                                            title={`Aceptable (15-60m): ${ag.slaBreakdown?.aceptablePct || 0}%`}
-                                                        />
-                                                        <div 
-                                                            style={{ width: `${ag.slaBreakdown?.demoradoPct || 0}%`, background: '#EF4444', transition: 'width 0.3s' }} 
-                                                            title={`Demorado (>60m): ${ag.slaBreakdown?.demoradoPct || 0}%`}
-                                                        />
-                                                    </div>
-                                                    <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '6px', fontSize: '0.66rem', color: '#64748B' }}>
-                                                        <span style={{ color: '#047857', fontWeight: 700 }}>● &lt;15m (En SLA): {ag.slaBreakdown?.optimoPct || 0}%</span>
-                                                        <span style={{ color: '#B45309', fontWeight: 700 }}>● 15-60m: {ag.slaBreakdown?.aceptablePct || 0}%</span>
-                                                        <span style={{ color: '#DC2626', fontWeight: 700 }}>● &gt;1h: {ag.slaBreakdown?.demoradoPct || 0}%</span>
-                                                    </div>
-                                                </div>
+                                {/* ── ENVEJECIMIENTO DE COLA ACTIVA (QUEUE AGING EN TIEMPO REAL) ── */}
+                                <div style={{
+                                    background: '#F8FAFC', borderRadius: '10px', border: '1px solid #E2E8F0',
+                                    padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: '10px'
+                                }}>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                            <Zap size={14} color="#0284C7" />
+                                            <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#0F2942' }}>
+                                                Envejecimiento de la Cola Activa ({metrics.queueAging?.totalActivas || 0} conversaciones abiertas en este instante)
+                                            </span>
+                                        </div>
+                                        <span style={{ fontSize: '0.68rem', color: '#64748B' }}>
+                                            Tiempos de inactividad de chats no archivados
+                                        </span>
+                                    </div>
 
-                                                <div style={{
-                                                    display: 'grid',
-                                                    gridTemplateColumns: 'repeat(2, 1fr)',
-                                                    gap: '8px',
-                                                    marginTop: '4px',
-                                                    padding: '8px 10px',
-                                                    background: '#F8FAFC',
-                                                    borderRadius: '8px',
-                                                    border: '1px solid #E2E8F0'
-                                                }}>
-                                                    <div>
-                                                        <div style={{ fontSize: '0.62rem', color: '#64748B' }}>1er Contacto (FRT):</div>
-                                                        <div style={{ fontSize: '0.86rem', fontWeight: 800, color: '#0F2942' }}>{ag.avgAgentFRTMin || ag.avgResponseTimeMin} min</div>
-                                                        <div style={{ fontSize: '0.58rem', color: '#64748B' }}>Espera del paciente</div>
-                                                    </div>
-                                                    <div>
-                                                        <div style={{ fontSize: '0.62rem', color: '#64748B' }}>Mediana de Gestión (AHT):</div>
-                                                        <div style={{ fontSize: '0.86rem', fontWeight: 800, color: '#8B5CF6' }}>{ag.medianHandleTimeMin || 0} min</div>
-                                                        <div style={{ fontSize: '0.58rem', color: '#64748B' }}>Tiempo activo de chat</div>
-                                                    </div>
-                                                </div>
+                                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '8px' }}>
+                                        <div style={{ background: '#ECFDF5', border: '1px solid #A7F3D0', borderRadius: '8px', padding: '8px 10px', textAlign: 'center' }}>
+                                            <div style={{ fontSize: '0.66rem', fontWeight: 800, color: '#047857' }}>&lt; 15 min</div>
+                                            <div style={{ fontSize: '1.15rem', fontWeight: 900, color: '#065F46' }}>{metrics.queueAging?.menos15m || 0}</div>
+                                            <div style={{ fontSize: '0.62rem', color: '#047857' }}>Al día</div>
+                                        </div>
+                                        <div style={{ background: '#EFF6FF', border: '1px solid #BFDBFE', borderRadius: '8px', padding: '8px 10px', textAlign: 'center' }}>
+                                            <div style={{ fontSize: '0.66rem', fontWeight: 800, color: '#1D4ED8' }}>15 a 60 min</div>
+                                            <div style={{ fontSize: '1.15rem', fontWeight: 900, color: '#1E40AF' }}>{metrics.queueAging?.de15ma1h || 0}</div>
+                                            <div style={{ fontSize: '0.62rem', color: '#1D4ED8' }}>En curso</div>
+                                        </div>
+                                        <div style={{ background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: '8px', padding: '8px 10px', textAlign: 'center' }}>
+                                            <div style={{ fontSize: '0.66rem', fontWeight: 800, color: '#B45309' }}>1 a 4 horas</div>
+                                            <div style={{ fontSize: '1.15rem', fontWeight: 900, color: '#92400E' }}>{metrics.queueAging?.de1ha4h || 0}</div>
+                                            <div style={{ fontSize: '0.62rem', color: '#B45309' }}>Atención requerida</div>
+                                        </div>
+                                        <div style={{ background: metrics.queueAging?.mas4h > 0 ? '#FEF2F2' : '#F8FAFC', border: `1px solid ${metrics.queueAging?.mas4h > 0 ? '#FECACA' : '#E2E8F0'}`, borderRadius: '8px', padding: '8px 10px', textAlign: 'center' }}>
+                                            <div style={{ fontSize: '0.66rem', fontWeight: 800, color: metrics.queueAging?.mas4h > 0 ? '#DC2626' : '#64748B' }}>&gt; 4 horas</div>
+                                            <div style={{ fontSize: '1.15rem', fontWeight: 900, color: metrics.queueAging?.mas4h > 0 ? '#991B1B' : '#64748B' }}>{metrics.queueAging?.mas4h || 0}</div>
+                                            <div style={{ fontSize: '0.62rem', color: metrics.queueAging?.mas4h > 0 ? '#DC2626' : '#64748B' }}>Demorado</div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* ── HISTOGRAMA DE TIEMPOS DE RESOLUCIÓN & 1ER MENSAJE (SLA) ── */}
+                                <div style={{
+                                    background: '#FFFFFF', borderRadius: '14px', border: '1.5px solid #E2E8F0',
+                                    padding: '20px 22px', display: 'flex', flexDirection: 'column', gap: '18px',
+                                    boxShadow: '0 2px 8px rgba(0,0,0,0.03)'
+                                }}>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '12px' }}>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                            <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: 'linear-gradient(135deg, #0284C7 0%, #0369A1 100%)', color: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 4px 10px rgba(2, 132, 199, 0.3)' }}>
+                                                <BarChart3 size={18} />
+                                            </div>
+                                            <div>
+                                                <h4 style={{ margin: 0, fontSize: '1rem', fontWeight: 800, color: '#0F2942' }}>
+                                                    Histograma de Resolución de Casos (SLA en Minutos y Horas)
+                                                </h4>
+                                                <p style={{ margin: '2px 0 0', fontSize: '0.74rem', color: '#64748B' }}>
+                                                    Distribución de tiempos de resolución de casos activos en menos de 24 horas (&lt; 5m, 5-30m, 1h, 4h, 12h y hasta 24h)
+                                                </p>
                                             </div>
                                         </div>
 
-                                        <div style={{ fontSize: '0.72rem', color: '#64748B', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', paddingTop: '4px' }}>
-                                            <span>Asesora asignada a la línea de atención al paciente del Sanatorio Argentino con permisos de respuesta y cierre de consultas.</span>
-                                            {onNavigateToIncentivos && (
-                                                <button
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        onNavigateToIncentivos();
-                                                    }}
-                                                    style={{
-                                                        display: 'inline-flex',
-                                                        alignItems: 'center',
-                                                        gap: '4px',
-                                                        background: '#003B71',
-                                                        color: '#FFFFFF',
-                                                        border: 'none',
-                                                        borderRadius: '6px',
-                                                        padding: '4px 10px',
-                                                        fontSize: '0.68rem',
-                                                        fontWeight: 700,
-                                                        cursor: 'pointer'
-                                                    }}
-                                                >
-                                                    <Award size={12} /> Ver Esquema de Incentivos & Turnos SALUS
-                                                </button>
-                                            )}
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                            <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#0369A1', background: '#F0F9FF', border: '1px solid #BAE6FD', padding: '4px 10px', borderRadius: '8px' }}>
+                                                ⚡ Resolución Inmediata (&lt; 30m): {(metrics.patientQuality?.resolutionHistogram?.[0]?.pct || 0) + (metrics.patientQuality?.resolutionHistogram?.[1]?.pct || 0)}%
+                                            </span>
+                                            <span
+                                                title="Conversaciones cerradas por inactividad (+24hs sin respuesta del paciente o barridos de cola)"
+                                                style={{
+                                                    fontSize: '0.72rem', fontWeight: 800, color: '#475569', background: '#F1F5F9', border: '1px solid #CBD5E1', padding: '4px 10px', borderRadius: '8px', display: 'inline-flex', alignItems: 'center', gap: '4px'
+                                                }}
+                                            >
+                                                <Clock size={12} color="#64748B" />
+                                                +24hs Inactivos: {(metrics.patientQuality?.archivedOver24hCount || 0).toLocaleString('es-AR')} casos
+                                            </span>
                                         </div>
                                     </div>
-                                )}
-                            </div>
-                        );
-                    })}
 
-                    {/* TARJETA DESTACADA: BOT SANATORIO (AUTOMATIZACIÓN) */}
+                                    {/* Gráfico de Barras Histograma */}
+                                    <div style={{ width: '100%', height: '230px' }}>
+                                        <ResponsiveContainer width="100%" height="100%">
+                                            <BarChart data={metrics.patientQuality?.resolutionHistogram || []} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
+                                                <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
+                                                <XAxis dataKey="range" tick={{ fontSize: 11, fill: '#475569', fontWeight: 600 }} />
+                                                <YAxis tick={{ fontSize: 10, fill: '#64748B' }} allowDecimals={false} />
+                                                <Tooltip
+                                                    contentStyle={{ background: '#FFFFFF', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.76rem', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}
+                                                    formatter={(val, name, item) => [
+                                                        `${val} conversaciones (${item.payload.pct}% del total) • Nivel: ${item.payload.sla}`,
+                                                        'Volumen de Casos'
+                                                    ]}
+                                                />
+                                                <Bar dataKey="casos" radius={[6, 6, 0, 0]}>
+                                                    {(metrics.patientQuality?.resolutionHistogram || []).map((entry, index) => (
+                                                        <Cell key={`res-cell-${index}`} fill={entry.color} />
+                                                    ))}
+                                                </Bar>
+                                            </BarChart>
+                                        </ResponsiveContainer>
+                                    </div>
+
+                                    {/* Tarjetas Pills del Histograma */}
+                                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: '8px' }}>
+                                        {(metrics.patientQuality?.resolutionHistogram || []).map((b, i) => (
+                                            <div key={i} style={{
+                                                padding: '8px 10px',
+                                                borderRadius: '10px',
+                                                border: `1.5px solid ${b.color}33`,
+                                                background: `${b.color}0D`,
+                                                textAlign: 'center'
+                                            }}>
+                                                <div style={{ fontSize: '0.68rem', fontWeight: 800, color: b.color }}>{b.range}</div>
+                                                <div style={{ fontSize: '1.25rem', fontWeight: 900, color: '#0F2942', margin: '2px 0' }}>{b.casos}</div>
+                                                <div style={{ fontSize: '0.64rem', color: '#64748B', fontWeight: 600 }}>{b.pct}% de casos</div>
+                                            </div>
+                                        ))}
+                                        {/* PÍLDORA INFORMATIVA SEPARADA DE +24H */}
+                                        <div style={{
+                                            padding: '8px 10px',
+                                            borderRadius: '10px',
+                                            border: '1.5px dashed #94A3B8',
+                                            background: '#F8FAFC',
+                                            textAlign: 'center',
+                                            opacity: 0.95
+                                        }}>
+                                            <div style={{ fontSize: '0.68rem', fontWeight: 800, color: '#64748B' }}>+24 hs (Inactivos)</div>
+                                            <div style={{ fontSize: '1.25rem', fontWeight: 900, color: '#64748B', margin: '2px 0' }}>
+                                                {(metrics.patientQuality?.archivedOver24hCount || 0).toLocaleString('es-AR')}
+                                            </div>
+                                            <div style={{ fontSize: '0.62rem', color: '#94A3B8', fontWeight: 600 }}>Cierre inactividad</div>
+                                        </div>
+                                    </div>
+
+                                    {/* ── SECCIÓN COMPLEMENTARIA: VELOCIDAD AL 1ER MENSAJE DE ASESORAS (FRT) ── */}
+                                    <div style={{ borderTop: '1px dashed #CBD5E1', paddingTop: '16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                                <Clock size={16} color="#059669" />
+                                                <span style={{ fontSize: '0.86rem', fontWeight: 800, color: '#0F2942' }}>
+                                                    Velocidad al 1er Mensaje Enviado por las Asesoras (¿Cada cuánto le respondemos al paciente?)
+                                                </span>
+                                            </div>
+                                            <span style={{ fontSize: '0.72rem', color: '#475569' }}>
+                                                Mediana global: <strong>{metrics.patientQuality?.agentFRTMedianMin || 0} min</strong> (Promedio: {metrics.patientQuality?.agentFRTAvgMin || 0} min)
+                                            </span>
+                                        </div>
+
+                                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '8px' }}>
+                                            {(metrics.patientQuality?.frtHistogram || []).map((frt, idx) => (
+                                                <div key={idx} style={{
+                                                    background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '8px',
+                                                    padding: '8px 10px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px'
+                                                }}>
+                                                    <span style={{ fontSize: '0.66rem', fontWeight: 800, color: frt.color }}>{frt.label}</span>
+                                                    <span style={{ fontSize: '1.1rem', fontWeight: 900, color: '#0F2942' }}>{frt.casos}</span>
+                                                    <span style={{ fontSize: '0.62rem', color: '#64748B' }}>{frt.pct}% de respuestas</span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                </div>
+                            </>
+                        )}
+
+                    </div>
+
+                    {/* ═════════════════════════════════════════════════════════════════ */}
+                    {/* 4. MÉTRICAS DESPLEGABLES POR CADA AGENTE OPERATIVO                */}
+                    {/* ═════════════════════════════════════════════════════════════════ */}
                     <div style={{
-                        marginTop: '10px',
-                        padding: '16px 20px',
-                        borderRadius: '12px',
-                        background: 'linear-gradient(135deg, #F0F9FF 0%, #E0F2FE 100%)',
-                        border: '1.5px solid #BAE6FD',
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        flexWrap: 'wrap',
-                        gap: '14px'
+                        background: '#FFFFFF', borderRadius: '14px', border: '1px solid #E2E8F0',
+                        padding: '22px', boxShadow: '0 1px 4px rgba(0,0,0,0.02)'
                     }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                            <div style={{
-                                width: '40px', height: '40px', borderRadius: '10px',
-                                background: '#0284C7', color: '#FFFFFF',
-                                display: 'flex', alignItems: 'center', justifyContent: 'center'
-                            }}>
-                                <Bot size={22} />
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px', flexWrap: 'wrap', gap: '10px' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: '#ECFDF5', color: '#059669', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                    <Users size={18} />
+                                </div>
+                                <div>
+                                    <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 800, color: '#0F2942' }}>
+                                        Rendimiento Desplegable por Asesora y Tiempos de Atención
+                                    </h3>
+                                    <p style={{ margin: '1px 0 0', fontSize: '0.74rem', color: '#64748B' }}>
+                                        Despliega cada asesora para auditar su volumen, turnos SALUS, velocidad de 1er contacto (FRT) y tiempo neto de resolución (AHT)
+                                    </p>
+                                </div>
                             </div>
-                            <div>
-                                <div style={{ fontSize: '0.94rem', fontWeight: 800, color: '#0369A1' }}>
-                                    Bot Sanatorio Argentino (Automatizado)
-                                </div>
-                                <div style={{ fontSize: '0.74rem', color: '#0284C7' }}>
-                                    Triage inteligente, bienvenida, validación de DNI y derivaciones instantáneas 24/7
-                                </div>
+
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                                <span style={{
+                                    padding: '5px 11px',
+                                    borderRadius: '8px',
+                                    background: '#F0FDF4',
+                                    color: '#166534',
+                                    border: '1px solid #BBF7D0',
+                                    fontSize: '0.74rem',
+                                    fontWeight: 800,
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '6px'
+                                }}>
+                                    <CalendarCheck size={14} color="#166534" />
+                                    🏥 Total Turnos SALUS Equipo ({periodLabel}): {metrics.byAgentList.reduce((acc, a) => acc + (Number(a.turnosSalus) || 0), 0).toLocaleString('es-AR')} turnos
+                                </span>
+                                <span style={{ fontSize: '0.75rem', color: '#64748B', fontWeight: 600 }}>
+                                    {metrics.byAgentList.length} Asesoras Activas
+                                </span>
                             </div>
                         </div>
 
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
-                            <div style={{ textAlign: 'right' }}>
-                                <div style={{ fontSize: '1.3rem', fontWeight: 900, color: '#0369A1' }}>
-                                    {metrics.botMessages} msgs
-                                </div>
-                                <div style={{ fontSize: '0.7rem', color: '#0284C7', fontWeight: 700 }}>
-                                    {botPct}% de todos los salientes
-                                </div>
+                        {/* 💡 GUÍA DIDÁCTICA Y GLOSARIO CLÍNICO DE INDICADORES (COLAPSADA POR DEFECTO) */}
+                        <div style={{
+                            background: '#F8FAFC',
+                            borderRadius: '10px',
+                            border: '1px solid #E2E8F0',
+                            padding: showAuditGuide ? '12px 16px 14px' : '10px 14px',
+                            marginBottom: '14px'
+                        }}>
+                            <div
+                                role="button"
+                                tabIndex={0}
+                                onClick={() => setShowAuditGuide(prev => !prev)}
+                                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setShowAuditGuide(prev => !prev); } }}
+                                style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '8px',
+                                    marginBottom: showAuditGuide ? '10px' : '0px',
+                                    flexWrap: 'wrap',
+                                    cursor: 'pointer',
+                                    userSelect: 'none'
+                                }}
+                            >
+                                <Info size={15} color="#0284C7" />
+                                <span style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0F2942' }}>
+                                    Guía de Auditoría: ¿Qué significa cada indicador de rendimiento?
+                                </span>
+                                <span style={{
+                                    fontSize: '0.68rem',
+                                    color: '#0369A1',
+                                    background: '#E0F2FE',
+                                    border: '1px solid #BAE6FD',
+                                    padding: '2px 8px',
+                                    borderRadius: '6px',
+                                    fontWeight: 700,
+                                    marginLeft: 'auto'
+                                }}>
+                                    Período Activo: {periodLabel}
+                                </span>
+                                <span style={{ color: '#64748B', display: 'inline-flex', alignItems: 'center' }}>
+                                    {showAuditGuide ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                                </span>
                             </div>
+
+                            {showAuditGuide && (
+                                <div style={{
+                                    display: 'grid',
+                                    gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+                                    gap: '10px',
+                                    fontSize: '0.73rem',
+                                    lineHeight: '1.4'
+                                }}>
+                                    <div style={{ background: '#FFFFFF', padding: '10px 12px', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
+                                        <div style={{ fontWeight: 800, color: '#059669', display: 'flex', alignItems: 'center', gap: '5px', marginBottom: '3px' }}>
+                                            <Clock size={13} /> 1er Contacto (FRT - First Response Time)
+                                        </div>
+                                        <p style={{ margin: 0, color: '#475569' }}>
+                                            Mide cuántos minutos espera el paciente desde que el Bot le transfiere la consulta hasta que la asesora envía su <strong>primer mensaje humano</strong>. Meta óptima: &lt; 15 min (evita abandono de consulta).
+                                        </p>
+                                    </div>
+
+                                    <div style={{ background: '#FFFFFF', padding: '10px 12px', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
+                                        <div style={{ fontWeight: 800, color: '#7C3AED', display: 'flex', alignItems: 'center', gap: '5px', marginBottom: '3px' }}>
+                                            <Timer size={13} /> Tiempo de Gestión (AHT - Handle Time)
+                                        </div>
+                                        <p style={{ margin: 0, color: '#475569' }}>
+                                            Tiempo neto que la asesora pasa gestionando la consulta del paciente, <strong>desde que toma el chat hasta que pulsa Finalizar</strong>. Mide la agilidad para resolver y tipificar el trámite.
+                                        </p>
+                                    </div>
+
+                                    <div style={{ background: '#FFFFFF', padding: '10px 12px', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
+                                        <div style={{ fontWeight: 800, color: '#D97706', display: 'flex', alignItems: 'center', gap: '5px', marginBottom: '3px' }}>
+                                            <Zap size={13} /> Cumplimiento SLA (&lt;15 min)
+                                        </div>
+                                        <p style={{ margin: 0, color: '#475569' }}>
+                                            Porcentaje de chats respondidos <strong>dentro de los primeros 15 minutos</strong> de espera (Meta institucional: ≥ 80%). Un porcentaje bajo revela momentos de cola acumulada en horas pico.
+                                        </p>
+                                    </div>
+
+                                    <div style={{ background: '#FFFFFF', padding: '10px 12px', borderRadius: '8px', border: '1px solid #BAE6FD' }}>
+                                        <div style={{ fontWeight: 800, color: '#0369A1', display: 'flex', alignItems: 'center', gap: '5px', marginBottom: '3px' }}>
+                                            <CalendarCheck size={13} /> Turnos Brindados en SALUS
+                                        </div>
+                                        <p style={{ margin: 0, color: '#475569' }}>
+                                            Cantidad oficial de <strong>turnos médicos agendados directamente en el sistema SALUS</strong> por la asesora en el período seleccionado. Refleja la producción asistencial efectiva.
+                                        </p>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                            {metrics.byAgentList.map(ag => {
+                                const isExp = !!expandedAgents[ag.id];
+                                const totalAsesorasConvs = metrics.byAgentList.reduce((acc, a) => acc + (a.conversationsCount || 0), 0) || 1;
+                                const convPct = Math.round(((ag.conversationsCount || 0) / totalAsesorasConvs) * 100);
+
+                                return (
+                                    <div
+                                        key={ag.id}
+                                        style={{
+                                            borderRadius: '10px',
+                                            border: isExp ? `1.5px solid ${ag.color}` : '1px solid #E2E8F0',
+                                            background: '#FFFFFF',
+                                            overflow: 'hidden',
+                                            transition: 'all 0.15s ease'
+                                        }}
+                                    >
+                                        {/* HEADER DESPLEGABLE DE LA AGENTE */}
+                                        <div
+                                            onClick={() => toggleAgentExpanded(ag.id)}
+                                            style={{
+                                                padding: '12px 16px',
+                                                background: isExp ? '#F8FAFC' : '#FFFFFF',
+                                                cursor: 'pointer',
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'space-between',
+                                                userSelect: 'none'
+                                            }}
+                                        >
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                                                <div style={{
+                                                    width: '34px', height: '34px', borderRadius: '50%',
+                                                    background: ag.color, color: '#FFFFFF',
+                                                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                                    fontSize: '0.78rem', fontWeight: 800, flexShrink: 0
+                                                }}>
+                                                    {ag.avatar}
+                                                </div>
+                                                <div>
+                                                    <div style={{ fontSize: '0.88rem', fontWeight: 800, color: '#0F2942' }}>
+                                                        {ag.name}
+                                                    </div>
+                                                    <div style={{ fontSize: '0.7rem', color: '#64748B' }}>
+                                                        {ag.role}
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                                                {/* CONVERSACIONES ASIGNADAS */}
+                                                <div style={{ textAlign: 'right' }}>
+                                                    <div style={{ fontSize: '0.92rem', fontWeight: 800, color: '#0F2942' }}>
+                                                        {(ag.conversationsCount || 0).toLocaleString('es-AR')} asignadas
+                                                    </div>
+                                                    <div style={{ fontSize: '0.68rem', color: '#64748B' }}>
+                                                        {convPct}% de la demanda
+                                                    </div>
+                                                </div>
+
+                                                {/* BADGE DESTACADO: TURNOS SALUS */}
+                                                <div
+                                                    title="Cantidad oficial de turnos médicos agendados en SALUS durante el período"
+                                                    style={{
+                                                        padding: '4px 9px', borderRadius: '6px', background: '#F0FDF4',
+                                                        color: '#166534', fontSize: '0.7rem', fontWeight: 800, border: '1px solid #BBF7D0',
+                                                        display: 'inline-flex', alignItems: 'center', gap: '4px'
+                                                    }}
+                                                >
+                                                    <CalendarCheck size={12} color="#166534" />
+                                                    🏥 {(ag.turnosSalus !== undefined ? ag.turnosSalus : (ag.resolvedReasons?.['Turno Otorgado con Éxito'] || 0)).toLocaleString('es-AR')} turnos SALUS
+                                                </div>
+
+
+
+                                                <div
+                                                    title="FRT: Tiempo hasta que la asesora envía su 1er mensaje humano"
+                                                    style={{
+                                                        padding: '4px 8px', borderRadius: '6px', background: '#F1F5F9',
+                                                        color: '#475569', fontSize: '0.7rem', fontWeight: 700
+                                                    }}
+                                                >
+                                                    ⚡ FRT: {ag.avgAgentFRTMin || ag.avgResponseTimeMin}m
+                                                </div>
+
+                                                <div
+                                                    title="AHT: Tiempo neto que la asesora dedica a gestionar el chat hasta cerrarlo"
+                                                    style={{
+                                                        padding: '4px 8px', borderRadius: '6px', background: '#F5F3FF',
+                                                        color: '#6D28D9', fontSize: '0.7rem', fontWeight: 700, border: '1px solid #DDD6FE'
+                                                    }}
+                                                >
+                                                    🎯 AHT: {ag.avgHandleTimeMin > 0 ? `${ag.avgHandleTimeMin}m` : '< 5m'}
+                                                </div>
+
+                                                <div style={{ color: '#94A3B8' }}>
+                                                    {isExp ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        {/* CONTENIDO EXPANDIBLE DE LA AGENTE */}
+                                        {isExp && (
+                                            <div style={{
+                                                padding: '16px 20px',
+                                                borderTop: '1px solid #E2E8F0',
+                                                background: '#FAFAFA',
+                                                display: 'flex',
+                                                flexDirection: 'column',
+                                                gap: '14px'
+                                            }}>
+                                                {/* TARJETAS INTERNAS */}
+                                                <div style={{
+                                                    display: 'grid',
+                                                    gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))',
+                                                    gap: '10px'
+                                                }}>
+                                                    {/* 1. TURNOS SALUS OFICIALES */}
+                                                    <div style={{
+                                                        background: '#FFFFFF', padding: '10px 14px', borderRadius: '8px',
+                                                        border: '1.5px solid #BAE6FD', boxShadow: '0 1px 3px rgba(2, 132, 199, 0.08)'
+                                                    }}>
+                                                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                                                            <div style={{ fontSize: '0.68rem', color: '#0369A1', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                                                <CalendarCheck size={13} color="#0284C7" />
+                                                                Turnos en SALUS
+                                                            </div>
+                                                            <span style={{ fontSize: '0.6rem', background: '#E0F2FE', color: '#0369A1', padding: '1px 5px', borderRadius: '4px', fontWeight: 700 }}>
+                                                                Oficial
+                                                            </span>
+                                                        </div>
+                                                        <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#0284C7', marginTop: '2px' }}>
+                                                            {(ag.turnosSalus !== undefined ? ag.turnosSalus : (ag.resolvedReasons?.['Turno Otorgado con Éxito'] || 0)).toLocaleString('es-AR')}
+                                                            <span style={{ fontSize: '0.72rem', fontWeight: 600, color: '#64748B', marginLeft: '3px' }}>dados</span>
+                                                        </div>
+                                                        <div style={{ fontSize: '0.62rem', color: '#64748B', marginTop: '1px' }}>
+                                                            {ag.asistenciaPctSalus
+                                                                ? `${(ag.asistidasSalus || 0).toLocaleString('es-AR')} asist. s/ ${(ag.citasTotalesSalus || 0).toLocaleString('es-AR')} citas (${ag.asistenciaPctSalus}%)`
+                                                                : 'Agendados en agenda médica SALUS'}
+                                                        </div>
+                                                    </div>
+
+                                                    <div style={{ background: '#FFFFFF', padding: '10px 14px', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
+                                                        <div style={{ fontSize: '0.68rem', color: '#0284C7', fontWeight: 700 }}>Conversaciones Asignadas</div>
+                                                        <div style={{ fontSize: '1.2rem', fontWeight: 800, color: '#0369A1', marginTop: '2px' }}>{(ag.conversationsCount || 0).toLocaleString('es-AR')}</div>
+                                                        <div style={{ fontSize: '0.62rem', color: '#64748B' }}>Casos atendidos en el período</div>
+                                                    </div>
+
+                                                    <div style={{ background: '#FFFFFF', padding: '10px 14px', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
+                                                        <div style={{ fontSize: '0.68rem', color: '#065F46', fontWeight: 700 }}>Conversaciones Finalizadas</div>
+                                                        <div style={{ fontSize: '1.2rem', fontWeight: 800, color: '#059669', marginTop: '2px' }}>{(ag.resolvedCount || 0).toLocaleString('es-AR')}</div>
+                                                        <div style={{ fontSize: '0.62rem', color: '#64748B' }}>
+                                                            {ag.conversationsCount > 0 ? `${Math.round(((ag.resolvedCount || 0) / ag.conversationsCount) * 100)}% resueltas activas` : 'Cierres registrados'}
+                                                        </div>
+                                                    </div>
+
+                                                    {/* FRT CON EXPLICACIÓN PEDAGÓGICA */}
+                                                    <div
+                                                        title="FRT (First Response Time): Minutos que el paciente esperó hasta recibir el 1er mensaje humano de la asesora."
+                                                        style={{ background: '#FFFFFF', padding: '10px 14px', borderRadius: '8px', border: '1px solid #E2E8F0' }}
+                                                    >
+                                                        <div style={{ fontSize: '0.68rem', color: '#059669', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                                            <Clock size={12} /> 1er Contacto (FRT)
+                                                        </div>
+                                                        <div style={{ fontSize: '1.2rem', fontWeight: 800, color: '#059669', marginTop: '2px' }}>
+                                                            {ag.avgAgentFRTMin || ag.avgResponseTimeMin} min
+                                                        </div>
+                                                        <div style={{ fontSize: '0.62rem', color: '#64748B' }}>
+                                                            Espera hasta 1er msj de asesora
+                                                        </div>
+                                                    </div>
+
+                                                    {/* AHT CON EXPLICACIÓN PEDAGÓGICA */}
+                                                    <div
+                                                        title="AHT (Average Handling Time): Tiempo neto que dura la atención del chat desde que la asesora lo toma hasta que lo cierra."
+                                                        style={{ background: '#FFFFFF', padding: '10px 14px', borderRadius: '8px', border: '1px solid #E2E8F0' }}
+                                                    >
+                                                        <div style={{ fontSize: '0.68rem', color: '#7C3AED', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                                            <Timer size={12} /> Gestión Neta (AHT)
+                                                        </div>
+                                                        <div style={{ fontSize: '1.2rem', fontWeight: 800, color: '#8B5CF6', marginTop: '2px' }}>
+                                                            {ag.avgHandleTimeMin > 0 ? `${ag.avgHandleTimeMin}m` : '< 5m'}
+                                                        </div>
+                                                        <div style={{ fontSize: '0.62rem', color: '#64748B' }}>
+                                                            Mediana: {ag.medianHandleTimeMin || 0}m de gestión
+                                                        </div>
+                                                    </div>
+
+                                                    {/* SLA CON EXPLICACIÓN PEDAGÓGICA */}
+                                                    <div
+                                                        title="SLA: Porcentaje de consultas donde la asesora envió su 1er mensaje en menos de 15 minutos (Meta institucional: ≥80%)."
+                                                        style={{ background: '#FFFFFF', padding: '10px 14px', borderRadius: '8px', border: '1px solid #E2E8F0' }}
+                                                    >
+                                                        <div style={{ fontSize: '0.68rem', color: '#D97706', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                                            <Zap size={12} /> Cumplimiento SLA
+                                                        </div>
+                                                        <div style={{ fontSize: '1.2rem', fontWeight: 800, color: ag.slaCumplimientoPct >= 80 ? '#059669' : '#D97706', marginTop: '2px' }}>
+                                                            {ag.slaCumplimientoPct}%
+                                                        </div>
+                                                        <div style={{ fontSize: '0.62rem', color: '#64748B' }}>
+                                                            Chats en &lt;15m (Meta: ≥80%)
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                {/* GRÁFICOS Y ANALÍTICA DE RENDIMIENTO DE LA AGENTE */}
+                                                <div style={{
+                                                    display: 'grid',
+                                                    gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
+                                                    gap: '14px',
+                                                    marginTop: '4px'
+                                                }}>
+                                                    {/* GRÁFICO 1: CURVA DE INTENSIDAD HORARIA */}
+                                                    <div style={{
+                                                        background: '#FFFFFF',
+                                                        padding: '14px 16px',
+                                                        borderRadius: '10px',
+                                                        border: '1px solid #E2E8F0',
+                                                        boxShadow: '0 1px 2px rgba(0,0,0,0.03)'
+                                                    }}>
+                                                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px', flexWrap: 'wrap', gap: '6px' }}>
+                                                            <div>
+                                                                <div style={{ fontSize: '0.8rem', fontWeight: 800, color: '#0F2942', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                                                    <Clock size={14} color={ag.color} />
+                                                                    Curva de Despachos por Franja Horaria
+                                                                </div>
+                                                                <div style={{ fontSize: '0.64rem', color: '#64748B' }}>
+                                                                    Distribución de respuestas de 07:00 a 21:00 hs · Período: {periodLabel}
+                                                                </div>
+                                                            </div>
+                                                            <span style={{
+                                                                padding: '3px 8px',
+                                                                borderRadius: '6px',
+                                                                background: `${ag.color}15`,
+                                                                color: ag.color,
+                                                                fontSize: '0.68rem',
+                                                                fontWeight: 800,
+                                                                border: `1px solid ${ag.color}35`
+                                                            }}>
+                                                                Pico: {ag.peakHour} ({ag.peakCount || 0} msgs)
+                                                            </span>
+                                                        </div>
+                                                        <div style={{ width: '100%', height: '170px' }}>
+                                                            <ResponsiveContainer width="100%" height="100%">
+                                                                <AreaChart data={ag.hourlyChartData || []} margin={{ top: 8, right: 10, left: -22, bottom: 0 }}>
+                                                                    <defs>
+                                                                        <linearGradient id={`grad-agent-${ag.id}`} x1="0" y1="0" x2="0" y2="1">
+                                                                            <stop offset="5%" stopColor={ag.color} stopOpacity={0.4} />
+                                                                            <stop offset="95%" stopColor={ag.color} stopOpacity={0.02} />
+                                                                        </linearGradient>
+                                                                    </defs>
+                                                                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />
+                                                                    <XAxis dataKey="hora" tick={{ fontSize: 9, fill: '#64748B' }} interval={2} tickLine={false} />
+                                                                    <YAxis tick={{ fontSize: 9, fill: '#64748B' }} allowDecimals={false} tickLine={false} />
+                                                                    <Tooltip
+                                                                        content={({ active, payload, label }) => {
+                                                                            if (active && payload && payload.length) {
+                                                                                const dataItem = payload[0].payload || {};
+                                                                                return (
+                                                                                    <div style={{
+                                                                                        background: '#FFFFFF',
+                                                                                        padding: '8px 12px',
+                                                                                        borderRadius: '8px',
+                                                                                        border: '1px solid #E2E8F0',
+                                                                                        boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)',
+                                                                                        fontSize: '0.72rem'
+                                                                                    }}>
+                                                                                        <div style={{ fontWeight: 800, color: '#0F2942', marginBottom: '2px' }}>{label} hs</div>
+                                                                                        <div style={{ color: ag.color, fontWeight: 800 }}>
+                                                                                            {Number(payload[0].value || 0).toLocaleString('es-AR')} mensajes enviados
+                                                                                        </div>
+                                                                                        {dataItem.gestiones > 0 && (
+                                                                                            <div style={{ color: '#64748B', fontSize: '0.66rem', marginTop: '2px' }}>
+                                                                                                {dataItem.gestiones} conversaciones gestionadas
+                                                                                            </div>
+                                                                                        )}
+                                                                                    </div>
+                                                                                );
+                                                                            }
+                                                                            return null;
+                                                                        }}
+                                                                    />
+                                                                    <Area
+                                                                        type="monotone"
+                                                                        dataKey="mensajes"
+                                                                        stroke={ag.color}
+                                                                        strokeWidth={2.5}
+                                                                        fillOpacity={1}
+                                                                        fill={`url(#grad-agent-${ag.id})`}
+                                                                        dot={{ r: 2.5, fill: ag.color }}
+                                                                        activeDot={{ r: 5, stroke: '#FFFFFF', strokeWidth: 2 }}
+                                                                    />
+                                                                </AreaChart>
+                                                            </ResponsiveContainer>
+                                                        </div>
+                                                    </div>
+
+                                                    {/* GRÁFICO 2: EVOLUCIÓN DIARIA EN EL PERÍODO SELECCIONADO */}
+                                                    <div style={{
+                                                        background: '#FFFFFF',
+                                                        padding: '14px 16px',
+                                                        borderRadius: '10px',
+                                                        border: '1px solid #E2E8F0',
+                                                        boxShadow: '0 1px 2px rgba(0,0,0,0.03)'
+                                                    }}>
+                                                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px', flexWrap: 'wrap', gap: '6px' }}>
+                                                            <div>
+                                                                <div style={{ fontSize: '0.8rem', fontWeight: 800, color: '#0F2942', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                                                    <Calendar size={14} color="#059669" />
+                                                                    Evolución Diaria de Respuestas
+                                                                </div>
+                                                                <div style={{ fontSize: '0.64rem', color: '#64748B' }}>
+                                                                    Volumen de despachos día por día · Período: {periodLabel}
+                                                                </div>
+                                                            </div>
+                                                            <span style={{
+                                                                padding: '3px 8px',
+                                                                borderRadius: '6px',
+                                                                background: '#ECFDF5',
+                                                                color: '#047857',
+                                                                fontSize: '0.68rem',
+                                                                fontWeight: 800,
+                                                                border: '1px solid #A7F3D0'
+                                                            }}>
+                                                                Total: {ag.count.toLocaleString('es-AR')} msgs
+                                                            </span>
+                                                        </div>
+                                                        <div style={{ width: '100%', height: '170px' }}>
+                                                            {ag.dailyChartData && ag.dailyChartData.length > 0 ? (
+                                                                <ResponsiveContainer width="100%" height="100%">
+                                                                    <BarChart data={ag.dailyChartData} margin={{ top: 8, right: 10, left: -22, bottom: 0 }}>
+                                                                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />
+                                                                        <XAxis dataKey="dia" tick={{ fontSize: 9, fill: '#64748B' }} tickLine={false} />
+                                                                        <YAxis tick={{ fontSize: 9, fill: '#64748B' }} allowDecimals={false} tickLine={false} />
+                                                                        <Tooltip
+                                                                            content={({ active, payload, label }) => {
+                                                                                if (active && payload && payload.length) {
+                                                                                    return (
+                                                                                        <div style={{
+                                                                                            background: '#FFFFFF',
+                                                                                            padding: '6px 10px',
+                                                                                            borderRadius: '6px',
+                                                                                            border: '1px solid #E2E8F0',
+                                                                                            boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)',
+                                                                                            fontSize: '0.72rem'
+                                                                                        }}>
+                                                                                            <div style={{ fontWeight: 700, color: '#0F2942' }}>Día: {label}</div>
+                                                                                            <div style={{ color: '#059669', fontWeight: 800 }}>{payload[0].value} mensajes enviados</div>
+                                                                                        </div>
+                                                                                    );
+                                                                                }
+                                                                                return null;
+                                                                            }}
+                                                                        />
+                                                                        <Bar dataKey="mensajes" fill={ag.color} radius={[4, 4, 0, 0]} />
+                                                                    </BarChart>
+                                                                </ResponsiveContainer>
+                                                            ) : (
+                                                                <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#94A3B8', fontSize: '0.76rem' }}>
+                                                                    Sin despachos registrados en el período seleccionado
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                {/* FILA 2: DISTRIBUCIÓN DE TRÁMITES RESUELTOS & CALIDAD SLA */}
+                                                <div style={{
+                                                    display: 'grid',
+                                                    gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
+                                                    gap: '14px'
+                                                }}>
+                                                    {/* PANEL: TRÁMITES Y MOTIVOS DE FINALIZACIÓN */}
+                                                    <div style={{
+                                                        background: '#FFFFFF',
+                                                        padding: '14px 16px',
+                                                        borderRadius: '10px',
+                                                        border: '1px solid #E2E8F0',
+                                                        display: 'flex',
+                                                        flexDirection: 'column',
+                                                        gap: '10px'
+                                                    }}>
+                                                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                                                            <div>
+                                                                <div style={{ fontSize: '0.8rem', fontWeight: 800, color: '#0F2942', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                                                    <CheckCircle2 size={14} color="#059669" />
+                                                                    Trámites y Consultas Finalizadas
+                                                                </div>
+                                                                <div style={{ fontSize: '0.64rem', color: '#64748B' }}>
+                                                                    Tipología de gestiones resueltas por la asesora
+                                                                </div>
+                                                            </div>
+                                                            <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#059669' }}>
+                                                                {ag.resolvedCount} cerrados
+                                                            </span>
+                                                        </div>
+
+                                                        {/* INCLUIR TURNOS SALUS EN LA DISTRIBUCIÓN DE TRÁMITES */}
+                                                        <div style={{
+                                                            background: '#F0FDF4',
+                                                            padding: '8px 12px',
+                                                            borderRadius: '8px',
+                                                            border: '1px solid #BBF7D0',
+                                                            display: 'flex',
+                                                            alignItems: 'center',
+                                                            justifyContent: 'space-between'
+                                                        }}>
+                                                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                                                <CalendarCheck size={16} color="#15803D" />
+                                                                <div>
+                                                                    <div style={{ fontSize: '0.74rem', fontWeight: 800, color: '#14532D' }}>
+                                                                        Turnos Médicos Otorgados en SALUS
+                                                                    </div>
+                                                                    <div style={{ fontSize: '0.62rem', color: '#166534' }}>
+                                                                        Citas creadas formalmente en agenda médica hospitalaria (1 chat puede agendar varios turnos)
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                            <span style={{ fontSize: '1rem', fontWeight: 900, color: '#15803D' }}>
+                                                                {(ag.turnosSalus !== undefined ? ag.turnosSalus : (ag.resolvedReasons?.['Turno Otorgado con Éxito'] || 0)).toLocaleString('es-AR')}
+                                                            </span>
+                                                        </div>
+
+                                                        <div style={{ fontSize: '0.64rem', fontWeight: 700, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.3px', marginTop: '2px' }}>
+                                                            Desglose de Chats Finalizados en WhatsApp ({ag.resolvedCount} chats):
+                                                        </div>
+
+                                                        {ag.reasonsChartData && ag.reasonsChartData.length > 0 ? (
+                                                            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '4px' }}>
+                                                                {ag.reasonsChartData.slice(0, 5).map((rItem, idx) => {
+                                                                    const pctMotivo = ag.resolvedCount > 0 ? Math.round((rItem.cantidad / ag.resolvedCount) * 100) : 0;
+                                                                    return (
+                                                                        <div key={idx} style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
+                                                                            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.7rem' }}>
+                                                                                <span style={{ fontWeight: 600, color: '#334155' }}>{rItem.motivo}</span>
+                                                                                <span style={{ fontWeight: 700, color: '#0F2942' }}>{rItem.cantidad} ({pctMotivo}%)</span>
+                                                                            </div>
+                                                                            <div style={{ width: '100%', height: '5px', background: '#F1F5F9', borderRadius: '4px', overflow: 'hidden' }}>
+                                                                                <div style={{
+                                                                                    width: `${Math.min(pctMotivo, 100)}%`,
+                                                                                    height: '100%',
+                                                                                    background: idx === 0 ? '#059669' : idx === 1 ? '#0284C7' : idx === 2 ? '#8B5CF6' : '#64748B',
+                                                                                    borderRadius: '4px'
+                                                                                }} />
+                                                                            </div>
+                                                                        </div>
+                                                                    );
+                                                                })}
+                                                            </div>
+                                                        ) : (
+                                                            <div style={{ padding: '20px 10px', textAlign: 'center', color: '#94A3B8', fontSize: '0.74rem' }}>
+                                                                {ag.resolvedCount > 0 ? `${ag.resolvedCount} casos resueltos en gestión general.` : 'Sin casos finalizados en el período seleccionado.'}
+                                                            </div>
+                                                        )}
+                                                    </div>
+
+                                                    {/* PANEL: VELOCIDAD Y CUMPLIMIENTO SLA CON EXPLICACIÓN CLARA */}
+                                                    <div style={{
+                                                        background: '#FFFFFF',
+                                                        padding: '14px 16px',
+                                                        borderRadius: '10px',
+                                                        border: '1px solid #E2E8F0',
+                                                        display: 'flex',
+                                                        flexDirection: 'column',
+                                                        gap: '10px'
+                                                    }}>
+                                                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                                                            <div>
+                                                                <div style={{ fontSize: '0.8rem', fontWeight: 800, color: '#0F2942', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                                                    <Zap size={14} color="#D97706" />
+                                                                    Velocidad de Respuesta & Niveles SLA
+                                                                </div>
+                                                                <div style={{ fontSize: '0.64rem', color: '#64748B' }}>
+                                                                    Desglose de demoras antes del 1er contacto humano
+                                                                </div>
+                                                            </div>
+                                                            <span style={{
+                                                                padding: '2px 8px',
+                                                                borderRadius: '6px',
+                                                                background: ag.slaCumplimientoPct >= 80 ? '#ECFDF5' : '#FFFBEB',
+                                                                color: ag.slaCumplimientoPct >= 80 ? '#047857' : '#B45309',
+                                                                fontSize: '0.68rem',
+                                                                fontWeight: 800
+                                                            }}>
+                                                                {ag.slaCumplimientoPct}% en SLA (&lt;15m)
+                                                            </span>
+                                                        </div>
+
+                                                        {/* EXPLICACIÓN DIDÁCTICA DEL SLA */}
+                                                        <div style={{
+                                                            fontSize: '0.67rem',
+                                                            color: '#475569',
+                                                            background: '#F8FAFC',
+                                                            padding: '8px 10px',
+                                                            borderRadius: '6px',
+                                                            border: '1px solid #E2E8F0',
+                                                            lineHeight: '1.35'
+                                                        }}>
+                                                            <strong>¿Qué mide este semáforo?</strong> Evalúa qué porcentaje de pacientes esperaron <strong>menos de 15 minutos</strong> para ser atendidos. La meta institucional es ≥ 80%. Los casos en rojo (&gt;1h) corresponden a colas de espera formadas en horas pico o fuera de turno.
+                                                        </div>
+
+                                                        {/* BARRA SEGMENTADA */}
+                                                        <div style={{ marginTop: '2px' }}>
+                                                            <div style={{
+                                                                width: '100%',
+                                                                height: '10px',
+                                                                background: '#F1F5F9',
+                                                                borderRadius: '6px',
+                                                                overflow: 'hidden',
+                                                                display: 'flex'
+                                                            }}>
+                                                                <div
+                                                                    style={{ width: `${ag.slaBreakdown?.optimoPct || 0}%`, background: '#10B981', transition: 'width 0.3s' }}
+                                                                    title={`Óptimo (<15m): ${ag.slaBreakdown?.optimoPct || 0}%`}
+                                                                />
+                                                                <div
+                                                                    style={{ width: `${ag.slaBreakdown?.aceptablePct || 0}%`, background: '#F59E0B', transition: 'width 0.3s' }}
+                                                                    title={`Aceptable (15-60m): ${ag.slaBreakdown?.aceptablePct || 0}%`}
+                                                                />
+                                                                <div
+                                                                    style={{ width: `${ag.slaBreakdown?.demoradoPct || 0}%`, background: '#EF4444', transition: 'width 0.3s' }}
+                                                                    title={`Demorado (>60m): ${ag.slaBreakdown?.demoradoPct || 0}%`}
+                                                                />
+                                                            </div>
+                                                            <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '6px', fontSize: '0.66rem', color: '#64748B' }}>
+                                                                <span style={{ color: '#047857', fontWeight: 700 }}>● &lt;15m (En SLA): {ag.slaBreakdown?.optimoPct || 0}%</span>
+                                                                <span style={{ color: '#B45309', fontWeight: 700 }}>● 15-60m: {ag.slaBreakdown?.aceptablePct || 0}%</span>
+                                                                <span style={{ color: '#DC2626', fontWeight: 700 }}>● &gt;1h: {ag.slaBreakdown?.demoradoPct || 0}%</span>
+                                                            </div>
+                                                        </div>
+
+                                                        <div style={{
+                                                            display: 'grid',
+                                                            gridTemplateColumns: 'repeat(2, 1fr)',
+                                                            gap: '8px',
+                                                            marginTop: '4px',
+                                                            padding: '8px 10px',
+                                                            background: '#F8FAFC',
+                                                            borderRadius: '8px',
+                                                            border: '1px solid #E2E8F0'
+                                                        }}>
+                                                            <div>
+                                                                <div style={{ fontSize: '0.62rem', color: '#64748B' }}>1er Contacto (FRT):</div>
+                                                                <div style={{ fontSize: '0.86rem', fontWeight: 800, color: '#0F2942' }}>{ag.avgAgentFRTMin || ag.avgResponseTimeMin} min</div>
+                                                                <div style={{ fontSize: '0.58rem', color: '#64748B' }}>Espera del paciente</div>
+                                                            </div>
+                                                            <div>
+                                                                <div style={{ fontSize: '0.62rem', color: '#64748B' }}>Mediana de Gestión (AHT):</div>
+                                                                <div style={{ fontSize: '0.86rem', fontWeight: 800, color: '#8B5CF6' }}>{ag.medianHandleTimeMin || 0} min</div>
+                                                                <div style={{ fontSize: '0.58rem', color: '#64748B' }}>Tiempo activo de chat</div>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                <div style={{ fontSize: '0.72rem', color: '#64748B', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', paddingTop: '4px' }}>
+                                                    <span>Asesora asignada a la línea de atención al paciente del Sanatorio Argentino con permisos de respuesta y cierre de consultas.</span>
+                                                    {onNavigateToIncentivos && (
+                                                        <button
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                onNavigateToIncentivos();
+                                                            }}
+                                                            style={{
+                                                                display: 'inline-flex',
+                                                                alignItems: 'center',
+                                                                gap: '4px',
+                                                                background: '#003B71',
+                                                                color: '#FFFFFF',
+                                                                border: 'none',
+                                                                borderRadius: '6px',
+                                                                padding: '4px 10px',
+                                                                fontSize: '0.68rem',
+                                                                fontWeight: 700,
+                                                                cursor: 'pointer'
+                                                            }}
+                                                        >
+                                                            <Award size={12} /> Ver Esquema de Incentivos & Turnos SALUS
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
+                                );
+                            })}
+
+                            {/* TARJETA DESTACADA: BOT SANATORIO (AUTOMATIZACIÓN) */}
                             <div style={{
-                                padding: '6px 12px', borderRadius: '8px', background: '#FFFFFF',
-                                border: '1px solid #BAE6FD', color: '#0369A1', fontSize: '0.75rem', fontWeight: 800
+                                marginTop: '10px',
+                                padding: '16px 20px',
+                                borderRadius: '12px',
+                                background: 'linear-gradient(135deg, #F0F9FF 0%, #E0F2FE 100%)',
+                                border: '1.5px solid #BAE6FD',
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'center',
+                                flexWrap: 'wrap',
+                                gap: '14px'
                             }}>
-                                🛡️ Ahorro Humano: ~{Math.round(metrics.botMessages * 2.5)} min de trabajo
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                                    <div style={{
+                                        width: '40px', height: '40px', borderRadius: '10px',
+                                        background: '#0284C7', color: '#FFFFFF',
+                                        display: 'flex', alignItems: 'center', justifyContent: 'center'
+                                    }}>
+                                        <Bot size={22} />
+                                    </div>
+                                    <div>
+                                        <div style={{ fontSize: '0.94rem', fontWeight: 800, color: '#0369A1' }}>
+                                            Bot Sanatorio Argentino (Automatizado)
+                                        </div>
+                                        <div style={{ fontSize: '0.74rem', color: '#0284C7' }}>
+                                            Triage inteligente, bienvenida, validación de DNI y derivaciones instantáneas 24/7
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
+                                    <div style={{ textAlign: 'right' }}>
+                                        <div style={{ fontSize: '1.3rem', fontWeight: 900, color: '#0369A1' }}>
+                                            {metrics.botMessages} msgs
+                                        </div>
+                                        <div style={{ fontSize: '0.7rem', color: '#0284C7', fontWeight: 700 }}>
+                                            {botPct}% de todos los salientes
+                                        </div>
+                                    </div>
+                                    <div style={{
+                                        padding: '6px 12px', borderRadius: '8px', background: '#FFFFFF',
+                                        border: '1px solid #BAE6FD', color: '#0369A1', fontSize: '0.75rem', fontWeight: 800
+                                    }}>
+                                        🛡️ Ahorro Humano: ~{Math.round(metrics.botMessages * 2.5)} min de trabajo
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </div>
-                </div>
-            </div>
 
 
-            </>
+                </>
             )}
 
             {/* ═════════════════════════════════════════════════════════════════ */}
@@ -6781,7 +6797,7 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                                 </div>
                             </div>
 
-                            <button 
+                            <button
                                 type="button"
                                 onClick={() => setCostModalOpen(false)}
                                 style={{
@@ -6796,7 +6812,7 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
 
                         {/* CUERPO DEL MODAL */}
                         <div style={{ padding: '24px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
-                            
+
                             {/* BANNER INFORMATIVO META FREE TIER */}
                             <div style={{
                                 padding: '12px 16px', borderRadius: '10px', background: '#EFF6FF',
@@ -6867,8 +6883,8 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
 
                                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '4px' }}>
                                     <label style={{ fontSize: '0.68rem', color: '#64748B', fontWeight: 600 }}>Cotización Dólar ARS:</label>
-                                    <input 
-                                        type="number" 
+                                    <input
+                                        type="number"
                                         value={arsRate}
                                         onChange={(e) => setArsRate(Number(e.target.value) || 1)}
                                         style={{
@@ -7105,7 +7121,7 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                     <div>
                                         <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0369A1', textTransform: 'uppercase' }}>
-                                             Incentivo Contact Center · Bolsa 1 (50% Productividad)
+                                            Incentivo Contact Center · Bolsa 1 (50% Productividad)
                                         </div>
                                         <div style={{ fontSize: '0.74rem', color: '#0F2942', marginTop: '2px' }}>
                                             Total mensajes humanos logrados: <strong>{metrics.agentMessages.toLocaleString('es-AR')}</strong> (Base: 6.500 • Meta: 7.500 • Tope: 8.500)

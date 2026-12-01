@@ -91,11 +91,17 @@ export default function ContactCenterAiCostTab({
         return formatMonthLabel(activeMonthKey);
     }, [timeRange, activeMonthKey, customStartDate, customEndDate]);
 
-    // Carga de telemetría de tokens desde contact_center_ai_usage_logs / app_config roll-up
+    const getLocalDateKey = (dateObj = new Date()) => {
+        const y = dateObj.getFullYear();
+        const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+        const d = String(dateObj.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+    };
+
+    // Carga de telemetría de tokens EN VIVO vía RPC SQL (sin truncamiento a 100/1000 filas ni caches congelados)
     const loadAiUsageData = async () => {
         setLoading(true);
         try {
-            // Cargar modelo configurado
             const { data: cfgRow } = await supabase
                 .from('app_config')
                 .select('value')
@@ -104,6 +110,7 @@ export default function ContactCenterAiCostTab({
             if (cfgRow?.value) {
                 setConfiguredModel(cfgRow.value);
             }
+
             const now = new Date();
             let filterStart = null;
             let filterEnd = null;
@@ -112,152 +119,92 @@ export default function ContactCenterAiCostTab({
                 const [yStr, mStr] = activeMonthKey.split('-');
                 const y = parseInt(yStr, 10);
                 const m = parseInt(mStr, 10) - 1;
-                filterStart = new Date(y, m, 1, 0, 0, 0);
+                filterStart = new Date(y, m, 1, 0, 0, 0, 0);
                 filterEnd = new Date(y, m + 1, 0, 23, 59, 59, 999);
             } else if (timeRange === 'last_month') {
-                filterStart = new Date(now.getFullYear(), now.getMonth() - 1, 1, 0, 0, 0);
+                filterStart = new Date(now.getFullYear(), now.getMonth() - 1, 1, 0, 0, 0, 0);
                 filterEnd = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59, 999);
             } else if (timeRange === 'today') {
-                filterStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
+                filterStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
                 filterEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
             } else if (timeRange === 'week') {
                 filterStart = new Date(now);
-                filterStart.setDate(filterStart.getDate() - 7);
+                filterStart.setDate(filterStart.getDate() - 6);
                 filterStart.setHours(0, 0, 0, 0);
-                filterEnd = new Date(now);
+                filterEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
             } else if (timeRange === 'custom') {
-                if (customStartDate) filterStart = new Date(customStartDate + 'T00:00:00');
-                if (customEndDate) filterEnd = new Date(customEndDate + 'T23:59:59');
+                filterStart = customStartDate
+                    ? new Date(customStartDate + 'T00:00:00')
+                    : new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
+                filterEnd = customEndDate
+                    ? new Date(customEndDate + 'T23:59:59.999')
+                    : new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+            } else {
+                filterStart = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
+                filterEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
             }
 
-            // 1. Consultar resumen pre-agregado en app_config (Contador Roll-up instantáneo)
-            const summaryKey = `cc_ai_summary_${activeMonthKey}`;
-            const { data: summaryRow } = await supabase
-                .from('app_config')
-                .select('value, updated_at')
-                .eq('key', summaryKey)
-                .maybeSingle();
+            const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+            const todayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+            const todayStr = getLocalDateKey(now);
 
-            let parsedSummary = null;
-            if (summaryRow?.value) {
-                if (typeof summaryRow.value === 'string') {
-                    try {
-                        parsedSummary = JSON.parse(summaryRow.value);
-                    } catch (e) {
-                        console.warn('[ai-cost] Error parseando summaryRow.value JSON', e);
-                    }
-                } else if (typeof summaryRow.value === 'object') {
-                    parsedSummary = summaryRow.value;
-                }
-            }
+            // 1. Consulta RPC en vivo para el período seleccionado + consulta de hoy si hoy está fuera del rango
+            const includesToday = filterStart <= todayEnd && filterEnd >= todayStart;
 
-            // Si es el mes en curso, traer registros del día de hoy para sumar el consumo en vivo
-            const todayStr = new Date().toISOString().split('T')[0];
-            const isCurrentMonth = activeMonthKey === getCurrentMonthKey();
-            if (isCurrentMonth && (!parsedSummary?.dailyMap?.[todayStr])) {
-                const todayStart = new Date();
-                todayStart.setHours(0, 0, 0, 0);
-                const { data: todayLogs } = await supabase
-                    .from('contact_center_ai_usage_logs')
-                    .select('*')
-                    .gte('created_at', todayStart.toISOString());
-
-                if (todayLogs && todayLogs.length > 0) {
-                    if (!parsedSummary) {
-                        parsedSummary = {
-                            period: activeMonthKey,
-                            totalCalls: 0,
-                            totalPrompt: 0,
-                            totalCompletion: 0,
-                            totalTokens: 0,
-                            totalCostUsd: 0,
-                            avgLatencyMs: 0,
-                            uniquePatientsCount: 0,
-                            serviceBreakdown: {},
-                            modelBreakdown: {},
-                            dailyMap: {}
-                        };
-                    }
-                    if (!parsedSummary.dailyMap) parsedSummary.dailyMap = {};
-                    if (!parsedSummary.serviceBreakdown) parsedSummary.serviceBreakdown = {};
-                    if (!parsedSummary.modelBreakdown) parsedSummary.modelBreakdown = {};
-
-                    let tPrompt = 0;
-                    let tComp = 0;
-                    let tTotal = 0;
-                    let tCost = 0;
-                    let tLatency = 0;
-                    const todayPatients = new Set();
-
-                    todayLogs.forEach(l => {
-                        const p = l.prompt_tokens || 0;
-                        const c = l.completion_tokens || 0;
-                        const t = l.total_tokens || (p + c);
-                        const cost = Number(l.estimated_cost_usd) || 0;
-                        const s = l.service_name || 'conversational_bot';
-                        const m = l.model || 'gpt-5.4-mini';
-                        if (l.phone) todayPatients.add(l.phone);
-
-                        tPrompt += p;
-                        tComp += c;
-                        tTotal += t;
-                        tCost += cost;
-                        tLatency += (l.execution_ms || 0);
-
-                        // Service breakdown
-                        if (!parsedSummary.serviceBreakdown[s]) {
-                            parsedSummary.serviceBreakdown[s] = { service: s, calls: 0, totalTokens: 0, costUsd: 0 };
-                        }
-                        parsedSummary.serviceBreakdown[s].calls++;
-                        parsedSummary.serviceBreakdown[s].totalTokens += t;
-                        parsedSummary.serviceBreakdown[s].costUsd += cost;
-
-                        // Model breakdown
-                        if (!parsedSummary.modelBreakdown[m]) {
-                            parsedSummary.modelBreakdown[m] = { model: m, calls: 0, totalTokens: 0, costUsd: 0 };
-                        }
-                        parsedSummary.modelBreakdown[m].calls++;
-                        parsedSummary.modelBreakdown[m].totalTokens += t;
-                        parsedSummary.modelBreakdown[m].costUsd += cost;
-                    });
-
-                    parsedSummary.dailyMap[todayStr] = {
-                        date: todayStr,
-                        prompt: tPrompt,
-                        completion: tComp,
-                        total: tTotal,
-                        costUsd: tCost,
-                        calls: todayLogs.length
-                    };
-
-                    parsedSummary.totalCalls = (parsedSummary.totalCalls || 0) + todayLogs.length;
-                    parsedSummary.totalPrompt = (parsedSummary.totalPrompt || 0) + tPrompt;
-                    parsedSummary.totalCompletion = (parsedSummary.totalCompletion || 0) + tComp;
-                    parsedSummary.totalTokens = (parsedSummary.totalTokens || 0) + tTotal;
-                    parsedSummary.totalCostUsd = (parsedSummary.totalCostUsd || 0) + tCost;
-                    if (parsedSummary.totalCalls > 0) {
-                        parsedSummary.avgLatencyMs = Math.round(((parsedSummary.avgLatencyMs || 2200) * (parsedSummary.totalCalls - todayLogs.length) + tLatency) / parsedSummary.totalCalls);
-                    }
-                    parsedSummary.uniquePatientsCount = Math.max(parsedSummary.uniquePatientsCount || 0, (parsedSummary.uniquePatientsCount || 0) + todayPatients.size);
-                }
-            }
-
-            setSummaryData(parsedSummary);
-
-            // 2. Traer registros recientes para la tabla de auditoría (últimos 100 registros para navegación ágil)
             let auditQuery = supabase
                 .from('contact_center_ai_usage_logs')
                 .select('*')
+                .gte('created_at', filterStart.toISOString())
+                .lte('created_at', filterEnd.toISOString())
                 .order('created_at', { ascending: false })
                 .limit(100);
 
-            if (filterStart) auditQuery = auditQuery.gte('created_at', filterStart.toISOString());
-            if (filterEnd) auditQuery = auditQuery.lte('created_at', filterEnd.toISOString());
+            const [rpcRes, todayRpcRes, auditRes] = await Promise.all([
+                supabase.rpc('get_contact_center_ai_usage_summary', {
+                    p_start: filterStart.toISOString(),
+                    p_end: filterEnd.toISOString()
+                }),
+                includesToday
+                    ? Promise.resolve({ data: null, error: null })
+                    : supabase.rpc('get_contact_center_ai_usage_summary', {
+                        p_start: todayStart.toISOString(),
+                        p_end: todayEnd.toISOString()
+                    }),
+                auditQuery
+            ]);
 
-            const { data: auditData, error: auditErr } = await auditQuery;
-            if (auditErr) throw auditErr;
+            if (rpcRes.error) throw rpcRes.error;
+            if (auditRes.error) throw auditRes.error;
 
-            setLogs(auditData || []);
+            const liveSummary = rpcRes.data || {
+                totalCalls: 0,
+                totalPrompt: 0,
+                totalCompletion: 0,
+                totalTokens: 0,
+                totalCostUsd: 0,
+                avgLatencyMs: 0,
+                uniquePatientsCount: 0,
+                serviceBreakdown: {},
+                modelBreakdown: {},
+                dailyMap: {}
+            };
+
+            const todayEntryLive = includesToday
+                ? (liveSummary.dailyMap?.[todayStr] || { date: todayStr, prompt: 0, completion: 0, total: 0, costUsd: 0, calls: 0 })
+                : (todayRpcRes?.data?.dailyMap?.[todayStr] || {
+                    date: todayStr,
+                    prompt: todayRpcRes?.data?.totalPrompt || 0,
+                    completion: todayRpcRes?.data?.totalCompletion || 0,
+                    total: todayRpcRes?.data?.totalTokens || 0,
+                    costUsd: todayRpcRes?.data?.totalCostUsd || 0,
+                    calls: todayRpcRes?.data?.totalCalls || 0
+                });
+
+            setSummaryData({
+                ...liveSummary,
+                todayEntryLive
+            });
+            setLogs(auditRes.data || []);
         } catch (err) {
             console.error('[ai-cost] Error cargando logs de IA:', err);
             if (addToast) addToast('Error consultando telemetría de tokens de IA', 'error');
@@ -278,12 +225,11 @@ export default function ContactCenterAiCostTab({
         });
     }, []);
 
-    // Métricas del período filtrado
+    // Métricas del período filtrado (100% en vivo vía RPC SQL para TODOS los rangos)
     const stats = useMemo(() => {
-        // Caso A: Usar contador consolidado cuando está disponible para el mes seleccionado
-        if (summaryData && timeRange === 'this_month') {
-            const todayStr = new Date().toISOString().split('T')[0];
-            const todayEntry = summaryData.dailyMap?.[todayStr] || { prompt: 0, completion: 0, total: 0, costUsd: 0, calls: 0 };
+        if (summaryData) {
+            const todayStr = getLocalDateKey(new Date());
+            const todayEntry = summaryData.todayEntryLive || summaryData.dailyMap?.[todayStr] || { prompt: 0, completion: 0, total: 0, costUsd: 0, calls: 0 };
             
             // Curva diaria ordenada cronológicamente
             const dailyTrend = Object.values(summaryData.dailyMap || {})
