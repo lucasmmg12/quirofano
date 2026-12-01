@@ -656,7 +656,7 @@ PATRONES SQL correctos:
      - \`status = 'abierto'\` → **Chats asignados y abiertos actualmente** por una asesora (\`assigned_agent_name\` / \`assigned_agent_id\`).
      - \`status = 'bot'\` → **Chats activos en atención automática por el Bot**.
      - \`status IN ('finalizado', 'finalizada', 'resuelto', 'archivado')\` → Chats cerrados.
-     Ante cualquier pregunta sobre cuántos chats sin asignar, en bot, asignados o cancelaciones hay ahora mismo en el Contact Center, llamá SIEMPRE a \`consultar_metricas_gobernanza(sector: "CONTACT_CENTER")\`.
+     Ante cualquier pregunta sobre cuántos chats sin asignar, en bot, asignados, cancelaciones o **cuántos chats/mensajes/turnos respondió hoy (o en un mes) una asesora** (Daniela Aguilera = \`daguilera\`, Virginia Jacques = \`vjacques\`, Erica/Erika Leal = \`eleal\`, Sofía Olivier = \`solivier\`), llamá SIEMPRE a \`consultar_metricas_gobernanza(sector: "CONTACT_CENTER", periodo: "hoy" | "YYYY-MM")\` y reportá exactamente los valores devueltos (\`actividadHoyPorAsesora\` y \`conversacionesPorAsesora\`). **PROHIBIDO inventar o estimar números.**
 
 ### 💰 REGLAS OFICIALES DEL MÓDULO DE DEUDAS Y COBRANZAS (INCENTIVO DE GISELLE)
 - **USO OBLIGATORIO DE LA TOOL \`consultar_metricas_deudas\`**:
@@ -3026,6 +3026,12 @@ function enumerateMonths(startYm: string, endYm: string): string[] {
     return out;
 }
 
+function getTodayArgentinaISO(): string {
+    const now = new Date();
+    const ar = new Date(now.getTime() - 3 * 60 * 60 * 1000);
+    return ar.toISOString().slice(0, 10);
+}
+
 function resolvePeriodoWindow(periodoArg?: unknown, fechaDesdeArg?: unknown, fechaHastaArg?: unknown) {
     const rawDesde = fechaDesdeArg ? String(fechaDesdeArg).trim().slice(0, 10) : '';
     const rawHasta = fechaHastaArg ? String(fechaHastaArg).trim().slice(0, 10) : '';
@@ -3034,7 +3040,7 @@ function resolvePeriodoWindow(periodoArg?: unknown, fechaDesdeArg?: unknown, fec
         const isFullMonth = rawDesde.endsWith('-01') &&
             Number(rawHasta.slice(8, 10)) === new Date(Number(rawHasta.slice(0, 4)), Number(rawHasta.slice(5, 7)), 0).getDate();
         return {
-            periodoLabel: `${rawDesde} al ${rawHasta}`,
+            periodoLabel: rawDesde === rawHasta ? rawDesde : `${rawDesde} al ${rawHasta}`,
             months,
             startDate: rawDesde,
             endDate: rawHasta,
@@ -3043,6 +3049,39 @@ function resolvePeriodoWindow(periodoArg?: unknown, fechaDesdeArg?: unknown, fec
     }
 
     const raw = String(periodoArg || '').trim().toLowerCase();
+
+    if (raw === 'hoy' || raw === 'today') {
+        const today = getTodayArgentinaISO();
+        return {
+            periodoLabel: `Hoy (${today})`,
+            months: [today.slice(0, 7)],
+            startDate: today,
+            endDate: today,
+            isCustomSubMonth: true
+        };
+    }
+    if (raw === 'ayer' || raw === 'yesterday') {
+        const now = new Date();
+        const arYest = new Date(now.getTime() - 3 * 60 * 60 * 1000 - 24 * 60 * 60 * 1000);
+        const yest = arYest.toISOString().slice(0, 10);
+        return {
+            periodoLabel: `Ayer (${yest})`,
+            months: [yest.slice(0, 7)],
+            startDate: yest,
+            endDate: yest,
+            isCustomSubMonth: true
+        };
+    }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+        return {
+            periodoLabel: raw,
+            months: [raw.slice(0, 7)],
+            startDate: raw,
+            endDate: raw,
+            isCustomSubMonth: true
+        };
+    }
+
     let startYm = getDefaultClosedMonth();
     let endYm = startYm;
 
@@ -3608,7 +3647,17 @@ async function consultarMetricasGobernanza(args: Record<string, unknown>): Promi
             const endIso = `${endDate}T23:59:59-03:00`;
             const incKeys = months.map(m => `cc_incentivo_${m}`);
 
-            const [resDaily, resSess, resAgSess, resInc, resSinAsig, resBot, resAbiertos, resCancel] = await Promise.all([
+            const todayAr = getTodayArgentinaISO();
+            const todayStartIso = `${todayAr}T00:00:00-03:00`;
+            const todayEndIso = `${todayAr}T23:59:59-03:00`;
+            const AGENT_NAMES: Record<string, string> = {
+                daguilera: 'Daniela Aguilera',
+                vjacques: 'Virginia Jacques',
+                eleal: 'Erica Leal',
+                solivier: 'Sofía Olivier'
+            };
+
+            const [resDaily, resSess, resAgSess, resInc, resSinAsig, resBot, resAbiertos, resCancel, resTodayAgSess, resTodayTurnos] = await Promise.all([
                 supabase.from('contact_center_daily_metrics')
                     .select('fecha, total_mensajes, entrantes, salientes, salientes_bot, salientes_agentes, conversaciones_nuevas, conversaciones_cerradas')
                     .gte('fecha', startDate)
@@ -3620,7 +3669,9 @@ async function consultarMetricasGobernanza(args: Record<string, unknown>): Promi
                 supabase.from('contact_center_conversations').select('*', { count: 'exact', head: true }).eq('status', 'sin_asignar'),
                 supabase.from('contact_center_conversations').select('*', { count: 'exact', head: true }).eq('status', 'bot'),
                 supabase.from('contact_center_conversations').select('assigned_agent_id, assigned_agent_name').eq('status', 'abierto').limit(500),
-                supabase.from('contact_center_cancelaciones').select('*', { count: 'exact', head: true }).eq('estado', 'pendiente')
+                supabase.from('contact_center_cancelaciones').select('*', { count: 'exact', head: true }).eq('estado', 'pendiente'),
+                supabase.rpc('get_contact_center_agent_sessions', { p_start: todayStartIso, p_end: todayEndIso, p_gap_hours: 1 }),
+                supabase.from('app_config').select('value').eq('key', `cc_turnos_contact_center_${todayAr}`).maybeSingle()
             ]);
 
             const daily = resDaily.data || [];
@@ -3638,6 +3689,32 @@ async function consultarMetricasGobernanza(args: Record<string, unknown>): Promi
                 abiertosPorAgente[ag] = (abiertosPorAgente[ag] || 0) + 1;
             });
 
+            // Turnos SALUS hoy por agente (si existe snapshot del día)
+            const turnosHoyPorAgente: Record<string, number> = {};
+            if (resTodayTurnos.data?.value) {
+                try {
+                    const parsedT = typeof resTodayTurnos.data.value === 'string'
+                        ? JSON.parse(resTodayTurnos.data.value)
+                        : resTodayTurnos.data.value;
+                    const arr = parsedT?.agentes || parsedT?.operadoras || [];
+                    if (Array.isArray(arr)) {
+                        arr.forEach((a: any) => {
+                            const id = String(a.id || a.agent_id || '').toLowerCase();
+                            if (id) turnosHoyPorAgente[id] = Number(a.turnos || a.total_turnos || a.cantidad || 0);
+                        });
+                    }
+                } catch { /* ignore */ }
+            }
+
+            const actividadHoyPorAsesora = (resTodayAgSess.data || []).map((r: any) => ({
+                agentId: r.agent_id,
+                nombre: AGENT_NAMES[r.agent_id] || r.agent_id,
+                chatsRespondidosHoy: Number(r.sessions_handled || 0),
+                pacientesUnicosHoy: Number(r.unique_patients || 0),
+                mensajesEnviadosHoy: Number(r.messages_sent || 0),
+                turnosSalusHoy: turnosHoyPorAgente[r.agent_id] ?? null
+            }));
+
             const incentivosParsed = (resInc.data || []).map((row: any) => {
                 const v = typeof row.value === 'string' ? JSON.parse(row.value) : row.value;
                 return {
@@ -3650,6 +3727,7 @@ async function consultarMetricasGobernanza(args: Record<string, unknown>): Promi
 
             result.CONTACT_CENTER = {
                 periodo: periodoLabel,
+                fechaHoyArgentina: todayAr,
                 colaEnVivoAhoraMismo: {
                     chatsSinAsignar: resSinAsig.count ?? 0,
                     chatsEnBotActivos: resBot.count ?? 0,
@@ -3657,6 +3735,7 @@ async function consultarMetricasGobernanza(args: Record<string, unknown>): Promi
                     chatsAbiertosPorAsesora: abiertosPorAgente,
                     cancelacionesPendientes: resCancel.count ?? 0
                 },
+                actividadHoyPorAsesora,
                 diasAuditados: daily.length,
                 conversacionesRealesIngresadas: totalConvsReales,
                 pacientesUnicos,
@@ -3665,7 +3744,10 @@ async function consultarMetricasGobernanza(args: Record<string, unknown>): Promi
                 mensajesBot: totBot,
                 mensajesAsesoras: totAgentes,
                 pctBotSobreSalientes: totSalientes > 0 ? `${Math.round((totBot / totSalientes) * 100)}%` : '0%',
-                conversacionesPorAsesora: resAgSess.data || [],
+                conversacionesPorAsesora: (resAgSess.data || []).map((r: any) => ({
+                    ...r,
+                    nombre: AGENT_NAMES[r.agent_id] || r.agent_id
+                })),
                 turnosSalusEIncentivos: incentivosParsed
             };
         }
@@ -4104,6 +4186,7 @@ ${schemaContext}`;
             JSON.stringify({
                 success: true,
                 message: cleanMessage,
+                model: response.model || null,
                 usage: response.usage,
                 interaction_id: interactionId,
                 ...(excelData ? { excel_data: excelData } : {}),
@@ -4125,26 +4208,45 @@ ${schemaContext}`;
 });
 
 async function callOpenAI(messages: unknown[], tools: unknown[]) {
-    const res = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-            'Authorization': `Bearer ${OPENAI_API_KEY}`,
-            'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-            model: 'gpt-4.1',
+    // Cascada flagship OpenAI: prioriza el modelo más avanzado disponible en la cuenta
+    const candidateModels = ['gpt-5.4', 'gpt-5.2', 'gpt-5', 'gpt-4.1'];
+    let lastError = '';
+
+    for (const model of candidateModels) {
+        const isGpt5 = model.startsWith('gpt-5');
+        const payload: Record<string, unknown> = {
+            model,
             messages,
             tools,
             tool_choice: 'auto',
-            temperature: 0.3,
-            max_tokens: 2048,
-        }),
-    });
+            ...(isGpt5
+                ? { max_completion_tokens: 2500 }
+                : { temperature: 0.2, max_tokens: 2500 })
+        };
 
-    if (!res.ok) {
+        const res = await fetch('https://api.openai.com/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${OPENAI_API_KEY}`,
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(payload),
+        });
+
+        if (res.ok) {
+            const json = await res.json();
+            console.log(`[beto] OpenAI model used: ${json.model || model}`);
+            return json;
+        }
+
         const errBody = await res.text();
-        throw new Error(`OpenAI error ${res.status}: ${errBody.slice(0, 200)}`);
+        lastError = `OpenAI (${model}) error ${res.status}: ${errBody.slice(0, 220)}`;
+        console.warn(`[beto] ${lastError}`);
+        // Solo reintentar con fallback si el modelo no existe o no está habilitado (400/404)
+        if (res.status !== 404 && res.status !== 400) {
+            throw new Error(lastError);
+        }
     }
 
-    return await res.json();
+    throw new Error(lastError || 'No se pudo conectar con ningún modelo de OpenAI');
 }
