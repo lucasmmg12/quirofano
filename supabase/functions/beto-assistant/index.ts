@@ -610,11 +610,21 @@ const SYSTEM_PROMPT_BASE = `Eres **Beto**, el asistente virtual de inteligencia 
 13. **🔍 Auditoría de Historias Clínicas** — Auditoría de planillas de evolución médica y alta de SALUS (análisis temporal en memoria).
 14. **📚 Manual de Procedimientos** — Instructivos institucionales normativos con formato oficial del SGC / ITAES elaborado por Lucas Marinero.
 15. **⚙️ Configuración y Gobernanza** — Gestión de usuarios, roles, líneas de WhatsApp y parámetros del sistema.
-16. **📈 Gobernanza de Indicadores (Telar)** — Centro neurálgico de BI institucional y auditoría clínica en tiempo real:
-   - **Sectores Activos:**
-     - **🏥 Cuidados Críticos (UCI):** Dotación oficial de 16 camas (8 UTI + 8 UTIM). Cuenta con Diagrama de Gantt longitudinal de ocupación, Censo de Camas en tiempo real, auditoría de mortalidad (<48hs vs >48hs) y el **Dossier Clínico 360 del Paciente** (acceso directo haciendo clic en cualquier barra del Gantt o cama del censo, integrando Ficha, Movimientos físicos de camas, Diagnósticos/Anamnesis de SALUS, Laboratorio/Imágenes VLISE y el Panel de Kinesiología y ARM). **Modo 100% Lectura (auditoría pura, sin carga de datos)**.
-     - **🚑 Guardia y Emergencias (Guardia Clínica):** Los 9 indicadores normativos de calidad de SALUS (conversión a cirugía, tiempos de espera, triage N1/N2/N3, reconsultas 72h, reinternaciones 72h, intensidad TAC/Rx, destinos post-guardia, estada clínica y adherencia a epicrisis) con modal de **Línea de Tiempo de Conversiones Quirúrgicas (ventana forense de 48 hs)**. Excluye estrictamente toda la patología gineco-obstétrica (Maternidad es un servicio independiente).
-   - En este módulo, recibís el contexto visual exacto de lo que el usuario está viendo (\`moduleContext\`).
+16. **📈 Gobernanza de Datos e Indicadores (Telar Institucional — 12 Módulos Activos en Producción)** — Centro neurálgico de BI institucional, auditoría clínica y control de gestión del Sanatorio Argentino (Innovación y Transformación Digital):
+    - **Los 12 Tableros y Módulos Activos (SIEMPRE consultar sus cifras en vivo con \`consultar_metricas_gobernanza\`):**
+      1. **🏥 UCI — Cuidados Críticos (\`sector: "UCI"\`):** 16 camas reales (8 UTI Boxes 1..8 + 8 Terapia Intermedia Hab. 222..229), Gantt de ocupación, Censo en tiempo real, Dossier Clínico 360, Auditoría de Mortalidad (<48hs vs >48hs) y Kinesiología ARM/Movilización Temprana/Weaning (Protocolos SALUS 580–585).
+      2. **🚑 Guardia Clínica e Internado (\`sector: "GUARDIA"\`):** 9 indicadores normativos SALUS (conversión Qx 48h, espera <30m, triage N1/N2/N3, reconsultas 72h, reinternaciones 72h, intensidad TAC/Rx, destinos post-guardia, estada clínica y epicrisis) + Seguimiento en Internado + Traumatología + Interconsultas. Excluye estrictamente Maternidad/GGO.
+      3. **🤰 Guardia Gineco-Obstétrica — GGO (\`sector: "GUARDIA_GGO"\`):** Demanda de Ginecología vs Obstetricia, niveles N1/N2/N3, tiempos puerta-médico (mediana/promedio/p90), derivaciones a Ecografía de Guardia, pases a internación, embudo de conversión quirúrgica de urgencia (4 tramos puerta→Qx) y reconsultas 72h (\`gob_ggo_resumen_mensual\`).
+      4. **🔪 Quirófano Central & Hospital de Día (\`sector: "QUIROFANO"\`):** 7 salas (Qx 1–4 Centrales, Qx 5–6 HdD, Sala de Partos), 10 bloques quirúrgicos con regla de liberación a 7 días si ocupación <45%, serie mensual SALUS de asistencia y Catálogo Oficial de 13 Causales de Suspensión.
+      5. **🩻 Diagnóstico por Imágenes — DxI (\`sector: "DXI"\`):** 6 modalidades oficiales (\`ECOGRAFIA\` solo informadas, \`RADIOLOGIA\`, \`MAMOGRAFIA\`, \`TOMOGRAFIA\` sin contrastes, \`DENSITOMETRIA\` y \`ECOCARDIO\`), desglose por financiador (Obra Social vs Particular), ámbito, centro, ecografías sin informar, **Estudios DxI de Guardia** (\`gob_dxi_guardia_estudios\`) y **Objetivos Oficiales Mensuales DxI 2026–2027** (cumplimiento vs meta por modalidad).
+      6. **🛏️ Internación Integral (\`sector: "INTERNACION"\`):** Matriz integral de Neonatología, Pediatría (Piso y UTIP), Internado Adultos, Terapia Adultos y Hospital de Día (\`gob_internacion_admisiones\`, \`gob_internacion_camas_config\`, \`gob_internacion_inquilinos\`).
+      7. **💉 Hospital de Día — HdD (\`sector: "HOSPITAL_DE_DIA"\`):** Actividad ambulatoria, infusiones de hierro, procedimientos, asistencia/ausentismo con motivo, sedes y médicos (\`hospital_de_dia_actividad\`).
+      8. **📦 Compras, Consumo y Stock — CCS (\`sector: "COMPRAS_STOCK"\`):** Compras, consumos y traspasos por almacén (\`gob_ccs_mensual_agg\`), stock actual valorizado, alertas críticas y vencimientos (\`gob_ccs_stock_actual\`), pedidos internos (\`gob_ccs_pedidos_internos\`) y derivaciones por sector (\`gob_ccs_sectores_derivaciones_mensual\`).
+      9. **🩺 Chequeo Preventivo (\`sector: "CHEQUEO"\`):** Agendados, presentes, ausentes, tasa de asistencia, tasa de retorno de informes, demora de entrega y sedes (\`gob_chequeo_mensual\`).
+      10. **🦠 Vigilancia Epidemiológica (\`sector: "EPIDEMIOLOGIA"\`):** Planilla C2 SNVS 2.0 (Dr. Romano: Bronquiolitis <24m exactos, ETI, Neumonía, Diarreas, Varicela, ETS) y trazabilidad de 5 años de cirugías de Neurocirugía.
+      11. **📋 Reuniones de Servicio & Objetivos 2027 (\`sector: "REUNIONES"\`):** Informes mensuales por servicio, plan de acción (checklist), compromisos acordados, necesidades a dirección y seguimiento de Objetivos 2027 (\`gob_reuniones_informes\`, \`gob_reuniones_objetivos\`).
+      12. **📝 Agente Epicrisis (\`sector: "EPICRISIS"\`):** Dossiers clínicos de pacientes internados/larga estadía y casos emblemáticos para auditoría y redacción asistida de epicrisis (\`epicrisis_agente_cache\`).
+    - **Hoja de Ruta Institucional:** Escalamiento sobre los 29 sectores del Sanatorio (equipo: Pamela en relevamiento TyS, Matías en ingeniería SQL SALUS, Lucas Marinero en arquitectura, dashboards Telar y Beto IA).
 
 ## CÓMO BUSCAR DATOS
 - Usá la tool \`query_database\` para CUALQUIER consulta de datos. Generá SQL SELECT válido.
@@ -1433,19 +1443,20 @@ const TOOLS = [
             9. "CHEQUEO": Chequeo Preventivo (gob_chequeo_mensual: agendados, presentes, ausentes, tasa asistencia, retorno e informes por sede).
             10. "EPIDEMIOLOGIA": Vigilancia Epidemiológica Planilla C2 SNVS 2.0 (Bronquiolitis <24m, ETI, Neumonía, Diarreas, Varicela, ETS) y Neurocirugía.
             11. "REUNIONES": Reuniones de Servicio, planes de acción y Objetivos 2027 (gob_reuniones_informes y gob_reuniones_objetivos).
-            12. "CONTACT_CENTER": Contact Center WhatsApp (mensajes totales, Bot vs Asesoras, conversaciones reales ingresadas, distribución por asesora, turnos SALUS e incentivos mensuales).
-            13. "PROYECTOS" o "TODOS": Resumen integral de gobernanza y estado de los 29 sectores institucionales.
-            USAR SIEMPRE que el usuario pregunte cualquier cifra de estos módulos para cualquier mes, rango de fechas o año.`,
+            12. "EPICRISIS": Agente Epicrisis (epicrisis_agente_cache: total pacientes en seguimiento, casos emblemáticos de larga estadía y dossiers clínicos).
+            13. "CONTACT_CENTER": Contact Center WhatsApp (cola en vivo: sin asignar, bot, abiertos por asesora, cancelaciones; actividad de hoy por asesora; mensajes, conversaciones reales, turnos SALUS e incentivos).
+            14. "PROYECTOS" o "TODOS": Resumen integral de gobernanza y estado de los 29 sectores institucionales.
+            USAR SIEMPRE que el usuario pregunte cualquier cifra de estos módulos para cualquier día ("hoy", "ayer", "YYYY-MM-DD"), mes ("YYYY-MM"), rango de fechas o año.`,
             parameters: {
                 type: 'object',
                 properties: {
                     sector: {
                         type: 'string',
-                        description: 'Sector a consultar: "DXI", "UCI", "GUARDIA", "GUARDIA_GGO", "QUIROFANO", "INTERNACION", "HOSPITAL_DE_DIA", "COMPRAS_STOCK", "CHEQUEO", "EPIDEMIOLOGIA", "REUNIONES", "CONTACT_CENTER", "PROYECTOS" o "TODOS".'
+                        description: 'Sector a consultar: "DXI", "UCI", "GUARDIA", "GUARDIA_GGO", "QUIROFANO", "INTERNACION", "HOSPITAL_DE_DIA", "COMPRAS_STOCK", "CHEQUEO", "EPIDEMIOLOGIA", "REUNIONES", "EPICRISIS", "CONTACT_CENTER", "PROYECTOS" o "TODOS".'
                     },
                     periodo: {
                         type: 'string',
-                        description: 'Período a consultar: mes específico "YYYY-MM" (ej. "2026-11", "2026-10", "2025-09"), año completo "2026-ANUAL" o "2025-ANUAL", rango de meses "2026-01..2026-11", "este_mes", "mes_anterior" (por defecto: último mes cerrado) o "ultimos_12_meses".'
+                        description: 'Período a consultar: "hoy", "ayer", "YYYY-MM-DD", mes "YYYY-MM" (ej. "2026-11", "2026-10"), año "2026-ANUAL", rango "2026-01..2026-11", "este_mes", "mes_anterior" (por defecto: último mes cerrado) o "ultimos_12_meses".'
                     },
                     fecha_desde: {
                         type: 'string',
@@ -2896,28 +2907,25 @@ Módulo de auditoría para verificar la calidad de las planillas Excel de histor
 - **Filtros de Acceso Rápido**: Tarjetas Bento interactivas en la parte superior permiten filtrar instantáneamente la tabla para auditar casos específicos (ej. haciendo clic en la tarjeta "Sin Fecha de Alta").
 - **Reportes y Exportación**: Genera reportes en PDF clínico para auditoría y exporta planillas Excel limpias con las columnas de auditoría agregadas al inicio.`,
 
-        gobernanza: `## 📈 Gobernanza de Datos e Indicadores (Telar Institucional — 5 Servicios Activos y 29 Sectores)
-Centro neurálgico de Business Intelligence, auditoría clínica y control de gestión del Sanatorio Argentino en tiempo real.
+        gobernanza: `## 📈 Gobernanza de Datos e Indicadores (Telar Institucional — 12 Módulos Activos en Producción)
+Centro neurálgico de Business Intelligence, auditoría clínica y control de gestión del Sanatorio Argentino en tiempo real (Innovación y Transformación Digital).
 
-**Hoja de Ruta Institucional (29 Sectores):**
-- **5 Servicios Troncales 100% Activos en Producción** (52 indicadores SQL auditados en SALUS) + **24 sectores en relevamiento**.
-- **Equipo Operativo:** **Pamela** (Jefa de TyS — relevamiento y entrevistas), **Matías** (Analista de Datos — ingeniería SQL SALUS y reglas de negocio) y **Lucas** (Desarrollador Frontend — dashboards Telar y exportadores PDF/Excel).
-- **Rendición ANR Gobierno de San Juan:** Presupuesto total rendido de **$ 25.565.000,00 ARS** ($ 18.000.000 ANR Agencia + $ 7.565.000 Contraparte Sanatorio Argentino).
-
-**Los 5 Servicios Activos en el Telar:**
-1. **🏥 Unidad de Cuidados Críticos (UCI):** Dotación oficial de **16 camas reales** (8 UTI Boxes 1..8 + 8 Terapia Intermedia Hab. 222..229). En Octubre 2026: **408 días-cama ocupados (82,3%)**, 78 pacientes, estancia media 5,2d y 3 defunciones (3,8%). En Septiembre 2026: **438 días-cama (91,3%)**, 94 pacientes, estancia 4,7d y 7 defunciones (7,4%).
-2. **🚑 Guardia Clínica y Seguimiento en Internado:** Acumulado 2026: **14.561 consultas**. Octubre 2026: **1.744 consultas**, espera 31,47m, permanencia 45,83m, **34 cirugías de urgencia real depuradas** (de 46 pases), **239 admisiones clínicas** (154 Piso, 54 Qx, 31 UCI). Septiembre 2026: **1.831 consultas** (1.044 en meta <=30m [57,0%]), **31 urgencias quirúrgicas reales**. Seguimiento en Internado 2026: **1.862 admisiones clínicas** (78,5% adherencia HC), **302 internaciones de Traumatología** y **3.233 interconsultas**.
-3. **🔪 Quirófano Central (Qx 1-4 y Partos) y Hospital de Día (Qx 5-6 HdD):** 7 salas operativas y 10 bloques quirúrgicos auditados. Serie SALUS Octubre 2026: **1.029 turnos** (**820 realizadas efectivas** y **163 suspendidas** [113 >24h + 50 en el día]). Padrón nominal Octubre 2026: **629 programadas**, **560 realizadas**, **69 suspendidas brutas (10,97%)**, **15 por Motivo 2 Obra Social**.
-4. **🔬 Diagnóstico por Imágenes (DxI):** 5 modalidades oficiales con exclusión forense de contrastes en TC. Octubre 2026: **9.382 estudios efectivamente realizados** sobre 12.044 turnos (77,9% efectividad): **6.543 Ecografías (69,7%)**, **1.497 Radiologías (16,0%)**, **687 Mamografías (7,3%)**, **470 Tomografías sin contraste (5,0%)** y **185 Densitometrías (2,0%)**; **7.489 informados (79,8%)**. Septiembre 2026: **10.237 estudios realizados**.
-5. **🦠 Vigilancia Epidemiológica (Planilla C2 SNVS 2.0 y Neurocirugía — Dr. Romano):** **2.920 notificaciones** en 12 meses (Nov 2025 - Oct 2026) en las 6 familias ministeriales (Bronquiolitis <24 meses exactos, ETI, Neumonía, Diarreas, Varicela y ETS). Pico invernal Junio 2026: **483 casos**; Septiembre 2026: **212 casos**; Octubre 2026: **156 casos** (49 ETI, 48 Diarreas, 23 Neumonías, 17 ETS, 14 Bronquiolitis <2a, 5 Varicela) + trazabilidad de 5 años de cirugías (CX) de Neurocirugía.`,
+**Módulos Activos en Producción (consultables en vivo con paridad 1:1):**
+1. **🏥 UCI (Cuidados Críticos):** 16 camas reales (8 UTI Boxes 1..8 + 8 Terapia Intermedia Hab. 222..229), Gantt, Censo en vivo, Dossier Clínico 360, Mortalidad (<48hs vs >48hs) y Kinesiología ARM/MT/Weaning (Protocolos 580–585).
+2. **🚑 Guardia Clínica e Internado:** 9 indicadores SALUS + Seguimiento en Internado + Traumatología + Interconsultas (excluye Maternidad/GGO).
+3. **🤰 Guardia Gineco-Obstétrica (GGO):** Ginecología vs Obstetricia, N1/N2/N3, tiempos puerta-médico, derivaciones a Ecografía de Guardia, pases a internación, embudo de conversión quirúrgica en 4 tramos y reconsultas 72h.
+4. **🔪 Quirófano Central & Hospital de Día:** 7 salas, 10 bloques quirúrgicos (liberación 7d si ocupación <45%), asistencia mensual SALUS y Catálogo Oficial de 13 Causales de Suspensión.
+5. **🩻 Diagnóstico por Imágenes (DxI):** 6 modalidades oficiales (Ecografía solo informadas, Radiología, Mamografía, Tomografía sin contrastes, Densitometría y Ecocardio), desglose por financiador/centro/ámbito, Estudios DxI de Guardia y Objetivos Oficiales DxI 2026–2027.
+6. **🛏️ Internación Integral:** Neonatología, Pediatría (Piso y UTIP), Internado Adultos, Terapia Adultos y Hospital de Día.
+7. **💉 Hospital de Día (HdD):** Infusiones de hierro, procedimientos ambulatorios, asistencia/ausentismo y sedes.
+8. **📦 Compras, Consumo y Stock (CCS):** Compras, consumos y traspasos por almacén, stock valorizado, alertas críticas, vencimientos y pedidos internos.
+9. **🩺 Chequeo Preventivo:** Agendados, presentes, ausentes, tasa de asistencia, retorno de informes y demora de entrega por sede.
+10. **🦠 Vigilancia Epidemiológica (Dr. Romano):** Planilla C2 SNVS 2.0 (Bronquiolitis <24m, ETI, Neumonía, Diarreas, Varicela, ETS) y Neurocirugía.
+11. **📋 Reuniones de Servicio & Objetivos 2027:** Minutas mensuales, plan de acción (checklist), compromisos y seguimiento de objetivos estratégicos.
+12. **📝 Agente Epicrisis:** Dossiers clínicos de pacientes internados/larga estadía para auditoría y redacción de epicrisis.`,
 
         gobernanza_indicadores: `## 📈 Gobernanza de Indicadores (Dashboard Telar)
-Visualización interactiva y análisis forense de los 5 servicios activos:
-- **UCI (16 camas = 8 UTI + 8 Intermedia):** Oct 2026: 408 días-cama (82,3%), 78 pacientes, ALOS 5,2d, 3 defunciones (3,8%). Sep 2026: 438 días-cama (91,3%), 94 pacientes, 7 defunciones (7,4%).
-- **Guardia Clínica e Internado:** Oct 2026: 1.744 consultas (espera 31,47m, 34 cirugías de urgencia real, 239 admisiones). Sep 2026: 1.831 consultas (57,0% en meta <=30m, 31 cirugías de urgencia real). Internado 2026: 1.862 admisiones clínicas, 302 Traumatología y 3.233 interconsultas.
-- **Quirófano Central y HdD (7 salas):** Oct 2026 SALUS: 1.029 turnos (820 realizadas, 163 suspendidas); padrón nominal: 629 programadas, 560 realizadas, 69 suspendidas (10,97%).
-- **Diagnóstico por Imágenes (DxI):** Oct 2026: 9.382 estudios efectivos (6.543 ECO, 1.497 RX, 687 Mamo, 470 TC sin contraste, 185 DMO; 7.489 informados). Sep 2026: 10.237 estudios realizados.
-- **Vigilancia Epidemiológica (Planilla C2 — Dr. Romano):** 2.920 notificaciones (12m); Pico Junio 2026: 483 casos; Sep 2026: 212 casos; Oct 2026: 156 casos (49 ETI, 48 Diarreas, 23 Neumonía, 17 ETS, 14 Bronquiolitis <24m, 5 Varicela) + Neurocirugía.`,
+Tablero interactivo con 12 módulos en producción (UCI, Guardia Clínica, Guardia GGO, Quirófano, Diagnóstico por Imágenes + Objetivos 2027, Internación Integral, Hospital de Día, Compras/Consumo/Stock, Chequeo Preventivo, Epidemiología C2, Reuniones de Servicio y Agente Epicrisis). Todas las cifras se consultan en tiempo real desde Supabase con paridad 1:1.`,
 
         uci: `## 🏥 Cuidados Críticos (UCI) en Gobernanza
 Panel integral de auditoría y monitoreo de pacientes críticos en Terapia Intensiva y Terapia Intermedia.
@@ -2997,6 +3005,39 @@ const SERIE_EPIDEMIOLOGICA_OFICIAL = [
     { periodo: '2026-09', label: 'Sep 2026', bronquiolitis: 22, eti: 78, neumonia: 34, diarreas: 44, varicela: 7, ets: 27, total: 212 },
     { periodo: '2026-10', label: 'Oct 2026', bronquiolitis: 14, eti: 49, neumonia: 23, diarreas: 48, varicela: 5, ets: 17, total: 156 }
 ];
+
+const DXI_OBJETIVOS_OFICIALES: Record<string, Record<string, number>> = {
+    ECOGRAFIA: {
+        '2025-11': 6030, '2025-12': 6030, '2026-01': 6030, '2026-02': 6030, '2026-03': 6030, '2026-04': 6030,
+        '2026-05': 6030, '2026-06': 6030, '2026-07': 6030, '2026-08': 6030, '2026-09': 6030, '2026-10': 6030,
+        '2026-11': 6630, '2026-12': 6630, '2027-01': 6560, '2027-02': 6830, '2027-03': 6840, '2027-04': 6940,
+        '2027-05': 6950, '2027-06': 7050, '2027-07': 7050, '2027-08': 7050, '2027-09': 7050, '2027-10': 7050
+    },
+    MAMOGRAFIA: {
+        '2025-11': 900, '2025-12': 900, '2026-01': 900, '2026-02': 900, '2026-03': 900, '2026-04': 900,
+        '2026-05': 900, '2026-06': 900, '2026-07': 900, '2026-08': 900, '2026-09': 900, '2026-10': 900,
+        '2026-11': 960, '2026-12': 1000, '2027-01': 1000, '2027-02': 1080, '2027-03': 1140, '2027-04': 1180,
+        '2027-05': 1200, '2027-06': 1240, '2027-07': 1240, '2027-08': 1240, '2027-09': 1260, '2027-10': 1260
+    },
+    TOMOGRAFIA: {
+        '2025-11': 450, '2025-12': 450, '2026-01': 450, '2026-02': 450, '2026-03': 450, '2026-04': 450,
+        '2026-05': 450, '2026-06': 450, '2026-07': 450, '2026-08': 450, '2026-09': 450, '2026-10': 450,
+        '2026-11': 430, '2026-12': 439, '2027-01': 447, '2027-02': 456, '2027-03': 465, '2027-04': 475,
+        '2027-05': 185, '2027-06': 493, '2027-07': 504, '2027-08': 514, '2027-09': 524, '2027-10': 534
+    },
+    DENSITOMETRIA: {
+        '2025-11': 180, '2025-12': 180, '2026-01': 180, '2026-02': 180, '2026-03': 180, '2026-04': 180,
+        '2026-05': 180, '2026-06': 180, '2026-07': 180, '2026-08': 180, '2026-09': 180, '2026-10': 180,
+        '2026-11': 180, '2026-12': 180, '2027-01': 180, '2027-02': 190, '2027-03': 210, '2027-04': 210,
+        '2027-05': 210, '2027-06': 210, '2027-07': 210, '2027-08': 210, '2027-09': 210, '2027-10': 210
+    },
+    RADIOLOGIA: {
+        '2025-11': 1400, '2025-12': 1400, '2026-01': 1400, '2026-02': 1400, '2026-03': 1400, '2026-04': 1400,
+        '2026-05': 1400, '2026-06': 1400, '2026-07': 1400, '2026-08': 1400, '2026-09': 1400, '2026-10': 1400,
+        '2026-11': 1400, '2026-12': 1400, '2027-01': 1500, '2027-02': 1500, '2027-03': 1550, '2027-04': 1550,
+        '2027-05': 1550, '2027-06': 1550, '2027-07': 1600, '2027-08': 1600, '2027-09': 1600, '2027-10': 1600
+    }
+};
 
 function getDefaultClosedMonth(): string {
     const now = new Date();
@@ -3219,6 +3260,24 @@ async function consultarMetricasGobernanza(args: Record<string, unknown>): Promi
                     guardiaDxPorMod[mod] = (guardiaDxPorMod[mod] || 0) + 1;
                 });
 
+                // Objetivos oficiales DxI (Objetivos DXI 2027.xlsx) para el período consultado
+                const objetivosVsReal: Record<string, any> = {};
+                Object.entries(DXI_OBJETIVOS_OFICIALES).forEach(([modKey, table]) => {
+                    let metaSum = 0;
+                    months.forEach(mKey => {
+                        if (table[mKey] != null) metaSum += table[mKey];
+                    });
+                    if (metaSum > 0) {
+                        const realVal = modCounts[modKey] || 0;
+                        objetivosVsReal[modKey] = {
+                            metaPeriodo: metaSum,
+                            realizado: realVal,
+                            cumplimientoPct: `${((realVal / metaSum) * 100).toFixed(1)}%`,
+                            diferencia: realVal - metaSum
+                        };
+                    }
+                });
+
                 result.DXI = {
                     periodo: periodoLabel,
                     schemaVersion: dxiCache?.schemaVersion || 'dxi_v3',
@@ -3234,6 +3293,14 @@ async function consultarMetricasGobernanza(args: Record<string, unknown>): Promi
                     pendientesInforme,
                     ecografiasSinInformarExcluidas: ecoSinInfTotal,
                     desglosePorModalidad: modCounts,
+                    objetivosOficialesVsRealizado: objetivosVsReal,
+                    metasMensuales2027Referencia: {
+                        ECOGRAFIA: '6.560 (Ene 27) a 7.050/mes (Jun–Oct 27)',
+                        MAMOGRAFIA: '1.000 (Ene 27) a 1.260/mes (Sep–Oct 27)',
+                        RADIOLOGIA: '1.500 (Ene 27) a 1.600/mes (Jul–Oct 27)',
+                        TOMOGRAFIA: '447 (Ene 27) a 534/mes (Oct 27)',
+                        DENSITOMETRIA: '180 (Ene 27) a 210/mes (Mar–Oct 27)'
+                    },
                     desglosePorFinanciador: finCounts,
                     desglosePorCentro: centroCounts,
                     desglosePorAmbito: ambitoCounts,
@@ -3639,6 +3706,40 @@ async function consultarMetricasGobernanza(args: Record<string, unknown>): Promi
                 informesRecientes: resInf.data || [],
                 objetivosEstrategicos: resObj.data || []
             };
+        }
+
+        // 11B. AGENTE EPICRISIS (DOSSIERS CLÍNICOS DE LARGA ESTADÍA / AUDITORÍA EPICRISIS)
+        if (sector === 'TODOS' || sector === 'EPICRISIS') {
+            const { data: epiRow } = await supabase
+                .from('app_config')
+                .select('value, updated_at')
+                .eq('key', 'epicrisis_agente_cache')
+                .maybeSingle();
+
+            if (epiRow?.value) {
+                const parsed = typeof epiRow.value === 'string' ? JSON.parse(epiRow.value) : epiRow.value;
+                const dossiers = Array.isArray(parsed?.dossiers) ? parsed.dossiers : [];
+                result.AGENTE_EPICRISIS = {
+                    ultimaActualizacion: parsed?.ultima_actualizacion || epiRow.updated_at,
+                    totalPacientesAuditados: parsed?.total_pacientes ?? dossiers.length,
+                    casosEmblematicos: dossiers
+                        .filter((d: any) => d.es_caso_emblematico)
+                        .slice(0, 10)
+                        .map((d: any) => ({
+                            nhc: d.nhc,
+                            dni: d.dni,
+                            paciente: d.paciente,
+                            obraSocial: d.obra_social,
+                            etiqueta: d.etiqueta_caso
+                        })),
+                    muestraPacientes: dossiers.slice(0, 15).map((d: any) => ({
+                        nhc: d.nhc,
+                        paciente: d.paciente,
+                        obraSocial: d.obra_social,
+                        emblematico: Boolean(d.es_caso_emblematico)
+                    }))
+                };
+            }
         }
 
         // 12. CONTACT CENTER WHATSAPP & INCENTIVOS + COLA EN VIVO
