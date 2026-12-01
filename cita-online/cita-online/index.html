@@ -7,7 +7,19 @@
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
   <title>Turnos Online — Sanatorio Argentino</title>
-  <base href="/citanueva/"> 
+  <base href="/citaonline/">
+  <script>
+    // Normaliza rutas /citaonline/home/<token> sin idioma (/es) antes de que arranque Angular
+    (function () {
+      try {
+        var p = window.location.pathname || '';
+        if (/^\/citaonline\/home\/[^/]+\/?$/i.test(p)) {
+          var clean = p.replace(/\/+$/, '') + '/es';
+          window.history.replaceState(null, '', clean + window.location.search + window.location.hash);
+        }
+      } catch (e) {}
+    })();
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" type="image/png" href="https://www.sanatorioargentino.com.ar/favicon-32x32.png">
   <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css" integrity="sha384-JcKb8q3iqJ61gNV9KGb8thSsNjpSL0n8PARn9HuZOnIxN0hoP+VmmDGMN5t9UJ0Z" crossorigin="anonymous">
@@ -17,8 +29,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.b59fd8d026d5cdd66283.css">
-  <link rel="stylesheet" href="assets/forms.css">
+  <link rel="stylesheet" href="styles.b59fd8d026d5cdd66283.css?v=20261201">
+  <link rel="stylesheet" href="assets/forms.css?v=20261201">
 </head>
 <body>
   <!-- HEADER OFICIAL SANATORIO ARGENTINO -->
@@ -93,9 +105,9 @@
     </div>
   </footer>
 
-  <script type="text/javascript" src="assets/whatsapp-reserva-hook.js"></script>
-  <script type="text/javascript" src="runtime.d11f9c0e0e5eeff592b3.js"></script>
-  <script type="text/javascript" src="polyfills.dd4230487e713a2e4354.js"></script>
-  <script type="text/javascript" src="main.04171f247fc6f66a78eb.js"></script>
+  <script type="text/javascript" src="assets/whatsapp-reserva-hook.js?v=20261201"></script>
+  <script type="text/javascript" src="runtime.d11f9c0e0e5eeff592b3.js?v=20261201"></script>
+  <script type="text/javascript" src="polyfills.dd4230487e713a2e4354.js?v=20261201"></script>
+  <script type="text/javascript" src="main.04171f247fc6f66a78eb.js?v=20261201"></script>
 </body>
 </html>
