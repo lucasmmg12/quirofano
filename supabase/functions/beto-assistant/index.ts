@@ -651,6 +651,12 @@ PATRONES SQL correctos:
   4. **NUNCA** inventes cifras, nunca uses valores históricos de memoria ni sumes tablas crudas distintas a las que usa el dashboard oficial (por ejemplo, para **Ecografías / DxI** SIEMPRE usar \`consultar_metricas_gobernanza(sector: "DXI", periodo: ...)\` que lee \`dxi_analytics_cache.agendas\` con el mismo criterio oficial del Dashboard de Gobernanza DxI, **NUNCA** \`calidad_peticiones_pruebas\` que solo contiene peticiones de internación/guardia).
   5. En **UCI**, la dotación es siempre **16 camas exactas** (8 UTI Boxes 1..8 + 8 Terapia Intermedia Hab. 222..229).
   6. En **Guardia Clínica**, nunca se mezclan consultas gineco-obstétricas (esas corresponden a \`GUARDIA_GGO\`).
+  7. En **Contact Center (\`contact_center_conversations\`)**: los estados reales de la bandeja en vivo son:
+     - \`status = 'sin_asignar'\` → **Chats en cola general SIN ASIGNAR** (NUNCA busques \`status = 'abierto' AND assigned_agent_id IS NULL\`, eso da 0).
+     - \`status = 'abierto'\` → **Chats asignados y abiertos actualmente** por una asesora (\`assigned_agent_name\` / \`assigned_agent_id\`).
+     - \`status = 'bot'\` → **Chats activos en atención automática por el Bot**.
+     - \`status IN ('finalizado', 'finalizada', 'resuelto', 'archivado')\` → Chats cerrados.
+     Ante cualquier pregunta sobre cuántos chats sin asignar, en bot, asignados o cancelaciones hay ahora mismo en el Contact Center, llamá SIEMPRE a \`consultar_metricas_gobernanza(sector: "CONTACT_CENTER")\`.
 
 ### 💰 REGLAS OFICIALES DEL MÓDULO DE DEUDAS Y COBRANZAS (INCENTIVO DE GISELLE)
 - **USO OBLIGATORIO DE LA TOOL \`consultar_metricas_deudas\`**:
@@ -3596,13 +3602,13 @@ async function consultarMetricasGobernanza(args: Record<string, unknown>): Promi
             };
         }
 
-        // 12. CONTACT CENTER WHATSAPP & INCENTIVOS
+        // 12. CONTACT CENTER WHATSAPP & INCENTIVOS + COLA EN VIVO
         if (sector === 'TODOS' || sector === 'CONTACT_CENTER') {
             const startIso = `${startDate}T00:00:00-03:00`;
             const endIso = `${endDate}T23:59:59-03:00`;
             const incKeys = months.map(m => `cc_incentivo_${m}`);
 
-            const [resDaily, resSess, resAgSess, resInc] = await Promise.all([
+            const [resDaily, resSess, resAgSess, resInc, resSinAsig, resBot, resAbiertos, resCancel] = await Promise.all([
                 supabase.from('contact_center_daily_metrics')
                     .select('fecha, total_mensajes, entrantes, salientes, salientes_bot, salientes_agentes, conversaciones_nuevas, conversaciones_cerradas')
                     .gte('fecha', startDate)
@@ -3610,7 +3616,11 @@ async function consultarMetricasGobernanza(args: Record<string, unknown>): Promi
                     .order('fecha', { ascending: true }),
                 supabase.rpc('get_contact_center_session_counts', { p_start: startIso, p_end: endIso, p_gap_hours: 1 }),
                 supabase.rpc('get_contact_center_agent_sessions', { p_start: startIso, p_end: endIso, p_gap_hours: 1 }),
-                supabase.from('app_config').select('key, value').in('key', incKeys)
+                supabase.from('app_config').select('key, value').in('key', incKeys),
+                supabase.from('contact_center_conversations').select('id', { count: 'exact', head: true }).eq('status', 'sin_asignar'),
+                supabase.from('contact_center_conversations').select('id', { count: 'exact', head: true }).eq('status', 'bot'),
+                supabase.from('contact_center_conversations').select('assigned_agent_id, assigned_agent_name').eq('status', 'abierto').limit(500),
+                supabase.from('contact_center_cancelaciones').select('id', { count: 'exact', head: true }).eq('estado', 'pendiente')
             ]);
 
             const daily = resDaily.data || [];
@@ -3621,6 +3631,12 @@ async function consultarMetricasGobernanza(args: Record<string, unknown>): Promi
             const sessRow = Array.isArray(resSess.data) ? resSess.data[0] : resSess.data;
             const totalConvsReales = Number(sessRow?.total_sessions || 0);
             const pacientesUnicos = Number(sessRow?.unique_patients || 0);
+
+            const abiertosPorAgente: Record<string, number> = {};
+            (resAbiertos.data || []).forEach((c: any) => {
+                const ag = c.assigned_agent_name || c.assigned_agent_id || 'Sin nombre';
+                abiertosPorAgente[ag] = (abiertosPorAgente[ag] || 0) + 1;
+            });
 
             const incentivosParsed = (resInc.data || []).map((row: any) => {
                 const v = typeof row.value === 'string' ? JSON.parse(row.value) : row.value;
@@ -3634,6 +3650,13 @@ async function consultarMetricasGobernanza(args: Record<string, unknown>): Promi
 
             result.CONTACT_CENTER = {
                 periodo: periodoLabel,
+                colaEnVivoAhoraMismo: {
+                    chatsSinAsignar: resSinAsig.count ?? 0,
+                    chatsEnBotActivos: resBot.count ?? 0,
+                    chatsAsignadosAbiertos: (resAbiertos.data || []).length,
+                    chatsAbiertosPorAsesora: abiertosPorAgente,
+                    cancelacionesPendientes: resCancel.count ?? 0
+                },
                 diasAuditados: daily.length,
                 conversacionesRealesIngresadas: totalConvsReales,
                 pacientesUnicos,
