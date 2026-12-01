@@ -3375,6 +3375,103 @@ async function syncConsultasGuardia(db, targetMonthStr = null) {
 }
 
 // ═══════════════════════════════════════════════════
+// SYNC CONVERSIÓN WHATSAPP → TURNOS SALUS (Recepciones)
+// Fuente: VLISE_Visitas con categoria (Fecha Hora Creacion + Edad + Asistencia)
+// ═══════════════════════════════════════════════════
+async function syncSalusTurnosConversion(db, fastSync = false) {
+    const daysBack = fastSync ? 7 : 30;
+    const desde = new Date();
+    desde.setDate(desde.getDate() - daysBack);
+    const desdeStr = desde.toISOString().split('T')[0].replace(/-/g, '');
+
+    console.log(`\n📊 [CONVERSION WA] Sincronizando turnos SALUS para embudo WhatsApp (desde ${desdeStr})...`);
+
+    const phoneSet7 = new Set();
+    let offset = 0;
+    while (true) {
+        const { data: batch, error } = await supabase
+            .from('whatsapp_messages')
+            .select('phone')
+            .eq('line_id', 'line_recepciones')
+            .range(offset, offset + 999);
+        if (error || !batch || batch.length === 0) break;
+        for (const row of batch) {
+            const d = String(row.phone || '').replace(/\D/g, '');
+            if (d.length >= 7) phoneSet7.add(d.slice(-7));
+        }
+        if (batch.length < 1000) break;
+        offset += 1000;
+    }
+
+    if (phoneSet7.size === 0) return { matched: 0 };
+
+    const req = db.request();
+    req.timeout = 120000;
+    const res = await req.query(`
+        SELECT
+            idVisita, IdPaciente, Paciente, NIF, Edad, Sexo,
+            Cliente, Centro, Visita_Especialidad, Responsable,
+            [Tipo Visita], [Fecha Visita], [Hora Inicio Visita Formato Texto],
+            [Fecha Hora Creacion], [Usuario Creacion Nombre],
+            Asistencia, telefono1, telefono2
+        FROM [SALUS].[dbo].[VLISE_Visitas con categoria]
+        WHERE [Fecha Visita] >= '${desdeStr}' OR [Fecha Hora Creacion] >= '${desdeStr}'
+    `);
+
+    const dedup = new Map();
+    for (const r of res.recordset) {
+        const t1 = String(r.telefono1 || '').replace(/\D/g, '');
+        const t2 = String(r.telefono2 || '').replace(/\D/g, '');
+        const l1 = t1.length >= 7 ? t1.slice(-7) : null;
+        const l2 = t2.length >= 7 ? t2.slice(-7) : null;
+        if (!(l1 && phoneSet7.has(l1)) && !(l2 && phoneSet7.has(l2))) continue;
+        if (!r.idVisita || !r['Fecha Visita']) continue;
+
+        const tv = String(r['Tipo Visita'] || '').toUpperCase();
+        const categoria = tv.includes('CHEQUEO PREVENTIVO') ? 'Chequeo Preventivo'
+            : tv.includes('CHEQUEO INFORME') ? 'Chequeo Informe'
+            : (tv.includes('(ECO)') || tv.includes('ECOGRAF')) ? 'Ecografía'
+            : 'Otros Ambulatorios';
+
+        dedup.set(Number(r.idVisita), {
+            id_visita: Number(r.idVisita),
+            id_paciente: r.IdPaciente ? Number(r.IdPaciente) : null,
+            paciente: String(r.Paciente || '').trim(),
+            dni: r.NIF ? String(r.NIF).trim() : null,
+            edad: typeof r.Edad === 'number' && r.Edad >= 0 && r.Edad <= 120 ? r.Edad : null,
+            sexo: r.Sexo ? String(r.Sexo).trim() : null,
+            obra_social: r.Cliente ? String(r.Cliente).trim() : null,
+            centro: r.Centro ? String(r.Centro).trim() : null,
+            especialidad: r.Visita_Especialidad ? String(r.Visita_Especialidad).trim() : null,
+            medico: r.Responsable ? String(r.Responsable).trim() : null,
+            tipo_visita: r['Tipo Visita'] ? String(r['Tipo Visita']).trim() : null,
+            categoria_turno: categoria,
+            fecha_visita: r['Fecha Visita'] instanceof Date ? r['Fecha Visita'].toISOString().slice(0, 10) : String(r['Fecha Visita']).slice(0, 10),
+            hora_visita: r['Hora Inicio Visita Formato Texto'] ? String(r['Hora Inicio Visita Formato Texto']).slice(0, 5) : null,
+            fecha_creacion: r['Fecha Hora Creacion'] instanceof Date ? r['Fecha Hora Creacion'].toISOString() : (r['Fecha Hora Creacion'] ? String(r['Fecha Hora Creacion']) : null),
+            usuario_creacion: r['Usuario Creacion Nombre'] ? String(r['Usuario Creacion Nombre']).trim() : null,
+            asistencia: r.Asistencia ? String(r.Asistencia).trim() : null,
+            telefono1: t1.length >= 7 ? t1 : null,
+            telefono2: t2.length >= 7 ? t2 : null,
+            tel1_last7: l1,
+            tel2_last7: l2,
+            synced_at: new Date().toISOString(),
+        });
+    }
+
+    const rows = [...dedup.values()];
+    for (let i = 0; i < rows.length; i += 500) {
+        const chunk = rows.slice(i, i + 500);
+        const { error } = await supabase
+            .from('salus_turnos_conversion')
+            .upsert(chunk, { onConflict: 'id_visita' });
+        if (error) console.error('   ❌ Error upsert salus_turnos_conversion:', error.message);
+    }
+    console.log(`   ✅ [CONVERSION WA] ${rows.length} turnos sincronizados.`);
+    return { matched: rows.length };
+}
+
+// ═══════════════════════════════════════════════════
 // SYNC RECEPCIONES VISITAS — SQL Server → Supabase
 // Fuente: TABLEAU_Visitas ordenadas por agenda (CHQ + ECO)
 // ═══════════════════════════════════════════════════
@@ -3795,6 +3892,13 @@ async function performFullSync(fastSync = false) {
         } catch (err) {
             console.error('Error en recepciones:', err.message);
             results.recepciones = { error: err.message };
+        }
+
+        try {
+            results.salusTurnosConversion = await syncSalusTurnosConversion(await getDb(), fastSync);
+        } catch (err) {
+            console.error('Error en salus_turnos_conversion:', err.message);
+            results.salusTurnosConversion = { error: err.message };
         }
 
         try {
@@ -4989,17 +5093,26 @@ app.listen(PORT, '0.0.0.0', () => {
         setTimeout(syncIncentivosCiclo, 6000);
         setInterval(syncIncentivosCiclo, 15 * 60 * 1000);
 
-        // 5b. TURNOS DIARIOS CONTACT CENTER (Final de Turno y Mapeo DNI con SALUS - Inicio y cada 3 min)
+        // 5b. TURNOS DIARIOS CONTACT CENTER (Final de Turno y Mapeo DNI con SALUS - Inicio y cada 45 seg)
+        let turnosDiariosRunning = false;
+        let turnosDiariosCycleCount = 0;
         async function syncTurnosDiariosCiclo() {
+            if (turnosDiariosRunning) return;
+            turnosDiariosRunning = true;
             try {
                 await syncTurnosContactCenter();
-                await syncWhatsAppCancellations();
+                if (turnosDiariosCycleCount % 4 === 0) {
+                    await syncWhatsAppCancellations();
+                }
+                turnosDiariosCycleCount++;
             } catch (e) {
                 console.warn('⚠️ [Turnos Diarios Auto] Error en ciclo:', e.message);
+            } finally {
+                turnosDiariosRunning = false;
             }
         }
-        setTimeout(syncTurnosDiariosCiclo, 8000);
-        setInterval(syncTurnosDiariosCiclo, 3 * 60 * 1000);
+        setTimeout(syncTurnosDiariosCiclo, 3000);
+        setInterval(syncTurnosDiariosCiclo, 45 * 1000);
 
         // 6. AVISOS AUTOMÁTICOS COLA CONTACT CENTER (Demoras 20 min y Fuera de Horario)
         async function runQueueAlertsCycle() {

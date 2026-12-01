@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { 
-    X, Calendar, Clock, MessageSquare, CheckCircle2, 
-    Stethoscope, FileText, RotateCcw, AlertTriangle, HelpCircle, 
+import {
+    X, Calendar, Clock, MessageSquare, CheckCircle2,
+    Stethoscope, FileText, RotateCcw, AlertTriangle, HelpCircle,
     TrendingUp, Award, Zap, Copy, Check, RefreshCw, ArrowRightLeft,
     Sparkles, ShieldCheck, User, Info, FileDown,
     Inbox, UserCheck, Send, ArrowDownLeft
@@ -63,22 +63,25 @@ export default function AgentShiftSummaryModal({
     }, [isOpen, initialAgent?.id, initialDate, initialCategoriaModal, isSupervisorUser]);
 
     // Cargar métricas al abrir o cambiar de agente / fecha
-    const loadMetrics = async (agent = selectedAgent, date = selectedDate) => {
+    const loadMetrics = async (agent = selectedAgent, date = selectedDate, { forceRefresh = false, silent = false } = {}) => {
         if (!agent) return;
-        setLoading(true);
+        if (!silent) setLoading(true);
         setErrorMsg(null);
         try {
             const data = await getAgentDailyShiftMetrics({
                 agentId: agent.id,
                 agentName: agent.fullName || agent.name,
-                dateStr: date
+                dateStr: date,
+                forceRefresh
             });
             setMetrics(data);
         } catch (err) {
             console.error('Error cargando métricas de final de turno:', err);
-            setErrorMsg(err?.message ? `No se pudieron obtener las métricas del turno (${err.message}). Intenta nuevamente.` : 'No se pudieron obtener las métricas del turno. Intenta nuevamente.');
+            if (!silent) {
+                setErrorMsg(err?.message ? `No se pudieron obtener las métricas del turno (${err.message}). Intenta nuevamente.` : 'No se pudieron obtener las métricas del turno. Intenta nuevamente.');
+            }
         } finally {
-            setLoading(false);
+            if (!silent) setLoading(false);
         }
     };
 
@@ -86,6 +89,16 @@ export default function AgentShiftSummaryModal({
         if (isOpen) {
             loadMetrics(selectedAgent, selectedDate);
         }
+    }, [isOpen, selectedAgent?.id, selectedDate]);
+
+    // Auto-actualización silenciosa cada 45 segundos mientras el modal está abierto en la jornada de hoy
+    useEffect(() => {
+        if (!isOpen) return;
+        if (selectedDate !== getLocalDateString()) return;
+        const intervalId = setInterval(() => {
+            loadMetrics(selectedAgent, selectedDate, { forceRefresh: false, silent: true });
+        }, 45 * 1000);
+        return () => clearInterval(intervalId);
     }, [isOpen, selectedAgent?.id, selectedDate]);
 
     // Copiar reporte al portapapeles
@@ -208,7 +221,7 @@ export default function AgentShiftSummaryModal({
                                 )}
                             </div>
                             <p style={{ margin: 0, fontSize: '0.76rem', color: '#E0F2FE', opacity: 0.9 }}>
-                                {selectedAgent?.id === 'todos' 
+                                {selectedAgent?.id === 'todos'
                                     ? 'Métricas consolidadas de productividad, atención por WhatsApp y turnos en SALUS'
                                     : 'Métricas de productividad, consultas recibidas y turnos agendados en SALUS'}
                             </p>
@@ -251,7 +264,7 @@ export default function AgentShiftSummaryModal({
                             </optgroup>
                         </select>
 
-                        <input 
+                        <input
                             type="date"
                             value={selectedDate}
                             onChange={(e) => setSelectedDate(e.target.value)}
@@ -271,9 +284,9 @@ export default function AgentShiftSummaryModal({
 
                         <button
                             type="button"
-                            onClick={() => loadMetrics(selectedAgent, selectedDate)}
+                            onClick={() => loadMetrics(selectedAgent, selectedDate, { forceRefresh: true })}
                             disabled={loading}
-                            title="Recargar métricas"
+                            title="Actualizar ahora en vivo desde SALUS"
                             style={{
                                 background: 'rgba(255, 255, 255, 0.15)',
                                 border: '1px solid rgba(255, 255, 255, 0.25)',
@@ -498,7 +511,7 @@ export default function AgentShiftSummaryModal({
                                 </div>
 
                                 {/* 4. Turnos Agendados SALUS */}
-                                <div 
+                                <div
                                     onClick={() => setShowTurnosModal(true)}
                                     title="Haz clic para ver el detalle de los turnos y su mapeo con WhatsApp por DNI"
                                     style={{
@@ -559,9 +572,9 @@ export default function AgentShiftSummaryModal({
                                                 {kpis.turnosSalus}
                                             </span>
                                             {kpis.turnosCancelados > 0 && (
-                                                <span style={{ 
-                                                    fontSize: '0.72rem', 
-                                                    fontWeight: 700, 
+                                                <span style={{
+                                                    fontSize: '0.72rem',
+                                                    fontWeight: 700,
                                                     color: '#DC2626',
                                                     background: '#FEF2F2',
                                                     border: '1px solid #FECACA',
@@ -752,7 +765,7 @@ export default function AgentShiftSummaryModal({
                                         overflow: 'hidden',
                                         display: 'flex'
                                     }}>
-                                        <div 
+                                        <div
                                             style={{
                                                 width: `${Math.min(100, Math.max(0, kpis.tasaAtencion || 0))}%`,
                                                 background: 'linear-gradient(90deg, #10B981 0%, #059669 100%)',
@@ -762,7 +775,7 @@ export default function AgentShiftSummaryModal({
                                             title={`Atendidas de Hoy: ${kpis.ingresadosHoyAtendidos || 0} de ${kpis.conversacionesIngresadas || 0} (${kpis.tasaAtencion || 100}%)`}
                                         />
                                         {kpis.conversacionesPendientes > 0 && (
-                                            <div 
+                                            <div
                                                 style={{
                                                     width: `${Math.min(100, Math.max(0, 100 - (kpis.tasaAtencion || 0)))}%`,
                                                     background: '#F59E0B',
@@ -778,8 +791,8 @@ export default function AgentShiftSummaryModal({
                                             {kpis.tasaAtencion || 100}% de atención sobre consultas ingresadas hoy ({kpis.ingresadosHoyAtendidos || 0} de {kpis.conversacionesIngresadas || 0})
                                         </span>
                                         <span style={{ fontSize: '0.7rem', color: '#64748B', fontWeight: 500 }}>
-                                            {kpis.conversacionesPendientes > 0 
-                                                ? `${kpis.conversacionesPendientes} paciente(s) de hoy sin respuesta` 
+                                            {kpis.conversacionesPendientes > 0
+                                                ? `${kpis.conversacionesPendientes} paciente(s) de hoy sin respuesta`
                                                 : 'Sin pacientes pendientes de hoy'}
                                             {kpis.arrastreAnteriorAtendido > 0 ? ` · ${kpis.arrastreAnteriorAtendido} de arrastre resueltos hoy` : ''}
                                         </span>
@@ -920,20 +933,20 @@ export default function AgentShiftSummaryModal({
                                                     }}>
                                                         {cant > 0 ? cant : ''}
                                                     </span>
-                                                    <div 
+                                                    <div
                                                         title={`${hora}: ${cant} paciente(s) ingresaron`}
                                                         style={{
                                                             width: '100%',
                                                             maxWidth: '28px',
                                                             height: `${Math.max(4, pct)}%`,
                                                             borderRadius: '4px 4px 0 0',
-                                                            background: isHigh 
-                                                                ? 'linear-gradient(180deg, #0D9488 0%, #047857 100%)' 
-                                                                : cant > 0 
-                                                                    ? '#2DD4BF' 
+                                                            background: isHigh
+                                                                ? 'linear-gradient(180deg, #0D9488 0%, #047857 100%)'
+                                                                : cant > 0
+                                                                    ? '#2DD4BF'
                                                                     : '#E2E8F0',
                                                             transition: 'all 0.3s ease'
-                                                        }} 
+                                                        }}
                                                     />
                                                     <span style={{ fontSize: '0.58rem', color: '#94A3B8', fontWeight: 600 }}>
                                                         {hora.split(':')[0]}h
@@ -1002,20 +1015,20 @@ export default function AgentShiftSummaryModal({
                                                     }}>
                                                         {cant > 0 ? cant : ''}
                                                     </span>
-                                                    <div 
+                                                    <div
                                                         title={`${hora}: ${cant} mensajes enviados`}
                                                         style={{
                                                             width: '100%',
                                                             maxWidth: '28px',
                                                             height: `${Math.max(4, pct)}%`,
                                                             borderRadius: '4px 4px 0 0',
-                                                            background: isHigh 
-                                                                ? 'linear-gradient(180deg, #0284C7 0%, #0369A1 100%)' 
-                                                                : cant > 0 
-                                                                    ? '#93C5FD' 
+                                                            background: isHigh
+                                                                ? 'linear-gradient(180deg, #0284C7 0%, #0369A1 100%)'
+                                                                : cant > 0
+                                                                    ? '#93C5FD'
                                                                     : '#E2E8F0',
                                                             transition: 'all 0.3s ease'
-                                                        }} 
+                                                        }}
                                                     />
                                                     <span style={{ fontSize: '0.58rem', color: '#94A3B8', fontWeight: 600 }}>
                                                         {hora.split(':')[0]}h
@@ -1119,7 +1132,7 @@ export default function AgentShiftSummaryModal({
                                                 if (cat.count === 0) return null;
                                                 const pct = (cat.count / totalConsultas) * 100;
                                                 return (
-                                                    <div 
+                                                    <div
                                                         key={key}
                                                         onClick={() => setSelectedCategoriaModal(key)}
                                                         title={`Click para ver pacientes de ${cat.label}: ${cat.count} (${pct.toFixed(0)}%)`}
@@ -1144,8 +1157,8 @@ export default function AgentShiftSummaryModal({
                                                 const pct = totalConsultas > 0 ? ((cat.count / totalConsultas) * 100).toFixed(0) : '0';
                                                 const count = cat.count || (cat.conversaciones || []).length;
                                                 return (
-                                                    <div 
-                                                        key={key} 
+                                                    <div
+                                                        key={key}
                                                         role="button"
                                                         tabIndex={0}
                                                         onClick={() => setSelectedCategoriaModal(key)}
@@ -1413,7 +1426,7 @@ export default function AgentShiftSummaryModal({
                     selectedDate={selectedDate}
                     turnosRawList={metrics?.turnosSalusDetalle || []}
                     canceladosRawList={metrics?.canceladosSalusDetalle || []}
-                    onRefresh={() => loadMetrics(selectedAgent, selectedDate)}
+                    onRefresh={() => loadMetrics(selectedAgent, selectedDate, { forceRefresh: true })}
                     onOpenChatWithPhone={(phone, auditContext) => {
                         setShowTurnosModal(false);
                         onClose();

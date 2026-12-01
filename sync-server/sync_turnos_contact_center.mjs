@@ -77,11 +77,20 @@ async function getSalusPool() {
     return pool;
 }
 
+function getArgentinaDateStr(d = new Date()) {
+    return new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Argentina/Buenos_Aires',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+    }).format(d);
+}
+
 /**
  * Ejecuta la extracción de turnos y cancelaciones de hoy desde SALUS
  */
 export async function syncTurnosContactCenter(targetDate = null) {
-    const today = targetDate || new Date().toISOString().substring(0, 10);
+    const today = targetDate || getArgentinaDateStr();
     const dateFormatted = today.replace(/-/g, '');
     const [yyyy, mm, dd] = today.split('-');
     const dmyStr = `${dd}/${mm}/${yyyy}`;
@@ -134,7 +143,7 @@ export async function syncTurnosContactCenter(targetDate = null) {
                   [UsuarioCita] LIKE '%ACOSTA ESQUIVEL%'
               ))
           )
-          AND ([Paciente] IS NULL OR [Paciente] <> 'TURNOS ONLINE, PACIENTE')
+          -- Incluye todos los turnos creados/gestionados por la agente en SALUS (incluyendo Turnos Online)
         ORDER BY [Fecha Hora Creacion] DESC
     `;
 
@@ -265,7 +274,7 @@ export async function syncTurnosContactCenter(targetDate = null) {
     };
 
     // Subir a Supabase en app_config: clave histórica cc_turnos_contact_center_${today} y si es hoy actualizar cc_turnos_contact_center_hoy
-    const currentToday = new Date().toISOString().substring(0, 10);
+    const currentToday = getArgentinaDateStr();
     const isToday = today === currentToday;
 
     const upsertPromises = [
@@ -379,8 +388,8 @@ export async function syncWhatsAppCancellations() {
     }
 }
 
-// Modo demonio / ejecutor periódico (cada 5 minutos)
-const INTERVAL_MS = 5 * 60 * 1000;
+// Modo demonio / ejecutor periódico (cada 45 segundos)
+const INTERVAL_MS = 45 * 1000;
 
 async function runCycle() {
     const timestamp = new Date().toLocaleTimeString('es-AR');

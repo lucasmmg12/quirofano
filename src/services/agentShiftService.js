@@ -65,15 +65,42 @@ async function fetchAllRows(buildQueryFn, pageSize = 1000, maxTotal = 6000) {
 
 /**
  * Obtiene los turnos creados hoy por agente en SALUS
- * 1. Intenta consulta directa al sync-server local si está disponible
- * 2. Fallback a Supabase app_config (cc_turnos_hoy)
+ * 1. Si forceRefresh es true (o la caché de Supabase tiene >40s para hoy), consulta en vivo al sync-server
+ * 2. Fallback rápido a Supabase app_config (cc_turnos_contact_center_${fecha} / cc_turnos_contact_center_hoy / cc_turnos_hoy)
  */
-export async function fetchTurnosSalusHoy(dateStr = null) {
+export async function fetchTurnosSalusHoy(dateStr = null, { forceRefresh = false } = {}) {
     const currentToday = getLocalDateString();
     const targetDate = dateStr || currentToday;
     const isToday = targetDate === currentToday;
 
+    const tryLiveSyncServer = async () => {
+        const base = getSalusSyncBaseUrl();
+        if (!base) return null;
+        try {
+            const url = `${base}/api/salus/turnos-agentes-hoy?fecha=${targetDate}`;
+            const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+            const timeoutId = controller ? setTimeout(() => controller.abort(), 3500) : null;
+            const res = await fetch(url, { headers: getAdmQuiHeaders(), signal: controller ? controller.signal : undefined });
+            if (timeoutId) clearTimeout(timeoutId);
+            if (res.ok) {
+                const json = await res.json();
+                if (json.success && json.data) {
+                    return json.data;
+                }
+            }
+        } catch (_) { }
+        return null;
+    };
+
+    // Si el usuario pidió refresco forzado, intentar primero lectura directa en vivo desde SALUS
+    if (forceRefresh) {
+        const liveData = await tryLiveSyncServer();
+        if (liveData) return liveData;
+    }
+
     // 1. Consulta optimizada en batch a Supabase (claves hoy, específica de fecha y fallback general)
+    let cachedData = null;
+    let cachedAgeMs = Infinity;
     try {
         const keysToTry = [
             `cc_turnos_contact_center_${targetDate}`,
@@ -87,7 +114,6 @@ export async function fetchTurnosSalusHoy(dateStr = null) {
             .in('key', keysToTry);
 
         if (!error && Array.isArray(rows) && rows.length > 0) {
-            // Ordenar de más reciente a más antiguo según updated_at para priorizar la data más fresca
             const sortedRows = [...rows].sort((a, b) => new Date(b.updated_at || 0) - new Date(a.updated_at || 0));
 
             for (const row of sortedRows) {
@@ -95,7 +121,10 @@ export async function fetchTurnosSalusHoy(dateStr = null) {
                     const parsed = typeof row.value === 'string' ? JSON.parse(row.value) : row.value;
                     if (parsed && Array.isArray(parsed.agentes)) {
                         if (!parsed.fecha || parsed.fecha === targetDate || (isToday && parsed.fecha === currentToday)) {
-                            return parsed;
+                            cachedData = parsed;
+                            const ts = parsed.synced_at || row.updated_at;
+                            cachedAgeMs = ts ? Math.max(0, Date.now() - new Date(ts).getTime()) : Infinity;
+                            break;
                         }
                     }
                 }
@@ -105,34 +134,13 @@ export async function fetchTurnosSalusHoy(dateStr = null) {
         console.warn(`[agentShiftService] Error leyendo turnos de Supabase app_config (${targetDate}):`, err);
     }
 
-    // 2. Intento HTTP directo al sync-server (solo si estamos en red local / dev / localhost)
-    const base = getSalusSyncBaseUrl();
-    if (base) {
-        try {
-            const url = `${base}/api/salus/turnos-agentes-hoy?fecha=${targetDate}`;
-            const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-            const timeoutId = controller ? setTimeout(() => controller.abort(), 4000) : null;
-            const res = await fetch(url, { headers: getAdmQuiHeaders(), signal: controller ? controller.signal : undefined });
-            if (timeoutId) clearTimeout(timeoutId);
-            if (res.ok) {
-                const json = await res.json();
-                if (json.success && json.data) {
-                    // Guardar asíncronamente en Supabase para persistir en Vercel y otras PCs
-                    try {
-                        supabase.from('app_config').upsert({
-                            key: `cc_turnos_contact_center_${targetDate}`,
-                            value: JSON.stringify(json.data),
-                            label: `Turnos y Cancelaciones Contact Center (${targetDate})`,
-                            category: 'contact_center_diario',
-                            updated_at: new Date().toISOString(),
-                            updated_by: 'agentShiftService_auto_cache'
-                        }).then(() => { });
-                    } catch (_) { }
-                    return json.data;
-                }
-            }
-        } catch (_) { }
+    // Si es hoy y la caché tiene más de 40 segundos (o no hay caché), intentar refresco en vivo desde sync-server
+    if (!cachedData || (isToday && cachedAgeMs > 40 * 1000)) {
+        const liveData = await tryLiveSyncServer();
+        if (liveData) return liveData;
     }
+
+    if (cachedData) return cachedData;
 
     return { fecha: targetDate, total: 0, agentes: [] };
 }
@@ -143,7 +151,8 @@ export async function fetchTurnosSalusHoy(dateStr = null) {
 export async function getAgentDailyShiftMetrics({
     agentId,
     agentName,
-    dateStr = null
+    dateStr = null,
+    forceRefresh = false
 }) {
     const targetDate = dateStr || getLocalDateString();
     const { startIso, endIso } = getUtcRangeForLocalDate(targetDate);
@@ -161,7 +170,7 @@ export async function getAgentDailyShiftMetrics({
         attendedConversations,
         createdConversations
     ] = await Promise.all([
-        fetchTurnosSalusHoy(targetDate),
+        fetchTurnosSalusHoy(targetDate, { forceRefresh }),
 
         // 1. Mensajes salientes enviados por la agente o equipo en la jornada (filtrado en DB + paginado)
         fetchAllRows(() => {
@@ -809,6 +818,7 @@ export async function getAgentDailyShiftMetrics({
 
     return {
         fecha: targetDate,
+        salusSyncedAt: turnosSalusData?.synced_at || null,
         agente: {
             id: agentId,
             name: agentName,
