@@ -158,6 +158,38 @@ export function calculateEscalon(valor, tipo, dotacion = 1, factorDemanda = 1.0)
  * Prioriza la lectura directa de Supabase (Cloud-First), lo que permite que funcione
  * instantáneamente en Vercel, móviles e intranet sin requerir conexión LAN directa.
  */
+async function enrichAgentsWithRealSessions(payload, periodo) {
+    if (!payload || !Array.isArray(payload.agentes) || !periodo || !periodo.includes('-')) return payload;
+    try {
+        const [py, pm] = periodo.split('-').map(Number);
+        const nm = pm === 12 ? 1 : pm + 1;
+        const ny = pm === 12 ? py + 1 : py;
+        const startIso = `${periodo}-01T00:00:00-03:00`;
+        const endIso = `${ny}-${String(nm).padStart(2, '0')}-01T00:00:00-03:00`;
+        const { data, error } = await supabase.rpc('get_contact_center_agent_sessions', {
+            p_start: startIso,
+            p_end: endIso,
+            p_gap_hours: 1
+        });
+        if (!error && Array.isArray(data) && data.length > 0) {
+            const map = {};
+            data.forEach(r => {
+                if (r?.agent_id) map[r.agent_id] = Number(r.sessions_handled || 0);
+            });
+            return {
+                ...payload,
+                agentes: payload.agentes.map(ag => ({
+                    ...ag,
+                    mensajesIndividuales: map[ag.id] !== undefined ? map[ag.id] : ag.mensajesIndividuales
+                }))
+            };
+        }
+    } catch (e) {
+        console.warn('[incentivos] Error enriqueciendo conversaciones reales por operadora:', e);
+    }
+    return payload;
+}
+
 export async function fetchMetricasIncentivosSalus(periodo, { forceRefresh = false } = {}) {
     // 1. Intento Cloud-First: consultar snapshot en Supabase app_config
     if (!forceRefresh) {
@@ -171,7 +203,8 @@ export async function fetchMetricasIncentivosSalus(periodo, { forceRefresh = fal
             if (!error && row?.value) {
                 const parsed = typeof row.value === 'string' ? JSON.parse(row.value) : row.value;
                 if (parsed && (parsed.turnosGrupales || parsed.agentes)) {
-                    return { success: true, data: parsed, source: 'supabase', updatedAt: row.updated_at };
+                    const enriched = await enrichAgentsWithRealSessions(parsed, periodo);
+                    return { success: true, data: enriched, source: 'supabase', updatedAt: row.updated_at };
                 }
             }
         } catch (supaErr) {
@@ -190,7 +223,8 @@ export async function fetchMetricasIncentivosSalus(periodo, { forceRefresh = fal
                 const json = await res.json();
                 const payload = json.data || json;
                 if (json.success && (payload.turnosGrupales || payload.agentes)) {
-                    return { success: true, data: payload, source: 'sync_direct', updatedAt: new Date().toISOString() };
+                    const enriched = await enrichAgentsWithRealSessions(payload, periodo);
+                    return { success: true, data: enriched, source: 'sync_direct', updatedAt: new Date().toISOString() };
                 }
             }
         } catch (directErr) {
@@ -209,7 +243,8 @@ export async function fetchMetricasIncentivosSalus(periodo, { forceRefresh = fal
         if (row?.value) {
             const parsed = typeof row.value === 'string' ? JSON.parse(row.value) : row.value;
             if (parsed && (parsed.turnosGrupales || parsed.agentes)) {
-                return { success: true, data: parsed, source: 'supabase', updatedAt: row.updated_at };
+                const enriched = await enrichAgentsWithRealSessions(parsed, periodo);
+                return { success: true, data: enriched, source: 'supabase', updatedAt: row.updated_at };
             }
         }
     } catch (_) { }
