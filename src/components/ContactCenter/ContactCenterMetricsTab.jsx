@@ -3838,39 +3838,6 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                     </div>
                 </div>
 
-                {/* 6. PACIENTES ÚNICOS */}
-                <div style={{
-                    background: '#FFFFFF', borderRadius: '12px', padding: '18px 20px',
-                    border: '1px solid #E2E8F0', boxShadow: '0 1px 4px rgba(0,0,0,0.02)',
-                    display: 'flex', flexDirection: 'column', justifyContent: 'space-between'
-                }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                        <div>
-                            <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
-                                Pacientes Únicos
-                            </span>
-                            <div style={{ fontSize: '2rem', fontWeight: 900, color: '#0F2942', marginTop: '4px' }}>
-                                {loading ? '...' : (metrics.uniquePatientsCount || 0).toLocaleString('es-AR')}
-                            </div>
-                        </div>
-                        <div style={{
-                            width: '36px', height: '36px', borderRadius: '10px', background: '#F0F9FF',
-                            color: '#0284C7', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                            border: '1px solid #BAE6FD'
-                        }}>
-                            <Users size={18} />
-                        </div>
-                    </div>
-                    <div style={{ fontSize: '0.74rem', color: '#64748B', marginTop: '10px', display: 'flex', gap: '6px', alignItems: 'center' }}>
-                        <span style={{ color: '#0284C7', fontWeight: 700 }}>
-                            ~{metrics.avgConversationsPerPatient || 1} casos / paciente
-                        </span>
-                        <span>•</span>
-                        <span style={{ color: '#059669', fontWeight: 700 }}>
-                            ~{metrics.avgMessagesPerConversation || 0} msgs/conv
-                        </span>
-                    </div>
-                </div>
             </div>
 
             {/* ═════════════════════════════════════════════════════════════════ */}
