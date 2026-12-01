@@ -34,6 +34,7 @@ import { fetchDolarOficial } from '../../services/dolarService';
 import ContactCenterAiCostTab from './ContactCenterAiCostTab';
 import ContactCenterCapacidadTab from './ContactCenterCapacidadTab';
 import { generateContactCenterMonthlyReportPdf } from '../../utils/contactCenterMonthlyReportPdf';
+import { generateContactCenterCapacidadPdf } from '../../utils/contactCenterCapacidadPdf';
 
 const COSTO_POR_MENSAJE_USD = 0.026; // $0.026 USD por mensaje enviado a partir del 1.001
 const MENSAJES_GRATIS_MENSUALES = 1000; // Primeros 1.000 mensajes salientes sin costo (Meta Free Tier)
@@ -3619,6 +3620,7 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                     metrics={metrics}
                     selectedMonth={selectedMonth}
                     timeRange={timeRange}
+                    periodLabel={periodLabel}
                 />
             ) : activeMetricsView === 'reporte_mensual' ? (
                 renderExecutiveReportAndCostsSection(true)
@@ -7028,22 +7030,21 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                                     <FileDown size={15} />
                                     {downloadingPdf ? 'Generando PDF...' : `Descargar PDF Oficial (${periodLabel})`}
                                 </button>
-                                <a
-                                    href="/Informe_Contact_Center_Sanatorio_Argentino.pdf"
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    download="Informe_Contact_Center_Sanatorio_Argentino.pdf"
-                                    title="Descargar Auditoría Oficial de Capacidad y Cuellos de Botella (PDF)"
+                                <button
+                                    type="button"
+                                    onClick={() => generateContactCenterCapacidadPdf(metrics, { periodLabel, selectedMonth, timeRange })}
+                                    disabled={!metrics}
+                                    title={`Descargar Auditoría Dinámica de Capacidad y Cuellos de Botella (${periodLabel})`}
                                     style={{
                                         padding: '8px 14px', borderRadius: '8px', border: '1px solid #FED7AA',
                                         background: '#FFF7ED', color: '#C2410C', fontSize: '0.78rem',
-                                        fontWeight: 800, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px',
-                                        textDecoration: 'none'
+                                        fontWeight: 800, cursor: metrics ? 'pointer' : 'not-allowed',
+                                        display: 'flex', alignItems: 'center', gap: '6px'
                                     }}
                                 >
                                     <FileDown size={14} color="#EA580C" />
                                     Auditoría Capacidad (PDF)
-                                </a>
+                                </button>
                                 <button
                                     type="button"
                                     onClick={() => window.print()}
