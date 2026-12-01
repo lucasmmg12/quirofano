@@ -460,6 +460,21 @@ function AltaEquipoModal({ sedes, currentUser, equipoToEdit, onClose, onSuccess,
     });
     const [saving, setSaving] = useState(false);
 
+    useEffect(() => {
+        const onKeyDown = (e) => { if (e.key === 'Escape') onClose?.(); };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [onClose]);
+
+    const addMonthsQuick = (months) => {
+        const d = new Date();
+        d.setMonth(d.getMonth() + months);
+        const yyyy = d.getFullYear();
+        const mm = String(d.getMonth() + 1).padStart(2, '0');
+        const dd = String(d.getDate()).padStart(2, '0');
+        setForm(prev => ({ ...prev, proximo_mantenimiento: `${yyyy}-${mm}-${dd}` }));
+    };
+
     const handleSubmit = async (e) => {
         e.preventDefault();
         setSaving(true);
@@ -482,64 +497,339 @@ function AltaEquipoModal({ sedes, currentUser, equipoToEdit, onClose, onSuccess,
         }
     };
 
+    const STATUS_OPTIONS = [
+        { value: 'Operativo', label: 'Operativo', dot: '#059669', bg: '#ECFDF5', border: '#A7F3D0', color: '#047857' },
+        { value: 'En Revisión', label: 'En Revisión', dot: '#D97706', bg: '#FFFBEB', border: '#FDE68A', color: '#B45309' },
+        { value: 'Fuera de Servicio (Taller)', label: 'Taller / Fuera de Serv.', dot: '#DC2626', bg: '#FEF2F2', border: '#FECACA', color: '#B91C1C' },
+        { value: 'Baja Definitiva', label: 'Baja Definitiva', dot: '#64748B', bg: '#F1F5F9', border: '#CBD5E1', color: '#475569' }
+    ];
+
+    const labelStyle = {
+        display: 'block',
+        fontSize: '0.74rem',
+        fontWeight: 700,
+        color: '#475569',
+        marginBottom: '5px',
+        letterSpacing: '0.15px'
+    };
+
     const inputStyle = {
-        width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', 
-        fontSize: '0.9rem', marginBottom: '16px', outline: 'none', boxSizing: 'border-box'
+        width: '100%',
+        padding: '9.5px 12px',
+        borderRadius: '9px',
+        border: '1px solid #CBD5E1',
+        background: '#FFFFFF',
+        color: '#0F172A',
+        fontSize: '0.86rem',
+        fontWeight: 500,
+        outline: 'none',
+        boxSizing: 'border-box',
+        transition: 'border-color 0.15s ease, box-shadow 0.15s ease'
+    };
+
+    const sectionStyle = {
+        background: '#F8FAFC',
+        border: '1px solid #E2E8F0',
+        borderRadius: '12px',
+        padding: '14px 16px',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '12px'
+    };
+
+    const sectionTitleStyle = {
+        fontSize: '0.68rem',
+        fontWeight: 800,
+        textTransform: 'uppercase',
+        letterSpacing: '0.5px',
+        color: '#0D3B66',
+        display: 'flex',
+        alignItems: 'center',
+        gap: '6px'
     };
 
     return (
-        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <div style={{ background: 'white', borderRadius: '16px', width: '100%', maxWidth: '500px', padding: '24px', boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)' }} className="animate-fade-in">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-                    <h3 style={{ margin: 0, fontSize: '1.2rem', color: '#1e293b' }}>{equipoToEdit ? 'Editar Equipo' : 'Alta de Nuevo Equipo'}</h3>
-                    <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b' }}><X size={20} /></button>
+        <div
+            onClick={(e) => { if (e.target === e.currentTarget) onClose?.(); }}
+            style={{
+                position: 'fixed', inset: 0,
+                background: 'rgba(15, 23, 42, 0.55)',
+                backdropFilter: 'blur(3px)',
+                zIndex: 9999,
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                padding: '16px'
+            }}
+        >
+            <div
+                style={{
+                    background: '#FFFFFF',
+                    borderRadius: '16px',
+                    width: '100%',
+                    maxWidth: '580px',
+                    maxHeight: '92vh',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    overflow: 'hidden',
+                    boxShadow: '0 24px 50px -12px rgba(13, 59, 102, 0.28)',
+                    border: '1px solid #E2E8F0'
+                }}
+                className="animate-fade-in"
+            >
+                {/* Header Institucional */}
+                <div style={{
+                    background: 'linear-gradient(135deg, #0D3B66 0%, #155E95 100%)',
+                    color: '#FFFFFF',
+                    padding: '18px 22px',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: '12px'
+                }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+                        <div style={{
+                            width: '38px', height: '38px', borderRadius: '10px',
+                            background: 'rgba(255,255,255,0.14)',
+                            border: '1px solid rgba(255,255,255,0.22)',
+                            display: 'flex', alignItems: 'center', justifyContent: 'center',
+                            flexShrink: 0
+                        }}>
+                            {equipoToEdit ? <Pencil size={18} /> : <Shield size={18} />}
+                        </div>
+                        <div style={{ minWidth: 0 }}>
+                            <h3 style={{ margin: 0, fontSize: '1.08rem', fontWeight: 800, letterSpacing: '-0.2px' }}>
+                                {equipoToEdit ? 'Editar Ficha de Equipo' : 'Alta de Nuevo Equipo Médico'}
+                            </h3>
+                            <p style={{ margin: '2px 0 0', fontSize: '0.75rem', color: '#BAE6FD', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                {equipoToEdit ? `${equipoToEdit.nombre}${equipoToEdit.marca ? ` · ${equipoToEdit.marca}` : ''}` : 'Registro y trazabilidad de equipamiento biomédico'}
+                            </p>
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        title="Cerrar (Esc)"
+                        style={{
+                            background: 'rgba(255,255,255,0.12)',
+                            border: '1px solid rgba(255,255,255,0.2)',
+                            borderRadius: '8px',
+                            width: '32px', height: '32px',
+                            display: 'flex', alignItems: 'center', justifyContent: 'center',
+                            cursor: 'pointer', color: '#FFFFFF', flexShrink: 0
+                        }}
+                    >
+                        <X size={17} />
+                    </button>
                 </div>
-                
-                <form onSubmit={handleSubmit}>
-                    <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: '#475569', marginBottom: '6px' }}>Sede de Asignación *</label>
-                    <select required style={inputStyle} value={form.sede_id} onChange={e => setForm({...form, sede_id: e.target.value})}>
-                        <option value="">Seleccione una sede...</option>
-                        {sedes.map(s => <option key={s.id} value={s.id}>{s.nombre}</option>)}
-                    </select>
 
-                    <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: '#475569', marginBottom: '6px' }}>Nombre del Equipo *</label>
-                    <input required type="text" placeholder="Ej. Cabina de Seguridad Biológica" style={inputStyle} value={form.nombre} onChange={e => setForm({...form, nombre: e.target.value})} />
+                {/* Cuerpo del Formulario */}
+                <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+                    <div style={{ padding: '18px 22px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '14px' }}>
 
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px' }}>
-                        <div style={{ flex: '1 1 200px' }}>
-                            <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: '#475569', marginBottom: '6px' }}>Marca</label>
-                            <input type="text" placeholder="Ej. Biobase" style={inputStyle} value={form.marca} onChange={e => setForm({...form, marca: e.target.value})} />
+                        {/* SECCIÓN 1: IDENTIFICACIÓN Y SEDE */}
+                        <div style={sectionStyle}>
+                            <div style={sectionTitleStyle}>
+                                <MapPin size={13} color="#0284C7" />
+                                Identificación y Ubicación
+                            </div>
+
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.6fr', gap: '12px' }}>
+                                <div>
+                                    <label style={labelStyle}>Sede de Asignación *</label>
+                                    <select
+                                        required
+                                        style={inputStyle}
+                                        value={form.sede_id}
+                                        onChange={e => setForm({ ...form, sede_id: e.target.value })}
+                                    >
+                                        <option value="">Seleccione sede...</option>
+                                        {sedes.map(s => <option key={s.id} value={s.id}>{s.nombre}</option>)}
+                                    </select>
+                                </div>
+                                <div>
+                                    <label style={labelStyle}>Nombre del Equipo *</label>
+                                    <input
+                                        required
+                                        type="text"
+                                        placeholder="Ej. Coagulómetro Automatizado"
+                                        style={inputStyle}
+                                        value={form.nombre}
+                                        onChange={e => setForm({ ...form, nombre: e.target.value })}
+                                    />
+                                </div>
+                            </div>
+
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                                <div>
+                                    <label style={labelStyle}>Marca / Fabricante</label>
+                                    <input
+                                        type="text"
+                                        placeholder="Ej. Sysmex"
+                                        style={inputStyle}
+                                        value={form.marca}
+                                        onChange={e => setForm({ ...form, marca: e.target.value })}
+                                    />
+                                </div>
+                                <div>
+                                    <label style={labelStyle}>Modelo / Serie</label>
+                                    <input
+                                        type="text"
+                                        placeholder="Ej. CA600 series"
+                                        style={inputStyle}
+                                        value={form.modelo}
+                                        onChange={e => setForm({ ...form, modelo: e.target.value })}
+                                    />
+                                </div>
+                            </div>
                         </div>
-                        <div style={{ flex: '1 1 200px' }}>
-                            <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: '#475569', marginBottom: '6px' }}>Modelo</label>
-                            <input type="text" placeholder="Ej. BSC-1300IIA2-x" style={inputStyle} value={form.modelo} onChange={e => setForm({...form, modelo: e.target.value})} />
+
+                        {/* SECCIÓN 2: ESTADO OPERATIVO Y MANTENIMIENTO */}
+                        <div style={sectionStyle}>
+                            <div style={sectionTitleStyle}>
+                                <Wrench size={13} color="#0284C7" />
+                                Estado Operativo y Mantenimiento Preventivo
+                            </div>
+
+                            <div>
+                                <label style={labelStyle}>Estado Actual *</label>
+                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px' }}>
+                                    {STATUS_OPTIONS.map(opt => {
+                                        const selected = form.estado_operativo === opt.value;
+                                        return (
+                                            <button
+                                                key={opt.value}
+                                                type="button"
+                                                onClick={() => setForm({ ...form, estado_operativo: opt.value })}
+                                                style={{
+                                                    display: 'flex', alignItems: 'center', gap: '8px',
+                                                    padding: '8.5px 11px',
+                                                    borderRadius: '9px',
+                                                    border: selected ? `1.5px solid ${opt.dot}` : '1px solid #E2E8F0',
+                                                    background: selected ? opt.bg : '#FFFFFF',
+                                                    color: selected ? opt.color : '#475569',
+                                                    fontSize: '0.78rem',
+                                                    fontWeight: selected ? 800 : 600,
+                                                    cursor: 'pointer',
+                                                    textAlign: 'left',
+                                                    transition: 'all 0.14s ease'
+                                                }}
+                                            >
+                                                <span style={{
+                                                    width: '8px', height: '8px', borderRadius: '50%',
+                                                    background: opt.dot, flexShrink: 0,
+                                                    boxShadow: selected ? `0 0 0 3px ${opt.border}` : 'none'
+                                                }} />
+                                                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{opt.label}</span>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+
+                            <div>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '5px', flexWrap: 'wrap', gap: '6px' }}>
+                                    <label style={{ ...labelStyle, marginBottom: 0 }}>Próximo Mantenimiento</label>
+                                    <div style={{ display: 'inline-flex', gap: '4px' }}>
+                                        {[
+                                            { label: '+3m', m: 3 },
+                                            { label: '+6m', m: 6 },
+                                            { label: '+1 año', m: 12 }
+                                        ].map(q => (
+                                            <button
+                                                key={q.label}
+                                                type="button"
+                                                onClick={() => addMonthsQuick(q.m)}
+                                                style={{
+                                                    fontSize: '0.68rem', fontWeight: 700,
+                                                    padding: '2px 7px', borderRadius: '6px',
+                                                    border: '1px solid #BAE6FD',
+                                                    background: '#F0F9FF', color: '#0369A1',
+                                                    cursor: 'pointer'
+                                                }}
+                                            >
+                                                {q.label}
+                                            </button>
+                                        ))}
+                                        {form.proximo_mantenimiento && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setForm(prev => ({ ...prev, proximo_mantenimiento: '' }))}
+                                                style={{
+                                                    fontSize: '0.68rem', fontWeight: 700,
+                                                    padding: '2px 7px', borderRadius: '6px',
+                                                    border: '1px solid #E2E8F0',
+                                                    background: '#FFFFFF', color: '#64748B',
+                                                    cursor: 'pointer'
+                                                }}
+                                            >
+                                                Limpiar
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+                                <input
+                                    type="date"
+                                    style={inputStyle}
+                                    value={form.proximo_mantenimiento}
+                                    onChange={e => setForm({ ...form, proximo_mantenimiento: e.target.value })}
+                                />
+                            </div>
+                        </div>
+
+                        {/* SECCIÓN 3: OBSERVACIONES */}
+                        <div>
+                            <label style={labelStyle}>Observaciones Técnicas</label>
+                            <textarea
+                                rows={3}
+                                placeholder="Notas sobre ubicación exacta, número de serie interno, proveedor técnico o recomendaciones..."
+                                style={{ ...inputStyle, resize: 'vertical', minHeight: '72px', lineHeight: 1.45 }}
+                                value={form.observaciones}
+                                onChange={e => setForm({ ...form, observaciones: e.target.value })}
+                            />
                         </div>
                     </div>
 
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px' }}>
-                        <div style={{ flex: '1 1 200px' }}>
-                            <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: '#475569', marginBottom: '6px' }}>Estado Inicial *</label>
-                            <select required style={inputStyle} value={form.estado_operativo} onChange={e => setForm({...form, estado_operativo: e.target.value})}>
-                                <option value="Operativo">Operativo</option>
-                                <option value="En Revisión">En Revisión</option>
-                                <option value="Fuera de Servicio (Taller)">Fuera de Servicio (Taller)</option>
-                                <option value="Baja Definitiva">Baja Definitiva</option>
-                            </select>
-                        </div>
-                        <div style={{ flex: '1 1 200px' }}>
-                            <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: '#475569', marginBottom: '6px' }}>Próx. Mantenimiento</label>
-                            <input type="date" style={inputStyle} value={form.proximo_mantenimiento} onChange={e => setForm({...form, proximo_mantenimiento: e.target.value})} />
-                        </div>
-                    </div>
-
-                    <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: '#475569', marginBottom: '6px' }}>Observaciones</label>
-                    <textarea rows={3} style={{...inputStyle, resize: 'none'}} value={form.observaciones} onChange={e => setForm({...form, observaciones: e.target.value})} />
-
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', marginTop: '24px' }}>
-                        <button type="button" onClick={onClose} style={{ padding: '10px 16px', borderRadius: '8px', background: '#f1f5f9', color: '#475569', border: 'none', fontWeight: 600, cursor: 'pointer' }}>
+                    {/* Footer de Acciones */}
+                    <div style={{
+                        padding: '14px 22px',
+                        borderTop: '1px solid #E2E8F0',
+                        background: '#F8FAFC',
+                        display: 'flex',
+                        justifyContent: 'flex-end',
+                        alignItems: 'center',
+                        gap: '10px'
+                    }}>
+                        <button
+                            type="button"
+                            onClick={onClose}
+                            style={{
+                                padding: '9px 16px',
+                                borderRadius: '9px',
+                                background: '#FFFFFF',
+                                color: '#475569',
+                                border: '1px solid #CBD5E1',
+                                fontSize: '0.84rem',
+                                fontWeight: 700,
+                                cursor: 'pointer'
+                            }}
+                        >
                             Cancelar
                         </button>
-                        <button type="submit" disabled={saving} style={{ padding: '10px 16px', borderRadius: '8px', background: '#0ea5e9', color: 'white', border: 'none', fontWeight: 600, cursor: 'pointer', opacity: saving ? 0.7 : 1 }}>
+                        <button
+                            type="submit"
+                            disabled={saving}
+                            style={{
+                                padding: '9px 20px',
+                                borderRadius: '9px',
+                                background: 'linear-gradient(135deg, #0D3B66 0%, #0284C7 100%)',
+                                color: '#FFFFFF',
+                                border: 'none',
+                                fontSize: '0.84rem',
+                                fontWeight: 800,
+                                cursor: saving ? 'wait' : 'pointer',
+                                opacity: saving ? 0.7 : 1,
+                                boxShadow: '0 4px 12px rgba(13, 59, 102, 0.22)'
+                            }}
+                        >
                             {saving ? 'Guardando...' : (equipoToEdit ? 'Guardar Cambios' : 'Registrar Equipo')}
                         </button>
                     </div>
