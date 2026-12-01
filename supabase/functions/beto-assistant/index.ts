@@ -3617,10 +3617,10 @@ async function consultarMetricasGobernanza(args: Record<string, unknown>): Promi
                 supabase.rpc('get_contact_center_session_counts', { p_start: startIso, p_end: endIso, p_gap_hours: 1 }),
                 supabase.rpc('get_contact_center_agent_sessions', { p_start: startIso, p_end: endIso, p_gap_hours: 1 }),
                 supabase.from('app_config').select('key, value').in('key', incKeys),
-                supabase.from('contact_center_conversations').select('id', { count: 'exact', head: true }).eq('status', 'sin_asignar'),
-                supabase.from('contact_center_conversations').select('id', { count: 'exact', head: true }).eq('status', 'bot'),
+                supabase.from('contact_center_conversations').select('*', { count: 'exact', head: true }).eq('status', 'sin_asignar'),
+                supabase.from('contact_center_conversations').select('*', { count: 'exact', head: true }).eq('status', 'bot'),
                 supabase.from('contact_center_conversations').select('assigned_agent_id, assigned_agent_name').eq('status', 'abierto').limit(500),
-                supabase.from('contact_center_cancelaciones').select('id', { count: 'exact', head: true }).eq('estado', 'pendiente')
+                supabase.from('contact_center_cancelaciones').select('*', { count: 'exact', head: true }).eq('estado', 'pendiente')
             ]);
 
             const daily = resDaily.data || [];
