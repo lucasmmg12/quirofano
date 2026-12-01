@@ -610,15 +610,18 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
             const startDayStr = filterStart ? filterStart.toLocaleDateString('en-CA') : '2026-03-01';
             const endDayStr = filterEnd ? filterEnd.toLocaleDateString('en-CA') : todayStr;
 
-            // Si el rango activo incluye hoy, asegurar que el día de hoy esté actualizado al segundo
+            // Asegurar que los últimos 4 días (incluyendo hoy y fines de semana/días previos sin abrir la pestaña) estén siempre actualizados
             if (!filterEnd || endDayStr >= todayStr) {
                 try {
+                    const lookbackDate = new Date();
+                    lookbackDate.setDate(lookbackDate.getDate() - 3);
+                    const lookbackStr = lookbackDate.toLocaleDateString('en-CA');
                     await supabase.rpc('refresh_contact_center_daily_metrics', {
-                        p_start_date: todayStr,
+                        p_start_date: lookbackStr,
                         p_end_date: todayStr
                     });
                 } catch (rpcErr) {
-                    console.warn('[metrics] Refresh de hoy en base de datos omitido:', rpcErr);
+                    console.warn('[metrics] Refresh de últimos días en base de datos omitido:', rpcErr);
                 }
             }
 
