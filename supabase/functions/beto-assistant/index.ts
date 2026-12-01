@@ -37,13 +37,15 @@ async function getSchemaContext(): Promise<string> {
             const relevantTables = [
                 'surgeries', 'surgery_events', 'surgery_templates',
                 'deudas_pacientes', 'deudas_facturas', 'deudas_seguimiento', 'deudas_planes_pago', 'deudas_cuotas', 'deudas_cobros', 'deudas_notas_credito', 'libre_de_deuda_certificados',
-                'asociaciones_cirugias',
-                'laboratorios_anatomia_patologica',
+                'asociaciones_cirugias', 'asociaciones_constancias',
+                'laboratorios_anatomia_patologica', 'laboratorios_constancias',
                 'admqui_usuarios',
-                'altas_administrativas', 'altas_traspasos', 'altas_asignacion',
+                'altas_administrativas', 'altas_traspasos', 'altas_asignacion', 'facturacion_internada', 'facturacion_devoluciones',
                 'whatsapp_messages', 'whatsapp_templates', 'whatsapp_lines', 'crm_contacts',
+                'contact_center_conversations', 'contact_center_daily_metrics', 'contact_center_turnos_online', 'contact_center_cancelaciones',
                 'consultas_guardia', 'consultas_imports',
-                'garantias_rendiciones', 'pedidos_modulos',
+                'garantias_rendiciones', 'pedidos_modulos', 'presupuestos', 'presupuesto_items',
+                'turnos_cola', 'turnos_atencion', 'turnos_boxes',
                 'calidad_admisiones_ocupacion',
                 'calidad_admisiones_camas_historial',
                 'calidad_censo_camas_uci',
@@ -55,11 +57,25 @@ async function getSchemaContext(): Promise<string> {
                 'guardia_admisiones_clinicas_resumen',
                 'guardia_cirugias_conversion',
                 'guardia_triage_pacientes',
+                'gob_ggo_resumen_mensual',
+                'gob_internacion_admisiones',
+                'gob_internacion_camas_config',
+                'gob_dxi_guardia_estudios',
+                'hospital_de_dia_actividad',
+                'gob_ccs_mensual_agg',
+                'gob_ccs_stock_actual',
+                'gob_ccs_pedidos_internos',
+                'gob_ccs_sectores_derivaciones_mensual',
+                'gob_chequeo_mensual',
+                'gob_chequeo_resumen',
+                'gob_reuniones_informes',
+                'gob_reuniones_objetivos',
                 'gobernanza_indicadores',
                 'gobernanza_proyectos',
                 'gobernanza_entrevistas',
                 'gobernanza_documentos',
-                'activos', 'activos_movimientos'
+                'hc_auditorias', 'hc_errores_medicos',
+                'activos', 'activos_equipos', 'activos_movimientos', 'activos_intervenciones'
             ];
             const filtered = columns.filter((c: any) => relevantTables.includes(c.table_name));
             schemaCache = formatSchemaFromColumns(filtered);
@@ -627,14 +643,14 @@ PATRONES SQL correctos:
 
 **NUNCA** uses \`confirmado_at\` como indicador principal de confirmación. El campo que define si una cirugía está confirmada es \`status = 'azul'\`. El \`confirmado_at\` es solo un timestamp auxiliar.
 
-### 🎯 REGLA DE ORO INSTITUCIONAL: COINCIDENCIA EXACTA 1:1 CON EL DASHBOARD EN PANTALLA
-- **VERDAD ABSOLUTA DEL DASHBOARD**: Cuando el usuario te pregunte por cualquier indicador, número, total, porcentaje, desglose o métrica de Gobernanza o Deudas (Quirófano, Días Cama, Ocupación, UCI, Salas, Deudas y Cobranzas, etc.):
-  1. Si recibís datos en \`moduleContext\` (como \`quirofano_gobernanza\`, \`indicadores_gobernanza\`, \`indicadores_telar\` o \`Deudas_Cobranzas\`), **ESTOS DATOS SON LA VERDAD ABSOLUTA E INMUTABLE QUE EL USUARIO TIENE DELANTE DE SUS OJOS EN EL DASHBOARD**.
-  2. **TUS NÚMEROS DEBEN COINCIDIR EXACTAMENTE, DÍGITO POR DÍGITO Y DECIMAL POR DECIMAL, CON LO QUE MUESTRA EL DASHBOARD**.
-  3. **NUNCA** inventes cifras, nunca estimes números diferentes ni respondas con cálculos dispares de queries SQL si contradicen o difieren de los datos de pantalla.
-  4. En Quirófano: Total programadas, realizadas, suspendidas netas, tasa bruta, tasa neta y casos por causal (como Causal 2 Financiador) deben ser IDÉNTICOS al dashboard.
-  5. En Días Cama / UCI / Ocupación: Días cama ocupados, camas disponibles, % de ocupación, ALOS (estancia media), admisiones únicas y defunciones deben ser IDÉNTICOS al dashboard.
-  6. Dotación de UCI: 16 camas exactas e inmutables (8 Intensiva + 8 Intermedia).
+### 🎯 REGLA DE ORO INSTITUCIONAL: FUENTE ÚNICA DE VERDAD Y PARIDAD 1:1 CON TODOS LOS DASHBOARDS
+- **OBLIGATORIO CONSULTAR DATOS EN VIVO (PROHIBIDO RESPONDER DE MEMORIA)**:
+  1. Ante **CUALQUIER** pregunta sobre cantidades, totales, porcentajes, rankings o evolución de **Gobernanza de Datos o cualquier módulo operativo** — incluyendo **Diagnóstico por Imágenes / Ecografías / Radiología / Mamografía / Tomografía / Densitometría / Ecocardio (DxI)**, **UCI**, **Guardia Clínica**, **Guardia Gineco-Obstétrica (GGO)**, **Quirófano**, **Internación General**, **Hospital de Día**, **Compras, Consumo y Stock**, **Chequeo Preventivo**, **Epidemiología**, **Reuniones de Servicio & Objetivos 2027**, **Contact Center / Incentivos / Turnos SALUS** o **Proyectos de Gobernanza** — **DEBÉS LLAMAR OBLIGATORIAMENTE A LA TOOL \`consultar_metricas_gobernanza\`** indicando el \`sector\` y el \`periodo\` (o \`fecha_desde\`/\`fecha_hasta\`) solicitados por el usuario.
+  2. Para **Deudas, Cobranzas e Incentivo de Giselle**, **DEBÉS LLAMAR OBLIGATORIAMENTE A \`consultar_metricas_deudas\`**.
+  3. Si el usuario está mirando un dashboard en vivo (\`pantallaActiva.datosEnPantallaAhoraMismo\`) para el **mismo período** que pregunta, verificá que tus cifras coincidan dígito por dígito. Si pregunta por **otro período** (ej. otro mes, rango de meses, acumulado anual o un sector distinto al que tiene abierto), **SIEMPRE llamá a \`consultar_metricas_gobernanza\`** para traer el dato oficial exacto desde Supabase.
+  4. **NUNCA** inventes cifras, nunca uses valores históricos de memoria ni sumes tablas crudas distintas a las que usa el dashboard oficial (por ejemplo, para **Ecografías / DxI** SIEMPRE usar \`consultar_metricas_gobernanza(sector: "DXI", periodo: ...)\` que lee \`dxi_analytics_cache.agendas\` con el mismo criterio oficial del Dashboard de Gobernanza DxI, **NUNCA** \`calidad_peticiones_pruebas\` que solo contiene peticiones de internación/guardia).
+  5. En **UCI**, la dotación es siempre **16 camas exactas** (8 UTI Boxes 1..8 + 8 Terapia Intermedia Hab. 222..229).
+  6. En **Guardia Clínica**, nunca se mezclan consultas gineco-obstétricas (esas corresponden a \`GUARDIA_GGO\`).
 
 ### 💰 REGLAS OFICIALES DEL MÓDULO DE DEUDAS Y COBRANZAS (INCENTIVO DE GISELLE)
 - **USO OBLIGATORIO DE LA TOOL \`consultar_metricas_deudas\`**:
@@ -1399,23 +1415,39 @@ const TOOLS = [
         type: 'function',
         function: {
             name: 'consultar_metricas_gobernanza',
-            description: `Consulta en tiempo real y con paridad matemática 1:1 todos los KPIs e indicadores oficiales de Gobernanza de Datos del Sanatorio Argentino directamente desde Supabase:
-            1. "UCI": Ocupación sobre 16 camas reales (8 UTI + 8 Terapia Intermedia) con regla esDiaOcupadoValido, pacientes únicos, estancia media (ALOS) y mortalidad.
-            2. "GUARDIA": Consultas totales, espera médico, permanencia, curva de oportunidad y outliers, conversión quirúrgica <=48h (urgencias reales vs programadas), admisiones clínicas a piso/Qx/UCI, seguimiento en internado (1.862 admisiones), traumatología (302) e interconsultas (3.233).
-            3. "DXI": Diagnóstico por Imágenes en las 5 modalidades oficiales (Ecografía, Radiología, Mamografía, Tomografía sin contraste y Densitometría), turnos citados, efectividad, ausentismo (No-Show), sin registrar e informados.
-            4. "QUIROFANO": Quirófano Central (Qx 1-4 y Sala de Partos) y Hospital de Día (Qx 5-6), serie mensual SALUS de asistencia, cirugías realizadas, suspensiones en el día vs 24h, causales 1..13 y bloques quirúrgicos.
-            5. "EPIDEMIOLOGIA": Vigilancia Epidemiológica Planilla C2 SNVS 2.0 (Dr. Romano: Bronquiolitis <24m, ETI, Neumonía, Diarreas, Varicela, ETS) y Neurocirugía.
-            6. "PROYECTOS" o "TODOS": Resumen integral de los 5 servicios activos + hoja de ruta de los 29 sectores institucionales (equipo Pamela, Matías y Lucas) y rendición ANR Gobierno de San Juan ($ 25.565.000).`,
+            description: `FUENTE ÚNICA DE VERDAD — Consulta en tiempo real y con paridad matemática 1:1 todos los KPIs oficiales de Gobernanza de Datos y Operaciones del Sanatorio Argentino directamente desde Supabase (mismas tablas y fórmulas exactas que muestran los Dashboards):
+            1. "DXI": Diagnóstico por Imágenes (Ecografías, Radiología, Mamografía, Tomografía sin contraste, Densitometría y Ecocardio) desde dxi_analytics_cache.agendas (misma fuente exacta del Dashboard DxI), con desglose por modalidad, financiador (Obra Social vs Particular), ámbito, centro, informados, ecografías sin informar, serie mensual y estudios DxI de Guardia (gob_dxi_guardia_estudios).
+            2. "UCI": Ocupación sobre 16 camas reales (8 UTI + 8 Terapia Intermedia), pacientes únicos, estancia media (ALOS), mortalidad y censo en tiempo real.
+            3. "GUARDIA": Guardia Clínica (consultas, espera médico, permanencia, franjas, conversión quirúrgica 48h, admisiones clínicas y seguimiento en internado).
+            4. "GUARDIA_GGO": Guardia Gineco-Obstétrica (gob_ggo_resumen_mensual: consultas ginecología/obstetricia, N1/N2/N3, tiempos puerta-médico, derivaciones eco guardia, pases internación, conversión quirófano y reconsultas 72h).
+            5. "QUIROFANO": Quirófano Central y Hospital de Día (asistencia mensual SALUS, realizadas, suspendidas en el día vs 24h y padrón nominal de cirugías).
+            6. "INTERNACION": Internación General / Pisos (gob_internacion_admisiones: admisiones, días cama, estancia media por sector y mes).
+            7. "HOSPITAL_DE_DIA": Actividad de Hospital de Día (hospital_de_dia_actividad: consultas, infusiones de hierro, procedimientos, asistencia y centros).
+            8. "COMPRAS_STOCK": Compras, Consumo y Stock (gob_ccs_mensual_agg, gob_ccs_stock_actual y gob_ccs_pedidos_internos: importes, unidades, valor de stock, alertas críticas y vencimientos).
+            9. "CHEQUEO": Chequeo Preventivo (gob_chequeo_mensual: agendados, presentes, ausentes, tasa asistencia, retorno e informes por sede).
+            10. "EPIDEMIOLOGIA": Vigilancia Epidemiológica Planilla C2 SNVS 2.0 (Bronquiolitis <24m, ETI, Neumonía, Diarreas, Varicela, ETS) y Neurocirugía.
+            11. "REUNIONES": Reuniones de Servicio, planes de acción y Objetivos 2027 (gob_reuniones_informes y gob_reuniones_objetivos).
+            12. "CONTACT_CENTER": Contact Center WhatsApp (mensajes totales, Bot vs Asesoras, conversaciones reales ingresadas, distribución por asesora, turnos SALUS e incentivos mensuales).
+            13. "PROYECTOS" o "TODOS": Resumen integral de gobernanza y estado de los 29 sectores institucionales.
+            USAR SIEMPRE que el usuario pregunte cualquier cifra de estos módulos para cualquier mes, rango de fechas o año.`,
             parameters: {
                 type: 'object',
                 properties: {
                     sector: {
                         type: 'string',
-                        description: 'Sector a consultar: "TODOS", "UCI", "GUARDIA", "DXI", "QUIROFANO", "EPIDEMIOLOGIA" o "PROYECTOS".'
+                        description: 'Sector a consultar: "DXI", "UCI", "GUARDIA", "GUARDIA_GGO", "QUIROFANO", "INTERNACION", "HOSPITAL_DE_DIA", "COMPRAS_STOCK", "CHEQUEO", "EPIDEMIOLOGIA", "REUNIONES", "CONTACT_CENTER", "PROYECTOS" o "TODOS".'
                     },
                     periodo: {
                         type: 'string',
-                        description: 'Mes o período en formato YYYY-MM (ej. "2026-10", "2026-09", "2026-08", "2026-07", "2026-11", "2026-ANUAL"). Por defecto "2026-10".'
+                        description: 'Período a consultar: mes específico "YYYY-MM" (ej. "2026-11", "2026-10", "2025-09"), año completo "2026-ANUAL" o "2025-ANUAL", rango de meses "2026-01..2026-11", "este_mes", "mes_anterior" (por defecto: último mes cerrado) o "ultimos_12_meses".'
+                    },
+                    fecha_desde: {
+                        type: 'string',
+                        description: 'Opcional. Fecha inicial YYYY-MM-DD para rangos personalizados.'
+                    },
+                    fecha_hasta: {
+                        type: 'string',
+                        description: 'Opcional. Fecha final YYYY-MM-DD para rangos personalizados.'
                     }
                 },
                 required: ['sector']
@@ -2960,38 +2992,234 @@ const SERIE_EPIDEMIOLOGICA_OFICIAL = [
     { periodo: '2026-10', label: 'Oct 2026', bronquiolitis: 14, eti: 49, neumonia: 23, diarreas: 48, varicela: 5, ets: 17, total: 156 }
 ];
 
+function getDefaultClosedMonth(): string {
+    const now = new Date();
+    const d = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function getCurrentMonth(): string {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function enumerateMonths(startYm: string, endYm: string): string[] {
+    const m1 = startYm.match(/^(\d{4})-(\d{2})$/);
+    const m2 = endYm.match(/^(\d{4})-(\d{2})$/);
+    if (!m1 || !m2) return [startYm];
+    let y = Number(m1[1]), m = Number(m1[2]);
+    const yEnd = Number(m2[1]), mEnd = Number(m2[2]);
+    const out: string[] = [];
+    let guard = 0;
+    while ((y < yEnd || (y === yEnd && m <= mEnd)) && guard < 48) {
+        out.push(`${y}-${String(m).padStart(2, '0')}`);
+        m++;
+        if (m > 12) { m = 1; y++; }
+        guard++;
+    }
+    return out;
+}
+
+function resolvePeriodoWindow(periodoArg?: unknown, fechaDesdeArg?: unknown, fechaHastaArg?: unknown) {
+    const rawDesde = fechaDesdeArg ? String(fechaDesdeArg).trim().slice(0, 10) : '';
+    const rawHasta = fechaHastaArg ? String(fechaHastaArg).trim().slice(0, 10) : '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(rawDesde) && /^\d{4}-\d{2}-\d{2}$/.test(rawHasta)) {
+        const months = enumerateMonths(rawDesde.slice(0, 7), rawHasta.slice(0, 7));
+        const isFullMonth = rawDesde.endsWith('-01') &&
+            Number(rawHasta.slice(8, 10)) === new Date(Number(rawHasta.slice(0, 4)), Number(rawHasta.slice(5, 7)), 0).getDate();
+        return {
+            periodoLabel: `${rawDesde} al ${rawHasta}`,
+            months,
+            startDate: rawDesde,
+            endDate: rawHasta,
+            isCustomSubMonth: !isFullMonth
+        };
+    }
+
+    const raw = String(periodoArg || '').trim().toLowerCase();
+    let startYm = getDefaultClosedMonth();
+    let endYm = startYm;
+
+    if (!raw || raw === 'mes_anterior' || raw === 'ultimo_mes') {
+        startYm = getDefaultClosedMonth();
+        endYm = startYm;
+    } else if (raw === 'este_mes' || raw === 'actual' || raw === 'mes_actual') {
+        startYm = getCurrentMonth();
+        endYm = startYm;
+    } else if (raw === 'ultimos_12_meses' || raw === '12m') {
+        const end = getDefaultClosedMonth();
+        const [ey, em] = end.split('-').map(Number);
+        const startDateObj = new Date(ey, em - 12, 1);
+        startYm = `${startDateObj.getFullYear()}-${String(startDateObj.getMonth() + 1).padStart(2, '0')}`;
+        endYm = end;
+    } else if (/^\d{4}(-anual)?$/.test(raw)) {
+        const y = raw.slice(0, 4);
+        startYm = `${y}-01`;
+        endYm = `${y}-12`;
+    } else if (/^\d{4}-\d{2}\.\.\d{4}-\d{2}$/.test(raw)) {
+        const [s, e] = raw.split('..');
+        startYm = s;
+        endYm = e;
+    } else if (/^\d{4}-\d{2}$/.test(raw)) {
+        startYm = raw;
+        endYm = raw;
+    }
+
+    const months = enumerateMonths(startYm, endYm);
+    const [ey, em] = endYm.split('-').map(Number);
+    const lastDay = new Date(ey, em, 0).getDate();
+    return {
+        periodoLabel: startYm === endYm ? startYm : `${startYm} a ${endYm}`,
+        months,
+        startDate: `${startYm}-01`,
+        endDate: `${endYm}-${String(lastDay).padStart(2, '0')}`,
+        isCustomSubMonth: false
+    };
+}
+
 async function consultarMetricasGobernanza(args: Record<string, unknown>): Promise<string> {
-    const sector = String(args.sector || 'TODOS').toUpperCase().trim();
-    const periodo = String(args.periodo || '2026-10').trim();
+    const rawSector = String(args.sector || 'TODOS').toUpperCase().trim()
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, '_');
+    const sector = rawSector === 'ECOGRAFIA' || rawSector === 'ECOGRAFIAS' || rawSector === 'IMAGENES'
+        ? 'DXI'
+        : (rawSector === 'GGO' || rawSector === 'MATERNIDAD' ? 'GUARDIA_GGO'
+        : (rawSector === 'HDD' ? 'HOSPITAL_DE_DIA'
+        : (rawSector === 'COMPRAS' || rawSector === 'STOCK' || rawSector === 'CCS' ? 'COMPRAS_STOCK'
+        : (rawSector === 'OBJETIVOS' || rawSector === 'OBJETIVOS_2027' ? 'REUNIONES'
+        : (rawSector === 'WHATSAPP' || rawSector === 'INCENTIVOS' ? 'CONTACT_CENTER' : rawSector)))));
+
+    const win = resolvePeriodoWindow(args.periodo, args.fecha_desde, args.fecha_hasta);
+    const { periodoLabel, months, startDate, endDate, isCustomSubMonth } = win;
+    const monthsSet = new Set(months);
+
     const result: Record<string, any> = {
         success: true,
+        fuente: 'Supabase en tiempo real — Paridad 1:1 con Dashboards Oficiales',
         sectorConsultado: sector,
-        periodoConsultado: periodo,
+        periodoConsultado: periodoLabel,
+        rangoFechas: { desde: startDate, hasta: endDate, mesesIncluidos: months }
     };
 
-    const ymMatch = periodo.match(/^(\d{4})-(\d{2})$/);
-    const yearNum = ymMatch ? Number(ymMatch[1]) : 2026;
-    const monthNum = ymMatch ? Number(ymMatch[2]) : 10;
-    const lastDay = new Date(yearNum, monthNum, 0).getDate();
-    const startDate = `${yearNum}-${String(monthNum).padStart(2, '0')}-01`;
-    const endDate = `${yearNum}-${String(monthNum).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
-
     try {
-        // 1. UCI
-        if (sector === 'TODOS' || sector === 'UCI') {
-            const { data: uciRows } = await supabase
-                .from('calidad_admisiones_ocupacion')
-                .select('id, id_admision, numero_admision, fecha_ocupacion, fecha_ingreso, fecha_alta, especialidad, servicio, paciente, nhc, motivo_de_alta, cliente, habitacion')
-                .gte('fecha_ocupacion', startDate)
-                .lte('fecha_ocupacion', endDate)
-                .or('servicio.in.("UCI","TERAPIA INTERMEDIA"),habitacion.ilike.222%,habitacion.ilike.223%,habitacion.ilike.224%,habitacion.ilike.225%,habitacion.ilike.226%,habitacion.ilike.227%,habitacion.ilike.228%,habitacion.ilike.229%')
-                .limit(2500);
+        // 1. DIAGNÓSTICO POR IMÁGENES (DxI) — PARIDAD 1:1 CON DiagnosticoImagenesDashboard.jsx
+        if (sector === 'TODOS' || sector === 'DXI') {
+            const [resDxiCfg, resDxiGuardia] = await Promise.all([
+                supabase.from('app_config').select('value, updated_at').eq('key', 'dxi_analytics_cache').maybeSingle(),
+                supabase.from('gob_dxi_guardia_estudios').select('periodo, modalidad, tipo_financiador, centro', { count: 'exact' })
+                    .gte('fecha', startDate).lte('fecha', endDate).limit(5000)
+            ]);
 
-            const rows = uciRows || [];
+            if (resDxiCfg.data?.value) {
+                const dxiCache = typeof resDxiCfg.data.value === 'string'
+                    ? JSON.parse(resDxiCfg.data.value)
+                    : resDxiCfg.data.value;
+                const ESTADOS_EFECTIVOS = new Set(['Presente', 'Internado', 'Urgencia', 'Sobreturno']);
+
+                // Fuente exacta del Dashboard DxI: dxiCache.agendas (o evolucion si es sub-mes por días)
+                const sourceRows = isCustomSubMonth
+                    ? (dxiCache?.evolucion || []).filter((r: any) => r.FechaDia && r.FechaDia >= startDate && r.FechaDia <= endDate)
+                    : (dxiCache?.agendas || []).filter((r: any) => monthsSet.has(r.PeriodoMes));
+
+                const modCounts: Record<string, number> = {
+                    ECOGRAFIA: 0, RADIOLOGIA: 0, MAMOGRAFIA: 0, TOMOGRAFIA: 0, DENSITOMETRIA: 0, ECOCARDIO: 0
+                };
+                const finCounts: Record<string, number> = {};
+                const centroCounts: Record<string, number> = {};
+                const ambitoCounts: Record<string, number> = {};
+                const porMes: Record<string, any> = {};
+
+                let realizados = 0, totalTurnos = 0, ausentes = 0, sinReg = 0, informados = 0, pendientesInforme = 0;
+
+                sourceRows.forEach((r: any) => {
+                    const c = Number(r.Cantidad) || 0;
+                    const mKey = r.PeriodoMes || (r.FechaDia ? String(r.FechaDia).slice(0, 7) : periodoLabel);
+                    if (!porMes[mKey]) {
+                        porMes[mKey] = {
+                            mes: mKey, totalRealizados: 0, totalTurnos: 0, ausentes: 0,
+                            ECOGRAFIA: 0, RADIOLOGIA: 0, MAMOGRAFIA: 0, TOMOGRAFIA: 0, DENSITOMETRIA: 0, ECOCARDIO: 0
+                        };
+                    }
+                    totalTurnos += c;
+                    porMes[mKey].totalTurnos += c;
+
+                    if (ESTADOS_EFECTIVOS.has(r.EstadoAsistencia)) {
+                        realizados += c;
+                        porMes[mKey].totalRealizados += c;
+                        if (modCounts[r.Modalidad] !== undefined) {
+                            modCounts[r.Modalidad] += c;
+                            porMes[mKey][r.Modalidad] += c;
+                        }
+                        if (r.TipoFinanciador) finCounts[r.TipoFinanciador] = (finCounts[r.TipoFinanciador] || 0) + c;
+                        if (r.Centro) centroCounts[r.Centro] = (centroCounts[r.Centro] || 0) + c;
+                        if (r.Ambito) ambitoCounts[r.Ambito] = (ambitoCounts[r.Ambito] || 0) + c;
+                        informados += Number(r.Informados) || 0;
+                        pendientesInforme += Number(r.PendientesInforme) || 0;
+                    } else if (r.EstadoAsistencia === 'Ausente') {
+                        ausentes += c;
+                        porMes[mKey].ausentes += c;
+                    } else if (r.EstadoAsistencia === 'Sin Registrar') {
+                        sinReg += c;
+                    }
+                });
+
+                // Ecografías sin informar (excluidas del conteo de ECOGRAFIA informadas en v3)
+                const ecoSinInfRows = (dxiCache?.ecografiasSinInformar || []).filter((r: any) => monthsSet.has(r.PeriodoMes));
+                const ecoSinInfTotal = ecoSinInfRows.reduce((acc: number, r: any) => acc + (Number(r.Cantidad) || 0), 0);
+
+                // DxI Guardia (tabla gob_dxi_guardia_estudios)
+                const guardiaDxRows = resDxiGuardia.data || [];
+                const guardiaDxPorMod: Record<string, number> = {};
+                guardiaDxRows.forEach((r: any) => {
+                    const mod = r.modalidad || 'OTROS';
+                    guardiaDxPorMod[mod] = (guardiaDxPorMod[mod] || 0) + 1;
+                });
+
+                result.DXI = {
+                    periodo: periodoLabel,
+                    schemaVersion: dxiCache?.schemaVersion || 'dxi_v3',
+                    actualizadoAl: resDxiCfg.data.updated_at,
+                    criterioOficialDashboard: 'Conteo desde dxi_analytics_cache.agendas (estados efectivos: Presente, Internado, Urgencia, Sobreturno; Ecografías solo informadas; TC sin contrastes; 6 modalidades oficiales).',
+                    estudiosEfectivamenteRealizados: realizados,
+                    totalTurnosCitados: totalTurnos,
+                    tasaEfectividadPct: totalTurnos > 0 ? `${((realizados / totalTurnos) * 100).toFixed(1)}%` : '0%',
+                    ausentesNoShow: ausentes,
+                    tasaAusentismoPct: totalTurnos > 0 ? `${((ausentes / totalTurnos) * 100).toFixed(1)}%` : '0%',
+                    sinRegistrarPendientesCierre: sinReg,
+                    estudiosInformados: informados,
+                    pendientesInforme,
+                    ecografiasSinInformarExcluidas: ecoSinInfTotal,
+                    desglosePorModalidad: modCounts,
+                    desglosePorFinanciador: finCounts,
+                    desglosePorCentro: centroCounts,
+                    desglosePorAmbito: ambitoCounts,
+                    evolucionMensual: Object.values(porMes).sort((a: any, b: any) => a.mes.localeCompare(b.mes)),
+                    estudiosGuardiaDxi: {
+                        totalRegistros: resDxiGuardia.count ?? guardiaDxRows.length,
+                        porModalidad: guardiaDxPorMod
+                    }
+                };
+            }
+        }
+
+        // 2. UCI (16 CAMAS REALES: 8 UTI + 8 INTERMEDIA)
+        if (sector === 'TODOS' || sector === 'UCI') {
+            const [resUci, resCenso] = await Promise.all([
+                supabase
+                    .from('calidad_admisiones_ocupacion')
+                    .select('id, id_admision, numero_admision, fecha_ocupacion, fecha_ingreso, fecha_alta, especialidad, servicio, paciente, nhc, motivo_de_alta, cliente, habitacion')
+                    .gte('fecha_ocupacion', startDate)
+                    .lte('fecha_ocupacion', endDate)
+                    .or('servicio.in.("UCI","TERAPIA INTERMEDIA"),habitacion.ilike.222%,habitacion.ilike.223%,habitacion.ilike.224%,habitacion.ilike.225%,habitacion.ilike.226%,habitacion.ilike.227%,habitacion.ilike.228%,habitacion.ilike.229%')
+                    .limit(10000),
+                supabase.from('calidad_censo_camas_uci').select('hab, estado, tipo_internacion, paciente')
+            ]);
+
+            const rows = resUci.data || [];
             const validRows = rows.filter(r => esDiaOcupadoValidoUci(r.fecha_ocupacion, r.fecha_ingreso, r.fecha_alta));
             let diasUti = 0;
             let diasIntermedia = 0;
             const admMap = new Map<string, number>();
+            const ingresosEnPeriodo = new Set<string>();
             const datesSet = new Set<string>();
             const defSet = new Set<string>();
 
@@ -2999,8 +3227,10 @@ async function consultarMetricasGobernanza(args: Record<string, unknown>): Promi
                 datesSet.add(String(r.fecha_ocupacion).slice(0, 10));
                 if (isBoxIntensivaUci(r.habitacion, r.servicio)) diasUti++;
                 else diasIntermedia++;
-                const k = r.id_admision || r.numero_admision || r.nhc || r.paciente;
+                const k = String(r.id_admision || r.numero_admision || r.nhc || r.paciente);
                 admMap.set(k, (admMap.get(k) || 0) + 1);
+                const fIng = r.fecha_ingreso ? String(r.fecha_ingreso).slice(0, 10) : '';
+                if (fIng >= startDate && fIng <= endDate) ingresosEnPeriodo.add(k);
             });
 
             rows.forEach(r => {
@@ -3008,13 +3238,16 @@ async function consultarMetricasGobernanza(args: Record<string, unknown>): Promi
                 if (m.includes('DEFUNC') || m.includes('FALLEC') || m.includes('OBITO')) {
                     const fa = r.fecha_alta ? String(r.fecha_alta).slice(0, 10) : String(r.fecha_ocupacion).slice(0, 10);
                     if (fa >= startDate && fa <= endDate) {
-                        defSet.add(r.id_admision || r.numero_admision || r.nhc || r.paciente);
+                        defSet.add(String(r.id_admision || r.numero_admision || r.nhc || r.paciente));
                     }
                 }
             });
 
-            const diasActivos = datesSet.size || lastDay;
+            const censoRows = resCenso.data || [];
+            const ocupadasHoy = censoRows.filter((c: any) => c.estado === 'OCUPADA').length;
+            const diasActivos = datesSet.size || Math.max(1, Math.round((new Date(endDate).getTime() - new Date(startDate).getTime()) / 86400000) + 1);
             const totalPacientes = admMap.size;
+
             result.UCI = {
                 dotacionOficial: '16 camas (8 UTI Boxes 1..8 + 8 Terapia Intermedia Hab. 222..229)',
                 periodo: `${startDate} al ${endDate}`,
@@ -3025,20 +3258,23 @@ async function consultarMetricasGobernanza(args: Record<string, unknown>): Promi
                 tasaOcupacionConsolidadaPct: `${((validRows.length / (16 * diasActivos)) * 100).toFixed(1)}%`,
                 tasaOcupacionUtiPct: `${((diasUti / (8 * diasActivos)) * 100).toFixed(1)}%`,
                 tasaOcupacionIntermediaPct: `${((diasIntermedia / (8 * diasActivos)) * 100).toFixed(1)}%`,
+                admisionesIngresadasEnPeriodo: ingresosEnPeriodo.size,
                 pacientesUnicosAtendidos: totalPacientes,
                 estanciaMediaDias: totalPacientes > 0 ? Number((validRows.length / totalPacientes).toFixed(1)) : 0,
                 defuncionesConfirmadas: defSet.size,
-                tasaMortalidadPct: totalPacientes > 0 ? `${((defSet.size / totalPacientes) * 100).toFixed(1)}%` : '0.0%'
+                tasaMortalidadPct: totalPacientes > 0 ? `${((defSet.size / totalPacientes) * 100).toFixed(1)}%` : '0.0%',
+                censoTiempoRealHoy: { camasOcupadas: ocupadasHoy, camasLibres: Math.max(0, 16 - ocupadasHoy) }
             };
         }
 
-        // 2. GUARDIA CLÍNICA E INTERNADO
+        // 3. GUARDIA CLÍNICA E INTERNADO
         if (sector === 'TODOS' || sector === 'GUARDIA') {
+            const periodsQuery = Array.from(new Set([...months, `${startDate.slice(0, 4)}-ANUAL`]));
             const [resInd, resFranjas, resAdm, resConv, resInternadoCache] = await Promise.all([
-                supabase.from('guardia_indicadores_resumen').select('*').in('periodo', [periodo, '2026-10', '2026-09', '2026-08', '2026-ANUAL']),
-                supabase.from('guardia_franjas_tiempos').select('*').eq('periodo', periodo),
-                supabase.from('guardia_admisiones_clinicas_resumen').select('*').eq('periodo', periodo),
-                supabase.from('guardia_cirugias_conversion').select('id, es_programada, minutos_guardia_a_cirugia, procedimiento, cirujano').eq('periodo', periodo),
+                supabase.from('guardia_indicadores_resumen').select('*').in('periodo', periodsQuery).order('periodo', { ascending: true }),
+                supabase.from('guardia_franjas_tiempos').select('*').in('periodo', months),
+                supabase.from('guardia_admisiones_clinicas_resumen').select('*').in('periodo', months),
+                supabase.from('guardia_cirugias_conversion').select('id, periodo, es_programada, minutos_guardia_a_cirugia, procedimiento, cirujano').in('periodo', months),
                 supabase.from('app_config').select('value').eq('key', 'guardia_internado_cache').maybeSingle()
             ]);
 
@@ -3054,145 +3290,383 @@ async function consultarMetricasGobernanza(args: Record<string, unknown>): Promi
             }
 
             result.GUARDIA = {
+                periodo: periodoLabel,
                 indicadoresResumenPorPeriodo: resInd.data || [],
                 franjasHorariasPeriodo: resFranjas.data || [],
                 admisionesClinicasDesdeGuardia: resAdm.data || [],
                 conversionQuirurgica48hDetalle: {
-                    periodo,
                     totalPasesQuirurgicos: convRows.length,
                     urgenciasRealesDepuradas: urgReales.length,
                     programadasExcluidas: progExcluidas.length
                 },
-                seguimientoInternadoYTrauma2026: internadoStats
+                seguimientoInternadoYTrauma: internadoStats
             };
         }
 
-        // 3. DIAGNÓSTICO POR IMÁGENES (DxI)
-        if (sector === 'TODOS' || sector === 'DXI') {
-            const { data: dxiRow } = await supabase
-                .from('app_config')
-                .select('value')
-                .eq('key', 'dxi_analytics_cache')
-                .maybeSingle();
+        // 4. GUARDIA GINECO-OBSTÉTRICA (GGO)
+        if (sector === 'TODOS' || sector === 'GUARDIA_GGO') {
+            const { data: ggoRows } = await supabase
+                .from('gob_ggo_resumen_mensual')
+                .select('*')
+                .in('periodo', months)
+                .order('periodo', { ascending: true });
 
-            if (dxiRow?.value) {
-                const dxiCache = typeof dxiRow.value === 'string' ? JSON.parse(dxiRow.value) : dxiRow.value;
-                const evolucion = (dxiCache?.evolucion || []).filter((r: any) => r.PeriodoMes === periodo);
-                const ESTADOS_EFECTIVOS = new Set(['Presente', 'Internado', 'Urgencia', 'Sobreturno']);
-                const modCounts: Record<string, number> = { ECOGRAFIA: 0, RADIOLOGIA: 0, MAMOGRAFIA: 0, TOMOGRAFIA: 0, DENSITOMETRIA: 0 };
-                let realizados = 0, totalTurnos = 0, ausentes = 0, sinReg = 0;
+            const list = ggoRows || [];
+            const totConsultas = list.reduce((s, r) => s + (Number(r.total_consultas) || 0), 0);
+            const totGin = list.reduce((s, r) => s + (Number(r.consultas_ginecologia) || 0), 0);
+            const totObs = list.reduce((s, r) => s + (Number(r.consultas_obstetricia) || 0), 0);
+            const totEco = list.reduce((s, r) => s + (Number(r.derivaciones_eco_guardia) || 0), 0);
+            const totInt = list.reduce((s, r) => s + (Number(r.pases_internacion) || 0), 0);
+            const totQxUrg = list.reduce((s, r) => s + (Number(r.derivaciones_quirofano_urgencia) || 0), 0);
+            const totRecons = list.reduce((s, r) => s + (Number(r.reconsultas_72h) || 0), 0);
 
-                evolucion.forEach((r: any) => {
-                    const c = Number(r.Cantidad) || 0;
-                    totalTurnos += c;
-                    if (ESTADOS_EFECTIVOS.has(r.EstadoAsistencia)) {
-                        realizados += c;
-                        if (modCounts[r.Modalidad] !== undefined) modCounts[r.Modalidad] += c;
-                    } else if (r.EstadoAsistencia === 'Ausente') {
-                        ausentes += c;
-                    } else if (r.EstadoAsistencia === 'Sin Registrar') {
-                        sinReg += c;
-                    }
-                });
-
-                result.DXI = {
-                    periodo,
-                    reglaForense: '5 modalidades oficiales con exclusión estricta de medios de contraste en Tomografía Computada (TC).',
-                    estudiosEfectivamenteRealizados: realizados,
-                    totalTurnosCitados: totalTurnos,
-                    tasaEfectividadPct: totalTurnos > 0 ? `${((realizados / totalTurnos) * 100).toFixed(1)}%` : '0%',
-                    ausentesNoShow: ausentes,
-                    tasaAusentismoPct: totalTurnos > 0 ? `${((ausentes / totalTurnos) * 100).toFixed(1)}%` : '0%',
-                    sinRegistrarPendientesCierre: sinReg,
-                    desglosePorModalidad: modCounts
-                };
-            }
+            result.GUARDIA_GGO = {
+                periodo: periodoLabel,
+                totalesConsolidados: {
+                    totalConsultas: totConsultas,
+                    ginecologia: totGin,
+                    obstetricia: totObs,
+                    derivacionesEcoGuardia: totEco,
+                    pasesInternacion: totInt,
+                    derivacionesQuirofanoUrgencia: totQxUrg,
+                    reconsultas72h: totRecons
+                },
+                detalleMensual: list.map(r => ({
+                    periodo: r.periodo,
+                    totalConsultas: r.total_consultas,
+                    ginecologia: r.consultas_ginecologia,
+                    obstetricia: r.consultas_obstetricia,
+                    medianaPuertaMedicoMin: r.mediana_puerta_medico_min,
+                    promedioPuertaMedicoMin: r.promedio_puerta_medico_min,
+                    derivacionesEcoGuardia: r.derivaciones_eco_guardia,
+                    pasesInternacion: r.pases_internacion,
+                    derivacionesQxUrgencia: r.derivaciones_quirofano_urgencia,
+                    pctConversionQx: r.pct_conversion_quirofano,
+                    reconsultas72h: r.reconsultas_72h,
+                    pctReconsultas72h: r.pct_reconsultas_72h
+                }))
+            };
         }
 
-        // 4. QUIRÓFANO CENTRAL Y HOSPITAL DE DÍA
+        // 5. QUIRÓFANO CENTRAL Y HOSPITAL DE DÍA
         if (sector === 'TODOS' || sector === 'QUIROFANO') {
             const [resSalusQx, resSurgeries] = await Promise.all([
                 supabase.from('app_config').select('value').eq('key', 'quirofano_asistencia_mensual_salus').maybeSingle(),
-                supabase.from('surgeries').select('id, status, ausente, motivo, grupo_agendas').eq('excluido', false).gte('fecha_cirugia', startDate).lte('fecha_cirugia', endDate)
+                supabase.from('surgeries').select('id, status, ausente, motivo, grupo_agendas, fecha_cirugia').eq('excluido', false).gte('fecha_cirugia', startDate).lte('fecha_cirugia', endDate).limit(10000)
             ]);
 
-            let salusMes = { Presente: 0, URGENCIA: 0, NO_PROGRAMADA: 0, CX_SUSPENDIDA_24H: 0, SUSPENDIDA: 0, Ausencia: 0, SinRegistrar: 0, total: 0 };
+            const salusMes = { Presente: 0, URGENCIA: 0, NO_PROGRAMADA: 0, CX_SUSPENDIDA_24H: 0, SUSPENDIDA: 0, Ausencia: 0, SinRegistrar: 0, total: 0 };
+            const salusPorMes: Record<string, any> = {};
             if (resSalusQx.data?.value) {
                 const parsed = typeof resSalusQx.data.value === 'string' ? JSON.parse(resSalusQx.data.value) : resSalusQx.data.value;
                 for (const r of (parsed?.rows || [])) {
-                    if (r.mes !== periodo) continue;
+                    if (!monthsSet.has(r.mes)) continue;
                     const c = Number(r.cant) || 0;
                     const a = String(r.asistencia || '').trim();
-                    if (a === 'Presente' || a === 'INTERNADO') salusMes.Presente += c;
-                    else if (a === 'URGENCIA') salusMes.URGENCIA += c;
-                    else if (a === 'NO PROGRAMADA') salusMes.NO_PROGRAMADA += c;
-                    else if (a === 'CX SUSPENDIDA 24H') salusMes.CX_SUSPENDIDA_24H += c;
-                    else if (a === 'SUSPENDIDA') salusMes.SUSPENDIDA += c;
+                    if (!salusPorMes[r.mes]) salusPorMes[r.mes] = { mes: r.mes, realizadas: 0, suspendidas: 0, total: 0 };
+                    if (a === 'Presente' || a === 'INTERNADO') { salusMes.Presente += c; salusPorMes[r.mes].realizadas += c; }
+                    else if (a === 'URGENCIA') { salusMes.URGENCIA += c; salusPorMes[r.mes].realizadas += c; }
+                    else if (a === 'NO PROGRAMADA') { salusMes.NO_PROGRAMADA += c; salusPorMes[r.mes].realizadas += c; }
+                    else if (a === 'CX SUSPENDIDA 24H') { salusMes.CX_SUSPENDIDA_24H += c; salusPorMes[r.mes].suspendidas += c; }
+                    else if (a === 'SUSPENDIDA') { salusMes.SUSPENDIDA += c; salusPorMes[r.mes].suspendidas += c; }
                     else if (a.toLowerCase().includes('ausencia')) salusMes.Ausencia += c;
                     else salusMes.SinRegistrar += c;
                     salusMes.total += c;
+                    salusPorMes[r.mes].total += c;
                 }
             }
 
             const sRows = resSurgeries.data || [];
             const sSusp = sRows.filter(s => s.ausente === '1' || s.status === 'rojo' || Boolean(s.motivo && s.motivo.trim()));
+            const motivosCount: Record<string, number> = {};
+            sSusp.forEach(s => {
+                const mot = (s.motivo || 'Sin motivo especificado').trim();
+                motivosCount[mot] = (motivosCount[mot] || 0) + 1;
+            });
+
             result.QUIROFANO = {
-                periodo,
+                periodo: periodoLabel,
                 capacidadInstalada: '7 Salas (Qx 1 a Qx 4 Centrales, Qx 5 y Qx 6 Hospital de Día, Sala de Partos) y 10 Bloques Quirúrgicos Auditados',
-                serieAsistenciaSalusMes: {
+                serieAsistenciaSalus: {
                     ...salusMes,
                     totalRealizadasSalus: salusMes.Presente + salusMes.URGENCIA + salusMes.NO_PROGRAMADA,
                     totalSuspendidasSalus: salusMes.SUSPENDIDA + salusMes.CX_SUSPENDIDA_24H,
-                    tasaSuspensionSalusPct: salusMes.total > 0 ? `${(((salusMes.SUSPENDIDA + salusMes.CX_SUSPENDIDA_24H) / salusMes.total) * 100).toFixed(1)}%` : '0%'
+                    tasaSuspensionSalusPct: salusMes.total > 0 ? `${(((salusMes.SUSPENDIDA + salusMes.CX_SUSPENDIDA_24H) / salusMes.total) * 100).toFixed(1)}%` : '0%',
+                    evolucionMensual: Object.values(salusPorMes).sort((a: any, b: any) => a.mes.localeCompare(b.mes))
                 },
                 padronNominalTablero: {
                     programadas: sRows.length,
                     realizadas: sRows.length - sSusp.length,
                     suspendidasBrutas: sSusp.length,
-                    tasaSuspensionBrutaPct: sRows.length > 0 ? `${((sSusp.length / sRows.length) * 100).toFixed(2)}%` : '0%'
+                    tasaSuspensionBrutaPct: sRows.length > 0 ? `${((sSusp.length / sRows.length) * 100).toFixed(2)}%` : '0%',
+                    causalesSuspension: motivosCount
                 }
             };
         }
 
-        // 5. VIGILANCIA EPIDEMIOLÓGICA (PLANILLA C2 SNVS 2.0 - DR. ROMANO)
-        if (sector === 'TODOS' || sector === 'EPIDEMIOLOGIA') {
-            const mesEpi = SERIE_EPIDEMIOLOGICA_OFICIAL.find(e => e.periodo === periodo) || SERIE_EPIDEMIOLOGICA_OFICIAL[SERIE_EPIDEMIOLOGICA_OFICIAL.length - 1];
-            result.EPIDEMIOLOGIA = {
-                consolidado12Meses: {
-                    periodo: 'Noviembre 2025 - Octubre 2026',
-                    totalNotificaciones: 2920,
-                    picoInvernalJunio2026: SERIE_EPIDEMIOLOGICA_OFICIAL.find(e => e.periodo === '2026-06'),
-                    corteSeptiembre2026: SERIE_EPIDEMIOLOGICA_OFICIAL.find(e => e.periodo === '2026-09'),
-                    corteOctubre2026: SERIE_EPIDEMIOLOGICA_OFICIAL.find(e => e.periodo === '2026-10')
-                },
-                detalleMesConsultado: mesEpi,
-                serieCompleta12Meses: SERIE_EPIDEMIOLOGICA_OFICIAL,
-                reglaForenseBronquiolitis: 'Lactantes < 24 meses exactos cumplidos al día de la consulta diagnóstica (DATEDIFF(MONTH, FechaNacimiento, FechaVisita) < 24).',
-                neurocirugia: 'Indicador N° 7 completado al 100%: trazabilidad histórica (5 años) de cirugías (CX) realizadas en Neurocirugía y Neurología.'
+        // 6. INTERNACIÓN GENERAL (PISOS / SECTORES)
+        if (sector === 'TODOS' || sector === 'INTERNACION') {
+            const { data: intRows, count: intCount } = await supabase
+                .from('gob_internacion_admisiones')
+                .select('id_admision, fecha_ingreso, sector_arreglado, dias_cama_total, motivo_alta, es_hierro', { count: 'exact' })
+                .gte('fecha_ingreso', `${startDate}T00:00:00`)
+                .lte('fecha_ingreso', `${endDate}T23:59:59`)
+                .limit(15000);
+
+            const rows = intRows || [];
+            const porSector: Record<string, { admisiones: number; diasCama: number }> = {};
+            let totalDiasCama = 0;
+            let totalHierro = 0;
+            rows.forEach((r: any) => {
+                const sec = r.sector_arreglado || 'SIN SECTOR';
+                if (!porSector[sec]) porSector[sec] = { admisiones: 0, diasCama: 0 };
+                porSector[sec].admisiones++;
+                const dc = Number(r.dias_cama_total) || 0;
+                porSector[sec].diasCama += dc;
+                totalDiasCama += dc;
+                if (r.es_hierro) totalHierro++;
+            });
+
+            result.INTERNACION = {
+                periodo: periodoLabel,
+                totalAdmisiones: intCount ?? rows.length,
+                totalDiasCama: Number(totalDiasCama.toFixed(1)),
+                estanciaMediaDias: rows.length > 0 ? Number((totalDiasCama / rows.length).toFixed(2)) : 0,
+                admisionesHierro: totalHierro,
+                porSector
             };
         }
 
-        // 6. PROYECTOS DE GOBERNANZA (29 SECTORES Y RENDICIÓN ANR)
+        // 7. HOSPITAL DE DÍA (HdD)
+        if (sector === 'TODOS' || sector === 'HOSPITAL_DE_DIA') {
+            const { data: hddRows, count: hddCount } = await supabase
+                .from('hospital_de_dia_actividad')
+                .select('fecha, tipo_actividad, asistencia, farmaco_hierro, centro, obra_social', { count: 'exact' })
+                .gte('fecha', startDate)
+                .lte('fecha', endDate)
+                .limit(10000);
+
+            const rows = hddRows || [];
+            const porTipo: Record<string, number> = {};
+            const porAsistencia: Record<string, number> = {};
+            const porCentro: Record<string, number> = {};
+            let conHierro = 0;
+            rows.forEach((r: any) => {
+                const t = r.tipo_actividad || 'Sin clasificar';
+                porTipo[t] = (porTipo[t] || 0) + 1;
+                const a = r.asistencia || 'Sin registrar';
+                porAsistencia[a] = (porAsistencia[a] || 0) + 1;
+                if (r.centro) porCentro[r.centro] = (porCentro[r.centro] || 0) + 1;
+                if (r.farmaco_hierro) conHierro++;
+            });
+
+            result.HOSPITAL_DE_DIA = {
+                periodo: periodoLabel,
+                totalActividades: hddCount ?? rows.length,
+                infusionesHierro: conHierro,
+                porTipoActividad: porTipo,
+                porAsistencia,
+                porCentro
+            };
+        }
+
+        // 8. COMPRAS, CONSUMO Y STOCK (CCS)
+        if (sector === 'TODOS' || sector === 'COMPRAS_STOCK') {
+            const [resAgg, resStock, resPed] = await Promise.all([
+                supabase.from('gob_ccs_mensual_agg')
+                    .select('ym, grupo_almacen, compras_unidades, compras_importe, compras_remitos, consumo_unidades, consumo_importe, traspasos_unidades, traspasos_importe')
+                    .in('ym', months)
+                    .limit(5000),
+                supabase.from('gob_ccs_stock_actual')
+                    .select('grupo_almacen, valor_stock, estado_stock, lotes_vencidos, lotes_por_vencer_90d')
+                    .limit(10000),
+                supabase.from('gob_ccs_pedidos_internos')
+                    .select('estado, items_count, unidades_pedidas, unidades_entregadas', { count: 'exact' })
+                    .gte('fecha', startDate)
+                    .lte('fecha', endDate)
+                    .limit(5000)
+            ]);
+
+            const aggRows = resAgg.data || [];
+            let comprasImp = 0, comprasUni = 0, comprasRem = 0, consumoImp = 0, consumoUni = 0, traspasosImp = 0;
+            const porGrupo: Record<string, any> = {};
+            aggRows.forEach((r: any) => {
+                const g = r.grupo_almacen || 'GENERAL';
+                if (!porGrupo[g]) porGrupo[g] = { comprasImporte: 0, consumoImporte: 0, comprasUnidades: 0, consumoUnidades: 0 };
+                const ci = Number(r.compras_importe) || 0;
+                const cui = Number(r.consumo_importe) || 0;
+                const cu = Number(r.compras_unidades) || 0;
+                const csu = Number(r.consumo_unidades) || 0;
+                comprasImp += ci; comprasUni += cu; comprasRem += Number(r.compras_remitos) || 0;
+                consumoImp += cui; consumoUni += csu; traspasosImp += Number(r.traspasos_importe) || 0;
+                porGrupo[g].comprasImporte = Math.round(porGrupo[g].comprasImporte + ci);
+                porGrupo[g].consumoImporte = Math.round(porGrupo[g].consumoImporte + cui);
+                porGrupo[g].comprasUnidades += cu;
+                porGrupo[g].consumoUnidades += csu;
+            });
+
+            const stockRows = resStock.data || [];
+            let valorStockTotal = 0, articulosCriticos = 0, lotesVencidos = 0, lotesPorVencer = 0;
+            stockRows.forEach((s: any) => {
+                valorStockTotal += Number(s.valor_stock) || 0;
+                const est = String(s.estado_stock || '').toUpperCase();
+                if (est.includes('CRIT') || est.includes('BAJO') || est.includes('SIN')) articulosCriticos++;
+                lotesVencidos += Number(s.lotes_vencidos) || 0;
+                lotesPorVencer += Number(s.lotes_por_vencer_90d) || 0;
+            });
+
+            result.COMPRAS_STOCK = {
+                periodo: periodoLabel,
+                comprasImporteARS: Math.round(comprasImp),
+                comprasUnidades: comprasUni,
+                comprasRemitos: comprasRem,
+                consumoImporteARS: Math.round(consumoImp),
+                consumoUnidades: consumoUni,
+                traspasosImporteARS: Math.round(traspasosImp),
+                porGrupoAlmacen: porGrupo,
+                stockActualVivo: {
+                    totalArticulos: stockRows.length,
+                    valorStockTotalARS: Math.round(valorStockTotal),
+                    articulosEnAlertaStock: articulosCriticos,
+                    lotesVencidos,
+                    lotesPorVencer90d: lotesPorVencer
+                },
+                pedidosInternosEnPeriodo: resPed.count ?? (resPed.data || []).length
+            };
+        }
+
+        // 9. CHEQUEO PREVENTIVO
+        if (sector === 'TODOS' || sector === 'CHEQUEO') {
+            const { data: chqRows } = await supabase
+                .from('gob_chequeo_mensual')
+                .select('periodo, sede, chq_agendados, chq_presentes, chq_ausentes, chq_pendientes, inf_presentes, tasa_asistencia_pct, tasa_retorno_pct')
+                .in('periodo', months)
+                .order('periodo', { ascending: true });
+
+            const rows = chqRows || [];
+            const totAg = rows.reduce((s, r) => s + (Number(r.chq_agendados) || 0), 0);
+            const totPres = rows.reduce((s, r) => s + (Number(r.chq_presentes) || 0), 0);
+            const totAus = rows.reduce((s, r) => s + (Number(r.chq_ausentes) || 0), 0);
+            const totInf = rows.reduce((s, r) => s + (Number(r.inf_presentes) || 0), 0);
+
+            result.CHEQUEO = {
+                periodo: periodoLabel,
+                totales: {
+                    agendados: totAg,
+                    presentes: totPres,
+                    ausentes: totAus,
+                    tasaAsistenciaPct: totAg > 0 ? `${((totPres / totAg) * 100).toFixed(1)}%` : '0%',
+                    informesEntregados: totInf
+                },
+                detallePorSedeYMes: rows
+            };
+        }
+
+        // 10. VIGILANCIA EPIDEMIOLÓGICA (PLANILLA C2 SNVS 2.0 - DR. ROMANO)
+        if (sector === 'TODOS' || sector === 'EPIDEMIOLOGIA') {
+            const mesesFiltrados = SERIE_EPIDEMIOLOGICA_OFICIAL.filter(e => monthsSet.has(e.periodo));
+            const fallback = mesesFiltrados.length > 0 ? mesesFiltrados : [SERIE_EPIDEMIOLOGICA_OFICIAL[SERIE_EPIDEMIOLOGICA_OFICIAL.length - 1]];
+            result.EPIDEMIOLOGIA = {
+                periodo: periodoLabel,
+                consolidado12Meses: {
+                    periodo: 'Noviembre 2025 - Octubre 2026',
+                    totalNotificaciones: 2920
+                },
+                detalleMesesConsultados: fallback,
+                reglaForenseBronquiolitis: 'Lactantes < 24 meses exactos cumplidos al día de la consulta diagnóstica.',
+                neurocirugia: 'Indicador N° 7 completado al 100%: trazabilidad histórica (5 años) de cirugías (CX) en Neurocirugía y Neurología.'
+            };
+        }
+
+        // 11. REUNIONES DE SERVICIO Y OBJETIVOS 2027
+        if (sector === 'TODOS' || sector === 'REUNIONES') {
+            const [resInf, resObj] = await Promise.all([
+                supabase.from('gob_reuniones_informes')
+                    .select('sector_id, servicio_nombre, periodo, fecha_reunion, responsable, estado_general, resumen_ejecutivo, plan_accion, compromisos_acordados')
+                    .order('fecha_reunion', { ascending: false })
+                    .limit(20),
+                supabase.from('gob_reuniones_objetivos')
+                    .select('sector_id, servicio_nombre, anio_ejercicio, objetivo, indicador, linea_base, meta, valor_actual, progreso_pct, estado, plazo, responsable')
+                    .order('orden', { ascending: true })
+                    .limit(50)
+            ]);
+            result.REUNIONES_Y_OBJETIVOS = {
+                informesRecientes: resInf.data || [],
+                objetivosEstrategicos: resObj.data || []
+            };
+        }
+
+        // 12. CONTACT CENTER WHATSAPP & INCENTIVOS
+        if (sector === 'TODOS' || sector === 'CONTACT_CENTER') {
+            const startIso = `${startDate}T00:00:00-03:00`;
+            const endIso = `${endDate}T23:59:59-03:00`;
+            const incKeys = months.map(m => `cc_incentivo_${m}`);
+
+            const [resDaily, resSess, resAgSess, resInc] = await Promise.all([
+                supabase.from('contact_center_daily_metrics')
+                    .select('fecha, total_mensajes, entrantes, salientes, salientes_bot, salientes_agentes, conversaciones_nuevas, conversaciones_cerradas')
+                    .gte('fecha', startDate)
+                    .lte('fecha', endDate)
+                    .order('fecha', { ascending: true }),
+                supabase.rpc('get_contact_center_session_counts', { p_start: startIso, p_end: endIso, p_gap_hours: 1 }),
+                supabase.rpc('get_contact_center_agent_sessions', { p_start: startIso, p_end: endIso, p_gap_hours: 1 }),
+                supabase.from('app_config').select('key, value').in('key', incKeys)
+            ]);
+
+            const daily = resDaily.data || [];
+            const totSalientes = daily.reduce((s, r) => s + (Number(r.salientes) || 0), 0);
+            const totBot = daily.reduce((s, r) => s + (Number(r.salientes_bot) || 0), 0);
+            const totAgentes = daily.reduce((s, r) => s + (Number(r.salientes_agentes) || 0), 0);
+            const totEntrantes = daily.reduce((s, r) => s + (Number(r.entrantes) || 0), 0);
+            const sessRow = Array.isArray(resSess.data) ? resSess.data[0] : resSess.data;
+            const totalConvsReales = Number(sessRow?.total_sessions || 0);
+            const pacientesUnicos = Number(sessRow?.unique_patients || 0);
+
+            const incentivosParsed = (resInc.data || []).map((row: any) => {
+                const v = typeof row.value === 'string' ? JSON.parse(row.value) : row.value;
+                return {
+                    mes: row.key.replace('cc_incentivo_', ''),
+                    totalTurnosSalus: v?.totalTurnos ?? v?.total_turnos ?? null,
+                    asistenciaGlobalPct: v?.asistenciaGlobalPct ?? v?.asistencia_pct ?? null,
+                    operadoras: v?.operadoras || v?.agentes || null
+                };
+            });
+
+            result.CONTACT_CENTER = {
+                periodo: periodoLabel,
+                diasAuditados: daily.length,
+                conversacionesRealesIngresadas: totalConvsReales,
+                pacientesUnicos,
+                mensajesEntrantes: totEntrantes,
+                mensajesSalientesTotales: totSalientes,
+                mensajesBot: totBot,
+                mensajesAsesoras: totAgentes,
+                pctBotSobreSalientes: totSalientes > 0 ? `${Math.round((totBot / totSalientes) * 100)}%` : '0%',
+                conversacionesPorAsesora: resAgSess.data || [],
+                turnosSalusEIncentivos: incentivosParsed
+            };
+        }
+
+        // 13. PROYECTOS DE GOBERNANZA (29 SECTORES Y RENDICIÓN ANR)
         if (sector === 'TODOS' || sector === 'PROYECTOS') {
-            const { data: proyRows } = await supabase
-                .from('gobernanza_proyectos')
-                .select('id, nombre, estado, responsable, progreso');
+            const [resProy, resIndCount] = await Promise.all([
+                supabase.from('gobernanza_proyectos').select('id, nombre, estado, responsable, progreso'),
+                supabase.from('gobernanza_indicadores').select('id', { count: 'exact', head: true })
+            ]);
 
             result.PROYECTOS_GOBERNANZA = {
                 sectoresTotalesObjetivo: 29,
-                serviciosActivosEnProduccion: 5,
-                indicadoresSqlAuditados: 52,
-                proyectosRegistradosDb: proyRows || [],
+                indicadoresSqlEnCatalogo: resIndCount.count ?? 52,
+                proyectosRegistradosDb: resProy.data || [],
                 equipoOperativo: [
                     { nombre: 'Pamela', rol: 'Jefa de Tecnología y Sistemas (TyS) — Relevamiento y entrevistas con referentes de los 29 sectores' },
                     { nombre: 'Matías', rol: 'Analista de Datos — Consultas SQL en SALUS, reglas de negocio y vistas analíticas' },
-                    { nombre: 'Lucas', rol: 'Desarrollador Frontend — Dashboards interactivos en el Telar y exportadores PDF/Excel' }
+                    { nombre: 'Lucas', rol: 'Responsable de Innovación y Transformación Digital — Arquitectura, Dashboards Telar y Beto IA' }
                 ],
                 rendicionGobiernoSanJuan: {
                     presupuestoTotal: '$ 25.565.000,00 ARS',
                     aporteAgenciaANR: '$ 18.000.000,00 ARS',
-                    contraparteSanatorio: '$ 7.565.000,00 ARS',
-                    estado: 'Etapa 1 (Arquitectura híbrida SALUS-Supabase, Grabador IA y 5 Dashboards Troncales) 100% completada y operativa.'
+                    contraparteSanatorio: '$ 7.565.000,00 ARS'
                 }
             };
         }
