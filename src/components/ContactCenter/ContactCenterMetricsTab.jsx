@@ -2044,21 +2044,22 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
         return 'Mes Actual';
     }, [timeRange, selectedMonth, customStartDate, customEndDate]);
 
-    // Cálculo en tiempo real de la Bolsa 1 de Incentivos (50% de Productividad Mensual)
+    // Cálculo en tiempo real de la Bolsa 1 de Incentivos (50% de Productividad Mensual · Conversaciones Totales)
     const incentivoBolsa1 = useMemo(() => {
         const bolsaConfig = INCENTIVO_CONFIG.bolsas.mensajes;
-        const totalMsgs = metrics.agentMessages || 0;
-        const res = calculateEscalon(totalMsgs, 'mensajes');
+        const totalConvs = metrics.totalConversations || 0;
+        const res = calculateEscalon(totalConvs, 'mensajes');
         return {
             ...res,
             config: bolsaConfig,
-            totalMsgs,
+            totalMsgs: totalConvs,
+            totalConvs,
             base: bolsaConfig.base,
             meta: bolsaConfig.meta,
             tope: bolsaConfig.tope,
             maxMonto: bolsaConfig.maxMonto
         };
-    }, [metrics.agentMessages]);
+    }, [metrics.totalConversations]);
 
     // Gráfico de Distribución: Conversaciones Asignadas y Finalizadas por Asesora (solo las 4 asesoras de atención)
     const pieAsesorasData = useMemo(() => {
@@ -3872,7 +3873,7 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                             <div>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                                     <h3 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 800, color: '#0F2942' }}>
-                                        Bolsa 1 — Mensajes Asesoras
+                                        Bolsa 1 — Conversaciones del Período
                                     </h3>
                                     <span style={{
                                         background: incentivoBolsa1.escalon >= 5 ? '#ECFDF5' : '#FFFBEB',
@@ -3884,7 +3885,7 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                                     </span>
                                 </div>
                                 <p style={{ margin: '2px 0 0', fontSize: '0.72rem', color: '#64748B' }}>
-                                    Base: 6.500 • Meta: 7.500 • Tope: 8.500 msgs (Máx: $69.735,29 ARS)
+                                    Base: {incentivoBolsa1.base.toLocaleString('es-AR')} • Meta: {incentivoBolsa1.meta.toLocaleString('es-AR')} • Tope: {incentivoBolsa1.tope.toLocaleString('es-AR')} convs (Máx: $69.735,29 ARS)
                                 </p>
                             </div>
                         </div>
@@ -3901,12 +3902,12 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                     <div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.7rem', color: '#64748B', marginBottom: '5px' }}>
                             <span>
-                                Total Equipo: <strong style={{ color: '#0F2942' }}>{metrics.agentMessages.toLocaleString('es-AR')} msgs</strong>
+                                Total Equipo: <strong style={{ color: '#0F2942' }}>{(incentivoBolsa1.totalConvs || 0).toLocaleString('es-AR')} convs</strong>
                             </span>
                             <span>
-                                {metrics.agentMessages >= 8500 
-                                    ? '🎉 100% de la Bolsa 1 Logrado' 
-                                    : `Faltan ${(Math.max(0, 7500 - metrics.agentMessages)).toLocaleString('es-AR')} msgs p/ Meta`}
+                                {(incentivoBolsa1.totalConvs || 0) >= incentivoBolsa1.tope
+                                    ? '🎉 100% de la Bolsa 1 Logrado'
+                                    : `Faltan ${(Math.max(0, incentivoBolsa1.meta - (incentivoBolsa1.totalConvs || 0))).toLocaleString('es-AR')} convs p/ Meta`}
                             </span>
                         </div>
 
@@ -3915,11 +3916,11 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                             overflow: 'hidden', position: 'relative'
                         }}>
                             <div style={{
-                                width: `${Math.min(100, Math.max(0, (metrics.agentMessages / 8500) * 100))}%`,
+                                width: `${Math.min(100, Math.max(0, ((incentivoBolsa1.totalConvs || 0) / incentivoBolsa1.tope) * 100))}%`,
                                 height: '100%',
-                                background: metrics.agentMessages >= 8500 
+                                background: (incentivoBolsa1.totalConvs || 0) >= incentivoBolsa1.tope
                                     ? 'linear-gradient(90deg, #10B981, #059669)'
-                                    : metrics.agentMessages >= 7500
+                                    : (incentivoBolsa1.totalConvs || 0) >= incentivoBolsa1.meta
                                     ? 'linear-gradient(90deg, #0284C7, #059669)'
                                     : 'linear-gradient(90deg, #38BDF8, #0284C7)',
                                 transition: 'width 0.4s ease'
@@ -3928,9 +3929,9 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
 
                         <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '5px', fontSize: '0.66rem', color: '#94A3B8' }}>
                             <span>0</span>
-                            <span style={{ color: metrics.agentMessages >= 6500 ? '#0284C7' : '#94A3B8', fontWeight: 600 }}>Base: 6.500</span>
-                            <span style={{ color: metrics.agentMessages >= 7500 ? '#059669' : '#94A3B8', fontWeight: 700 }}>🎯 Meta: 7.500 ($34.867)</span>
-                            <span style={{ color: metrics.agentMessages >= 8500 ? '#059669' : '#94A3B8', fontWeight: 800 }}>🏆 Tope: 8.500 ($69.735)</span>
+                            <span style={{ color: (incentivoBolsa1.totalConvs || 0) >= incentivoBolsa1.base ? '#0284C7' : '#94A3B8', fontWeight: 600 }}>Base: {incentivoBolsa1.base.toLocaleString('es-AR')}</span>
+                            <span style={{ color: (incentivoBolsa1.totalConvs || 0) >= incentivoBolsa1.meta ? '#059669' : '#94A3B8', fontWeight: 700 }}>🎯 Meta: {incentivoBolsa1.meta.toLocaleString('es-AR')} ($34.867)</span>
+                            <span style={{ color: (incentivoBolsa1.totalConvs || 0) >= incentivoBolsa1.tope ? '#059669' : '#94A3B8', fontWeight: 800 }}>🏆 Tope: {incentivoBolsa1.tope.toLocaleString('es-AR')} ($69.735)</span>
                         </div>
                     </div>
 
