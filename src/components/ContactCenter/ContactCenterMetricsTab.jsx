@@ -3239,35 +3239,6 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                         <h2 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800, color: '#0F2942' }}>
                             Métricas & Monitoreo Contact Center
                         </h2>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginTop: '3px' }}>
-                            <p style={{ margin: 0, fontSize: '0.78rem', color: '#64748B' }}>
-                                Plataforma Sanatorio Argentino · Línea WhatsApp Oficial y Análisis Operativo
-                            </p>
-                            <span 
-                                title="Período temporal activo gobernando todas las métricas del tablero"
-                                style={{
-                                    fontSize: '0.68rem', fontWeight: 800, color: '#0369A1', background: '#E0F2FE',
-                                    border: '1px solid #BAE6FD', padding: '2px 8px', borderRadius: '12px',
-                                    display: 'inline-flex', alignItems: 'center', gap: '4px'
-                                }}
-                            >
-                                <Calendar size={11} color="#0284C7" />
-                                {periodLabel}
-                            </span>
-                            {(metrics.patientQuality?.archivedOver24hCount || 0) > 0 && (
-                                <span 
-                                    title="Total de casos cerrados automáticamente por inactividad (+24hs sin respuesta) o barridos"
-                                    style={{
-                                        fontSize: '0.68rem', fontWeight: 800, color: '#475569', background: '#F1F5F9',
-                                        border: '1px solid #CBD5E1', padding: '2px 8px', borderRadius: '12px',
-                                        display: 'inline-flex', alignItems: 'center', gap: '4px'
-                                    }}
-                                >
-                                    <Clock size={11} color="#64748B" />
-                                    {(metrics.patientQuality?.archivedOver24hCount || 0).toLocaleString('es-AR')} finalizados +24hs
-                                </span>
-                            )}
-                        </div>
                     </div>
                 </div>
 
