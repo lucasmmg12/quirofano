@@ -444,6 +444,45 @@ export async function fetchHistoricoComparativoIncentivos(periodo = '2026-10') {
         const curr = monthsData[periodo] || {};
         const prev = monthsData[prevPeriod] || {};
 
+        // Consultar sesiones/conversaciones REALES atendidas por cada operadora (gap >= 1h, NO pacientes únicos)
+        // directamente desde PostgreSQL whatsapp_messages para ambos meses comparados
+        const buildMonthRangeIso = (pStr) => {
+            const [py, pm] = pStr.split('-').map(Number);
+            const nm = pm === 12 ? 1 : pm + 1;
+            const ny = pm === 12 ? py + 1 : py;
+            return {
+                start: `${pStr}-01T00:00:00-03:00`,
+                end: `${ny}-${String(nm).padStart(2, '0')}-01T00:00:00-03:00`
+            };
+        };
+
+        const fetchAgentSessionsMap = async (pStr) => {
+            const map = {};
+            try {
+                const { start, end } = buildMonthRangeIso(pStr);
+                const { data, error: rpcErr } = await supabase.rpc('get_contact_center_agent_sessions', {
+                    p_start: start,
+                    p_end: end,
+                    p_gap_hours: 1
+                });
+                if (!rpcErr && Array.isArray(data)) {
+                    data.forEach(row => {
+                        if (row?.agent_id) {
+                            map[row.agent_id] = Number(row.sessions_handled || 0);
+                        }
+                    });
+                }
+            } catch (e) {
+                console.warn(`[incentivos] Fallback sesiones por agente (${pStr}):`, e);
+            }
+            return map;
+        };
+
+        const [realSessionsCurrMap, realSessionsPrevMap] = await Promise.all([
+            fetchAgentSessionsMap(periodo),
+            fetchAgentSessionsMap(prevPeriod)
+        ]);
+
         const agentesPrev = {};
         (prev.agentes || []).forEach(a => { agentesPrev[a.id] = a; });
 
@@ -474,11 +513,16 @@ export async function fetchHistoricoComparativoIncentivos(periodo = '2026-10') {
             const asistCurr = aCurr.asistenciaPct || 0;
             const asistDiff = Math.round((asistCurr - asistPrev) * 100) / 100;
 
-            const msjsRefPrev = prevPeriod === '2026-09' ? MENSAJES_INDIVIDUALES_REF : MENSAJES_INDIVIDUALES_AGOSTO;
+            const msjsRefPrev = prevPeriod === '2026-09' ? MENSAJES_INDIVIDUALES_REF : prevPeriod === '2026-08' ? MENSAJES_INDIVIDUALES_AGOSTO : {};
             const msjsRefCurr = periodo === '2026-09' ? MENSAJES_INDIVIDUALES_REF : periodo === '2026-08' ? MENSAJES_INDIVIDUALES_AGOSTO : {};
 
-            const msjsPrev = aPrev.mensajesIndividuales || msjsRefPrev[id] || 0;
-            const msjsCurr = aCurr.mensajesIndividuales || msjsRefCurr[id] || (periodo === '2026-10' ? (id === 'vjacques' ? 2505 : id === 'solivier' ? 2435 : id === 'daguilera' ? 1903 : id === 'eleal' ? 1744 : 0) : 0);
+            // Priorizar SIEMPRE las conversaciones/sesiones reales calculadas desde whatsapp_messages (gap >= 1h)
+            const msjsPrev = realSessionsPrevMap[id] > 0
+                ? realSessionsPrevMap[id]
+                : (aPrev.mensajesIndividuales || msjsRefPrev[id] || 0);
+            const msjsCurr = realSessionsCurrMap[id] > 0
+                ? realSessionsCurrMap[id]
+                : (aCurr.mensajesIndividuales || msjsRefCurr[id] || 0);
             const msjsDiff = msjsCurr - msjsPrev;
             const msjsPct = msjsPrev > 0 ? Math.round((msjsDiff / msjsPrev) * 100) : 0;
 
@@ -531,10 +575,29 @@ export async function fetchHistoricoComparativoIncentivos(periodo = '2026-10') {
         const sortedMsjs = [...agentesActivos].sort((a, b) => b.msjsCurr - a.msjsCurr);
         const liderMensajes = sortedMsjs[0] || { name: '—', msjsCurr: 0, msjsDiff: 0 };
 
-        // Evolución mensual global del equipo
+        // Evolución mensual global del equipo (enriquecida con conversaciones/sesiones reales de cada mes)
         const sortedMonths = Object.keys(monthsData).sort();
         const now = new Date();
         const curDay = now.getDate() || 19;
+
+        const realMonthlySessionsEntries = await Promise.all(
+            sortedMonths.map(async (pKey) => {
+                try {
+                    const { start, end } = buildMonthRangeIso(pKey);
+                    const { data, error: rpcErr } = await supabase.rpc('get_contact_center_session_counts', {
+                        p_start: start,
+                        p_end: end,
+                        p_gap_hours: 1
+                    });
+                    const row = Array.isArray(data) ? data[0] : data;
+                    if (!rpcErr && row && Number(row.total_sessions || 0) > 0) {
+                        return [pKey, Number(row.total_sessions)];
+                    }
+                } catch (_) {}
+                return [pKey, 0];
+            })
+        );
+        const realMonthlySessionsMap = Object.fromEntries(realMonthlySessionsEntries);
 
         const evolucionEquipo = sortedMonths.map(pKey => {
             const mData = monthsData[pKey];
@@ -544,7 +607,7 @@ export async function fetchHistoricoComparativoIncentivos(periodo = '2026-10') {
             const totalDaysInMonth = new Date(pY, pM, 0).getDate();
 
             const turnos = mData.turnosGrupales?.total || 0;
-            const convs = mData.conversacionesUnicas || 0;
+            const convs = realMonthlySessionsMap[pKey] > 0 ? realMonthlySessionsMap[pKey] : (mData.conversacionesUnicas || 0);
             const turnosProj = isCurrEnCurso ? Math.round((turnos / curDay) * totalDaysInMonth) : turnos;
             const convsProj = isCurrEnCurso ? Math.round((convs / curDay) * totalDaysInMonth) : convs;
 
