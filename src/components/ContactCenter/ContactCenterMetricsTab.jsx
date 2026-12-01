@@ -141,8 +141,8 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
     const [heatmapView, setHeatmapView] = useState('matriz'); // 'matriz' | 'curva'
     const [heatmapHoveredCell, setHeatmapHoveredCell] = useState(null);
 
-    // Métrica activa en la distribución de conversaciones del equipo: 'finalizadas' | 'asignadas'
-    const [convPieMetric, setConvPieMetric] = useState('finalizadas');
+    // Métrica activa en la distribución de conversaciones del equipo: solo 'asignadas'
+    const [convPieMetric] = useState('asignadas');
 
     // Selector de mes a mes (Formato 'YYYY-MM')
     const getCurrentMonthKey = () => {
@@ -3981,51 +3981,13 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                                     Distribución de Conversaciones del Equipo
                                 </h3>
                                 <p style={{ margin: '1px 0 0', fontSize: '0.7rem', color: '#64748B' }}>
-                                    Atención humana: {pieAsesorasData.reduce((s, a) => s + (convPieMetric === 'asignadas' ? a.assignedCount : a.resolvedCount), 0).toLocaleString('es-AR')} {convPieMetric === 'asignadas' ? 'asignadas' : 'finalizadas'} de {(metrics.totalConversations || 0).toLocaleString('es-AR')} totales ingresadas · {periodLabel}
+                                    Atención humana: {pieAsesorasData.reduce((s, a) => s + a.assignedCount, 0).toLocaleString('es-AR')} asignadas de {(metrics.totalConversations || 0).toLocaleString('es-AR')} totales ingresadas · {periodLabel}
                                 </p>
                             </div>
                         </div>
-
-                        {/* Selector de Métrica: Finalizadas vs Asignadas */}
-                        <div style={{ display: 'inline-flex', background: '#E2E8F0', padding: '2px', borderRadius: '6px', fontSize: '0.68rem' }}>
-                            <button
-                                type="button"
-                                onClick={() => setConvPieMetric('finalizadas')}
-                                style={{
-                                    border: 'none',
-                                    background: convPieMetric === 'finalizadas' ? '#FFFFFF' : 'transparent',
-                                    color: convPieMetric === 'finalizadas' ? '#059669' : '#64748B',
-                                    fontWeight: convPieMetric === 'finalizadas' ? 800 : 500,
-                                    padding: '2px 8px',
-                                    borderRadius: '4px',
-                                    cursor: 'pointer',
-                                    boxShadow: convPieMetric === 'finalizadas' ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
-                                    transition: 'all 0.15s ease'
-                                }}
-                            >
-                                Finalizadas
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setConvPieMetric('asignadas')}
-                                style={{
-                                    border: 'none',
-                                    background: convPieMetric === 'asignadas' ? '#FFFFFF' : 'transparent',
-                                    color: convPieMetric === 'asignadas' ? '#0284C7' : '#64748B',
-                                    fontWeight: convPieMetric === 'asignadas' ? 800 : 500,
-                                    padding: '2px 8px',
-                                    borderRadius: '4px',
-                                    cursor: 'pointer',
-                                    boxShadow: convPieMetric === 'asignadas' ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
-                                    transition: 'all 0.15s ease'
-                                }}
-                            >
-                                Asignadas
-                            </button>
-                        </div>
                     </div>
 
-                    {/* GRÁFICO DE TORTA Y LISTA DE ASESORAS */}
+                    {/* GRÁFICO DE TORTA Y LISTA DE ASESORAS (SOLO ASIGNADAS) */}
                     <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
                         <div style={{ width: '130px', height: '130px', flexShrink: 0, position: 'relative' }}>
                             <ResponsiveContainer width="100%" height="100%">
@@ -4046,7 +4008,7 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                                     </Pie>
                                     <Tooltip 
                                         formatter={(val, name, item) => [
-                                            `${val.toLocaleString('es-AR')} ${convPieMetric === 'asignadas' ? 'asignadas' : 'finalizadas'} (${item.payload.percentage}%) · Asig: ${item.payload.assignedCount} / Fin: ${item.payload.resolvedCount}`,
+                                            `${val.toLocaleString('es-AR')} asignadas (${item.payload.percentage}%)`,
                                             item.payload.name
                                         ]}
                                         contentStyle={{ background: '#FFFFFF', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.72rem' }}
@@ -4058,10 +4020,10 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                                 textAlign: 'center', pointerEvents: 'none'
                             }}>
                                 <div style={{ fontSize: '0.54rem', color: '#94A3B8', fontWeight: 700, textTransform: 'uppercase' }}>
-                                    {convPieMetric === 'asignadas' ? 'Asignadas' : 'Finalizadas'}
+                                    Asignadas
                                 </div>
                                 <div style={{ fontSize: '0.86rem', fontWeight: 900, color: '#0F2942', lineHeight: 1 }}>
-                                    {pieAsesorasData.reduce((s, a) => s + a.value, 0).toLocaleString('es-AR')}
+                                    {pieAsesorasData.reduce((s, a) => s + a.assignedCount, 0).toLocaleString('es-AR')}
                                 </div>
                                 <div style={{ fontSize: '0.5rem', color: '#64748B', fontWeight: 600, marginTop: '2px' }}>
                                     de {(metrics.totalConversations || 0).toLocaleString('es-AR')}
@@ -4069,7 +4031,7 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                             </div>
                         </div>
 
-                        {/* LISTA RESUMEN DE ASESORAS */}
+                        {/* LISTA RESUMEN DE ASESORAS (SOLO ASIGNADAS) */}
                         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '6px' }}>
                             {pieAsesorasData.map((ag) => (
                                 <div key={ag.id} style={{
@@ -4082,23 +4044,9 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                                         <span style={{ fontWeight: 700, color: '#0F2942' }}>{ag.nombreCorto}</span>
                                     </div>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.68rem' }}>
-                                            {ag.assignedCount > ag.resolvedCount ? (
-                                                <>
-                                                    <span title="Conversaciones Asignadas" style={{ color: '#0284C7' }}>
-                                                        <strong>{ag.assignedCount.toLocaleString('es-AR')}</strong> asig.
-                                                    </span>
-                                                    <span style={{ color: '#CBD5E1' }}>|</span>
-                                                    <span title="Conversaciones Finalizadas" style={{ color: '#059669' }}>
-                                                        <strong>{ag.resolvedCount.toLocaleString('es-AR')}</strong> fin.
-                                                    </span>
-                                                </>
-                                            ) : (
-                                                <span title="Conversaciones Finalizadas" style={{ color: '#059669' }}>
-                                                    <strong>{ag.resolvedCount.toLocaleString('es-AR')}</strong> finalizadas
-                                                </span>
-                                            )}
-                                        </div>
+                                        <span title="Conversaciones Asignadas" style={{ color: '#0284C7', fontSize: '0.7rem' }}>
+                                            <strong>{ag.assignedCount.toLocaleString('es-AR')}</strong> asig.
+                                        </span>
                                         <span style={{
                                             fontSize: '0.64rem', fontWeight: 800, color: ag.color,
                                             background: '#FFFFFF', padding: '1px 5px', borderRadius: '4px',
@@ -4131,7 +4079,7 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                             🤖 <strong>{Math.max(0, (metrics.totalConversations || 0) - pieAsesorasData.reduce((s, a) => s + a.assignedCount, 0)).toLocaleString('es-AR')}</strong> auto-gestión bot Dora / barridos
                         </span>
                         <span style={{ color: '#0284C7', fontWeight: 700 }}>
-                            👩‍⚕️ <strong>{pieAsesorasData.reduce((s, a) => s + a.assignedCount, 0).toLocaleString('es-AR')}</strong> derivadas a asesoras ({pieAsesorasData.reduce((s, a) => s + a.resolvedCount, 0).toLocaleString('es-AR')} resueltas)
+                            👩‍⚕️ <strong>{pieAsesorasData.reduce((s, a) => s + a.assignedCount, 0).toLocaleString('es-AR')}</strong> derivadas a asesoras
                         </span>
                     </div>
                 </div>
