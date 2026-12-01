@@ -18,6 +18,7 @@ import {
     Area, AreaChart,
 } from 'recharts';
 import { supabase } from '../lib/supabase';
+import { exportSurgicalMetricsExcel, exportSurgicalMetricsPdf } from '../utils/surgicalMetricsExports';
 
 // ── Date Helpers ──
 function getDateRange(preset) {
@@ -814,409 +815,81 @@ export default function MetricsPanel({ addToast }) {
         return list;
     }, [preSurgeryContactMetrics.rows, slaFilter, slaSearch]);
 
-    // ── Export Functions ──
+    // ── Export Functions (Estética Institucional Sanatorio Argentino + Logo + Innovación y Transformación Digital) ──
     const exportToExcel = useCallback(async () => {
         try {
-            const XLSX = await import('xlsx');
-            const wb = XLSX.utils.book_new();
-
-            const fitCols = (aoa) => {
-                if (!aoa || aoa.length === 0) return [];
-                const colCount = Math.max(...aoa.map(r => r.length));
-                return Array.from({ length: colCount }, (_, colIdx) => {
-                    const maxLen = aoa.reduce((acc, row) => {
-                        const cellVal = row[colIdx] != null ? String(row[colIdx]) : '';
-                        return Math.max(acc, cellVal.length);
-                    }, 10);
-                    return { wch: Math.min(Math.max(maxLen + 3, 12), 48) };
-                });
-            };
-
-            const appendStyledSheet = (name, aoa) => {
-                const ws = XLSX.utils.aoa_to_sheet(aoa);
-                ws['!cols'] = fitCols(aoa);
-                XLSX.utils.book_append_sheet(wb, ws, name);
-            };
-
-            // 1. KPIs sheet
-            const kpis = [
-                ['Métrica (Excluye Hemodinamia y Fertilidad)', 'Valor Actual', 'Período Anterior', 'Variación / Detalle'],
-                ['Contacto Pre-Quirúrgico (Ventana ≥ 24hs Previas)', preSurgeryContactMetrics.onTimeRate + '%', preSurgeryContactMetrics.prevOnTimeRate + '%', preSurgeryContactMetrics.deltaOnTime + '%'],
-                ['Cirugías Auditadas (Programadas ≥ 24hs antes)', preSurgeryContactMetrics.total, '', 'Base controlable por Admisión'],
-                ['Cirugías Contactadas en Tiempo (≥ 24hs)', preSurgeryContactMetrics.onTimeCount, '', `${preSurgeryContactMetrics.onTimeRate}% del total controlable`],
-                ['Cirugías con Contacto Tardío', preSurgeryContactMetrics.lateCount, '', 'Contactadas el mismo día / fuera de ventana'],
-                ['Cirugías Sin Contacto Registrado', preSurgeryContactMetrics.noContactCount, '', 'Programadas ≥ 24hs sin registro de mensaje'],
-                ['Turnos Agregados < 24hs antes (Excluidos de penalización)', preSurgeryContactMetrics.excludedLastMinuteCount, '', 'Agregados sin margen / fuera de horario Adm.'],
-                ['Anticipación Promedio de Contacto (hs)', preSurgeryContactMetrics.avgLeadHours + ' hs', '', ''],
-                ['Tasa de Confirmación de Cirugías', confirmacionRate + '%', prevConfRate.toFixed(1) + '%', confDelta + '%'],
-                ['Total Mensajes WhatsApp', totalMessages, prevTotalMsg, msgDelta + '%'],
-                ['Pacientes Contactados (Únicos)', uniquePhones, prevUniquePhones, phonesDelta + '%'],
-                ['Chats Iniciados por Admisión', chatsInitiated, prevChatsInitiated, initDelta + '%'],
-                ['Tasa de Respuesta de Pacientes', responseRate + '%', '', ''],
-                ['Cirugías Realizadas', realizadas, prevRealizadas, ''],
-                ['Cirugías Suspendidas', suspendidas, prevSuspendidas, ''],
-            ];
-            appendStyledSheet('Resumen KPIs', kpis);
-
-            // 2. 24h Pre-Surgery Contact Audit sheet
-            const slaSheet = [['Fecha Cirugía', 'Fecha Alta Turno', 'Anticipación Carga (hs)', 'Paciente', 'DNI', 'Teléfono', 'Médico', 'Obra Social', 'Módulo / Cirugía', 'Estado Cirugía', 'Cumplimiento ≥ 24hs', 'Fecha/Hora 1er Contacto', 'Anticipación Contacto (hs)', 'Fuente Evidencia']];
-            preSurgeryContactMetrics.rows.forEach(r => {
-                const slaLabel = r.slaStatus === 'on_time' ? 'CUMPLIÓ (≥ 24hs)' : r.slaStatus === 'late' ? 'TARDÍO (< 24hs)' : 'SIN CONTACTO';
-                const contactStr = r.firstContactTs ? new Date(r.firstContactTs).toLocaleString('es-AR') : '—';
-                const createdStr = r.createdAt ? new Date(r.createdAt).toLocaleString('es-AR') : '—';
-                slaSheet.push([
-                    r.fechaCirugia,
-                    createdStr,
-                    r.createdLeadHours != null ? `${r.createdLeadHours} hs` : '—',
-                    r.nombre,
-                    r.dni,
-                    r.telefono,
-                    r.medico,
-                    r.obraSocial,
-                    r.modulo,
-                    r.status,
-                    slaLabel,
-                    contactStr,
-                    r.hoursBefore !== null ? `${r.hoursBefore} hs` : '—',
-                    r.firstContactSource,
-                ]);
+            await exportSurgicalMetricsExcel({
+                periodLabel: `${range.label} (${formatDateShort(range.from)} al ${formatDateShort(range.to)})`,
+                prevPeriodLabel: `${formatDateShort(prevRange.from)} al ${formatDateShort(prevRange.to)}`,
+                preSurgeryContactMetrics,
+                confirmacionRate,
+                prevConfRate,
+                confDelta,
+                totalMessages,
+                prevTotalMsg,
+                msgDelta,
+                uniquePhones,
+                prevUniquePhones,
+                phonesDelta,
+                chatsInitiated,
+                prevChatsInitiated,
+                initDelta,
+                responseRate,
+                realizadas,
+                prevRealizadas,
+                suspendidas,
+                prevSuspendidas,
+                dailyMessagesData,
+                topMedicos,
+                topOS,
+                topModulos,
+                moduloCompletionRate,
+                monthlyVolume
             });
-            appendStyledSheet('Auditoria Contacto 24hs', slaSheet);
-
-            // 3. Turnos agregados < 24hs antes (Excluidos de penalización)
-            const lastMinSheet = [['Fecha Cirugía', 'Fecha/Hora Alta del Turno', 'Anticipación de Carga (hs)', 'Paciente', 'DNI', 'Teléfono', 'Médico', 'Obra Social', 'Módulo / Cirugía', 'Estado', 'Motivo Exclusión SLA']];
-            (preSurgeryContactMetrics.excludedLastMinuteRows || []).forEach(r => {
-                lastMinSheet.push([
-                    r.fechaCirugia,
-                    r.createdAt ? new Date(r.createdAt).toLocaleString('es-AR') : '—',
-                    `${r.createdLeadHours} hs`,
-                    r.nombre,
-                    r.dni,
-                    r.telefono,
-                    r.medico,
-                    r.obraSocial,
-                    r.modulo,
-                    r.status,
-                    'Turno agregado con < 24hs de anticipación (sin margen administrativo)',
-                ]);
-            });
-            appendStyledSheet('Turnos Agregados <24hs', lastMinSheet);
-
-            // 4. Daily messages
-            const dailyData = [['Día', 'Enviados', 'Recibidos', 'Total Mensajes', 'Chats Iniciados']];
-            dailyMessagesData.forEach(d => dailyData.push([d.day, d.outgoing, d.incoming, d.outgoing + d.incoming, d.initiated]));
-            appendStyledSheet('Mensajes Diarios', dailyData);
-
-            // 5. Top médicos
-            const medData = [['#', 'Médico', 'Cirugías']];
-            topMedicos.forEach((m, idx) => medData.push([idx + 1, m.fullName || m.name, m.count]));
-            appendStyledSheet('Top Medicos', medData);
-
-            // 6. Top OS
-            const osData = [['#', 'Obra Social', 'Cirugías']];
-            topOS.forEach((o, idx) => osData.push([idx + 1, o.name, o.count]));
-            appendStyledSheet('Top Obras Sociales', osData);
-
-            // 7. Top Módulos
-            const modData = [['#', 'Módulo / Tipo de Cirugía', 'Cantidad', 'Realizadas', 'Suspendidas', 'Tasa Realización']];
-            topModulos.forEach((m, idx) => {
-                const comp = moduloCompletionRate.find(c => c.fullName === m.fullName);
-                modData.push([idx + 1, m.fullName, m.count, comp?.realizadas || 0, comp?.suspendidas || 0, (comp?.rate || 0) + '%']);
-            });
-            appendStyledSheet('Top Modulos', modData);
-
-            // 8. Volumen Mensual
-            const volData = [['Mes', 'Total Cargadas', 'Realizadas', 'Suspendidas', '% Realización']];
-            monthlyVolume.forEach(v => {
-                volData.push([v.month, v.total, v.realizadas, v.suspendidas, v.total > 0 ? ((v.realizadas / v.total) * 100).toFixed(1) + '%' : '0%']);
-            });
-            appendStyledSheet('Volumen Mensual', volData);
-
-            XLSX.writeFile(wb, `metricas_admqui_${new Date().toISOString().split('T')[0]}.xlsx`);
-            addToast?.('✅ Excel de métricas descargado correctamente', 'success');
+            addToast?.('✅ Excel institucional descargado correctamente', 'success');
         } catch (err) {
             console.error('Export error:', err);
             addToast?.('Error al exportar Excel', 'error');
         }
-    }, [preSurgeryContactMetrics, confirmacionRate, prevConfRate, confDelta, totalMessages, prevTotalMsg, msgDelta, uniquePhones, prevUniquePhones, phonesDelta, chatsInitiated, prevChatsInitiated, initDelta, responseRate, realizadas, prevRealizadas, suspendidas, prevSuspendidas, dailyMessagesData, topMedicos, topOS, topModulos, moduloCompletionRate, monthlyVolume, addToast]);
+    }, [range, prevRange, preSurgeryContactMetrics, confirmacionRate, prevConfRate, confDelta, totalMessages, prevTotalMsg, msgDelta, uniquePhones, prevUniquePhones, phonesDelta, chatsInitiated, prevChatsInitiated, initDelta, responseRate, realizadas, prevRealizadas, suspendidas, prevSuspendidas, dailyMessagesData, topMedicos, topOS, topModulos, moduloCompletionRate, monthlyVolume, addToast]);
 
     const exportToPDF = useCallback(async () => {
         try {
-            const { default: jsPDF } = await import('jspdf');
-            const { default: autoTable } = await import('jspdf-autotable');
-            const doc = new jsPDF();
-            const pageW = doc.internal.pageSize.getWidth();
-            const margin = 14;
-            const colW = (pageW - margin * 2);
-            let y = 0;
-
-            // ── Helper: Section title with colored bar ──
-            const sectionTitle = (title, color = [99, 102, 241]) => {
-                if (y > 250) { doc.addPage(); y = 20; }
-                y += 6;
-                doc.setFillColor(...color);
-                doc.rect(margin, y, colW, 7, 'F');
-                doc.setFontSize(10);
-                doc.setTextColor(255, 255, 255);
-                doc.text(title, margin + 4, y + 5.2);
-                doc.setTextColor(0, 0, 0);
-                y += 12;
-            };
-
-            // ══════════════════════════════════════════════
-            //  PAGE 1: HEADER + KPIs
-            // ══════════════════════════════════════════════
-            // Header bar
-            doc.setFillColor(99, 102, 241);
-            doc.rect(0, 0, pageW, 32, 'F');
-            doc.setFontSize(18);
-            doc.setTextColor(255, 255, 255);
-            doc.text('Reporte de Métricas — ADM-QUI', margin, 14);
-            doc.setFontSize(9);
-            doc.text('Sanatorio Argentino · Innovación y Transformación Digital', margin, 22);
-            doc.text(`Generado: ${new Date().toLocaleString('es-AR')}`, margin, 28);
-            doc.setTextColor(0, 0, 0);
-
-            // Period info
-            y = 38;
-            doc.setFontSize(9);
-            doc.setTextColor(100, 100, 100);
-            doc.text(`Período analizado: ${range.label} — ${formatDateShort(range.from)} al ${formatDateShort(range.to)}`, margin, y);
-            doc.text(`Período comparativo: ${formatDateShort(prevRange.from)} al ${formatDateShort(prevRange.to)}`, margin, y + 5);
-            doc.setTextColor(0, 0, 0);
-            y += 14;
-
-            // ── 1. KPIs Principales ──
-            sectionTitle('1. INDICADORES CLAVE DE RENDIMIENTO (KPIs - EXCLUYE HEMODINAMIA Y FERTILIDAD)');
-            autoTable(doc, {
-                startY: y,
-                head: [['Indicador', 'Valor actual', 'Período anterior', 'Variación %']],
-                body: [
-                    ['Contacto Pre-Quirúrgico (≥ 24hs antes)', preSurgeryContactMetrics.onTimeRate + '%', preSurgeryContactMetrics.prevOnTimeRate + '%', preSurgeryContactMetrics.deltaOnTime + '%'],
-                    ['Cirugías Contactadas en Tiempo (≥ 24hs)', `${preSurgeryContactMetrics.onTimeCount} de ${preSurgeryContactMetrics.total}`, '—', '—'],
-                    ['Cirugías con Contacto Tardío (< 24hs)', String(preSurgeryContactMetrics.lateCount), '—', '—'],
-                    ['Cirugías Sin Contacto Registrado', String(preSurgeryContactMetrics.noContactCount), '—', '—'],
-                    ['Turnos Agregados < 24hs antes (Excluidos SLA)', String(preSurgeryContactMetrics.excludedLastMinuteCount), '—', '—'],
-                    ['Anticipación Promedio de Contacto', `${preSurgeryContactMetrics.avgLeadHours} hs`, '—', '—'],
-                    ['Tasa de Confirmación de Cirugías', confirmacionRate + '%', prevConfRate.toFixed(1) + '%', confDelta + '%'],
-                    ['Total de Mensajes WhatsApp', String(totalMessages), String(prevTotalMsg), msgDelta + '%'],
-                    ['Pacientes Contactados (únicos)', String(uniquePhones), String(prevUniquePhones), phonesDelta + '%'],
-                    ['Chats Iniciados por SA', String(chatsInitiated), String(prevChatsInitiated), initDelta + '%'],
-                    ['Tasa de Respuesta', responseRate + '%', '—', '—'],
-                    ['Cirugías Realizadas', String(realizadas), String(prevRealizadas), '—'],
-                    ['Cirugías Suspendidas', String(suspendidas), String(prevSuspendidas), '—'],
-                    ['Total Cirugías Controlables en Sistema', String(totalSurgeries), '', '—'],
-                    ['Eventos del Pipeline', String(events.length), '', '—'],
-                ],
-                theme: 'grid',
-                headStyles: { fillColor: [99, 102, 241], fontSize: 8, fontStyle: 'bold' },
-                bodyStyles: { fontSize: 8 },
-                alternateRowStyles: { fillColor: [248, 250, 252] },
-                columnStyles: { 0: { fontStyle: 'bold', cellWidth: 65 } },
-                margin: { left: margin, right: margin },
+            await exportSurgicalMetricsPdf({
+                periodLabel: `${range.label} (${formatDateShort(range.from)} al ${formatDateShort(range.to)})`,
+                prevPeriodLabel: `${formatDateShort(prevRange.from)} al ${formatDateShort(prevRange.to)}`,
+                preSurgeryContactMetrics,
+                confirmacionRate,
+                prevConfRate,
+                confDelta,
+                totalMessages,
+                prevTotalMsg,
+                msgDelta,
+                uniquePhones,
+                prevUniquePhones,
+                phonesDelta,
+                chatsInitiated,
+                prevChatsInitiated,
+                initDelta,
+                responseRate,
+                realizadas,
+                prevRealizadas,
+                suspendidas,
+                prevSuspendidas,
+                totalSurgeries,
+                eventsCount: events.length,
+                dailyMessagesData,
+                pipelineData,
+                messagesByLine,
+                topTransitions,
+                topMedicos,
+                topOS,
+                topModulos,
+                moduloCompletionRate,
+                medicoModuloCross,
+                monthlyVolume
             });
-            y = doc.lastAutoTable.finalY + 4;
-
-            // ── 2. Mensajes Diarios ──
-            sectionTitle('2. DESGLOSE DE MENSAJES DIARIOS', [34, 197, 94]);
-            const dailyBody = dailyMessagesData.map(d => [d.day, String(d.outgoing), String(d.incoming), String(d.outgoing + d.incoming), String(d.initiated)]);
-            autoTable(doc, {
-                startY: y,
-                head: [['Día', 'Enviados', 'Recibidos', 'Total', 'Chats iniciados']],
-                body: dailyBody,
-                theme: 'striped',
-                headStyles: { fillColor: [34, 197, 94], fontSize: 7.5 },
-                bodyStyles: { fontSize: 7.5 },
-                margin: { left: margin, right: margin },
-            });
-            y = doc.lastAutoTable.finalY + 4;
-
-            // ── 3. Pipeline de Cirugías ──
-            sectionTitle('3. PIPELINE DE CIRUGÍAS (distribución por estado)', [168, 85, 247]);
-            const pipeBody = pipelineData.map(p => [p.name, String(p.value), totalSurgeries > 0 ? ((p.value / totalSurgeries) * 100).toFixed(1) + '%' : '0%']);
-            autoTable(doc, {
-                startY: y,
-                head: [['Estado', 'Cantidad', '% del total']],
-                body: pipeBody,
-                theme: 'striped',
-                headStyles: { fillColor: [168, 85, 247], fontSize: 8 },
-                bodyStyles: { fontSize: 8 },
-                margin: { left: margin, right: margin },
-            });
-            y = doc.lastAutoTable.finalY + 4;
-
-            // ── 4. Mensajes por Línea WhatsApp ──
-            sectionTitle('4. DISTRIBUCIÓN DE MENSAJES POR LÍNEA WHATSAPP', [59, 130, 246]);
-            const lineBody = messagesByLine.map(l => [l.name, String(l.outgoing), String(l.incoming), String(l.outgoing + l.incoming)]);
-            autoTable(doc, {
-                startY: y,
-                head: [['Línea', 'Enviados', 'Recibidos', 'Total']],
-                body: lineBody,
-                theme: 'striped',
-                headStyles: { fillColor: [59, 130, 246], fontSize: 8 },
-                bodyStyles: { fontSize: 8 },
-                margin: { left: margin, right: margin },
-            });
-            y = doc.lastAutoTable.finalY + 4;
-
-            // ── 5. Top Transiciones del Pipeline ──
-            if (topTransitions.length > 0) {
-                sectionTitle('5. TRANSICIONES MÁS FRECUENTES DEL PIPELINE', [20, 184, 166]);
-                autoTable(doc, {
-                    startY: y,
-                    head: [['Transición', 'Cantidad']],
-                    body: topTransitions.map(t => [t.name, String(t.count)]),
-                    theme: 'striped',
-                    headStyles: { fillColor: [20, 184, 166], fontSize: 8 },
-                    bodyStyles: { fontSize: 8 },
-                    margin: { left: margin, right: margin },
-                });
-                y = doc.lastAutoTable.finalY + 4;
-            }
-
-            // ── 6. Top Médicos ──
-            sectionTitle('6. TOP MÉDICOS POR CANTIDAD DE CIRUGÍAS', [34, 197, 94]);
-            autoTable(doc, {
-                startY: y,
-                head: [['#', 'Médico', 'Cirugías']],
-                body: topMedicos.map((m, i) => [String(i + 1), m.fullName || m.name, String(m.count)]),
-                theme: 'striped',
-                headStyles: { fillColor: [34, 197, 94], fontSize: 8 },
-                bodyStyles: { fontSize: 8 },
-                columnStyles: { 0: { cellWidth: 10, halign: 'center' }, 2: { cellWidth: 20, halign: 'center', fontStyle: 'bold' } },
-                margin: { left: margin, right: margin },
-            });
-            y = doc.lastAutoTable.finalY + 4;
-
-            // ── 7. Top Obras Sociales ──
-            sectionTitle('7. TOP OBRAS SOCIALES', [59, 130, 246]);
-            autoTable(doc, {
-                startY: y,
-                head: [['#', 'Obra Social', 'Cirugías']],
-                body: topOS.map((o, i) => [String(i + 1), o.name, String(o.count)]),
-                theme: 'striped',
-                headStyles: { fillColor: [59, 130, 246], fontSize: 8 },
-                bodyStyles: { fontSize: 8 },
-                columnStyles: { 0: { cellWidth: 10, halign: 'center' }, 2: { cellWidth: 20, halign: 'center', fontStyle: 'bold' } },
-                margin: { left: margin, right: margin },
-            });
-            y = doc.lastAutoTable.finalY + 4;
-
-            // ── 8. Top Módulos / Tipos de Cirugía ──
-            if (topModulos.length > 0) {
-                sectionTitle('8. TOP MÓDULOS / TIPOS DE CIRUGÍA MÁS FRECUENTES', [239, 68, 68]);
-                autoTable(doc, {
-                    startY: y,
-                    head: [['#', 'Módulo', 'Total', 'Realizadas', 'Suspendidas', 'Pend.', 'Tasa Realiz.']],
-                    body: topModulos.map((m, i) => {
-                        const comp = moduloCompletionRate.find(c => c.fullName === m.fullName);
-                        return [
-                            String(i + 1), m.fullName, String(m.count),
-                            String(comp?.realizadas || '—'), String(comp?.suspendidas || '—'),
-                            String(comp?.pendientes || '—'), (comp?.rate || '—') + (comp?.rate ? '%' : ''),
-                        ];
-                    }),
-                    theme: 'grid',
-                    headStyles: { fillColor: [239, 68, 68], fontSize: 7.5, fontStyle: 'bold' },
-                    bodyStyles: { fontSize: 7.5 },
-                    alternateRowStyles: { fillColor: [254, 242, 242] },
-                    columnStyles: {
-                        0: { cellWidth: 8, halign: 'center' },
-                        2: { halign: 'center', fontStyle: 'bold' },
-                        3: { halign: 'center' }, 4: { halign: 'center' },
-                        5: { halign: 'center' }, 6: { halign: 'center', fontStyle: 'bold' },
-                    },
-                    margin: { left: margin, right: margin },
-                });
-                y = doc.lastAutoTable.finalY + 4;
-            }
-
-            // ── 9. Médico × Módulo (cross-tabulation) ──
-            if (medicoModuloCross.matrix.length > 0) {
-                sectionTitle('9. CRUCE MÉDICO × TIPO DE CIRUGÍA', [236, 72, 153]);
-                const crossHead = ['Médico', ...medicoModuloCross.modulos.map(m => m.length > 15 ? m.slice(0, 15) + '…' : m)];
-                const crossBody = medicoModuloCross.matrix.map(row => {
-                    const cells = [row.medico];
-                    medicoModuloCross.modulos.forEach(mod => {
-                        cells.push(row[mod] > 0 ? String(row[mod]) : '·');
-                    });
-                    return cells;
-                });
-                autoTable(doc, {
-                    startY: y,
-                    head: [crossHead],
-                    body: crossBody,
-                    theme: 'grid',
-                    headStyles: { fillColor: [236, 72, 153], fontSize: 6.5, fontStyle: 'bold' },
-                    bodyStyles: { fontSize: 7, halign: 'center' },
-                    columnStyles: { 0: { halign: 'left', fontStyle: 'bold', cellWidth: 40 } },
-                    alternateRowStyles: { fillColor: [253, 242, 248] },
-                    margin: { left: margin, right: margin },
-                });
-                y = doc.lastAutoTable.finalY + 4;
-            }
-
-            // ── 10. Volumen Mensual de Cirugías ──
-            if (monthlyVolume.length > 0) {
-                sectionTitle('10. VOLUMEN MENSUAL DE CIRUGÍAS (últimos 12 meses)', [99, 102, 241]);
-                autoTable(doc, {
-                    startY: y,
-                    head: [['Mes', 'Total cargadas', 'Realizadas', 'Suspendidas', '% Realización']],
-                    body: monthlyVolume.map(m => [
-                        m.month, String(m.total), String(m.realizadas), String(m.suspendidas),
-                        m.total > 0 ? ((m.realizadas / m.total) * 100).toFixed(0) + '%' : '—',
-                    ]),
-                    theme: 'grid',
-                    headStyles: { fillColor: [99, 102, 241], fontSize: 8 },
-                    bodyStyles: { fontSize: 8 },
-                    alternateRowStyles: { fillColor: [238, 242, 255] },
-                    columnStyles: {
-                        1: { halign: 'center', fontStyle: 'bold' },
-                        2: { halign: 'center' }, 3: { halign: 'center' },
-                        4: { halign: 'center', fontStyle: 'bold' },
-                    },
-                    margin: { left: margin, right: margin },
-                });
-                y = doc.lastAutoTable.finalY + 4;
-            }
-
-            // ── 11. Auditoría de Contacto Pre-Quirúrgico (≥ 24hs antes) ──
-            if (preSurgeryContactMetrics.rows.length > 0) {
-                sectionTitle('11. AUDITORÍA DE CONTACTO PRE-QUIRÚRGICO (REGLA ≥ 24 HS PREVIAS)', [16, 185, 129]);
-                autoTable(doc, {
-                    startY: y,
-                    head: [['Fecha Cx', 'Paciente', 'Teléfono', 'Médico', 'SLA 24hs', '1er Contacto', 'Anticipación', 'Evidencia']],
-                    body: preSurgeryContactMetrics.rows.slice(0, 150).map(r => [
-                        r.fechaCirugia,
-                        r.nombre.length > 24 ? r.nombre.slice(0, 24) + '…' : r.nombre,
-                        r.telefono,
-                        r.medico.length > 18 ? r.medico.slice(0, 18) + '…' : r.medico,
-                        r.slaStatus === 'on_time' ? 'CUMPLIÓ (≥24h)' : r.slaStatus === 'late' ? 'TARDÍO (<24h)' : 'SIN CONTACTO',
-                        r.firstContactTs ? new Date(r.firstContactTs).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—',
-                        r.hoursBefore !== null ? `${r.hoursBefore} hs` : '—',
-                        r.firstContactSource,
-                    ]),
-                    theme: 'grid',
-                    headStyles: { fillColor: [16, 185, 129], fontSize: 7, fontStyle: 'bold' },
-                    bodyStyles: { fontSize: 6.8 },
-                    alternateRowStyles: { fillColor: [240, 253, 244] },
-                    margin: { left: margin, right: margin },
-                });
-                y = doc.lastAutoTable.finalY + 4;
-            }
-
-            // ── Footer on every page ──
-            const totalPages = doc.internal.getNumberOfPages();
-            for (let p = 1; p <= totalPages; p++) {
-                doc.setPage(p);
-                doc.setFontSize(7);
-                doc.setTextColor(150, 150, 150);
-                doc.text(`Sanatorio Argentino — ADM-QUI · Página ${p} de ${totalPages}`, margin, doc.internal.pageSize.getHeight() - 8);
-                doc.text('Documento generado automáticamente — Confidencial', pageW - margin - 75, doc.internal.pageSize.getHeight() - 8);
-            }
-
-            doc.save(`reporte_metricas_admqui_${new Date().toISOString().split('T')[0]}.pdf`);
-            addToast?.('✅ PDF exportado correctamente', 'success');
+            addToast?.('✅ PDF institucional exportado correctamente', 'success');
         } catch (err) {
             console.error('PDF export error:', err);
             addToast?.('Error al exportar PDF', 'error');
