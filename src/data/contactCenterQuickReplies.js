@@ -1010,19 +1010,7 @@ export async function saveQuickReply({
         return getContactCenterQuickReplies(normAgentId);
     } catch (err) {
         console.error('[QuickReplies] Error persistiendo en base de datos:', err);
-        // Fallback en memoria local reactivo para no interrumpir el trabajo de la operadora
-        const localKey = `${targetAgentId || 'global'}_${cleanShortcut}`;
-        const localItem = {
-            id: id || `local_${Date.now()}`,
-            shortcut: cleanShortcut,
-            title: title || cleanShortcut,
-            content,
-            category,
-            agentId: targetAgentId
-        };
-        rawQuickReplies = rawQuickReplies.filter(r => !(r.shortcut.toLowerCase() === cleanShortcut && normalizeAgentId(r.agentId) === targetAgentId));
-        rawQuickReplies.push(localItem);
-        return getContactCenterQuickReplies(normAgentId);
+        throw new Error(err?.message || 'No se pudo guardar la respuesta rápida en la base de datos.');
     }
 }
 
