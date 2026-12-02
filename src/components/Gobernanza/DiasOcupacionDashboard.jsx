@@ -45,7 +45,6 @@ const ComprasConsumoStockDashboard = lazy(() => import('./ComprasConsumoStockDas
 const GuardiaGgoDashboard = lazy(() => import('./GuardiaGgoDashboard'));
 const ChequeoGobernanzaDashboard = lazy(() => import('./ChequeoGobernanzaDashboard'));
 const ReunionesServicioPanel = lazy(() => import('./ReunionesServicioPanel'));
-const GuardiaDxiPanel = lazy(() => import('./GuardiaDxiPanel'));
 
 const SIDEBAR_INDICATOR_GROUPS = [
     {
@@ -870,31 +869,6 @@ export default function DiasOcupacionDashboard({ onOpenInfografia, onMetricsUpda
                     <ClipboardCheck size={13} />
                     <span>Reuniones de Servicio</span>
                 </button>
-                {sId === 'DXI' && (
-                    <button
-                        type="button"
-                        onClick={() => setSectorSubModulo('guardia_dxi')}
-                        style={{
-                            width: '100%',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '7px',
-                            padding: '6px 9px',
-                            borderRadius: '7px',
-                            border: 'none',
-                            background: sectorSubModulo === 'guardia_dxi' ? '#003B73' : 'transparent',
-                            color: sectorSubModulo === 'guardia_dxi' ? '#FFFFFF' : '#475569',
-                            fontSize: '0.74rem',
-                            fontWeight: sectorSubModulo === 'guardia_dxi' ? 800 : 600,
-                            cursor: 'pointer',
-                            textAlign: 'left',
-                            transition: 'all 0.15s ease'
-                        }}
-                    >
-                        <Activity size={13} />
-                        <span>Guardia DxI · Agendas</span>
-                    </button>
-                )}
             </div>
         );
     };
@@ -3922,12 +3896,6 @@ export default function DiasOcupacionDashboard({ onOpenInfografia, onMetricsUpda
                         {sectorSubModulo === 'reuniones' ? (
                             <ReunionesServicioPanel
                                 sectorId={sectorId}
-                                addToast={addToast}
-                            />
-                        ) : sectorSubModulo === 'guardia_dxi' && sectorId === 'DXI' ? (
-                            <GuardiaDxiPanel
-                                fechaDesde={fechaDesde}
-                                fechaHasta={fechaHasta}
                                 addToast={addToast}
                             />
                         ) : sectorId === 'CHEQUEO' ? (

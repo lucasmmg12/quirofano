@@ -1,0 +1,245 @@
+import { supabase } from '../lib/supabase';
+
+const SYNC_SERVER_BASE = import.meta.env.VITE_SYNC_SERVER_URL || 'http://localhost:3456';
+const ADMQUI_CLIENT_TOKEN = import.meta.env.VITE_ADMQUI_CLIENT_TOKEN || 'admqui-web-v1';
+
+export function getArgTodayISO(daysOffset = 0) {
+    const d = new Date(Date.now() - 3 * 3600000 + daysOffset * 86400000);
+    return d.toISOString().slice(0, 10);
+}
+
+export function cleanDniKey(raw) {
+    return String(raw || '').replace(/[^\d]/g, '').trim();
+}
+
+/**
+ * Dispara sincronización directa contra SALUS (vía sync-server local :3456 -> SALUS :2450)
+ */
+export async function triggerGuardiaSalusSync({ mode = 'all', fechaDesde, fechaHasta, includeCatalog = false } = {}) {
+    const res = await fetch(`${SYNC_SERVER_BASE}/api/salus/guardia-operativa/sync`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'x-admqui-client': ADMQUI_CLIENT_TOKEN,
+        },
+        body: JSON.stringify({ mode, fechaDesde, fechaHasta, includeCatalog }),
+    });
+    if (!res.ok) {
+        const txt = await res.text().catch(() => '');
+        throw new Error(txt || `HTTP ${res.status}`);
+    }
+    return res.json();
+}
+
+/**
+ * Garantías desde altas_administrativas indexadas por numero_admision y DNI limpio
+ */
+export async function fetchGarantiasIndex() {
+    const { data, error } = await supabase
+        .from('altas_administrativas')
+        .select('id, numero_admision, id_paciente, paciente, fecha_ingreso, garantia_estado, garantia_ubicacion, en_carrito_rendicion, rendicion_garantia_id')
+        .not('garantia_estado', 'is', null)
+        .order('fecha_ingreso', { ascending: false })
+        .limit(1000);
+    if (error) throw error;
+
+    const byAdmision = new Map();
+    const byDni = new Map();
+    for (const g of (data || [])) {
+        if (g.numero_admision) {
+            const key = String(g.numero_admision).trim();
+            if (!byAdmision.has(key)) byAdmision.set(key, g);
+        }
+        const dni = cleanDniKey(g.id_paciente);
+        if (dni) {
+            if (!byDni.has(dni)) byDni.set(dni, []);
+            byDni.get(dni).push(g);
+        }
+    }
+    return { byAdmision, byDni };
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// GUARDIA DxI (SEDE 2) + WHITELIST DINÁMICA DE USUARIOS CREACIÓN
+// ═══════════════════════════════════════════════════════════════════════
+
+export async function fetchGuardiaDxiWhitelist() {
+    const { data, error } = await supabase
+        .from('guardia_dxi_usuarios_whitelist')
+        .select('*')
+        .order('nombre_salus', { ascending: true });
+    if (error) throw error;
+    return data || [];
+}
+
+export async function searchSalusPersonalCatalog(queryStr) {
+    const q = String(queryStr || '').trim();
+    if (q.length < 2) return [];
+    const { data, error } = await supabase
+        .from('guardia_salus_usuarios_catalogo')
+        .select('salus_personal_id, nombre')
+        .ilike('nombre', `%${q}%`)
+        .order('nombre', { ascending: true })
+        .limit(30);
+    if (error) throw error;
+    return data || [];
+}
+
+export async function addUserToDxiWhitelist({ nombreSalus, salusPersonalId = null, agregadoPor = 'Operador' }) {
+    const { data, error } = await supabase
+        .from('guardia_dxi_usuarios_whitelist')
+        .upsert(
+            {
+                nombre_salus: String(nombreSalus).trim().toUpperCase(),
+                alias_corto: String(nombreSalus).trim(),
+                salus_personal_id: salusPersonalId,
+                activo: true,
+                agregado_por: agregadoPor,
+            },
+            { onConflict: 'nombre_salus' }
+        )
+        .select()
+        .single();
+    if (error) throw error;
+    return data;
+}
+
+export async function toggleUserInDxiWhitelist(id, activo) {
+    const { error } = await supabase
+        .from('guardia_dxi_usuarios_whitelist')
+        .update({ activo })
+        .eq('id', id);
+    if (error) throw error;
+}
+
+export async function removeUserFromDxiWhitelist(id) {
+    const { error } = await supabase
+        .from('guardia_dxi_usuarios_whitelist')
+        .delete()
+        .eq('id', id);
+    if (error) throw error;
+}
+
+export async function fetchGuardiaDxiEstudios({ fechaDesde, fechaHasta }) {
+    // Paginar si supera 1000 filas (límite PostgREST)
+    let all = [];
+    let from = 0;
+    const step = 1000;
+    while (true) {
+        const { data, error } = await supabase
+            .from('guardia_dxi_estudios')
+            .select('*')
+            .gte('fecha', fechaDesde)
+            .lte('fecha', fechaHasta)
+            .order('fecha', { ascending: false })
+            .order('hora', { ascending: false })
+            .range(from, from + step - 1);
+        if (error) throw error;
+        const batch = data || [];
+        all = all.concat(batch);
+        if (batch.length < step) break;
+        from += step;
+    }
+
+    const ids = all.map(r => r.salus_visita_id);
+    const gestionMap = new Map();
+    for (let i = 0; i < ids.length; i += 400) {
+        const { data: gData } = await supabase
+            .from('guardia_dxi_gestion')
+            .select('*')
+            .in('salus_visita_id', ids.slice(i, i + 400));
+        for (const g of (gData || [])) {
+            gestionMap.set(g.salus_visita_id, g);
+        }
+    }
+
+    return all.map(r => {
+        const g = gestionMap.get(r.salus_visita_id);
+        return {
+            ...r,
+            estado_cobro: g?.estado_cobro || (r.es_osp_sin_coseguro ? 'Pendiente' : 'No Aplica'),
+            monto_cobrado: g?.monto_cobrado ?? null,
+            nota_gestion: g?.nota_gestion || '',
+            gestionado_por: g?.gestionado_por || null,
+        };
+    });
+}
+
+export async function saveGuardiaDxiGestion({ salusVisitaId, estadoCobro, montoCobrado, notaGestion, gestionadoPor }) {
+    const { error } = await supabase
+        .from('guardia_dxi_gestion')
+        .upsert(
+            {
+                salus_visita_id: salusVisitaId,
+                estado_cobro: estadoCobro || 'Pendiente',
+                monto_cobrado: montoCobrado === '' || montoCobrado === null || montoCobrado === undefined ? null : Number(montoCobrado),
+                nota_gestion: notaGestion || null,
+                gestionado_por: gestionadoPor || 'Operador',
+                updated_at: new Date().toISOString(),
+            },
+            { onConflict: 'salus_visita_id' }
+        );
+    if (error) throw error;
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// INTERNADO EN TIEMPO REAL (MAPA DE CAMAS + HISTORIAL + GESTIÓN EXCEL)
+// ═══════════════════════════════════════════════════════════════════════
+
+export async function fetchInternadoCamas() {
+    const [{ data: camas, error: cErr }, { data: gestiones, error: gErr }] = await Promise.all([
+        supabase
+            .from('guardia_internado_camas')
+            .select('*')
+            .order('nombre_planta', { ascending: true })
+            .order('orden', { ascending: true }),
+        supabase
+            .from('guardia_internado_gestion')
+            .select('*'),
+    ]);
+    if (cErr) throw cErr;
+    if (gErr) throw gErr;
+
+    const gestionMap = new Map();
+    for (const g of (gestiones || [])) {
+        gestionMap.set(g.numero_admision, g);
+    }
+
+    return {
+        camas: camas || [],
+        gestionMap,
+    };
+}
+
+export async function fetchCamaHistorial({ idCama, fechaDesde, fechaHasta }) {
+    const startISO = `${fechaDesde}T00:00:00-03:00`;
+    const endISO = `${fechaHasta}T23:59:59-03:00`;
+    // Traer todos los registros de la cama que se superpongan con [fechaDesde, fechaHasta]
+    const { data, error } = await supabase
+        .from('guardia_internado_cama_historial')
+        .select('*')
+        .eq('id_cama', idCama)
+        .lte('fecha_inicio', endISO)
+        .or(`fecha_fin.is.null,fecha_fin.gte.${startISO}`)
+        .order('fecha_inicio', { ascending: false });
+    if (error) throw error;
+    return data || [];
+}
+
+export async function saveInternadoGestion({ numeroAdmision, estadoCobroAlta, montoEstimadoAlta, notaGuardia, actualizadoPor }) {
+    if (!numeroAdmision) return;
+    const { error } = await supabase
+        .from('guardia_internado_gestion')
+        .upsert(
+            {
+                numero_admision: String(numeroAdmision).trim(),
+                estado_cobro_alta: estadoCobroAlta || 'Pendiente',
+                monto_estimado_alta: montoEstimadoAlta === '' || montoEstimadoAlta === null || montoEstimadoAlta === undefined ? null : Number(montoEstimadoAlta),
+                nota_guardia: notaGuardia || null,
+                actualizado_por: actualizadoPor || 'Operador',
+                updated_at: new Date().toISOString(),
+            },
+            { onConflict: 'numero_admision' }
+        );
+    if (error) throw error;
+}

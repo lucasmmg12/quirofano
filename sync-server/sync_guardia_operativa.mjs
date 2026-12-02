@@ -1,0 +1,658 @@
+/**
+ * sync_guardia_operativa.mjs
+ * Motor de sincronización en tiempo real (SALUS SQL Server :2450 -> Supabase)
+ * para el módulo independiente "Guardia Operativa":
+ *   1. Catálogo de Personal SALUS (`guardia_salus_usuarios_catalogo`)
+ *   2. Guardia DxI Sede 2 (`SAN LUIS SUR`: TOMOGRAFIA, RADIOLOGIA, GUARDIAS ECOGRAFIAS)
+ *      filtrado dinámicamente por `guardia_dxi_usuarios_whitelist` + alerta OSP sin coseguro
+ *   3. Internado en Tiempo Real (`guardia_internado_camas` + `guardia_internado_cama_historial`)
+ *      con cruce en vivo de Facturas, Cobros y Depósitos Sin Imputar.
+ */
+import sql from 'mssql';
+import { createClient } from '@supabase/supabase-js';
+import dotenv from 'dotenv';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import fs from 'fs';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const envLocal = path.join(__dirname, '.env');
+const envParent = path.join(__dirname, '..', '.env');
+dotenv.config({ path: fs.existsSync(envLocal) ? envLocal : envParent });
+
+const SQL_CONFIG = {
+    server: process.env.SALUS_HOST || process.env.SALUS_DB_SERVER || '128.223.16.29',
+    port: parseInt(process.env.SALUS_PORT || process.env.SALUS_DB_PORT || '2450', 10),
+    user: process.env.SALUS_USER || process.env.SALUS_DB_USER || 'SalusConsulta',
+    password: process.env.SALUS_PASSWORD || process.env.SALUS_DB_PASSWORD || 'ConsultaSALUS1234',
+    database: process.env.SALUS_DATABASE || process.env.SALUS_DB_NAME || 'SALUS',
+    options: {
+        encrypt: false,
+        trustServerCertificate: true,
+        enableArithAbort: true,
+        requestTimeout: 120000,
+        connectionTimeout: 20000,
+        tdsVersion: '7_4',
+    },
+};
+
+const supabaseUrl = process.env.VITE_SUPABASE_URL || 'https://hakysnqiryimxbwdslwe.supabase.co';
+const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY;
+const supabase = createClient(supabaseUrl, supabaseKey);
+
+function getArgDateISO(daysOffset = 0) {
+    const d = new Date(Date.now() - 3 * 3600000 + daysOffset * 86400000);
+    return d.toISOString().slice(0, 10);
+}
+
+function extractStudyCode(comentarios, tipoVisita) {
+    const txt = `${comentarios || ''} ${tipoVisita || ''}`;
+    const m = txt.match(/\b(\d{6}|\d{2}\.\d{2}\.\d{2})\b/);
+    return m ? m[1] : null;
+}
+
+function classifyModalidad(agenda) {
+    const a = String(agenda || '').toUpperCase().trim();
+    if (a.includes('TOMOGRAF')) return 'TOMOGRAFIA';
+    if (a.includes('RADIOLOG')) return 'RADIOLOGIA';
+    if (a.includes('ECOGRAF')) return 'ECOGRAFIA';
+    return 'OTRAS';
+}
+
+function isOspSinCoseguro(obraSocial, coseguro) {
+    const os = String(obraSocial || '').toUpperCase().trim();
+    const cos = String(coseguro || '').trim();
+    const isOsp = os.startsWith('001') || os.includes('PROVINCIA');
+    return isOsp && cos.length === 0;
+}
+
+function isHorarioGuardia(fechaISO, horaStr, feriadosSet) {
+    if (!fechaISO || !horaStr) return false;
+    const [hh, mm] = String(horaStr).split(':').map(Number);
+    if (!Number.isFinite(hh)) return false;
+    const mins = hh * 60 + (Number.isFinite(mm) ? mm : 0);
+    // Madrugada 00:00 a 06:59 siempre es guardia (continuación de turno nocturno)
+    if (mins < 7 * 60) return true;
+    const d = new Date(`${fechaISO}T12:00:00-03:00`);
+    const dow = d.getDay(); // 0=Dom, 6=Sab
+    const isFindeOFeriado = dow === 0 || dow === 6 || feriadosSet.has(fechaISO);
+    if (isFindeOFeriado) {
+        return mins >= 13 * 60;
+    }
+    return mins >= 21 * 60;
+}
+
+function cleanDni(raw) {
+    return String(raw || '').replace(/[^\d]/g, '').trim();
+}
+
+function normalizeText(raw) {
+    return String(raw || '').trim() || null;
+}
+
+/**
+ * 1. Sincroniza el catálogo completo de usuarios/personal SALUS para el buscador dinámico
+ */
+export async function syncSalusPersonalCatalog(externalPool = null) {
+    const pool = externalPool || await new sql.ConnectionPool(SQL_CONFIG).connect();
+    try {
+        const res = await pool.request().query(`
+            SELECT id AS salus_personal_id, LTRIM(RTRIM(Nombre)) AS nombre
+            FROM [SALUS].[dbo].[Personal] WITH (NOLOCK)
+            WHERE Nombre IS NOT NULL AND LTRIM(RTRIM(Nombre)) <> ''
+            ORDER BY Nombre
+        `);
+        const now = new Date().toISOString();
+        const rows = (res.recordset || []).map(r => ({
+            salus_personal_id: Number(r.salus_personal_id),
+            nombre: String(r.nombre).trim(),
+            updated_at: now,
+        }));
+
+        const BATCH = 500;
+        for (let i = 0; i < rows.length; i += BATCH) {
+            const { error } = await supabase
+                .from('guardia_salus_usuarios_catalogo')
+                .upsert(rows.slice(i, i + BATCH), { onConflict: 'salus_personal_id' });
+            if (error) throw new Error(`Upsert personal batch ${i}: ${error.message}`);
+        }
+        console.log(`[syncGuardiaOperativa] Catálogo Personal SALUS: ${rows.length} registros.`);
+        return { success: true, total: rows.length };
+    } finally {
+        if (!externalPool) await pool.close();
+    }
+}
+
+/**
+ * 2. Sincroniza Guardia DxI Sede 2 (SAN LUIS SUR) filtrada por whitelist dinámica de Usuario Creación
+ */
+export async function syncGuardiaDxiOperativa(externalPool = null, { fechaDesde, fechaHasta } = {}) {
+    const desde = fechaDesde || getArgDateISO(-45);
+    const hasta = fechaHasta || getArgDateISO(0);
+
+    // Leer whitelist activa y feriados desde Supabase
+    const [{ data: wlRows, error: wlErr }, { data: ferRows }] = await Promise.all([
+        supabase.from('guardia_dxi_usuarios_whitelist').select('nombre_salus').eq('activo', true),
+        supabase.from('guardia_feriados').select('fecha'),
+    ]);
+    if (wlErr) throw new Error(`Error leyendo whitelist: ${wlErr.message}`);
+
+    const activeUsers = (wlRows || [])
+        .map(r => String(r.nombre_salus || '').toUpperCase().trim())
+        .filter(Boolean);
+    const feriadosSet = new Set((ferRows || []).map(f => String(f.fecha).slice(0, 10)));
+
+    if (activeUsers.length === 0) {
+        console.log('[syncGuardiaDxiOperativa] Whitelist vacía, omitiendo sync.');
+        return { success: true, total: 0, desde, hasta };
+    }
+
+    const pool = externalPool || await new sql.ConnectionPool(SQL_CONFIG).connect();
+    try {
+        // Construir parámetros seguros para el IN de usuarios creación
+        const req = pool.request()
+            .input('desde', sql.VarChar(10), desde)
+            .input('hasta', sql.VarChar(10), hasta);
+
+        const userPlaceholders = activeUsers.map((u, idx) => {
+            req.input(`u${idx}`, sql.NVarChar(150), u);
+            return `@u${idx}`;
+        });
+
+        const result = await req.query(`
+            SELECT
+                v.idVisita,
+                CONVERT(VARCHAR(10), v.[Fecha Visita], 120) AS Fecha,
+                LEFT(ISNULL(v.[Hora Inicio Visita Formato Texto], ''), 5) AS Hora,
+                CONVERT(VARCHAR(7), v.[Fecha Visita], 120) AS Periodo,
+                LTRIM(RTRIM(ISNULL(v.Agenda, ''))) AS AgendaSalus,
+                ISNULL(v.VIS_Centro, ISNULL(v.Centro, 'SAN LUIS SUR')) AS Centro,
+                v.IdPaciente,
+                LTRIM(RTRIM(ISNULL(v.Paciente, 'SIN NOMBRE'))) AS Paciente,
+                LTRIM(RTRIM(ISNULL(v.NIF, ''))) AS DNI,
+                LTRIM(RTRIM(ISNULL(v.NHC, ''))) AS NHC,
+                LTRIM(RTRIM(ISNULL(v.Sexo, ''))) AS Sexo,
+                v.Edad,
+                LTRIM(RTRIM(ISNULL(v.telefono1, ''))) AS Telefono1,
+                LTRIM(RTRIM(ISNULL(v.telefono2, ''))) AS Telefono2,
+                LTRIM(RTRIM(ISNULL(v.Cliente, 'PARTICULAR'))) AS ObraSocial,
+                LTRIM(RTRIM(ISNULL(v.Coseguro, ''))) AS Coseguro,
+                CASE
+                    WHEN LTRIM(ISNULL(v.Cliente, '')) LIKE '[0-9]%'
+                         AND LTRIM(ISNULL(v.Cliente, '')) NOT LIKE '042%'
+                    THEN 'Obra Social'
+                    ELSE 'Particular'
+                END AS TipoFinanciador,
+                LTRIM(RTRIM(ISNULL(v.[Tipo Visita], 'SIN ESPECIFICAR'))) AS Estudio,
+                LEFT(ISNULL(v.Comentarios, ''), 600) AS Comentarios,
+                LTRIM(RTRIM(ISNULL(v.Asistencia, 'Sin Registrar'))) AS Asistencia,
+                LTRIM(RTRIM(ISNULL(v.Responsable, ''))) AS Responsable,
+                LTRIM(RTRIM(ISNULL(NULLIF(v.[Persona referidora], ''), ISNULL(v.[Doctor por Defecto], '')))) AS Solicitante,
+                LTRIM(RTRIM(ISNULL(v.[Usuario Creacion Nombre], ''))) AS UsuarioCreacion
+            FROM [SALUS].[dbo].[VLISE_Visitas] v WITH (NOLOCK)
+            WHERE v.[Fecha Visita] >= CAST(@desde AS DATETIME)
+              AND v.[Fecha Visita] < DATEADD(day, 1, CAST(@hasta AS DATETIME))
+              AND UPPER(ISNULL(v.VIS_Centro, ISNULL(v.Centro, ''))) LIKE '%SAN LUIS SUR%'
+              AND UPPER(LTRIM(RTRIM(ISNULL(v.Agenda, '')))) IN ('TOMOGRAFIA', 'RADIOLOGIA', 'GUARDIAS ECOGRAFIAS')
+              AND UPPER(LTRIM(RTRIM(ISNULL(v.[Usuario Creacion Nombre], '')))) IN (${userPlaceholders.join(', ')})
+            ORDER BY v.[Fecha Visita] DESC, v.idVisita DESC
+        `);
+
+        const now = new Date().toISOString();
+        const dedup = new Map();
+        for (const r of (result.recordset || [])) {
+            const id = Number(r.idVisita);
+            if (!id) continue;
+            const ospSinCos = isOspSinCoseguro(r.ObraSocial, r.Coseguro);
+            dedup.set(id, {
+                salus_visita_id: id,
+                fecha: r.Fecha,
+                hora: normalizeText(r.Hora),
+                periodo: r.Periodo,
+                modalidad: classifyModalidad(r.AgendaSalus),
+                agenda_salus: r.AgendaSalus,
+                centro: r.Centro,
+                id_paciente: r.IdPaciente ? Number(r.IdPaciente) : null,
+                paciente: r.Paciente,
+                dni: normalizeText(r.DNI),
+                nhc: normalizeText(r.NHC),
+                sexo: normalizeText(r.Sexo),
+                edad: Number.isFinite(Number(r.Edad)) ? Number(r.Edad) : null,
+                telefono1: normalizeText(r.Telefono1),
+                telefono2: normalizeText(r.Telefono2),
+                obra_social: r.ObraSocial,
+                coseguro: normalizeText(r.Coseguro),
+                tipo_financiador: r.TipoFinanciador,
+                es_osp_sin_coseguro: ospSinCos,
+                codigo_estudio: extractStudyCode(r.Comentarios, r.Estudio),
+                estudio: r.Estudio,
+                comentarios: normalizeText(r.Comentarios),
+                asistencia: r.Asistencia || 'Sin Registrar',
+                responsable: normalizeText(r.Responsable),
+                solicitante: normalizeText(r.Solicitante),
+                usuario_creacion: normalizeText(r.UsuarioCreacion),
+                es_horario_guardia: isHorarioGuardia(r.Fecha, r.Hora, feriadosSet),
+                updated_at: now,
+            });
+        }
+
+        const rows = Array.from(dedup.values());
+        const BATCH = 500;
+        for (let i = 0; i < rows.length; i += BATCH) {
+            const { error } = await supabase
+                .from('guardia_dxi_estudios')
+                .upsert(rows.slice(i, i + BATCH), { onConflict: 'salus_visita_id' });
+            if (error) throw new Error(`Upsert guardia_dxi_estudios batch ${i}: ${error.message}`);
+        }
+
+        // Limpiar registros del rango cuyo usuario fue quitado de la whitelist
+        const activeIds = new Set(rows.map(r => r.salus_visita_id));
+        const { data: existingInRange } = await supabase
+            .from('guardia_dxi_estudios')
+            .select('salus_visita_id')
+            .gte('fecha', desde)
+            .lte('fecha', hasta);
+        const toDelete = (existingInRange || [])
+            .map(r => r.salus_visita_id)
+            .filter(id => !activeIds.has(id));
+        if (toDelete.length > 0) {
+            for (let i = 0; i < toDelete.length; i += 200) {
+                await supabase
+                    .from('guardia_dxi_estudios')
+                    .delete()
+                    .in('salus_visita_id', toDelete.slice(i, i + 200));
+            }
+        }
+
+        console.log(`[syncGuardiaDxiOperativa] OK: ${rows.length} estudios (${desde} -> ${hasta}, ${activeUsers.length} usuarios, ${toDelete.length} depurados).`);
+        return { success: true, total: rows.length, depurados: toDelete.length, desde, hasta };
+    } finally {
+        if (!externalPool) await pool.close();
+    }
+}
+
+/**
+ * 3. Sincroniza Internado en Tiempo Real:
+ *    - Todas las camas activas (`VLISE_HabitacionesCamas`)
+ *    - Ocupación en vivo (`HP_AsignacionUbicaciones` + `TABLEAU_Admisiones`)
+ *    - Facturas, Cobros y Depósitos Sin Imputar de los pacientes internados
+ *    - Historial de camas últimos 14 días (`guardia_internado_cama_historial`)
+ */
+export async function syncInternadoRealTime(externalPool = null, { includeHistory = true } = {}) {
+    const pool = externalPool || await new sql.ConnectionPool(SQL_CONFIG).connect();
+    try {
+        // A. Censo en vivo de todas las camas activas
+        const bedsRes = await pool.request().query(`
+            WITH UltimaAsignacion AS (
+                SELECT
+                    au.id AS id_asignacion,
+                    au.idCama,
+                    au.fechaInicio,
+                    au.fechaFin,
+                    au.idHospitalizacionNueva,
+                    au.EsBloqueo,
+                    au.IdReserva,
+                    ROW_NUMBER() OVER (PARTITION BY au.idCama ORDER BY au.fechaInicio DESC, au.id DESC) AS rn
+                FROM [SALUS].[dbo].[HP_AsignacionUbicaciones] au WITH (NOLOCK)
+                WHERE au.fechaFin IS NULL
+                  AND au.fechaInicio >= DATEADD(DAY, -120, GETDATE())
+            )
+            SELECT
+                c.IdCama,
+                c.IdHabitacion,
+                LTRIM(RTRIM(ISNULL(c.NombrePlanta, 'SIN PLANTA'))) AS NombrePlanta,
+                LTRIM(RTRIM(ISNULL(c.NombreHabitacion, ''))) AS NombreHabitacion,
+                LTRIM(RTRIM(ISNULL(c.NombreCama, ''))) AS NombreCama,
+                ua.id_asignacion,
+                ua.fechaInicio AS FechaAsignacionCama,
+                ua.EsBloqueo,
+                ua.IdReserva,
+                ta.idAdmision AS IdHospitalizacion,
+                LTRIM(RTRIM(ISNULL(ta.[Número admisión], ''))) AS NumeroAdmision,
+                hp.idPaciente AS IdPaciente,
+                LTRIM(RTRIM(ISNULL(ta.Paciente, ''))) AS Paciente,
+                LTRIM(RTRIM(ISNULL(ta.NIF, ''))) AS DNI,
+                LTRIM(RTRIM(ISNULL(ta.NHC, ''))) AS NHC,
+                ta.Edad,
+                CAST(NULL AS VARCHAR(20)) AS Sexo,
+                LTRIM(RTRIM(ISNULL(ta.telefono1, ''))) AS Telefono1,
+                LTRIM(RTRIM(ISNULL(ta.telefono2, ''))) AS Telefono2,
+                LTRIM(RTRIM(ISNULL(ta.Cliente, ''))) AS ObraSocial,
+                LTRIM(RTRIM(ISNULL(ta.Coseguro, ''))) AS Coseguro,
+                LTRIM(RTRIM(ISNULL(ta.Servicio, ''))) AS Servicio,
+                LTRIM(RTRIM(ISNULL(ta.Especialidad, ''))) AS Especialidad,
+                LTRIM(RTRIM(ISNULL(ta.Doctor, ''))) AS Doctor,
+                LTRIM(RTRIM(ISNULL(ta.Proceso, ''))) AS Proceso,
+                ta.[Fecha ingreso] AS FechaIngreso
+            FROM [SALUS].[dbo].[VLISE_HabitacionesCamas] c WITH (NOLOCK)
+            LEFT JOIN UltimaAsignacion ua ON ua.idCama = c.IdCama AND ua.rn = 1
+            LEFT JOIN [SALUS].[dbo].[TABLEAU_Admisiones] ta WITH (NOLOCK)
+                ON ta.idAdmision = ua.idHospitalizacionNueva
+               AND ta.[Fecha alta] IS NULL
+            LEFT JOIN [SALUS].[dbo].[HP_Hospitalizacion] hp WITH (NOLOCK)
+                ON hp.id = ta.idAdmision
+            WHERE c.HabitacionActiva = 1 AND c.CamaActiva = 1
+            ORDER BY c.NombrePlanta, c.NombreHabitacion, c.NombreCama
+        `);
+
+        const beds = bedsRes.recordset || [];
+
+        // Recolectar DNIs y NHCs de los pacientes actualmente internados para traer SOLO sus facturas y cobros
+        const activeDnis = new Set();
+        const activeNhcs = new Set();
+        for (const b of beds) {
+            if (b.IdHospitalizacion) {
+                const d = cleanDni(b.DNI);
+                const n = String(b.NHC || '').trim();
+                if (d) activeDnis.add(d);
+                if (n) activeNhcs.add(n);
+            }
+        }
+
+        const t0 = Date.now();
+        // B. Facturas de los pacientes internados (últimos 60 días, sin envolver columna en REPLACE para usar índices)
+        const facturasByDni = new Map();
+        if (activeDnis.size > 0) {
+            const dniRawSet = new Set();
+            for (const b of beds) {
+                if (b.IdHospitalizacion && b.DNI) {
+                    const raw = String(b.DNI).trim();
+                    const clean = cleanDni(raw);
+                    if (raw) dniRawSet.add(raw);
+                    if (clean) dniRawSet.add(clean);
+                }
+            }
+            const fReq = pool.request();
+            const dniParams = Array.from(dniRawSet).map((d, i) => {
+                fReq.input(`d${i}`, sql.VarChar(30), d);
+                return `@d${i}`;
+            });
+            const fRes = await fReq.query(`
+                SELECT
+                    f.idfactura,
+                    CONVERT(VARCHAR(10), f.Fecha, 120) AS Fecha,
+                    LTRIM(RTRIM(ISNULL(f.[Numero factura], ''))) AS NumeroFactura,
+                    LTRIM(RTRIM(ISNULL(f.[Cliente NIF], ''))) AS ClienteNIF,
+                    LTRIM(RTRIM(ISNULL(f.Cliente, ''))) AS Cliente,
+                    LTRIM(RTRIM(ISNULL(f.[Tipo cliente], ''))) AS TipoCliente,
+                    ISNULL(f.[Total factura], 0) AS TotalFactura,
+                    ISNULL(f.[Importe cobrado], 0) AS ImporteCobrado,
+                    ISNULL(f.Deuda, 0) AS Deuda,
+                    LTRIM(RTRIM(ISNULL(f.FormaPago, ''))) AS FormaPago,
+                    LTRIM(RTRIM(ISNULL(f.[Usuario Creacion], ''))) AS UsuarioCreacion
+                FROM [SALUS].[dbo].[TABLEAU_Facturas Con Detalle Cobros] f WITH (NOLOCK)
+                WHERE f.Fecha >= DATEADD(DAY, -60, CAST(GETDATE() AS DATE))
+                  AND f.[Cliente NIF] IN (${dniParams.join(', ')})
+                ORDER BY f.Fecha DESC, f.idfactura DESC
+            `);
+            const seenFact = new Map();
+            for (const f of (fRes.recordset || [])) {
+                const key = `${f.idfactura}_${cleanDni(f.ClienteNIF)}`;
+                if (seenFact.has(key)) continue;
+                seenFact.set(key, true);
+                const dni = cleanDni(f.ClienteNIF);
+                if (!facturasByDni.has(dni)) facturasByDni.set(dni, []);
+                facturasByDni.get(dni).push({
+                    id_factura: f.idfactura,
+                    numero_factura: f.NumeroFactura,
+                    fecha: f.Fecha,
+                    cliente: f.Cliente,
+                    tipo_cliente: f.TipoCliente,
+                    total: Number(f.TotalFactura) || 0,
+                    cobrado: Number(f.ImporteCobrado) || 0,
+                    deuda: Number(f.Deuda) || 0,
+                    forma_pago: f.FormaPago || null,
+                    usuario: f.UsuarioCreacion || null,
+                });
+            }
+        }
+        const tFact = Date.now();
+
+        // C. Cobros y Depósitos (directo desde VLISE_Cobros filtrado por idPaciente / NHC -> ultra rápido)
+        const cobrosByNhc = new Map();
+        const cobrosByPacId = new Map();
+        const activePacIds = Array.from(new Set(beds.filter(b => b.IdHospitalizacion && b.IdPaciente).map(b => Number(b.IdPaciente))));
+        if (activeNhcs.size > 0 || activePacIds.length > 0) {
+            const cReq = pool.request();
+            const whereParts = [];
+            if (activePacIds.length > 0) {
+                const pParams = activePacIds.map((pid, i) => {
+                    cReq.input(`p${i}`, sql.Int, pid);
+                    return `@p${i}`;
+                });
+                whereParts.push(`v.[idPaciente] IN (${pParams.join(', ')})`);
+            }
+            if (activeNhcs.size > 0) {
+                const nhcParams = Array.from(activeNhcs).map((n, i) => {
+                    cReq.input(`n${i}`, sql.VarChar(30), n);
+                    return `@n${i}`;
+                });
+                whereParts.push(`v.[NHC Cliente] IN (${nhcParams.join(', ')})`);
+            }
+
+            const cRes = await cReq.query(`
+                WITH CobrosPac AS (
+                    SELECT
+                        v.[idCobro],
+                        CONVERT(VARCHAR(10), v.[fecha], 120) AS Fecha,
+                        ISNULL(v.[ImporteCobro], 0) AS Importe,
+                        v.[idPaciente],
+                        LTRIM(RTRIM(ISNULL(v.[NHC Cliente], ''))) AS NHC,
+                        LTRIM(RTRIM(ISNULL(v.[Forma Pago], ''))) AS FormaPago,
+                        LTRIM(RTRIM(ISNULL(v.[Caja], ''))) AS Caja,
+                        LTRIM(RTRIM(ISNULL(v.[Tipo Cobro], ''))) AS Clasificacion,
+                        LTRIM(RTRIM(ISNULL(v.[Comentario], ''))) AS Comentario,
+                        LTRIM(RTRIM(ISNULL(v.[Personal de Pago], ''))) AS UsuarioCobro,
+                        v.[idTipoCobro],
+                        v.[idcobroOrigenaCuenta]
+                    FROM [SALUS].[dbo].[VLISE_Cobros] v WITH (NOLOCK)
+                    WHERE v.[fecha] >= DATEADD(DAY, -90, CAST(GETDATE() AS DATE))
+                      AND (${whereParts.join(' OR ')})
+                )
+                SELECT
+                    c.*,
+                    ISNULL((SELECT SUM(u.[ImporteCobro]) FROM [SALUS].[dbo].[VLISE_Cobros] u WITH (NOLOCK) WHERE u.[idTipoCobro] = 3 AND u.[idcobroOrigenaCuenta] = c.[idCobro]), 0) AS TotalUsado,
+                    ISNULL((SELECT SUM(ABS(r.[ImporteCobro])) FROM [SALUS].[dbo].[VLISE_Cobros] r WITH (NOLOCK) WHERE r.[idTipoCobro] = 2 AND r.[ImporteCobro] < 0 AND r.[idcobroOrigenaCuenta] = c.[idCobro]), 0) AS TotalReintegrado
+                FROM CobrosPac c
+                WHERE c.[Importe] > 0
+                ORDER BY c.[Fecha] DESC, c.[idCobro] DESC
+            `);
+
+            const seenCobro = new Set();
+            for (const c of (cRes.recordset || [])) {
+                const idC = String(c.idCobro);
+                if (seenCobro.has(idC)) continue;
+                seenCobro.add(idC);
+                const importe = Number(c.Importe) || 0;
+                if (importe <= 0) continue;
+                const usado = Number(c.TotalUsado) || 0;
+                const reint = Number(c.TotalReintegrado) || 0;
+                const isDep = Number(c.idTipoCobro) === 2;
+                const saldoDisp = isDep ? Math.max(0, importe - usado - reint) : 0;
+                const item = {
+                    id_cobro: idC,
+                    fecha: c.Fecha,
+                    importe,
+                    forma_pago: c.FormaPago || null,
+                    caja: c.Caja || null,
+                    clasificacion: c.Clasificacion || (isDep ? 'DEPÓSITO' : 'COBRO'),
+                    es_deposito: isDep,
+                    es_deposito_sin_imputar: isDep && saldoDisp > 0,
+                    saldo_disponible: saldoDisp,
+                    comentario: c.Comentario || null,
+                    usuario: c.UsuarioCobro || null,
+                };
+                const nhc = String(c.NHC || '').trim();
+                const pid = c.idPaciente ? Number(c.idPaciente) : null;
+                if (nhc) {
+                    if (!cobrosByNhc.has(nhc)) cobrosByNhc.set(nhc, []);
+                    cobrosByNhc.get(nhc).push(item);
+                }
+                if (pid) {
+                    if (!cobrosByPacId.has(pid)) cobrosByPacId.set(pid, []);
+                    cobrosByPacId.get(pid).push(item);
+                }
+            }
+        }
+        const tCob = Date.now();
+        console.log(`[syncInternadoRealTime] Timings: facturas=${tFact - t0}ms, cobros=${tCob - tFact}ms`);
+
+        const now = new Date().toISOString();
+        const camaRows = beds.map((b, idx) => {
+            const occupied = Boolean(b.IdHospitalizacion);
+            const blocked = !occupied && Boolean(b.EsBloqueo);
+            const reserved = !occupied && !blocked && Boolean(b.IdReserva);
+            const estado = occupied ? 'OCUPADA' : blocked ? 'BLOQUEADA' : reserved ? 'RESERVADA' : 'LIBRE';
+
+            const dni = cleanDni(b.DNI);
+            const nhc = String(b.NHC || '').trim();
+            const facturas = occupied && dni ? (facturasByDni.get(dni) || []) : [];
+            // Combinar cobros por NHC y IdPaciente sin duplicar
+            const cobroMap = new Map();
+            if (occupied) {
+                for (const c of (cobrosByNhc.get(nhc) || [])) cobroMap.set(c.id_cobro, c);
+                if (b.IdPaciente) {
+                    for (const c of (cobrosByPacId.get(Number(b.IdPaciente)) || [])) cobroMap.set(c.id_cobro, c);
+                }
+            }
+            const cobros = Array.from(cobroMap.values());
+
+            const totalFacturado = facturas.reduce((s, f) => s + f.total, 0);
+            const totalCobradoFact = facturas.reduce((s, f) => s + f.cobrado, 0);
+            const totalDeuda = facturas.reduce((s, f) => s + f.deuda, 0);
+            const totalDepositosSinImputar = cobros.reduce((s, c) => s + (c.saldo_disponible || 0), 0);
+            const totalCobrosDirectos = cobros.reduce((s, c) => s + c.importe, 0);
+
+            return {
+                id_cama: Number(b.IdCama),
+                id_habitacion: b.IdHabitacion ? Number(b.IdHabitacion) : null,
+                nombre_planta: b.NombrePlanta,
+                nombre_habitacion: b.NombreHabitacion,
+                nombre_cama: b.NombreCama,
+                orden: idx + 1,
+                estado,
+                id_hospitalizacion: occupied ? Number(b.IdHospitalizacion) : null,
+                numero_admision: occupied ? normalizeText(b.NumeroAdmision) : null,
+                id_paciente: occupied && b.IdPaciente ? Number(b.IdPaciente) : null,
+                paciente: occupied ? normalizeText(b.Paciente) : null,
+                dni: occupied ? normalizeText(b.DNI) : null,
+                nhc: occupied ? normalizeText(b.NHC) : null,
+                edad: occupied && Number.isFinite(Number(b.Edad)) ? Number(b.Edad) : null,
+                sexo: occupied ? normalizeText(b.Sexo) : null,
+                telefono1: occupied ? normalizeText(b.Telefono1) : null,
+                telefono2: occupied ? normalizeText(b.Telefono2) : null,
+                obra_social: occupied ? normalizeText(b.ObraSocial) : null,
+                coseguro: occupied ? normalizeText(b.Coseguro) : null,
+                es_osp_sin_coseguro: occupied ? isOspSinCoseguro(b.ObraSocial, b.Coseguro) : false,
+                servicio: occupied ? normalizeText(b.Servicio) : null,
+                especialidad: occupied ? normalizeText(b.Especialidad) : null,
+                doctor: occupied ? normalizeText(b.Doctor) : null,
+                proceso: occupied ? normalizeText(b.Proceso) : null,
+                fecha_ingreso: occupied && b.FechaIngreso ? new Date(b.FechaIngreso).toISOString() : null,
+                fecha_asignacion_cama: b.FechaAsignacionCama ? new Date(b.FechaAsignacionCama).toISOString() : null,
+                total_facturado: Number(totalFacturado.toFixed(2)),
+                total_cobrado: Number(Math.max(totalCobradoFact, totalCobrosDirectos).toFixed(2)),
+                total_deuda: Number(totalDeuda.toFixed(2)),
+                total_depositos_sin_imputar: Number(totalDepositosSinImputar.toFixed(2)),
+                cantidad_facturas: facturas.length,
+                cantidad_cobros: cobros.length,
+                facturas_json: facturas,
+                cobros_json: cobros,
+                updated_at: now,
+            };
+        });
+
+        const { error: bedErr } = await supabase
+            .from('guardia_internado_camas')
+            .upsert(camaRows, { onConflict: 'id_cama' });
+        if (bedErr) throw new Error(`Upsert guardia_internado_camas: ${bedErr.message}`);
+
+        // D. Historial de camas últimos 14 días (para "clic en cama -> ver historial del día/período")
+        let histCount = 0;
+        if (includeHistory) {
+            const hRes = await pool.request().query(`
+                SELECT
+                    au.id AS id_asignacion,
+                    au.idCama,
+                    LTRIM(RTRIM(ISNULL(c.NombrePlanta, 'SIN PLANTA'))) AS NombrePlanta,
+                    LTRIM(RTRIM(ISNULL(c.NombreHabitacion, ''))) AS NombreHabitacion,
+                    LTRIM(RTRIM(ISNULL(c.NombreCama, ''))) AS NombreCama,
+                    au.idHospitalizacionNueva AS IdHospitalizacion,
+                    LTRIM(RTRIM(ISNULL(ta.[Número admisión], ''))) AS NumeroAdmision,
+                    LTRIM(RTRIM(ISNULL(ta.Paciente, ''))) AS Paciente,
+                    LTRIM(RTRIM(ISNULL(ta.NIF, ''))) AS DNI,
+                    LTRIM(RTRIM(ISNULL(ta.NHC, ''))) AS NHC,
+                    LTRIM(RTRIM(ISNULL(ta.Cliente, ''))) AS ObraSocial,
+                    LTRIM(RTRIM(ISNULL(ta.Servicio, ''))) AS Servicio,
+                    au.fechaInicio,
+                    au.fechaFin,
+                    ISNULL(au.EsBloqueo, 0) AS EsBloqueo
+                FROM [SALUS].[dbo].[HP_AsignacionUbicaciones] au WITH (NOLOCK)
+                INNER JOIN [SALUS].[dbo].[VLISE_HabitacionesCamas] c WITH (NOLOCK)
+                    ON c.IdCama = au.idCama AND c.HabitacionActiva = 1 AND c.CamaActiva = 1
+                LEFT JOIN [SALUS].[dbo].[TABLEAU_Admisiones] ta WITH (NOLOCK)
+                    ON ta.idAdmision = au.idHospitalizacionNueva
+                WHERE au.fechaInicio >= DATEADD(DAY, -14, GETDATE())
+                   OR au.fechaFin IS NULL
+                   OR au.fechaFin >= DATEADD(DAY, -14, GETDATE())
+                ORDER BY au.fechaInicio DESC
+            `);
+            const hRows = (hRes.recordset || []).map(h => ({
+                id_asignacion: Number(h.id_asignacion),
+                id_cama: Number(h.idCama),
+                nombre_planta: h.NombrePlanta,
+                nombre_habitacion: h.NombreHabitacion,
+                nombre_cama: h.NombreCama,
+                id_hospitalizacion: h.IdHospitalizacion ? Number(h.IdHospitalizacion) : null,
+                numero_admision: normalizeText(h.NumeroAdmision),
+                paciente: normalizeText(h.Paciente),
+                dni: normalizeText(h.DNI),
+                nhc: normalizeText(h.NHC),
+                obra_social: normalizeText(h.ObraSocial),
+                servicio: normalizeText(h.Servicio),
+                fecha_inicio: new Date(h.fechaInicio).toISOString(),
+                fecha_fin: h.fechaFin ? new Date(h.fechaFin).toISOString() : null,
+                es_bloqueo: Boolean(h.EsBloqueo),
+                updated_at: now,
+            }));
+            for (let i = 0; i < hRows.length; i += 500) {
+                const { error: hErr } = await supabase
+                    .from('guardia_internado_cama_historial')
+                    .upsert(hRows.slice(i, i + 500), { onConflict: 'id_asignacion' });
+                if (hErr) throw new Error(`Upsert historial camas batch ${i}: ${hErr.message}`);
+            }
+            histCount = hRows.length;
+        }
+
+        const ocupadas = camaRows.filter(c => c.estado === 'OCUPADA').length;
+        console.log(`[syncInternadoRealTime] OK: ${camaRows.length} camas (${ocupadas} ocupadas) · ${histCount} movs historial.`);
+        return { success: true, total_camas: camaRows.length, ocupadas, historial: histCount };
+    } finally {
+        if (!externalPool) await pool.close();
+    }
+}
+
+export async function syncGuardiaOperativaAll({ fechaDesde, fechaHasta, includeCatalog = false } = {}) {
+    const pool = await new sql.ConnectionPool(SQL_CONFIG).connect();
+    try {
+        const res = {};
+        if (includeCatalog) {
+            res.catalogo = await syncSalusPersonalCatalog(pool);
+        }
+        res.dxi = await syncGuardiaDxiOperativa(pool, { fechaDesde, fechaHasta });
+        res.internado = await syncInternadoRealTime(pool, { includeHistory: true });
+        return { success: true, ...res };
+    } finally {
+        await pool.close();
+    }
+}
+
+// CLI directo: node sync_guardia_operativa.mjs [--full]
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+if (isMain) {
+    const isFull = process.argv.includes('--full');
+    const desde = isFull ? '2026-09-01' : getArgDateISO(-45);
+    syncGuardiaOperativaAll({ fechaDesde: desde, fechaHasta: getArgDateISO(0), includeCatalog: true })
+        .then(res => { console.log(JSON.stringify(res, null, 2)); process.exit(0); })
+        .catch(err => { console.error('[syncGuardiaOperativa] ERROR:', err); process.exit(1); });
+}

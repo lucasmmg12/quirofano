@@ -530,6 +530,21 @@ export default function Sidebar({ collapsed, onToggle, activeView, onViewChange,
                     </>
                 ) : (
                     <>
+                {/* ─── Guardia Operativa (Módulo Externo: DxI Sede 2 + Internado Real-Time) ─── */}
+                {isModuleVisible('guardia_operativa') && (
+                    <Link
+                        to="/guardia_operativa"
+                        className={`sidebar__item ${activeView === 'guardia_operativa' ? 'sidebar__item--active' : ''}`}
+                        onClick={() => onViewChange && onViewChange('guardia_operativa', true)}
+                        title={collapsed ? 'Guardia Operativa' : undefined}
+                        style={{ display: 'flex', textDecoration: 'none' }}
+                    >
+                        <Activity size={20} className="sidebar__item-icon" />
+                        {!collapsed && <span className="sidebar__item-label">Guardia Operativa</span>}
+                        {activeView === 'guardia_operativa' && <div className="sidebar__item-indicator" />}
+                    </Link>
+                )}
+
                 {/* ─── Gobernanza ─── */}
                 {(isModuleVisible('gobernanza') || isModuleVisible('gobernanza_indicadores')) && renderGroup({
                     label: 'Gobernanza',

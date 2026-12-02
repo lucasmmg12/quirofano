@@ -36,6 +36,7 @@ import { syncGuardiaAdmisionesPaola } from './sync_guardia_admisiones_paola.mjs'
 import { syncGuardiaGGO } from './sync_guardia_ggo.mjs';
 import { getDxIAnalytics, getDxICasosNominales } from './sync_dxi.mjs';
 import { syncHospitalDeDia } from './sync_hospital_de_dia.mjs';
+import { syncGuardiaOperativaAll, syncGuardiaDxiOperativa, syncInternadoRealTime, syncSalusPersonalCatalog } from './sync_guardia_operativa.mjs';
 import { runDailySync } from './daily_sync_job.mjs';
 import { synthesizeSimonSpeech, ELEVENLABS_VOICES_CATALOG, DEFAULT_FEMALE_VOICE_ID, DEFAULT_TTS_MODEL_ID } from './elevenlabsTts.mjs';
 
@@ -235,6 +236,28 @@ app.post('/api/salus/hospital-de-dia/sync', async (req, res) => {
         res.json({ success: true, ...result });
     } catch (err) {
         console.error('❌ Error sincronizando Hospital de Día:', err.message);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// ─── Guardia Operativa (Guardia DxI Sede 2 + Internado Tiempo Real) ───
+app.post('/api/salus/guardia-operativa/sync', async (req, res) => {
+    try {
+        const { mode = 'all', fechaDesde, fechaHasta, includeCatalog = false } = req.body || {};
+        const dbPool = await getPool();
+        let result;
+        if (mode === 'dxi') {
+            result = await syncGuardiaDxiOperativa(dbPool, { fechaDesde, fechaHasta });
+        } else if (mode === 'internado') {
+            result = await syncInternadoRealTime(dbPool, { includeHistory: true });
+        } else if (mode === 'catalogo') {
+            result = await syncSalusPersonalCatalog(dbPool);
+        } else {
+            result = await syncGuardiaOperativaAll({ fechaDesde, fechaHasta, includeCatalog });
+        }
+        res.json({ success: true, ...result });
+    } catch (err) {
+        console.error('❌ Error sincronizando Guardia Operativa:', err.message);
         res.status(500).json({ success: false, error: err.message });
     }
 });
@@ -5113,6 +5136,28 @@ app.listen(PORT, '0.0.0.0', () => {
         }
         setTimeout(syncTurnosDiariosCiclo, 3000);
         setInterval(syncTurnosDiariosCiclo, 45 * 1000);
+
+        // 5c. GUARDIA OPERATIVA EN TIEMPO REAL (Internado Camas + Cobros cada 60 seg · Guardia DxI cada 3 min)
+        let guardiaOpRunning = false;
+        let guardiaOpCycle = 0;
+        async function syncGuardiaOperativaCiclo() {
+            if (guardiaOpRunning) return;
+            guardiaOpRunning = true;
+            try {
+                const dbPool = await getPool();
+                await syncInternadoRealTime(dbPool, { includeHistory: guardiaOpCycle % 3 === 0 });
+                if (guardiaOpCycle % 3 === 0) {
+                    await syncGuardiaDxiOperativa(dbPool);
+                }
+                guardiaOpCycle++;
+            } catch (e) {
+                console.warn('⚠️ [Guardia Operativa Auto] Error en ciclo:', e.message);
+            } finally {
+                guardiaOpRunning = false;
+            }
+        }
+        setTimeout(syncGuardiaOperativaCiclo, 8000);
+        setInterval(syncGuardiaOperativaCiclo, 60 * 1000);
 
         // 6. AVISOS AUTOMÁTICOS COLA CONTACT CENTER (Demoras 20 min y Fuera de Horario)
         async function runQueueAlertsCycle() {

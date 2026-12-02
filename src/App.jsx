@@ -50,6 +50,7 @@ const PublicFichasAdmisionesView = lazy(() => import('./components/PublicFichasA
 const FichasAdmisionesPanel = lazy(() => import('./components/FichasAdmisionesPanel.jsx'));
 const DeudasPanel = lazy(() => import('./components/DeudasPanel.jsx'));
 const AltasPanel = lazy(() => import('./components/AltasPanel.jsx'));
+const GuardiaOperativaPanel = lazy(() => import('./components/GuardiaOperativa/GuardiaOperativaPanel.jsx'));
 const FacturacionPanel = lazy(() => import('./components/FacturacionPanel.jsx'));
 const TxtProvinciaPanel = lazy(() => import('./components/TxtProvinciaPanel.jsx'));
 const AsignacionPanel = lazy(() => import('./components/AsignacionPanel.jsx'));
@@ -502,6 +503,7 @@ const VIEW_LABELS = {
     turnos: 'Cola de Turnos',
     deudas: 'Deudas',
     altas: '2. Control de Altas',
+    guardia_operativa: 'Guardia Operativa (DxI & Internado)',
     facturacion: '3. Facturación',
     txt_provincia: 'Txt Provincia (OSP)',
     asignacion: 'Asignación',
@@ -1916,6 +1918,10 @@ function App({ currentUser, onLogout, onUserUpdated }) {
 
                 {activeView === 'altas' && (
                     <AltasPanel addToast={addToast} currentUser={currentUser} />
+                )}
+
+                {activeView === 'guardia_operativa' && (
+                    <GuardiaOperativaPanel addToast={addToast} currentUser={currentUser} />
                 )}
 
 
