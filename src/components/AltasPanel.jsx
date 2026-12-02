@@ -803,12 +803,12 @@ export default function AltasPanel({ addToast, currentUser }) {
             const obsHasAltaAdm = (observaciones || alta.observaciones || '').toLowerCase().includes('alta adm');
 
             // ── Lógica de Estado Efectivo ──
-            // 1. Si el operador asignó un estado manualmente (ej. 'Suspendida', 'En auditoría', 'Prórroga', etc.),
-            //    ese estado manual TIENE PRIORIDAD y no debe ser pisado por notas de observaciones ni SALUS.
-            // 2. Si el estado en DB es 'Alta Adm' pero SALUS indica explícitamente que no tiene alta (isCtrlAdmNo), se revierte.
+            // 1. Si el operador asignó un estado manualmente (incluyendo 'Alta Adm' manual con fecha_alta_adm, 'Suspendida', 'En auditoría', 'Prórroga', etc.),
+            //    ese estado manual TIENE PRIORIDAD y no debe ser pisado por SALUS mientras no haya sincronizado.
+            // 2. Si el estado en DB es 'Alta Adm' sin fecha_alta_adm (autodetectado) y SALUS indica explícitamente que no tiene alta (isCtrlAdmNo), se revierte.
             // 3. Si no tiene estado manual (o es null), se autodetecta 'Alta Adm' desde SALUS (Control ADM = Sí o mención en observaciones sin cancelación).
             let effectiveEstado = alta.estado;
-            if (effectiveEstado === 'Alta Adm' && isCtrlAdmNo) {
+            if (effectiveEstado === 'Alta Adm' && isCtrlAdmNo && !alta.fecha_alta_adm) {
                 effectiveEstado = isParticular ? 'Particular' : 'Vacío';
             } else if (!effectiveEstado) {
                 if (isCtrlAdmSi || (!isCtrlAdmNo && obsHasAltaAdm)) {

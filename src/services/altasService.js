@@ -229,6 +229,11 @@ export async function updateAltaEstado(id, estado, operador = 'operador', select
         .single();
 
     let updatePayload = { estado, operador };
+    if (estado === 'Alta Adm') {
+        updatePayload.fecha_alta_adm = new Date().toISOString().split('T')[0];
+    } else if (!estado || estado === 'Vacío') {
+        updatePayload.fecha_alta_adm = null;
+    }
     if (!estado || estado === 'Vacío') {
         const isAlreadyTransferred = !!(current?.traspaso_id || current?.facturada || current?.estado_fac === 'Facturada');
         const isDevueltaFac = !!(current?.devolucion_id && (current?.estado_fac === 'Devuelta' || (!current?.traspasada_at || (current?.devuelta_at && current?.devuelta_at > current?.traspasada_at))));
