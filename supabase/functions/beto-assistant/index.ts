@@ -66,6 +66,7 @@ async function getSchemaContext(): Promise<string> {
                 'gob_ccs_stock_actual',
                 'gob_ccs_pedidos_internos',
                 'gob_ccs_sectores_derivaciones_mensual',
+                'gob_ccs_consumo_upc_mensual',
                 'gob_chequeo_mensual',
                 'gob_chequeo_resumen',
                 'gob_reuniones_informes',
@@ -619,7 +620,7 @@ const SYSTEM_PROMPT_BASE = `Eres **Beto**, el asistente virtual de inteligencia 
       5. **🩻 Diagnóstico por Imágenes — DxI (\`sector: "DXI"\`):** 6 modalidades oficiales (\`ECOGRAFIA\` solo informadas, \`RADIOLOGIA\`, \`MAMOGRAFIA\`, \`TOMOGRAFIA\` sin contrastes, \`DENSITOMETRIA\` y \`ECOCARDIO\`), desglose por financiador (Obra Social vs Particular), ámbito, centro, ecografías sin informar, **Estudios DxI de Guardia** (\`gob_dxi_guardia_estudios\`) y **Objetivos Oficiales Mensuales DxI 2026–2027** (cumplimiento vs meta por modalidad).
       6. **🛏️ Internación Integral (\`sector: "INTERNACION"\`):** Matriz integral de Neonatología, Pediatría (Piso y UTIP), Internado Adultos, Terapia Adultos y Hospital de Día (\`gob_internacion_admisiones\`, \`gob_internacion_camas_config\`, \`gob_internacion_inquilinos\`).
       7. **💉 Hospital de Día — HdD (\`sector: "HOSPITAL_DE_DIA"\`):** Actividad ambulatoria, infusiones de hierro, procedimientos, asistencia/ausentismo con motivo, sedes y médicos (\`hospital_de_dia_actividad\`).
-      8. **📦 Compras, Consumo y Stock — CCS (\`sector: "COMPRAS_STOCK"\`):** Compras, consumos y traspasos por almacén (\`gob_ccs_mensual_agg\`), stock actual valorizado, alertas críticas y vencimientos (\`gob_ccs_stock_actual\`), pedidos internos (\`gob_ccs_pedidos_internos\`) y derivaciones por sector (\`gob_ccs_sectores_derivaciones_mensual\`).
+      8. **📦 Compras, Consumo y Stock — CCS (\`sector: "COMPRAS_STOCK"\`):** Compras, consumos y traspasos por almacén (\`gob_ccs_mensual_agg\`), stock actual valorizado, quiebres, alertas críticas y vencimientos (\`gob_ccs_stock_actual\`), pedidos internos (\`gob_ccs_pedidos_internos\`), derivaciones por sector (\`gob_ccs_sectores_derivaciones_mensual\`) y **Consumo Real a Costo UPC — Último Precio de Compra** (\`gob_ccs_consumo_upc_mensual\`, pestaña *Consumo UPC (Informes)* con los 4 Excel oficiales: **8 Sectores Clínicos** [Internado, UCI, Quirófano, Neonatología, Pediatría, Shock Room, Tomografía, Hemodinamia] abiertos en *Medicamentos Traspaso*, *Descartables Directo a Pacientes* [Venta hoja de servicio] y *Descartables No Aplicado NC* [código NC]; más **Otros Sectores** Med/Desc, siempre excluyendo \`TRÁNSITO\` para no duplicar, y \`Log Validaciones\` de artículos con UPC = \$0).
       9. **🩺 Chequeo Preventivo (\`sector: "CHEQUEO"\`):** Agendados, presentes, ausentes, tasa de asistencia, tasa de retorno de informes, demora de entrega y sedes (\`gob_chequeo_mensual\`).
       10. **🦠 Vigilancia Epidemiológica (\`sector: "EPIDEMIOLOGIA"\`):** Planilla C2 SNVS 2.0 (Dr. Romano: Bronquiolitis <24m exactos, ETI, Neumonía, Diarreas, Varicela, ETS) y trazabilidad de 5 años de cirugías de Neurocirugía.
       11. **📋 Reuniones de Servicio & Objetivos 2027 (\`sector: "REUNIONES"\`):** Informes mensuales por servicio, plan de acción (checklist), compromisos acordados, necesidades a dirección y seguimiento de Objetivos 2027 (\`gob_reuniones_informes\`, \`gob_reuniones_objetivos\`).
@@ -3582,21 +3583,41 @@ async function consultarMetricasGobernanza(args: Record<string, unknown>): Promi
             };
         }
 
-        // 8. COMPRAS, CONSUMO Y STOCK (CCS)
+        // 8. COMPRAS, CONSUMO Y STOCK (CCS) — Incluye Consumo Real a Costo UPC (8 Clínicos + Otros Sectores)
         if (sector === 'TODOS' || sector === 'COMPRAS_STOCK') {
-            const [resAgg, resStock, resPed] = await Promise.all([
+            const fetchAllPaged = async (buildQ: () => any, maxRows = 15000) => {
+                const out: any[] = [];
+                let from = 0;
+                const PAGE = 1000;
+                while (out.length < maxRows) {
+                    const { data, error } = await buildQ().range(from, from + PAGE - 1);
+                    if (error || !data || data.length === 0) break;
+                    out.push(...data);
+                    if (data.length < PAGE) break;
+                    from += PAGE;
+                }
+                return out;
+            };
+
+            const [resAgg, stockRows, resPed, upcRows, resDer] = await Promise.all([
                 supabase.from('gob_ccs_mensual_agg')
                     .select('ym, grupo_almacen, compras_unidades, compras_importe, compras_remitos, consumo_unidades, consumo_importe, traspasos_unidades, traspasos_importe')
                     .in('ym', months)
                     .limit(5000),
-                supabase.from('gob_ccs_stock_actual')
-                    .select('grupo_almacen, valor_stock, estado_stock, lotes_vencidos, lotes_por_vencer_90d')
-                    .limit(10000),
+                fetchAllPaged(() => supabase.from('gob_ccs_stock_actual')
+                    .select('grupo_almacen, valor_stock, estado_stock, lotes_vencidos, lotes_por_vencer_90d'), 15000),
                 supabase.from('gob_ccs_pedidos_internos')
                     .select('estado, items_count, unidades_pedidas, unidades_entregadas', { count: 'exact' })
                     .gte('fecha', startDate)
                     .lte('fecha', endDate)
-                    .limit(5000)
+                    .limit(5000),
+                fetchAllPaged(() => supabase.from('gob_ccs_consumo_upc_mensual')
+                    .select('ym, seccion, modalidad, grupo_sector, almacen, id_articulo, articulo, cantidad, upc, importe_upc')
+                    .in('ym', months), 15000),
+                supabase.from('gob_ccs_sectores_derivaciones_mensual')
+                    .select('ym, sector, traspasos_recibidos, unidades_derivadas, importe_coste, pedidos_count')
+                    .in('ym', months)
+                    .limit(2000)
             ]);
 
             const aggRows = resAgg.data || [];
@@ -3617,29 +3638,138 @@ async function consultarMetricasGobernanza(args: Record<string, unknown>): Promi
                 porGrupo[g].consumoUnidades += csu;
             });
 
-            const stockRows = resStock.data || [];
-            let valorStockTotal = 0, articulosCriticos = 0, lotesVencidos = 0, lotesPorVencer = 0;
+            let valorStockTotal = 0, articulosQuiebre = 0, articulosCriticos = 0, articulosReponer = 0, lotesVencidos = 0, lotesPorVencer = 0;
             stockRows.forEach((s: any) => {
                 valorStockTotal += Number(s.valor_stock) || 0;
                 const est = String(s.estado_stock || '').toUpperCase();
-                if (est.includes('CRIT') || est.includes('BAJO') || est.includes('SIN')) articulosCriticos++;
+                if (est.includes('QUIEBRE')) articulosQuiebre++;
+                else if (est.includes('CRIT')) articulosCriticos++;
+                else if (est.includes('REPON') || est.includes('BAJO')) articulosReponer++;
                 lotesVencidos += Number(s.lotes_vencidos) || 0;
                 lotesPorVencer += Number(s.lotes_por_vencer_90d) || 0;
             });
 
+            // Consumo Real a Costo UPC (Último Precio de Compra — 4 Informes Oficiales)
+            let upcMedClin = 0, upcDescDir = 0, upcDescNc = 0, upcOtrosMed = 0, upcOtrosDesc = 0;
+            const clinico8Map: Record<string, { med: number; descDirecto: number; descNc: number; total: number }> = {};
+            const otrosSecMap: Record<string, { med: number; desc: number; total: number }> = {};
+            const artCostMap: Record<string, { id: number; articulo: string; seccion: string; modalidad: string; cantidad: number; upc: number; importe: number }> = {};
+            const sinUpcSet = new Set<string>();
+
+            upcRows.forEach((u: any) => {
+                const imp = Number(u.importe_upc) || 0;
+                const cant = Number(u.cantidad) || 0;
+                const upcVal = Number(u.upc) || 0;
+                const alm = String(u.almacen || 'SIN ALMACEN');
+                if (upcVal <= 0) sinUpcSet.add(`#${u.id_articulo} ${u.articulo}`);
+
+                if (u.modalidad === 'MED_TRASPASO') upcMedClin += imp;
+                else if (u.modalidad === 'DESC_DIRECTO_PACIENTE') upcDescDir += imp;
+                else if (u.modalidad === 'DESC_NO_APLICADO_NC') upcDescNc += imp;
+                else if (u.modalidad === 'OTROS_MED') upcOtrosMed += imp;
+                else if (u.modalidad === 'OTROS_DESC') upcOtrosDesc += imp;
+
+                if (u.grupo_sector === 'CLINICO_8') {
+                    if (!clinico8Map[alm]) clinico8Map[alm] = { med: 0, descDirecto: 0, descNc: 0, total: 0 };
+                    if (u.modalidad === 'MED_TRASPASO') clinico8Map[alm].med += imp;
+                    else if (u.modalidad === 'DESC_DIRECTO_PACIENTE') clinico8Map[alm].descDirecto += imp;
+                    else if (u.modalidad === 'DESC_NO_APLICADO_NC') clinico8Map[alm].descNc += imp;
+                    clinico8Map[alm].total += imp;
+                } else {
+                    if (!otrosSecMap[alm]) otrosSecMap[alm] = { med: 0, desc: 0, total: 0 };
+                    if (u.modalidad === 'OTROS_MED') otrosSecMap[alm].med += imp;
+                    else if (u.modalidad === 'OTROS_DESC') otrosSecMap[alm].desc += imp;
+                    otrosSecMap[alm].total += imp;
+                }
+
+                const ak = `${u.modalidad}_${u.id_articulo}`;
+                if (!artCostMap[ak]) {
+                    artCostMap[ak] = { id: u.id_articulo, articulo: u.articulo, seccion: u.seccion, modalidad: u.modalidad, cantidad: 0, upc: upcVal, importe: 0 };
+                }
+                artCostMap[ak].cantidad += cant;
+                artCostMap[ak].importe += imp;
+            });
+
+            const porSectorClinico8 = Object.entries(clinico8Map)
+                .map(([sectorName, v]) => ({
+                    sector: sectorName,
+                    medicamentosARS: Math.round(v.med),
+                    descartablesDirectoPacientesARS: Math.round(v.descDirecto),
+                    descartablesNoAplicadoNcARS: Math.round(v.descNc),
+                    totalSectorARS: Math.round(v.total)
+                }))
+                .sort((a, b) => b.totalSectorARS - a.totalSectorARS);
+
+            const topOtrosSectores = Object.entries(otrosSecMap)
+                .map(([sectorName, v]) => ({
+                    sector: sectorName,
+                    medicamentosARS: Math.round(v.med),
+                    descartablesARS: Math.round(v.desc),
+                    totalSectorARS: Math.round(v.total)
+                }))
+                .sort((a, b) => b.totalSectorARS - a.totalSectorARS)
+                .slice(0, 12);
+
+            const top10ArticulosUPC = Object.values(artCostMap)
+                .sort((a, b) => b.importe - a.importe)
+                .slice(0, 10)
+                .map(a => ({
+                    id: a.id,
+                    articulo: a.articulo,
+                    modalidad: a.modalidad,
+                    cantidad: Math.round(a.cantidad),
+                    upcARS: Math.round(a.upc * 100) / 100,
+                    importeTotalARS: Math.round(a.importe)
+                }));
+
+            const derBySec: Record<string, { traspasos: number; unidades: number; importe: number; pedidos: number }> = {};
+            (resDer.data || []).forEach((d: any) => {
+                const s = d.sector || 'SIN SECTOR';
+                if (!derBySec[s]) derBySec[s] = { traspasos: 0, unidades: 0, importe: 0, pedidos: 0 };
+                derBySec[s].traspasos += Number(d.traspasos_recibidos) || 0;
+                derBySec[s].unidades += Number(d.unidades_derivadas) || 0;
+                derBySec[s].importe += Number(d.importe_coste) || 0;
+                derBySec[s].pedidos += Number(d.pedidos_count) || 0;
+            });
+            const topDerivacionesSectores = Object.entries(derBySec)
+                .map(([s, v]) => ({ sector: s, traspasos: v.traspasos, unidades: Math.round(v.unidades), importeARS: Math.round(v.importe), pedidos: v.pedidos }))
+                .sort((a, b) => b.importeARS - a.importeARS)
+                .slice(0, 10);
+
             result.COMPRAS_STOCK = {
                 periodo: periodoLabel,
                 comprasImporteARS: Math.round(comprasImp),
-                comprasUnidades: comprasUni,
+                comprasUnidades: Math.round(comprasUni),
                 comprasRemitos: comprasRem,
                 consumoImporteARS: Math.round(consumoImp),
-                consumoUnidades: consumoUni,
+                consumoUnidades: Math.round(consumoUni),
                 traspasosImporteARS: Math.round(traspasosImp),
                 porGrupoAlmacen: porGrupo,
+                consumoRealUPC: {
+                    notaMetodologica: 'Valorizado a Último Precio de Compra (FM_Articulos.UltimoPrecioCompra), excluyendo TRÁNSITO (SLS/SLN/SF). Equivale a los 4 Informes Excel oficiales de Compras.',
+                    totalInstitucionalUPC_ARS: Math.round(upcMedClin + upcDescDir + upcDescNc + upcOtrosMed + upcOtrosDesc),
+                    medicamentos8ClinicosARS: Math.round(upcMedClin),
+                    descartablesDirectoPacientes8ClinicosARS: Math.round(upcDescDir),
+                    descartablesNoAplicadoNC_8ClinicosARS: Math.round(upcDescNc),
+                    totalDescartables8ClinicosARS: Math.round(upcDescDir + upcDescNc),
+                    otrosSectoresMedicamentosARS: Math.round(upcOtrosMed),
+                    otrosSectoresDescartablesARS: Math.round(upcOtrosDesc),
+                    totalOtrosSectoresARS: Math.round(upcOtrosMed + upcOtrosDesc),
+                    porSectorClinico8,
+                    topOtrosSectores,
+                    top10ArticulosMayorCostoUPC: top10ArticulosUPC,
+                    logValidaciones: {
+                        articulosSinUpcCount: sinUpcSet.size,
+                        muestraArticulosSinUpc: Array.from(sinUpcSet).slice(0, 10)
+                    }
+                },
+                topDerivacionesPorSector: topDerivacionesSectores,
                 stockActualVivo: {
-                    totalArticulos: stockRows.length,
+                    totalRegistrosStock: stockRows.length,
                     valorStockTotalARS: Math.round(valorStockTotal),
-                    articulosEnAlertaStock: articulosCriticos,
+                    articulosEnQuiebreStock0: articulosQuiebre,
+                    articulosCriticos: articulosCriticos,
+                    articulosParaReponer: articulosReponer,
                     lotesVencidos,
                     lotesPorVencer90d: lotesPorVencer
                 },
