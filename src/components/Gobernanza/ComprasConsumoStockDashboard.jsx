@@ -87,6 +87,7 @@ export default function ComprasConsumoStockDashboard({
     const [activeTab, setActiveTab] = useState(() => currentTab || 'resumen');
     const [soloClinicos, setSoloClinicos] = useState(true); // Por defecto Clínicos + Central (Farmacia/Compras)
     const [filterAlmacen, setFilterAlmacen] = useState('TODOS');
+    const [comprasSearch, setComprasSearch] = useState('');
     const [filterEstadoStock, setFilterEstadoStock] = useState('TODOS');
     const [searchTerm, setSearchTerm] = useState('');
     const [loading, setLoading] = useState(true);
@@ -686,17 +687,79 @@ export default function ComprasConsumoStockDashboard({
                     })}
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <Filter size={13} color="#64748B" />
-                    <select
-                        value={filterAlmacen}
-                        onChange={e => setFilterAlmacen(e.target.value)}
-                        style={{ padding: '6px 10px', borderRadius: '7px', border: '1px solid #CBD5E1', fontSize: '0.76rem', maxWidth: '260px' }}
-                    >
-                        <option value="TODOS">Almacén: Todos ({almacenesUnicos.length})</option>
-                        {almacenesUnicos.map(a => <option key={a} value={a}>{a}</option>)}
-                    </select>
-                </div>
+                {/* Mostrar el filtro contextual exacto según la pestaña activa (evita filtros desconectados) */}
+                {['resumen', 'consumo', 'stock', 'auditoria', 'explorador'].includes(activeTab) && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <Filter size={13} color={filterAlmacen !== 'TODOS' ? '#0284C7' : '#64748B'} />
+                        <select
+                            value={filterAlmacen}
+                            onChange={e => setFilterAlmacen(e.target.value)}
+                            style={{
+                                padding: '6px 10px',
+                                borderRadius: '7px',
+                                border: filterAlmacen !== 'TODOS' ? '1.5px solid #0284C7' : '1px solid #CBD5E1',
+                                background: filterAlmacen !== 'TODOS' ? '#F0F9FF' : '#FFFFFF',
+                                color: filterAlmacen !== 'TODOS' ? '#003B73' : '#334155',
+                                fontWeight: filterAlmacen !== 'TODOS' ? 700 : 500,
+                                fontSize: '0.76rem',
+                                maxWidth: '260px',
+                            }}
+                        >
+                            <option value="TODOS">Almacén: Todos ({almacenesUnicos.length})</option>
+                            {almacenesUnicos.map(a => <option key={a} value={a}>{a}</option>)}
+                        </select>
+                        {filterAlmacen !== 'TODOS' && (
+                            <button
+                                type="button"
+                                onClick={() => setFilterAlmacen('TODOS')}
+                                title="Quitar filtro de almacén"
+                                style={{
+                                    padding: '5px 8px',
+                                    borderRadius: '7px',
+                                    border: '1px solid #CBD5E1',
+                                    background: '#F8FAFC',
+                                    color: '#475569',
+                                    fontSize: '0.72rem',
+                                    fontWeight: 700,
+                                    cursor: 'pointer',
+                                }}
+                            >
+                                × Todos
+                            </button>
+                        )}
+                    </div>
+                )}
+
+                {activeTab === 'compras' && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <div style={{ position: 'relative' }}>
+                            <Search size={13} style={{ position: 'absolute', left: '9px', top: '8px', color: '#64748B' }} />
+                            <input
+                                type="text"
+                                value={comprasSearch}
+                                onChange={e => setComprasSearch(e.target.value)}
+                                placeholder="Filtrar proveedor o artículo..."
+                                style={{
+                                    padding: '6px 10px 6px 28px',
+                                    borderRadius: '7px',
+                                    border: comprasSearch ? '1.5px solid #0284C7' : '1px solid #CBD5E1',
+                                    background: comprasSearch ? '#F0F9FF' : '#FFFFFF',
+                                    fontSize: '0.76rem',
+                                    width: '240px',
+                                }}
+                            />
+                        </div>
+                        {comprasSearch && (
+                            <button
+                                type="button"
+                                onClick={() => setComprasSearch('')}
+                                style={{ padding: '5px 8px', borderRadius: '7px', border: '1px solid #CBD5E1', background: '#F8FAFC', color: '#475569', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}
+                            >
+                                ×
+                            </button>
+                        )}
+                    </div>
+                )}
             </div>
 
             {/* ═══ 1. RESUMEN INTEGRADO ═══ */}
@@ -1163,13 +1226,22 @@ export default function ComprasConsumoStockDashboard({
             )}
 
             {/* ═══ 2. COMPRAS Y PROVEEDORES (RANKING + CURVA ABC + INFLACIÓN) ═══ */}
-            {activeTab === 'compras' && (
+            {activeTab === 'compras' && (() => {
+                const q = comprasSearch.trim().toLowerCase();
+                const filteredProv = q
+                    ? proveedoresRows.filter(p => String(p.proveedor || '').toLowerCase().includes(q))
+                    : proveedoresRows;
+                const filteredArt = q
+                    ? articulosComprasRows.filter(a => String(a.articulo || '').toLowerCase().includes(q) || String(a.id_articulo || '').includes(q))
+                    : articulosComprasRows;
+                const filteredProvTotal = filteredProv.reduce((s, p) => s + Number(p.importe_total || 0), 0);
+                return (
                 <div style={{ display: 'grid', gridTemplateColumns: 'minmax(320px, 1fr) minmax(420px, 1.4fr)', gap: '16px', alignItems: 'start' }}>
                     {/* Ranking Proveedores */}
                     <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '12px', overflow: 'hidden' }}>
                         <div style={{ padding: '12px 14px', background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between' }}>
-                            <span style={{ fontSize: '0.84rem', fontWeight: 800, color: '#003B73' }}>Ranking de Proveedores (Período Telar)</span>
-                            <span style={{ fontSize: '0.75rem', fontWeight: 800, color: '#0284C7' }}>{fmtARS(totalProveedoresImp, true)}</span>
+                            <span style={{ fontSize: '0.84rem', fontWeight: 800, color: '#003B73' }}>Ranking de Proveedores (Compras Central · Período Telar)</span>
+                            <span style={{ fontSize: '0.75rem', fontWeight: 800, color: '#0284C7' }}>{fmtARS(filteredProvTotal, true)}</span>
                         </div>
                         <div style={{ maxHeight: '580px', overflowY: 'auto' }}>
                             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.74rem', fontVariantNumeric: 'tabular-nums' }}>
@@ -1182,7 +1254,7 @@ export default function ComprasConsumoStockDashboard({
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {proveedoresRows.map((p, idx) => {
+                                    {filteredProv.map((p, idx) => {
                                         const pct = totalProveedoresImp > 0 ? (Number(p.importe_total) / totalProveedoresImp) * 100 : 0;
                                         return (
                                             <tr key={p.id_proveedor} style={{ borderBottom: '1px solid #F1F5F9', background: idx % 2 ? '#F8FAFC' : '#FFFFFF' }}>
@@ -1202,7 +1274,7 @@ export default function ComprasConsumoStockDashboard({
                     <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '12px', overflow: 'hidden' }}>
                         <div style={{ padding: '12px 14px', background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between' }}>
                             <span style={{ fontSize: '0.84rem', fontWeight: 800, color: '#003B73' }}>Curva ABC de Compras & Monitor de Precios</span>
-                            <span style={{ fontSize: '0.72rem', color: '#64748B' }}>Top 150 artículos por gasto</span>
+                            <span style={{ fontSize: '0.72rem', color: '#64748B' }}>{filteredArt.length} artículos</span>
                         </div>
                         <div style={{ maxHeight: '580px', overflowY: 'auto' }}>
                             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.73rem', fontVariantNumeric: 'tabular-nums' }}>
@@ -1216,7 +1288,7 @@ export default function ComprasConsumoStockDashboard({
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {articulosComprasRows.map((a, idx) => {
+                                    {filteredArt.map((a, idx) => {
                                         const varPct = Number(a.variacion_pct || 0);
                                         return (
                                             <tr key={a.id_articulo} style={{ borderBottom: '1px solid #F1F5F9', background: idx % 2 ? '#F8FAFC' : '#FFFFFF' }}>
@@ -1241,7 +1313,8 @@ export default function ComprasConsumoStockDashboard({
                         </div>
                     </div>
                 </div>
-            )}
+                );
+            })()}
 
             {/* ═══ 3. CONSUMO POR SERVICIO Y ALMACÉN ═══ */}
             {activeTab === 'consumo' && (
