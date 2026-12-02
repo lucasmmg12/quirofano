@@ -336,6 +336,30 @@
             }).catch(function (err) {
                 console.warn('[CitaOnline WhatsApp Hook] No se pudo enviar la notificación:', err);
             });
+
+            // Mostrar aviso limpio de confirmación por WhatsApp (en reemplazo del viejo aviso/error de email)
+            try {
+                var phoneDisplay = cleanLocalPhone || rawInputPhone;
+                var injectWaBanner = function (attempt) {
+                    if (document.getElementById('sa-wa-confirm-banner')) return;
+                    var host = document.querySelector('app-confirmation .alert-success') || document.querySelector('app-confirmation .container');
+                    if (host) {
+                        var banner = document.createElement('div');
+                        banner.id = 'sa-wa-confirm-banner';
+                        banner.setAttribute('role', 'status');
+                        banner.style.cssText = 'margin-top:12px;padding:14px 18px;border-radius:14px;background:#ecfdf5;border:1.5px solid #a7f3d0;color:#065f46;font-family:Inter,sans-serif;font-size:0.94rem;line-height:1.45;display:flex;align-items:flex-start;gap:10px;box-shadow:0 6px 16px rgba(5,150,105,0.08);';
+                        banner.innerHTML = '<span style="font-size:1.25rem;line-height:1;">📲</span><div><strong style="display:block;color:#047857;margin-bottom:2px;">Confirmación enviada por WhatsApp</strong><span>Enviamos el comprobante de tu turno' + (phoneDisplay ? ' al número <strong>' + phoneDisplay + '</strong>' : '') + '. Recordá presentarte 15 minutos antes con DNI físico y credencial.</span></div>';
+                        if (host.classList && host.classList.contains('alert-success') && host.parentNode) {
+                            host.parentNode.insertBefore(banner, host.nextSibling);
+                        } else {
+                            host.appendChild(banner);
+                        }
+                    } else if (attempt < 10) {
+                        setTimeout(function () { injectWaBanner(attempt + 1); }, 300);
+                    }
+                };
+                setTimeout(function () { injectWaBanner(0); }, 250);
+            } catch (_bErr) { }
         } catch (err) {
             console.warn('[CitaOnline WhatsApp Hook] Error interno:', err);
         }

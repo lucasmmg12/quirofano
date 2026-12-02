@@ -502,10 +502,21 @@ app-virtualgroup .card:hover {
   line-height: 1.45 !important;
 }
 
-.virtual-group-panel img {
-  border-radius: 14px !important;
-  object-fit: cover !important;
-  border: 2px solid #e0f2fe !important;
+.virtual-group-panel img,
+.virtual-group-panel app-securedimage img,
+app-confirmation .confirmation-description img {
+  width: 72px !important;
+  height: 72px !important;
+  min-width: 72px !important;
+  min-height: 72px !important;
+  border-radius: 50% !important;
+  object-fit: contain !important;
+  background: #ffffff !important;
+  padding: 4px !important;
+  border: 2px solid #dbeafe !important;
+  box-shadow: 0 6px 16px rgba(0, 70, 149, 0.12) !important;
+  display: block !important;
+  margin: 0 auto 8px auto !important;
 }
 
 .virtual-group-datetime-selector {
@@ -733,18 +744,184 @@ button.confirmation-button:disabled {
   .sa-footer-sedes {
     grid-template-columns: repeat(2, 1fr);
   }
+  .virtual-group-panel {
+    border-right: none !important;
+    border-bottom: 1px solid #eef2f6 !important;
+  }
 }
 
-@media (max-width: 576px) {
+@media (max-width: 767px) {
+  html,
+  body {
+    overflow-x: hidden !important;
+  }
+
+  /* Header compacto para celular */
+  .sa-topbar {
+    padding: 10px 14px !important;
+  }
+  .sa-topbar-inner {
+    gap: 8px !important;
+    flex-wrap: nowrap !important;
+  }
+  .sa-logo {
+    height: 36px !important;
+  }
+  .sa-pill-badge {
+    display: none !important;
+  }
+  .sa-back-btn {
+    padding: 6px 12px !important;
+    font-size: 12px !important;
+    white-space: nowrap !important;
+  }
+
+  /* Hero compacto para llegar rápido a las especialidades */
+  .sa-hero-banner {
+    padding: 18px 14px !important;
+  }
+  .sa-hero-inner {
+    gap: 12px !important;
+  }
+  .sa-hero-kicker {
+    font-size: 10px !important;
+  }
   .sa-hero-title {
-    font-size: 1.65rem !important;
+    font-size: 1.5rem !important;
+    margin-bottom: 4px !important;
   }
-  .sa-hero-sedes,
-  .sa-footer-sedes {
-    grid-template-columns: 1fr;
+  .sa-hero-subtitle {
+    font-size: 0.85rem !important;
+    line-height: 1.4 !important;
   }
+  .sa-hero-sedes {
+    display: flex !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+    gap: 8px !important;
+    padding-bottom: 4px;
+    scrollbar-width: none;
+  }
+  .sa-hero-sedes::-webkit-scrollbar {
+    display: none;
+  }
+  .sa-sede-chip {
+    flex: 0 0 auto !important;
+    font-size: 11px !important;
+    padding: 5px 10px !important;
+  }
+
+  /* Contenedor principal y Stepper */
+  .sa-main-wrapper {
+    margin: 14px auto 32px auto !important;
+    padding: 0 12px !important;
+  }
+  .Navigation-Panel.breadcrumb {
+    padding: 12px 10px !important;
+    border-radius: 14px !important;
+    margin-bottom: 14px !important;
+  }
+  .step-label-mips,
+  .ActualStep-label,
+  .PrevStep-label,
+  .breadcrumb-item-label {
+    font-size: 11px !important;
+  }
+
+  /* Buscador táctil */
+  .input-group.mb-3,
+  .input-group.mb-2 {
+    margin-bottom: 16px !important;
+    padding: 4px 6px !important;
+  }
+  .input-group input.form-control {
+    font-size: 16px !important; /* Evita zoom automático en iOS */
+  }
+
+  /* Especialidades */
+  .speciality-card {
+    border-radius: 16px !important;
+    margin-bottom: 12px !important;
+  }
+  .card-Speciality img.img-fluid,
+  .card-Speciality app-securedimage img {
+    height: 110px !important;
+  }
+  .speciality-card .card-footer,
+  .speciality-card .card-title > h5 {
+    font-size: 12px !important;
+    padding: 10px 8px !important;
+    min-height: 44px !important;
+  }
+  .speciality-header {
+    padding: 12px 14px !important;
+    border-radius: 14px !important;
+  }
+  .speciality-header .navbar-brand {
+    font-size: 1.1rem !important;
+    white-space: normal !important;
+  }
+
+  /* Tarjetas de Médicos y Horarios */
+  app-virtualgroup .card {
+    border-radius: 16px !important;
+    margin-bottom: 14px !important;
+  }
+  .virtual-group-panel {
+    padding: 16px 14px !important;
+    text-align: center !important;
+  }
+  .virtual-group-panel img,
+  .virtual-group-panel app-securedimage img {
+    width: 64px !important;
+    height: 64px !important;
+    min-width: 64px !important;
+    min-height: 64px !important;
+  }
+  .virtual-group-panel h5 {
+    font-size: 1rem !important;
+  }
+  .virtual-group-datetime-selector {
+    padding: 14px 10px !important;
+  }
+  .virtual-group-datetime-selector .alert-success {
+    padding: 10px 14px !important;
+    font-size: 0.9rem !important;
+    min-height: 40px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+  }
+
+  /* Formulario de Confirmación (iOS-safe 16px inputs + CTA ancho completo) */
   app-confirmation .container {
-    padding: 20px 16px !important;
+    padding: 18px 14px !important;
+    border-radius: 16px !important;
+  }
+  .confirmation-description {
+    padding: 14px 14px !important;
+    border-radius: 14px !important;
+  }
+  app-confirmation .form-control {
+    font-size: 16px !important;
+    padding: 12px 14px !important;
+  }
+  button.confirmation-button,
+  .btn-success.confirmation-button {
+    width: 100% !important;
+    padding: 14px 20px !important;
+    font-size: 1rem !important;
+    min-height: 50px !important;
+  }
+
+  /* Footer */
+  .sa-footer {
+    padding: 28px 16px !important;
+    margin-top: 36px !important;
+  }
+  .sa-footer-sedes {
+    grid-template-columns: 1fr !important;
+    gap: 16px !important;
   }
 }
 
