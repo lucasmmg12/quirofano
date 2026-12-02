@@ -28,6 +28,8 @@ const SQL_CONFIG = {
     pool: { max: 5, min: 0, idleTimeoutMillis: 30000 },
 };
 
+const EXCLUDED_ARTICULO_IDS = new Set([2]); // id=2: *** LIQUIDACIÓN DE PROFESIONALES (honorarios médicos, no es compra de insumos)
+
 function norm(s) {
     return String(s || '')
         .normalize('NFD')
@@ -129,6 +131,7 @@ export async function syncComprasConsumoStock({ startYear = 2024 } = {}) {
             LEFT JOIN FC_Proveedores p WITH (NOLOCK) ON p.id = a.idProveedor
             WHERE a.fecha >= '${startYear}-01-01'
               AND a.fecha <= DATEADD(day, 1, GETDATE())
+              AND l.idArticulo <> 2
             GROUP BY YEAR(a.fecha), MONTH(a.fecha), ISNULL(a.idProveedor, 0),
                      ISNULL(p.nombre, 'PROVEEDOR ' + CAST(ISNULL(a.idProveedor, 0) AS VARCHAR(20))),
                      l.idArticulo, ISNULL(la.idAlmacen, 0)
@@ -171,6 +174,7 @@ export async function syncComprasConsumoStock({ startYear = 2024 } = {}) {
             const mes = Number(r.mes);
             const idAlm = Number(r.id_almacen || 0);
             const idArt = Number(r.id_articulo);
+            if (EXCLUDED_ARTICULO_IDS.has(idArt)) continue;
             const infoAlm = almMap.get(idAlm) || { nombre: 'COMPRAS CENTRAL', grupo: 'CENTRAL' };
             const artNombre = artMap.get(idArt)?.nombre || `ARTÍCULO ${idArt}`;
             const cant = Math.round(Number(r.cantidad || 0) * 100) / 100;
@@ -220,6 +224,7 @@ export async function syncComprasConsumoStock({ startYear = 2024 } = {}) {
             WHERE m.Fecha >= '${startYear}-01-01'
               AND m.Fecha <= DATEADD(day, 1, GETDATE())
               AND m.tipo IN ('VES', 'VEA', 'TRA', 'REG')
+              AND l.idArticulo <> 2
             GROUP BY YEAR(m.Fecha), MONTH(m.Fecha), m.idAlmacen, m.tipo, l.idArticulo
         `);
         console.log(`   ✅ ${movRes.recordset.length} agrupaciones de movimientos extraídas.`);
@@ -261,6 +266,7 @@ export async function syncComprasConsumoStock({ startYear = 2024 } = {}) {
                     SUM(CASE WHEN s.cantidad > 0 AND l.fechaCaducidad IS NOT NULL AND l.fechaCaducidad >= GETDATE() AND l.fechaCaducidad <= DATEADD(day, 90, GETDATE()) THEN 1 ELSE 0 END) AS lotes_por_vencer_90d
                 FROM FM_Stocks s WITH (NOLOCK)
                 INNER JOIN FM_Lotes l WITH (NOLOCK) ON l.id = s.idLote
+                WHERE l.idArticulo <> 2
                 GROUP BY l.idArticulo, s.idAlmacen
                 HAVING SUM(ISNULL(s.cantidad, 0)) > 0
             `),
@@ -696,6 +702,7 @@ async function syncDerivacionesYPedidosInterno(pool, almMap, artMap, getPrecio, 
         }
         if (r.id_articulo) {
             const idArt = Number(r.id_articulo);
+            if (EXCLUDED_ARTICULO_IDS.has(idArt)) continue;
             const cantPed = Math.round(Number(r.cantidad_pedida || 0) * 100) / 100;
             const cantEnt = Math.round(Number(r.cantidad_entregada || 0) * 100) / 100;
             p.items_count += 1;
