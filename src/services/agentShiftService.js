@@ -145,6 +145,18 @@ export async function fetchTurnosSalusHoy(dateStr = null, { forceRefresh = false
     return { fecha: targetDate, total: 0, agentes: [] };
 }
 
+function resolveCanonicalAgentId(rawNameOrId, rawPayload = null) {
+    const fromPayload = String(rawPayload?.agent || '').toLowerCase().trim().split('@')[0];
+    const fromName = normalizeAgentName(rawNameOrId).split('@')[0];
+    const probe = `${fromPayload} ${fromName}`;
+    if (probe.includes('daguilera') || probe.includes('daniela') || probe.includes('aguilera')) return 'daguilera';
+    if (probe.includes('vjacques') || probe.includes('virginia') || probe.includes('jacques')) return 'vjacques';
+    if (probe.includes('eleal') || probe.includes('erica') || probe.includes('leal')) return 'eleal';
+    if (probe.includes('solivier') || probe.includes('sofia') || probe.includes('olivier') || probe.includes('olivieri')) return 'solivier';
+    if (probe.includes('macosta') || probe.includes('antonella') || probe.includes('acosta')) return 'macosta';
+    return null;
+}
+
 /**
  * Obtiene el resumen consolidado de Final de Turno de una operadora
  */
@@ -160,10 +172,12 @@ export async function getAgentDailyShiftMetrics({
     const isTeamOverview = agentId === 'todos' || agentId === 'equipo' || agentId === 'all';
     const cleanFirstName = isTeamOverview ? 'Equipo' : (agentName || '').split(' ')[0].trim();
     const normalizedAgentName = normalizeAgentName(agentName);
+    const targetCanonicalId = isTeamOverview ? null : (resolveCanonicalAgentId(agentId || agentName) || (agentId || '').toLowerCase());
 
-    // Ejecución en paralelo de consultas clave con paginación para evitar el límite de 1000 filas de PostgREST
+    // Ejecución en paralelo de consultas clave con paginación y RPC oficial (paridad 1:1 con pestaña Métricas)
     const [
         turnosSalusData,
+        agentSessionsRpcRes,
         outgoingMessages,
         incomingMessages,
         closedConversations,
@@ -172,28 +186,30 @@ export async function getAgentDailyShiftMetrics({
     ] = await Promise.all([
         fetchTurnosSalusHoy(targetDate, { forceRefresh }),
 
-        // 1. Mensajes salientes enviados por la agente o equipo en la jornada (filtrado en DB + paginado)
+        // 0. RPC oficial de sesiones reales atendidas por agente (misma fuente exacta que ContactCenterMetricsTab)
+        supabase.rpc('get_contact_center_agent_sessions', {
+            p_start: startIso,
+            p_end: endIso,
+            p_gap_hours: 1
+        }).then(r => r).catch(() => ({ data: null })),
+
+        // 1. Mensajes salientes del Contact Center en la jornada (filtrado estricto a line_id='contact_center')
         fetchAllRows(() => {
-            let q = supabase
+            return supabase
                 .from('whatsapp_messages')
-                .select('id, created_at, content, sender_name, phone, line_id')
+                .select('id, created_at, content, sender_name, phone, line_id, raw_payload')
+                .eq('line_id', 'contact_center')
                 .gte('created_at', startIso)
                 .lte('created_at', endIso)
                 .eq('direction', 'outgoing');
-
-            if (!isTeamOverview && cleanFirstName) {
-                q = q.ilike('sender_name', `%${cleanFirstName}%`);
-            } else if (isTeamOverview) {
-                q = q.neq('sender_name', 'Bot Sanatorio');
-            }
-            return q;
         }),
 
-        // 2. Mensajes entrantes recibidos en la jornada (para cuantificar ingresos reales de pacientes)
+        // 2. Mensajes entrantes recibidos en la jornada (filtrado estricto a line_id='contact_center')
         fetchAllRows(() => {
             return supabase
                 .from('whatsapp_messages')
                 .select('id, created_at, phone, line_id')
+                .eq('line_id', 'contact_center')
                 .gte('created_at', startIso)
                 .lte('created_at', endIso)
                 .eq('direction', 'incoming');
@@ -227,11 +243,18 @@ export async function getAgentDailyShiftMetrics({
         })
     ]);
 
-    // Filtrar mensajes de esta agente específica (o de todo el equipo si es resumen del día)
+    // Filtrar mensajes de esta agente específica (o de todo el equipo humano del Contact Center)
     const agentOutgoingMessages = outgoingMessages.filter(msg => {
+        const sName = (msg.sender_name || '').toLowerCase();
+        const isBot = sName.includes('bot') || msg.raw_payload?.is_bot === true || msg.raw_payload?.is_bot === 'true';
+        if (isBot) return false;
+
+        const msgCanonicalId = resolveCanonicalAgentId(msg.sender_name, msg.raw_payload);
         if (isTeamOverview) {
-            const sName = (msg.sender_name || '').toLowerCase();
-            return msg.sender_name && sName !== 'bot sanatorio' && !sName.includes('bot');
+            return Boolean(msgCanonicalId || (msg.sender_name && sName !== 'bot sanatorio'));
+        }
+        if (targetCanonicalId && msgCanonicalId) {
+            return msgCanonicalId === targetCanonicalId;
         }
         const sender = normalizeAgentName(msg.sender_name);
         return (
@@ -662,6 +685,42 @@ export async function getAgentDailyShiftMetrics({
         conversacionesAtendidas = totalAtendidasJornada;
     }
 
+    // ── PARIDAD 1:1 CON PESTAÑA MÉTRICAS (RPC get_contact_center_agent_sessions) ──
+    // Si el RPC oficial devolvió sesiones reales (gap >= 1h) y mensajes exactos en line_id='contact_center',
+    // reconciliamos Atendidas en la Jornada y Mensajes Enviados para que Final de Turno y Métricas coincidan 100%.
+    let rpcSessionsHandled = 0;
+    let rpcUniquePatients = 0;
+    let rpcMessagesSent = 0;
+    const rpcRows = Array.isArray(agentSessionsRpcRes?.data) ? agentSessionsRpcRes.data : [];
+    if (rpcRows.length > 0) {
+        if (isTeamOverview) {
+            rpcRows.forEach(r => {
+                rpcSessionsHandled += Number(r.sessions_handled) || 0;
+                rpcUniquePatients += Number(r.unique_patients) || 0;
+                rpcMessagesSent += Number(r.messages_sent) || 0;
+            });
+        } else if (targetCanonicalId) {
+            const matchRow = rpcRows.find(r => String(r.agent_id || '').toLowerCase() === targetCanonicalId);
+            if (matchRow) {
+                rpcSessionsHandled = Number(matchRow.sessions_handled) || 0;
+                rpcUniquePatients = Number(matchRow.unique_patients) || 0;
+                rpcMessagesSent = Number(matchRow.messages_sent) || 0;
+            }
+        }
+    }
+
+    if (rpcSessionsHandled > 0) {
+        totalAtendidasJornada = Math.max(totalAtendidasJornada, rpcSessionsHandled);
+        conversacionesAtendidas = totalAtendidasJornada;
+        if (!isTeamOverview && rpcUniquePatients > 0) {
+            pacientesUnicosHoy = Math.max(pacientesUnicosHoy, rpcUniquePatients);
+        }
+        // Mantener consistencia del balance visual (ingresadosHoyAtendidos + arrastre = totalAtendidasJornada)
+        if (totalAtendidasJornada > ingresadosHoyAtendidos + arrastreAnteriorAtendido) {
+            ingresadosHoyAtendidos = Math.max(0, totalAtendidasJornada - arrastreAnteriorAtendido);
+        }
+    }
+
     // === DISTRIBUCIÓN HORARIA DE INGRESOS DE PACIENTES (DEMANDA) ===
     // Identificar el primer mensaje entrante o momento de creación de cada paciente en la jornada
     const validIncomingForHourly = (incomingMessages || []).filter(m => !m.line_id || m.line_id === 'contact_center');
@@ -716,7 +775,7 @@ export async function getAgentDailyShiftMetrics({
     });
 
     // === GENERACIÓN DE SMART INSIGHTS ===
-    const totalMensajes = agentOutgoingMessages.length;
+    const totalMensajes = rpcMessagesSent > 0 ? rpcMessagesSent : agentOutgoingMessages.length;
     const totalFinalizadas = agentClosedConversations.length;
     const totalGestionadas = uniqueConsultasMap.size;
 

@@ -479,7 +479,9 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                     // Si hoy está en el rango y cc_turnos_hoy tiene más o igual actualización, asegurar su uso
                     if (liveTodaySnapshot && rangeDayKeys.includes(todayIsoLocal)) {
                         const existingToday = dailySnapshotsByDate[todayIsoLocal];
-                        if (!existingToday || (Number(liveTodaySnapshot.totalTurnos || 0) >= Number(existingToday.totalTurnos || 0))) {
+                        const liveTotal = Number(liveTodaySnapshot.total ?? liveTodaySnapshot.totalTurnos ?? 0);
+                        const existingTotal = Number(existingToday?.total ?? existingToday?.totalTurnos ?? 0);
+                        if (!existingToday || liveTotal >= existingTotal) {
                             dailySnapshotsByDate[todayIsoLocal] = liveTodaySnapshot;
                         }
                     }
