@@ -341,11 +341,15 @@ export async function syncWhatsAppCancellations() {
 
         if (error || !messages?.length) return 0;
 
+        const lookbackExist = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString();
         const { data: existentes } = await supabase
             .from('contact_center_cancelaciones')
-            .select('dni, fecha_turno, hora_turno');
+            .select('dni, fecha_turno, hora_turno')
+            .gte('created_at', lookbackExist)
+            .order('created_at', { ascending: false })
+            .limit(1000);
 
-        const existSet = new Set((existentes || []).map(e => `${e.dni}_${e.fecha_turno}_${e.hora_turno}`));
+        const existSet = new Set((existentes || []).map(e => `${String(e.dni || '').trim()}_${e.fecha_turno}_${String(e.hora_turno || '').trim()}`));
         let inserted = 0;
 
         for (const msg of messages) {
@@ -356,17 +360,19 @@ export async function syncWhatsAppCancellations() {
             if (!(accion || '').toLowerCase().includes('cancelar')) continue;
 
             const fechaIso = parseDateDmy(fechaStr);
-            const key = `${dni}_${fechaIso}_${hora}`;
+            const cleanDni = dni.trim();
+            const cleanHora = hora.trim();
+            const key = `${cleanDni}_${fechaIso}_${cleanHora}`;
             if (existSet.has(key)) continue;
 
             const { error: insErr } = await supabase
                 .from('contact_center_cancelaciones')
-                .insert({
+                .upsert({
                     phone: msg.phone,
-                    dni: dni.trim(),
+                    dni: cleanDni,
                     paciente_nombre: nombre.trim().toUpperCase(),
                     fecha_turno: fechaIso,
-                    hora_turno: hora.trim(),
+                    hora_turno: cleanHora,
                     sede: sede.trim(),
                     medico: medico.trim().toUpperCase(),
                     motivo_paciente: msg.content.trim(),
@@ -374,7 +380,7 @@ export async function syncWhatsAppCancellations() {
                     estado: 'pendiente',
                     created_at: msg.created_at,
                     updated_at: msg.created_at
-                });
+                }, { onConflict: 'dni,fecha_turno,hora_turno', ignoreDuplicates: true });
 
             if (!insErr) {
                 inserted++;
