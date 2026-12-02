@@ -13,11 +13,13 @@ import * as XLSX from 'xlsx';
 import { supabase } from '../../lib/supabase';
 import { CapsulaBalance3D, AnilloToroidal3D } from './GobernanzaCharts3D';
 import { GobernanzaBarraPulso, GobernanzaFlujoAnimado } from './GobernanzaPulseKit';
+import ComprasConsumoUpcTab from './ComprasConsumoUpcTab';
 
 const MESES_CORTO = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic'];
 
 const TABS = [
     { id: 'resumen', label: 'Resumen Integrado', icon: Layers },
+    { id: 'consumo_upc', label: 'Consumo UPC (Informes)', icon: ClipboardList },
     { id: 'sectores', label: 'Derivaciones y Pedidos por Sector', icon: Truck },
     { id: 'compras', label: 'Compras y Proveedores', icon: ShoppingCart },
     { id: 'consumo', label: 'Consumo por Servicio', icon: Activity },
@@ -856,6 +858,11 @@ export default function ComprasConsumoStockDashboard({
                         </div>
                     </div>
                 </div>
+            )}
+
+            {/* ═══ 1A. CONSUMO REAL A COSTO UPC (4 INFORMES OFICIALES DE COMPRAS) ═══ */}
+            {activeTab === 'consumo_upc' && (
+                <ComprasConsumoUpcTab />
             )}
 
             {/* ═══ 1B. DERIVACIONES Y PEDIDOS POR SECTOR (TODOS LOS SECTORES, EJ. CONTACT CENTER) ═══ */}

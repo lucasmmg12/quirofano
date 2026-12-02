@@ -432,12 +432,16 @@ export async function syncComprasConsumoStock({ startYear = 2024 } = {}) {
         // 7. Derivaciones (FM_Traspasos) y Pedidos Internos por Sector (FM_PeticionesTraspaso)
         const derRes = await syncDerivacionesYPedidosInterno(pool, almMap, artMap, getPrecio, startYear, nowIso);
 
+        // 8. Consumo Real por Sector a Costo UPC (8 Clínicos + Otros Sectores, Medicamentos + Descartables Directo/NC)
+        const upcRes = await syncConsumoUpcInterno(pool, Math.max(startYear, 2025), nowIso);
+
         console.log('🏁 Sincronización Compras-Consumo-Stock completada con éxito.');
         return {
             mensual: mensualList.length,
             stock: stockActualRows.length,
             comprasDetalle: comprasDetalleRows.length,
             ...derRes,
+            ...upcRes,
         };
     } finally {
         await pool.close();
@@ -781,10 +785,143 @@ export async function syncSoloDerivacionesYPedidos({ startYear = 2024 } = {}) {
     }
 }
 
+const CLINICO_8_ALMACENES = new Set([
+    'HEMODINAMIA',
+    'INTERNADO (SLS)',
+    'NEONATOLOGIA (SLS)',
+    'PEDIATRIA (SLS)',
+    'QUIROFANO (SLS)',
+    'SHOCK ROOM',
+    'TOMOGRAFIA',
+    'UCI',
+]);
+
+async function syncConsumoUpcInterno(pool, startYear = 2025, nowIso = new Date().toISOString()) {
+    console.log(`\n💊 [SYNC CONSUMO UPC POR SECTOR] Extrayendo FM_Movimientos × FM_Articulos.UltimoPrecioCompra (${startYear}+)...`);
+    const BATCH = 500;
+
+    const q = await pool.request().query(`
+        SELECT
+            YEAR(m.Fecha) AS anio,
+            MONTH(m.Fecha) AS mes,
+            sec.nombre AS seccion,
+            m.tipo,
+            m.idAlmacen AS id_almacen,
+            LTRIM(RTRIM(ISNULL(alm.descripcion, alm.nombre))) AS almacen,
+            l.idArticulo AS id_articulo,
+            LTRIM(RTRIM(ISNULL(a.descripcion1, 'ARTICULO ' + CAST(l.idArticulo AS VARCHAR(20))))) AS articulo,
+            UPPER(LTRIM(RTRIM(ISNULL(a.codigobarras, '')))) AS codigobarras,
+            ISNULL(a.UltimoPrecioCompra, 0) AS upc,
+            SUM(CASE
+                WHEN m.tipo = 'TRA' AND m.stock > 0 THEN m.stock
+                WHEN m.tipo = 'VES' THEN -ISNULL(m.stock, 0)
+                ELSE 0
+            END) AS cantidad
+        FROM FM_Movimientos m WITH (NOLOCK)
+        INNER JOIN FM_Lotes l WITH (NOLOCK) ON l.id = m.IdLote
+        INNER JOIN FM_Articulos a WITH (NOLOCK) ON a.id = l.idArticulo
+        LEFT JOIN FM_Subfamilias sf WITH (NOLOCK) ON sf.id = a.idSubfamilia
+        LEFT JOIN FM_Familias f WITH (NOLOCK) ON f.id = sf.idFamilia
+        LEFT JOIN FM_Secciones sec WITH (NOLOCK) ON sec.id = f.idSeccion
+        LEFT JOIN FM_Almacenes alm WITH (NOLOCK) ON alm.id = m.idAlmacen
+        WHERE m.Fecha >= '${startYear}-01-01'
+          AND m.Fecha <= DATEADD(day, 1, GETDATE())
+          AND ((m.tipo = 'TRA' AND m.stock > 0) OR m.tipo = 'VES')
+          AND sec.nombre IN ('Medicamento', 'Descartable')
+          AND m.idAlmacen IS NOT NULL
+        GROUP BY
+            YEAR(m.Fecha), MONTH(m.Fecha), sec.nombre, m.tipo,
+            m.idAlmacen, LTRIM(RTRIM(ISNULL(alm.descripcion, alm.nombre))),
+            l.idArticulo, LTRIM(RTRIM(ISNULL(a.descripcion1, 'ARTICULO ' + CAST(l.idArticulo AS VARCHAR(20))))),
+            UPPER(LTRIM(RTRIM(ISNULL(a.codigobarras, '')))),
+            ISNULL(a.UltimoPrecioCompra, 0)
+        HAVING SUM(CASE
+            WHEN m.tipo = 'TRA' AND m.stock > 0 THEN m.stock
+            WHEN m.tipo = 'VES' THEN -ISNULL(m.stock, 0)
+            ELSE 0
+        END) > 0
+    `);
+
+    const rows = [];
+    for (const r of (q.recordset || [])) {
+        const idAlm = Number(r.id_almacen || 0);
+        const almRaw = String(r.almacen || '').trim();
+        const almNorm = norm(almRaw);
+        // Excluir siempre almacenes de TRÁNSITO para no duplicar traspasos
+        if (TRANSITO_ALMACEN_IDS.has(idAlm) || almNorm.includes('TRANSITO')) continue;
+
+        const isClinico8 = CLINICO_8_ALMACENES.has(almNorm);
+        const isNC = String(r.codigobarras || '').trim().toUpperCase() === 'NC';
+        const sec = String(r.seccion || '').trim();
+        const tipo = String(r.tipo || '').trim();
+
+        let modalidad = null;
+        let grupoSector = isClinico8 ? 'CLINICO_8' : 'OTROS_SECTORES';
+
+        if (sec === 'Medicamento' && tipo === 'TRA') {
+            modalidad = isClinico8 ? 'MED_TRASPASO' : 'OTROS_MED';
+        } else if (sec === 'Descartable' && isClinico8 && tipo === 'VES' && !isNC) {
+            modalidad = 'DESC_DIRECTO_PACIENTE';
+        } else if (sec === 'Descartable' && isClinico8 && tipo === 'TRA' && isNC) {
+            modalidad = 'DESC_NO_APLICADO_NC';
+        } else if (sec === 'Descartable' && !isClinico8 && tipo === 'TRA') {
+            modalidad = 'OTROS_DESC';
+        } else {
+            continue;
+        }
+
+        const anio = Number(r.anio);
+        const mes = Number(r.mes);
+        const ym = `${anio}-${String(mes).padStart(2, '0')}`;
+        const cant = Math.round(Number(r.cantidad || 0) * 100) / 100;
+        const upc = Math.round(Number(r.upc || 0) * 10000) / 10000;
+        const importe = Math.round(cant * upc * 100) / 100;
+
+        rows.push({
+            anio,
+            mes,
+            ym,
+            seccion: sec,
+            modalidad,
+            grupo_sector: grupoSector,
+            id_almacen: idAlm,
+            almacen: almRaw,
+            id_articulo: Number(r.id_articulo),
+            articulo: String(r.articulo || '').trim(),
+            codigobarras: String(r.codigobarras || '').trim(),
+            cantidad: cant,
+            upc,
+            importe_upc: importe,
+            updated_at: nowIso,
+        });
+    }
+
+    console.log(`   ✅ ${rows.length} registros Consumo UPC preparados (${startYear}+).`);
+    console.log('☁️ Actualizando gob_ccs_consumo_upc_mensual...');
+    await supabase.from('gob_ccs_consumo_upc_mensual').delete().gte('anio', startYear);
+    for (let i = 0; i < rows.length; i += BATCH) {
+        const { error } = await supabase.from('gob_ccs_consumo_upc_mensual').insert(rows.slice(i, i + BATCH));
+        if (error) console.error(`❌ Error consumo_upc batch ${i}:`, error.message);
+    }
+
+    return { consumoUpcRows: rows.length };
+}
+
+export async function syncSoloConsumoUpc({ startYear = 2025 } = {}) {
+    const pool = await sql.connect(SQL_CONFIG);
+    try {
+        return await syncConsumoUpcInterno(pool, startYear, new Date().toISOString());
+    } finally {
+        await pool.close();
+    }
+}
+
 if (process.argv[1] && process.argv[1].endsWith('sync_compras_consumo_stock.mjs')) {
-    const runner = process.argv.includes('--only-derivaciones')
-        ? syncSoloDerivacionesYPedidos({ startYear: 2024 })
-        : syncComprasConsumoStock({ startYear: 2024 });
+    const runner = process.argv.includes('--only-upc')
+        ? syncSoloConsumoUpc({ startYear: 2025 })
+        : process.argv.includes('--only-derivaciones')
+            ? syncSoloDerivacionesYPedidos({ startYear: 2024 })
+            : syncComprasConsumoStock({ startYear: 2024 });
     runner
         .then(() => process.exit(0))
         .catch(err => { console.error('❌ Error fatal:', err); process.exit(1); });
