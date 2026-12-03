@@ -68,7 +68,7 @@ export default function GuardiaOperativaPanel({ currentUser, addToast, selectedM
                                 Guardia Operativa · DxI Sede 2 & Internado en Tiempo Real
                             </h1>
                             <p style={{ margin: '2px 0 0', fontSize: '0.78rem', color: '#64748B' }}>
-                                Sanatorio Argentino · Innovación y Transformación Digital · Sincronización en vivo con SALUS (:2450)
+                                Sanatorio Argentino · Innovación y Transformación Digital
                             </p>
                         </div>
                     </div>
