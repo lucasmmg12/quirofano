@@ -2349,6 +2349,8 @@ async function syncFacturacionInternada(db, fastSync = false) {
             [Cliente],
             [Concepto],
             [Numero factura],
+            [Serie Facturación],
+            ISNULL([Total importe], 0) AS [Total importe],
             [Nº Admision],
             [Usuario creación factura]
         FROM 
@@ -2362,10 +2364,12 @@ async function syncFacturacionInternada(db, fastSync = false) {
     console.log(`   📥 ${result.recordset.length} líneas de facturación extraídas`);
 
     if (result.recordset.length === 0) {
-        return { total: 0, upserted: 0, skipped: 0, altasActualizadas: 0 };
+        return { total: 0, upserted: 0, skipped: 0, altasActualizadas: 0, anuladasRevertidas: 0 };
     }
 
-    const records = [];
+    // Evaluar por admisión el importe neto facturado (descontando Notas de Crédito)
+    const admNetoMap = new Map();
+    const allPositiveRecords = [];
     for (const r of result.recordset) {
         const numAdmision = r['Nº Admision'] ? String(r['Nº Admision']).trim() : null;
         const numFactura = r['Numero factura'] ? String(r['Numero factura']).trim() : null;
@@ -2379,7 +2383,22 @@ async function syncFacturacionInternada(db, fastSync = false) {
         const concepto = r.Concepto ? String(r.Concepto).trim() : null;
         if (!concepto) continue;
 
-        records.push({
+        const serie = String(r['Serie Facturación'] || '').toUpperCase();
+        const importe = Number(r['Total importe']) || 0;
+        const isNotaCredito = serie.includes('NOTA CR') || serie.includes('NC ') || importe < 0;
+
+        if (!admNetoMap.has(numAdmision)) {
+            admNetoMap.set(numAdmision, { neto: 0, hasNC: false, posCount: 0 });
+        }
+        const st = admNetoMap.get(numAdmision);
+        st.neto += importe;
+        if (isNotaCredito) {
+            st.hasNC = true;
+            continue; // Nunca guardar Notas de Crédito como "facturas" en facturacion_internada
+        }
+        st.posCount++;
+
+        allPositiveRecords.push({
             numero_admision: numAdmision,
             numero_factura: numFactura,
             fecha_factura: formatDate(r['Fecha factura'] || r['Fecha albaran']),
@@ -2393,7 +2412,53 @@ async function syncFacturacionInternada(db, fastSync = false) {
         });
     }
 
-    console.log(`   📦 ${records.length} registros válidos (PDV 21/31)`);
+    // Separar admisiones con facturación vigente (neto > 0.01) vs anuladas por Nota de Crédito (neto <= 0.01)
+    const admisionesAnuladas = [];
+    for (const [numAdm, st] of admNetoMap.entries()) {
+        if (st.hasNC && st.neto <= 0.01) {
+            admisionesAnuladas.push(numAdm);
+        }
+    }
+    const anuladasSet = new Set(admisionesAnuladas);
+    const records = allPositiveRecords.filter(r => !anuladasSet.has(r.numero_admision));
+
+    console.log(`   📦 ${records.length} registros válidos vigentes (PDV 21/31) · ${admisionesAnuladas.length} admisiones anuladas por Nota de Crédito`);
+
+    // Revertir admisiones cuyas facturas fueron anuladas 100% con Nota de Crédito
+    let anuladasRevertidas = 0;
+    if (admisionesAnuladas.length > 0) {
+        for (let i = 0; i < admisionesAnuladas.length; i += 50) {
+            const batchAdms = admisionesAnuladas.slice(i, i + 50);
+            await supabase
+                .from('facturacion_internada')
+                .delete()
+                .in('numero_admision', batchAdms);
+
+            const { data: currAltas } = await supabase
+                .from('altas_administrativas')
+                .select('numero_admision, estado_fac, facturada')
+                .in('numero_admision', batchAdms)
+                .eq('facturada', true);
+
+            for (const a of (currAltas || [])) {
+                const revertPayload = {
+                    facturada: false,
+                    facturada_at: null,
+                    usuario_facturo: null,
+                    cantidad_facturas: 0,
+                };
+                if (a.estado_fac === 'Facturada') {
+                    revertPayload.estado_fac = 'Pendiente';
+                }
+                const { error: revErr } = await supabase
+                    .from('altas_administrativas')
+                    .update(revertPayload)
+                    .eq('numero_admision', a.numero_admision);
+                if (!revErr) anuladasRevertidas++;
+            }
+        }
+        console.log(`   ↩️ ${anuladasRevertidas} admisiones anuladas por Nota de Crédito revertidas a Pendiente`);
+    }
 
     // Deduplicar por clave única (numero_factura + numero_admision + concepto)
     const dedupMap = new Map();
