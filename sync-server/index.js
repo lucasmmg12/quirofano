@@ -20,6 +20,7 @@ import { createClient } from '@supabase/supabase-js';
 import { config } from 'dotenv';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
+import { execFile } from 'child_process';
 import fs from 'fs';
 import { syncCensoCamas } from './sync_censo_camas.mjs';
 import { syncDiagnosticos } from './sync_diagnosticos.mjs';
@@ -240,24 +241,42 @@ app.post('/api/salus/hospital-de-dia/sync', async (req, res) => {
     }
 });
 
-// ─── Guardia Operativa (Guardia DxI Sede 2 + Internado Tiempo Real) ───
+// ─── Guardia Operativa: Ejecutor aislado del script Node.js (sync_guardia_operativa.mjs) ───
+let guardiaOpScriptRunning = false;
+function runGuardiaOperativaNodeScript({ mode = 'all', fechaDesde, fechaHasta, includeCatalog = false } = {}) {
+    return new Promise((resolvePromise, rejectPromise) => {
+        const scriptPath = resolve(__dirname, 'sync_guardia_operativa.mjs');
+        const args = [scriptPath, `--mode=${mode}`, '--json-out'];
+        if (fechaDesde) args.push(`--desde=${fechaDesde}`);
+        if (fechaHasta) args.push(`--hasta=${fechaHasta}`);
+        if (includeCatalog) args.push('--include-catalog');
+
+        execFile(process.execPath, args, { cwd: __dirname, timeout: 180000, maxBuffer: 10 * 1024 * 1024 }, (err, stdout, stderr) => {
+            if (err) {
+                return rejectPromise(new Error((stderr || err.message || 'Error ejecutando sync_guardia_operativa.mjs').trim()));
+            }
+            const marker = '@@GUARDIA_OP_JSON@@';
+            const idx = String(stdout || '').lastIndexOf(marker);
+            if (idx !== -1) {
+                try {
+                    const parsed = JSON.parse(String(stdout).slice(idx + marker.length).trim());
+                    return resolvePromise(parsed);
+                } catch (_) {
+                    // fallback below
+                }
+            }
+            resolvePromise({ success: true });
+        });
+    });
+}
+
 app.post('/api/salus/guardia-operativa/sync', async (req, res) => {
     try {
         const { mode = 'all', fechaDesde, fechaHasta, includeCatalog = false } = req.body || {};
-        const dbPool = await getPool();
-        let result;
-        if (mode === 'dxi') {
-            result = await syncGuardiaDxiOperativa(dbPool, { fechaDesde, fechaHasta });
-        } else if (mode === 'internado') {
-            result = await syncInternadoRealTime(dbPool, { includeHistory: true });
-        } else if (mode === 'catalogo') {
-            result = await syncSalusPersonalCatalog(dbPool);
-        } else {
-            result = await syncGuardiaOperativaAll({ fechaDesde, fechaHasta, includeCatalog });
-        }
+        const result = await runGuardiaOperativaNodeScript({ mode, fechaDesde, fechaHasta, includeCatalog });
         res.json({ success: true, ...result });
     } catch (err) {
-        console.error('❌ Error sincronizando Guardia Operativa:', err.message);
+        console.error('❌ Error ejecutando script Node.js de Guardia Operativa:', err.message);
         res.status(500).json({ success: false, error: err.message });
     }
 });
@@ -4800,6 +4819,60 @@ async function sendHeartbeat() {
     }
 }
 
+// ── Cola rápida exclusiva para Guardia Operativa (ejecuta node sync_guardia_operativa.mjs sin bloquearse por otros syncs) ──
+async function processGuardiaOperativaQueue() {
+    if (guardiaOpScriptRunning) return;
+    try {
+        const { data: pending, error } = await supabase
+            .from('salus_sync_requests')
+            .select('*')
+            .eq('status', 'pending')
+            .like('mode', 'guardia_operativa%')
+            .order('requested_at', { ascending: true })
+            .limit(1);
+
+        if (error || !pending || pending.length === 0) return;
+        const reqItem = pending[0];
+        guardiaOpScriptRunning = true;
+        const t0 = Date.now();
+
+        // Formato opcional: "guardia_operativa" | "guardia_operativa:all:2026-11-01:2026-12-03" | "guardia_operativa:dxi:2026-11-01:2026-12-03"
+        const parts = String(reqItem.mode || 'guardia_operativa').split(':');
+        const subMode = parts[1] || 'all';
+        const fechaDesde = parts[2] || undefined;
+        const fechaHasta = parts[3] || undefined;
+
+        console.log(`\n⚡ [GUARDIA OPERATIVA SCRIPT] Ejecutando sync_guardia_operativa.mjs (ID: ${reqItem.id}, Submodo: ${subMode}, Por: ${reqItem.requested_by || 'Operador'})...`);
+        await supabase.from('salus_sync_requests').update({
+            status: 'running',
+            started_at: new Date().toISOString(),
+        }).eq('id', reqItem.id);
+
+        try {
+            const scriptRes = await runGuardiaOperativaNodeScript({ mode: subMode, fechaDesde, fechaHasta, includeCatalog: false });
+            const elapsed = `${((Date.now() - t0) / 1000).toFixed(1)}s`;
+            await supabase.from('salus_sync_requests').update({
+                status: 'completed',
+                completed_at: new Date().toISOString(),
+                elapsed,
+                results: scriptRes,
+            }).eq('id', reqItem.id);
+            console.log(`✅ [GUARDIA OPERATIVA SCRIPT] Solicitud ${reqItem.id} completada en ${elapsed}.`);
+        } catch (scriptErr) {
+            await supabase.from('salus_sync_requests').update({
+                status: 'error',
+                completed_at: new Date().toISOString(),
+                error: scriptErr.message,
+            }).eq('id', reqItem.id);
+            console.error(`❌ [GUARDIA OPERATIVA SCRIPT] Solicitud ${reqItem.id} falló:`, scriptErr.message);
+        } finally {
+            guardiaOpScriptRunning = false;
+        }
+    } catch (_) {
+        guardiaOpScriptRunning = false;
+    }
+}
+
 // ── Procesador de Cola de Sincronización Remota (salus_sync_requests) ──
 // Permite que otras computadoras o la versión en Vercel (HTTPS)
 // soliciten sincronizaciones sin problemas de Mixed Content ni necesidad de abrir .bat
@@ -4811,6 +4884,7 @@ async function processSyncRequestsQueue() {
             .from('salus_sync_requests')
             .select('*')
             .eq('status', 'pending')
+            .not('mode', 'like', 'guardia_operativa%')
             .order('requested_at', { ascending: true })
             .limit(1);
 
@@ -4888,8 +4962,10 @@ async function processSyncRequestsQueue() {
 }
 
 setInterval(sendHeartbeat, 15000);
+setInterval(processGuardiaOperativaQueue, 2500);
 setInterval(processSyncRequestsQueue, 4000);
 setTimeout(sendHeartbeat, 2000);
+setTimeout(processGuardiaOperativaQueue, 2200);
 setTimeout(processSyncRequestsQueue, 3000);
 
 app.listen(PORT, '0.0.0.0', () => {

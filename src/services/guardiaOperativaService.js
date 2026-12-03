@@ -44,22 +44,80 @@ export function formatCamaCodigo(nombreCama) {
 }
 
 /**
- * Dispara sincronización directa contra SALUS (vía sync-server local :3456 -> SALUS :2450)
+ * Dispara exclusivamente el script de Node.js `sync_guardia_operativa.mjs` contra SALUS (:2450):
+ *  1) Vía directa localhost:3456 si estamos en HTTP local.
+ *  2) Vía cola universal `salus_sync_requests` (`guardia_operativa:*`) para PCs remotas o Vercel HTTPS.
  */
-export async function triggerGuardiaSalusSync({ mode = 'all', fechaDesde, fechaHasta, includeCatalog = false } = {}) {
-    const res = await fetch(`${SYNC_SERVER_BASE}/api/salus/guardia-operativa/sync`, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            'x-admqui-client': ADMQUI_CLIENT_TOKEN,
-        },
-        body: JSON.stringify({ mode, fechaDesde, fechaHasta, includeCatalog }),
-    });
-    if (!res.ok) {
-        const txt = await res.text().catch(() => '');
-        throw new Error(txt || `HTTP ${res.status}`);
+export async function triggerGuardiaSalusSync({ mode = 'all', fechaDesde, fechaHasta, includeCatalog = false, requestedBy = 'Guardia Operativa' } = {}) {
+    const canTryDirect = typeof window !== 'undefined' && window.location.protocol !== 'https:';
+    if (canTryDirect) {
+        try {
+            const res = await fetch(`${SYNC_SERVER_BASE}/api/salus/guardia-operativa/sync`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'x-admqui-client': ADMQUI_CLIENT_TOKEN,
+                },
+                body: JSON.stringify({ mode, fechaDesde, fechaHasta, includeCatalog }),
+                signal: AbortSignal.timeout(90000),
+            });
+            if (res.ok) {
+                return res.json();
+            }
+        } catch (_) {
+            // Si localhost:3456 no está en esta PC, cae automáticamente a la cola Supabase
+        }
     }
-    return res.json();
+
+    const queueMode = [
+        'guardia_operativa',
+        mode || 'all',
+        fechaDesde || '',
+        fechaHasta || '',
+    ].join(':').replace(/:+$/, '');
+
+    const { data: reqRow, error: insErr } = await supabase
+        .from('salus_sync_requests')
+        .insert({
+            mode: queueMode,
+            status: 'pending',
+            requested_by: requestedBy,
+        })
+        .select('id')
+        .single();
+
+    if (insErr) {
+        throw new Error(`No se pudo encolar la actualización de Guardia Operativa: ${insErr.message}`);
+    }
+
+    const deadline = Date.now() + 120000;
+    while (Date.now() < deadline) {
+        await new Promise(r => setTimeout(r, 1400));
+        const { data: stRow, error: stErr } = await supabase
+            .from('salus_sync_requests')
+            .select('status, error, results, elapsed')
+            .eq('id', reqRow.id)
+            .single();
+        if (stErr || !stRow) continue;
+        if (stRow.status === 'completed') {
+            const r = stRow.results || {};
+            const intRes = r.internado || r;
+            const dxiRes = r.dxi || r;
+            return {
+                success: true,
+                elapsed: stRow.elapsed,
+                ...r,
+                ocupadas: intRes?.ocupadas ?? r?.ocupadas,
+                total_camas: intRes?.total_camas ?? r?.total_camas,
+                total: dxiRes?.total ?? r?.total,
+            };
+        }
+        if (stRow.status === 'error') {
+            throw new Error(stRow.error || 'Falló el script sync_guardia_operativa.mjs en el servidor.');
+        }
+    }
+
+    throw new Error('Tiempo de espera agotado aguardando al servidor SALUS.');
 }
 
 /**

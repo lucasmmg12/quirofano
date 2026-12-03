@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
     Pill, Package, Building2, FileSpreadsheet, Search, AlertTriangle,
-    CheckCircle2, Download, Layers, RefreshCw, ShieldCheck
+    CheckCircle2, Download, Layers, RefreshCw, ShieldCheck, ChevronDown, ChevronRight
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { supabase } from '../../lib/supabase';
@@ -62,8 +62,20 @@ export default function ComprasConsumoUpcTab({ defaultYm = null }) {
     const [loading, setLoading] = useState(true);
     const [universo, setUniverso] = useState('CLINICO_8'); // 'CLINICO_8' | 'OTROS_SECTORES'
     const [modalidadFilter, setModalidadFilter] = useState('ALL');
+    const [familiaFilter, setFamiliaFilter] = useState('TODAS');
+    const [viewModeUpc, setViewModeUpc] = useState('familias'); // 'familias' | 'articulos'
+    const [expandedFamiliasUpc, setExpandedFamiliasUpc] = useState(() => new Set());
     const [searchArt, setSearchArt] = useState('');
     const [showLog, setShowLog] = useState(false);
+
+    const toggleFamiliaUpc = (fam) => {
+        setExpandedFamiliasUpc(prev => {
+            const next = new Set(prev);
+            if (next.has(fam)) next.delete(fam);
+            else next.add(fam);
+            return next;
+        });
+    };
 
     // Cargar meses disponibles
     useEffect(() => {
@@ -196,6 +208,16 @@ export default function ComprasConsumoUpcTab({ defaultYm = null }) {
         [resumenSectores]
     );
 
+    const familiasDisponiblesUpc = useMemo(() => {
+        const set = new Set();
+        for (const r of rows) {
+            if (r.grupo_sector !== universo) continue;
+            if (modalidadFilter !== 'ALL' && r.modalidad !== modalidadFilter) continue;
+            set.add(r.familia || 'Sin clasificar');
+        }
+        return Array.from(set).sort((a, b) => a.localeCompare(b, 'es'));
+    }, [rows, universo, modalidadFilter]);
+
     // Matriz consolidada por artículo para la tabla exploradora
     const articulosAgrupados = useMemo(() => {
         const q = searchArt.trim().toLowerCase();
@@ -203,7 +225,17 @@ export default function ComprasConsumoUpcTab({ defaultYm = null }) {
         for (const r of rows) {
             if (r.grupo_sector !== universo) continue;
             if (modalidadFilter !== 'ALL' && r.modalidad !== modalidadFilter) continue;
-            if (q && !String(r.articulo).toLowerCase().includes(q) && !String(r.id_articulo).includes(q) && !String(r.almacen).toLowerCase().includes(q)) {
+            const fam = r.familia || 'Sin clasificar';
+            const subfam = r.subfamilia || 'Sin clasificar';
+            if (familiaFilter !== 'TODAS' && fam !== familiaFilter) continue;
+            if (
+                q &&
+                !String(r.articulo).toLowerCase().includes(q) &&
+                !String(r.id_articulo).includes(q) &&
+                !String(r.almacen).toLowerCase().includes(q) &&
+                !fam.toLowerCase().includes(q) &&
+                !subfam.toLowerCase().includes(q)
+            ) {
                 continue;
             }
             const k = `${r.modalidad}|${r.id_articulo}`;
@@ -213,6 +245,8 @@ export default function ComprasConsumoUpcTab({ defaultYm = null }) {
                     id_articulo: r.id_articulo,
                     articulo: r.articulo,
                     seccion: r.seccion,
+                    familia: fam,
+                    subfamilia: subfam,
                     modalidad: r.modalidad,
                     codigobarras: r.codigobarras,
                     upc: Number(r.upc || 0),
@@ -229,7 +263,31 @@ export default function ComprasConsumoUpcTab({ defaultYm = null }) {
             item.sectores[r.almacen] = (item.sectores[r.almacen] || 0) + c;
         }
         return Array.from(map.values()).sort((a, b) => b.importe - a.importe);
-    }, [rows, universo, modalidadFilter, searchArt]);
+    }, [rows, universo, modalidadFilter, familiaFilter, searchArt]);
+
+    const familiasAgrupadasUpc = useMemo(() => {
+        const map = new Map();
+        for (const it of articulosAgrupados) {
+            const fam = it.familia || 'Sin clasificar';
+            let g = map.get(fam);
+            if (!g) {
+                g = {
+                    familia: fam,
+                    seccion: it.seccion || '—',
+                    itemsCount: 0,
+                    cantidad: 0,
+                    importe: 0,
+                    items: [],
+                };
+                map.set(fam, g);
+            }
+            g.itemsCount += 1;
+            g.cantidad += it.cantidad;
+            g.importe += it.importe;
+            g.items.push(it);
+        }
+        return Array.from(map.values()).sort((a, b) => b.importe - a.importe);
+    }, [articulosAgrupados]);
 
     // ═══ GENERADORES OFICIALES DE LOS 4 ARCHIVOS EXCEL (FORMATO EXACTO DE COMPRAS) ═══
     const buildMatrixSheet = (filteredRows, sectorDefs) => {
@@ -640,13 +698,55 @@ export default function ComprasConsumoUpcTab({ defaultYm = null }) {
                 </div>
             </div>
 
-            {/* ── TABLA DETALLE POR ARTÍCULO (CON BUSCADOR Y FILTRO DE MODALIDAD) ── */}
+            {/* ── TABLA DETALLE AGRUPADA POR FAMILIA / ARTÍCULO (CON BUSCADOR Y FILTRO DE MODALIDAD) ── */}
             <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '12px', overflow: 'hidden' }}>
                 <div style={{ padding: '12px 16px', borderBottom: '1px solid #E2E8F0', background: '#F8FAFC', display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
-                    <div style={{ fontWeight: 800, fontSize: '0.84rem', color: '#003B73' }}>
-                        Detalle por Artículo a Costo UPC ({articulosAgrupados.length} ítems)
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                        <div style={{ fontWeight: 800, fontSize: '0.84rem', color: '#003B73' }}>
+                            Consumo a Costo UPC ({familiasAgrupadasUpc.length} familias · {articulosAgrupados.length} artículos)
+                        </div>
+                        <div style={{ display: 'inline-flex', background: '#E2E8F0', padding: '2px', borderRadius: '7px', gap: '2px' }}>
+                            <button
+                                type="button"
+                                onClick={() => setViewModeUpc('familias')}
+                                style={{
+                                    padding: '4px 10px', borderRadius: '5px', border: 'none', cursor: 'pointer',
+                                    fontSize: '0.72rem', fontWeight: 700,
+                                    background: viewModeUpc === 'familias' ? '#003B73' : 'transparent',
+                                    color: viewModeUpc === 'familias' ? '#FFFFFF' : '#475569',
+                                }}
+                            >
+                                Por Familia
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setViewModeUpc('articulos')}
+                                style={{
+                                    padding: '4px 10px', borderRadius: '5px', border: 'none', cursor: 'pointer',
+                                    fontSize: '0.72rem', fontWeight: 700,
+                                    background: viewModeUpc === 'articulos' ? '#003B73' : 'transparent',
+                                    color: viewModeUpc === 'articulos' ? '#FFFFFF' : '#475569',
+                                }}
+                            >
+                                Lista de Artículos
+                            </button>
+                        </div>
                     </div>
                     <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                        <select
+                            value={familiaFilter}
+                            onChange={e => setFamiliaFilter(e.target.value)}
+                            style={{
+                                padding: '6px 10px', borderRadius: '8px',
+                                border: familiaFilter !== 'TODAS' ? '1.5px solid #0284C7' : '1px solid #CBD5E1',
+                                background: familiaFilter !== 'TODAS' ? '#F0F9FF' : '#FFFFFF',
+                                fontWeight: familiaFilter !== 'TODAS' ? 700 : 500,
+                                fontSize: '0.76rem', maxWidth: '220px',
+                            }}
+                        >
+                            <option value="TODAS">Familia: Todas ({familiasDisponiblesUpc.length})</option>
+                            {familiasDisponiblesUpc.map(f => <option key={f} value={f}>{f}</option>)}
+                        </select>
                         <select
                             value={modalidadFilter}
                             onChange={e => setModalidadFilter(e.target.value)}
@@ -672,51 +772,114 @@ export default function ComprasConsumoUpcTab({ defaultYm = null }) {
                                 type="text"
                                 value={searchArt}
                                 onChange={e => setSearchArt(e.target.value)}
-                                placeholder="Buscar artículo, código o sector..."
+                                placeholder="Buscar familia, artículo o sector..."
                                 style={{ padding: '6px 10px 6px 28px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.76rem', width: '230px' }}
                             />
                         </div>
                     </div>
                 </div>
-                <div style={{ overflowX: 'auto', maxHeight: '420px', overflowY: 'auto' }}>
-                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.76rem' }}>
-                        <thead style={{ position: 'sticky', top: 0, background: '#F1F5F9', zIndex: 1 }}>
-                            <tr style={{ color: '#334155', textAlign: 'left' }}>
-                                <th style={{ padding: '8px 12px' }}>ID</th>
-                                <th style={{ padding: '8px 12px' }}>Artículo</th>
-                                <th style={{ padding: '8px 12px' }}>Tipo</th>
-                                <th style={{ padding: '8px 12px', textAlign: 'right' }}>UPC</th>
-                                <th style={{ padding: '8px 12px', textAlign: 'right' }}>Cantidad</th>
-                                <th style={{ padding: '8px 12px', textAlign: 'right' }}>Importe Total</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {articulosAgrupados.slice(0, 200).map(item => (
-                                <tr key={`${item.modalidad}_${item.id_articulo}`} style={{ borderBottom: '1px solid #F1F5F9' }}>
-                                    <td style={{ padding: '7px 12px', color: '#64748B', fontFamily: 'monospace' }}>{item.id_articulo}</td>
-                                    <td style={{ padding: '7px 12px', fontWeight: 600, color: '#0F172A' }}>{item.articulo}</td>
-                                    <td style={{ padding: '7px 12px' }}>
-                                        <span style={{
-                                            fontSize: '0.67rem', fontWeight: 700, padding: '2px 7px', borderRadius: '999px',
-                                            background: item.modalidad.includes('MED') ? '#EFF6FF' : item.modalidad === 'DESC_DIRECTO_PACIENTE' ? '#E0F2FE' : '#ECFDF5',
-                                            color: item.modalidad.includes('MED') ? '#003B73' : item.modalidad === 'DESC_DIRECTO_PACIENTE' ? '#0369A1' : '#047857',
-                                        }}>
-                                            {item.modalidad === 'MED_TRASPASO' ? 'Med. Clínico'
-                                                : item.modalidad === 'DESC_DIRECTO_PACIENTE' ? 'Desc. Directo'
-                                                    : item.modalidad === 'DESC_NO_APLICADO_NC' ? 'Desc. NC'
-                                                        : item.modalidad === 'OTROS_MED' ? 'Otros Med.' : 'Otros Desc.'}
-                                        </span>
-                                    </td>
-                                    <td style={{ padding: '7px 12px', textAlign: 'right', color: item.upc <= 0 ? '#DC2626' : '#334155' }}>
-                                        {fmtARS(item.upc, 2)}
-                                    </td>
-                                    <td style={{ padding: '7px 12px', textAlign: 'right', fontWeight: 600 }}>{fmtNum(item.cantidad, 0)}</td>
-                                    <td style={{ padding: '7px 12px', textAlign: 'right', fontWeight: 800, color: '#0F172A' }}>{fmtARS(item.importe)}</td>
+                {viewModeUpc === 'familias' ? (
+                    <div style={{ overflowX: 'auto', maxHeight: '480px', overflowY: 'auto' }}>
+                        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.76rem' }}>
+                            <thead style={{ position: 'sticky', top: 0, background: '#F1F5F9', zIndex: 1 }}>
+                                <tr style={{ color: '#334155', textAlign: 'left', borderBottom: '1px solid #CBD5E1' }}>
+                                    <th style={{ padding: '8px 12px' }}>Familia SALUS</th>
+                                    <th style={{ padding: '8px 10px' }}>Sección</th>
+                                    <th style={{ padding: '8px 10px', textAlign: 'right' }}>Artículos</th>
+                                    <th style={{ padding: '8px 10px', textAlign: 'right' }}>Unidades</th>
+                                    <th style={{ padding: '8px 12px', textAlign: 'right' }}>Importe UPC ($)</th>
                                 </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
+                            </thead>
+                            <tbody>
+                                {familiasAgrupadasUpc.map((g, idx) => {
+                                    const isExp = expandedFamiliasUpc.has(g.familia);
+                                    return (
+                                        <React.Fragment key={g.familia}>
+                                            <tr
+                                                onClick={() => toggleFamiliaUpc(g.familia)}
+                                                style={{
+                                                    borderBottom: '1px solid #E2E8F0',
+                                                    background: isExp ? '#EFF6FF' : (idx % 2 ? '#F8FAFC' : '#FFFFFF'),
+                                                    cursor: 'pointer',
+                                                }}
+                                            >
+                                                <td style={{ padding: '9px 12px', fontWeight: 800, color: '#003B73', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                                    {isExp ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+                                                    {g.familia}
+                                                </td>
+                                                <td style={{ padding: '9px 10px', color: '#475569', fontSize: '0.72rem', fontWeight: 600 }}>{g.seccion}</td>
+                                                <td style={{ padding: '9px 10px', textAlign: 'right', fontWeight: 700, color: '#334155' }}>{fmtNum(g.itemsCount)}</td>
+                                                <td style={{ padding: '9px 10px', textAlign: 'right', color: '#475569' }}>{fmtNum(g.cantidad, 0)}</td>
+                                                <td style={{ padding: '9px 12px', textAlign: 'right', fontWeight: 800, color: '#003B73' }}>{fmtARS(g.importe)}</td>
+                                            </tr>
+                                            {isExp && g.items.map(item => (
+                                                <tr key={`${item.modalidad}_${item.id_articulo}`} style={{ background: '#F8FAFC', borderBottom: '1px solid #F1F5F9' }}>
+                                                    <td style={{ padding: '6px 12px 6px 34px', fontWeight: 600, color: '#0F172A' }}>
+                                                        <span style={{ color: '#64748B', fontFamily: 'monospace', marginRight: '6px' }}>#{item.id_articulo}</span>
+                                                        {item.articulo}
+                                                    </td>
+                                                    <td style={{ padding: '6px 10px', fontSize: '0.69rem', color: '#64748B' }}>
+                                                        {item.subfamilia} · UPC {fmtARS(item.upc, 2)}
+                                                    </td>
+                                                    <td style={{ padding: '6px 10px', textAlign: 'right', fontSize: '0.68rem', color: '#0369A1', fontWeight: 700 }}>
+                                                        {item.modalidad === 'MED_TRASPASO' ? 'Med. Clínico'
+                                                            : item.modalidad === 'DESC_DIRECTO_PACIENTE' ? 'Desc. Directo'
+                                                                : item.modalidad === 'DESC_NO_APLICADO_NC' ? 'Desc. NC'
+                                                                    : item.modalidad === 'OTROS_MED' ? 'Otros Med.' : 'Otros Desc.'}
+                                                    </td>
+                                                    <td style={{ padding: '6px 10px', textAlign: 'right', fontWeight: 600 }}>{fmtNum(item.cantidad, 0)}</td>
+                                                    <td style={{ padding: '6px 12px', textAlign: 'right', fontWeight: 700, color: '#0F172A' }}>{fmtARS(item.importe)}</td>
+                                                </tr>
+                                            ))}
+                                        </React.Fragment>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                    </div>
+                ) : (
+                    <div style={{ overflowX: 'auto', maxHeight: '420px', overflowY: 'auto' }}>
+                        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.76rem' }}>
+                            <thead style={{ position: 'sticky', top: 0, background: '#F1F5F9', zIndex: 1 }}>
+                                <tr style={{ color: '#334155', textAlign: 'left' }}>
+                                    <th style={{ padding: '8px 12px' }}>ID</th>
+                                    <th style={{ padding: '8px 12px' }}>Artículo</th>
+                                    <th style={{ padding: '8px 10px' }}>Familia</th>
+                                    <th style={{ padding: '8px 12px' }}>Tipo</th>
+                                    <th style={{ padding: '8px 12px', textAlign: 'right' }}>UPC</th>
+                                    <th style={{ padding: '8px 12px', textAlign: 'right' }}>Cantidad</th>
+                                    <th style={{ padding: '8px 12px', textAlign: 'right' }}>Importe Total</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {articulosAgrupados.slice(0, 200).map(item => (
+                                    <tr key={`${item.modalidad}_${item.id_articulo}`} style={{ borderBottom: '1px solid #F1F5F9' }}>
+                                        <td style={{ padding: '7px 12px', color: '#64748B', fontFamily: 'monospace' }}>{item.id_articulo}</td>
+                                        <td style={{ padding: '7px 12px', fontWeight: 600, color: '#0F172A' }}>{item.articulo}</td>
+                                        <td style={{ padding: '7px 10px', fontSize: '0.71rem', color: '#003B73', fontWeight: 700 }}>{item.familia}</td>
+                                        <td style={{ padding: '7px 12px' }}>
+                                            <span style={{
+                                                fontSize: '0.67rem', fontWeight: 700, padding: '2px 7px', borderRadius: '999px',
+                                                background: item.modalidad.includes('MED') ? '#EFF6FF' : item.modalidad === 'DESC_DIRECTO_PACIENTE' ? '#E0F2FE' : '#ECFDF5',
+                                                color: item.modalidad.includes('MED') ? '#003B73' : item.modalidad === 'DESC_DIRECTO_PACIENTE' ? '#0369A1' : '#047857',
+                                            }}>
+                                                {item.modalidad === 'MED_TRASPASO' ? 'Med. Clínico'
+                                                    : item.modalidad === 'DESC_DIRECTO_PACIENTE' ? 'Desc. Directo'
+                                                        : item.modalidad === 'DESC_NO_APLICADO_NC' ? 'Desc. NC'
+                                                            : item.modalidad === 'OTROS_MED' ? 'Otros Med.' : 'Otros Desc.'}
+                                            </span>
+                                        </td>
+                                        <td style={{ padding: '7px 12px', textAlign: 'right', color: item.upc <= 0 ? '#DC2626' : '#334155' }}>
+                                            {fmtARS(item.upc, 2)}
+                                        </td>
+                                        <td style={{ padding: '7px 12px', textAlign: 'right', fontWeight: 600 }}>{fmtNum(item.cantidad, 0)}</td>
+                                        <td style={{ padding: '7px 12px', textAlign: 'right', fontWeight: 800, color: '#0F172A' }}>{fmtARS(item.importe)}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
             </div>
         </div>
     );

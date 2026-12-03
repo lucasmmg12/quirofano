@@ -149,11 +149,11 @@ export default function GuardiaDxiTab({ garantiasIndex, currentUser, addToast })
     const handleManualSync = async () => {
         setSyncing(true);
         try {
-            const res = await triggerGuardiaSalusSync({ mode: 'dxi', fechaDesde, fechaHasta });
+            const res = await triggerGuardiaSalusSync({ mode: 'dxi', fechaDesde, fechaHasta, requestedBy: operatorName });
             await loadData();
-            addToast?.(`SALUS sincronizado: ${res.total ?? 0} estudios mapeados.`, 'success');
+            addToast?.(`Guardia DxI sincronizada desde SALUS: ${res?.dxi?.total ?? res?.total ?? 0} estudios mapeados.`, 'success');
         } catch (err) {
-            addToast?.('No se pudo conectar con sync-server local: ' + err.message, 'error');
+            addToast?.('Error actualizando Guardia DxI desde SALUS: ' + err.message, 'error');
         } finally {
             setSyncing(false);
         }

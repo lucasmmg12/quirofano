@@ -70,12 +70,22 @@ export async function syncComprasConsumoStock({ startYear = 2024 } = {}) {
         }
         console.log(`   ✅ ${almMap.size} almacenes cargados.`);
 
-        // 2. Último precio de compra real por artículo + catálogo maestro FM_Articulos
-        console.log('📥 Obteniendo último precio de compra real por artículo...');
+        // 2. Último precio de compra real por artículo + catálogo maestro FM_Articulos + Sección/Familia/Subfamilia
+        console.log('📥 Obteniendo catálogo maestro y familias de artículos desde SALUS...');
         const [artRes, ultPrecioRes] = await Promise.all([
             pool.request().query(`
-                SELECT id, codigobarras, descripcion1, ISNULL(precioUnitario, 0) AS precioUnitario
-                FROM FM_Articulos WITH (NOLOCK)
+                SELECT
+                    a.id,
+                    a.codigobarras,
+                    a.descripcion1,
+                    ISNULL(a.precioUnitario, 0) AS precioUnitario,
+                    LTRIM(RTRIM(ISNULL(sec.nombre, 'Sin clasificar'))) AS seccion,
+                    LTRIM(RTRIM(ISNULL(f.nombre, 'Sin clasificar'))) AS familia,
+                    LTRIM(RTRIM(ISNULL(sf.nombre, 'Sin clasificar'))) AS subfamilia
+                FROM FM_Articulos a WITH (NOLOCK)
+                LEFT JOIN FM_Subfamilias sf WITH (NOLOCK) ON sf.id = a.idSubfamilia
+                LEFT JOIN FM_Familias f WITH (NOLOCK) ON f.id = sf.idFamilia
+                LEFT JOIN FM_Secciones sec WITH (NOLOCK) ON sec.id = f.idSeccion
             `),
             pool.request().query(`
                 SELECT idArticulo, precio FROM (
@@ -94,6 +104,9 @@ export async function syncComprasConsumoStock({ startYear = 2024 } = {}) {
             artMap.set(Number(a.id), {
                 codigo: a.codigobarras ? String(a.codigobarras).trim() : String(a.id),
                 nombre: (a.descripcion1 ? String(a.descripcion1).trim() : `ARTÍCULO ${a.id}`) || `ARTÍCULO ${a.id}`,
+                seccion: (a.seccion ? String(a.seccion).trim() : 'Sin clasificar') || 'Sin clasificar',
+                familia: (a.familia ? String(a.familia).trim() : 'Sin clasificar') || 'Sin clasificar',
+                subfamilia: (a.subfamilia ? String(a.subfamilia).trim() : 'Sin clasificar') || 'Sin clasificar',
                 precioFallback: Number(a.precioUnitario || 0),
             });
         }
@@ -176,7 +189,8 @@ export async function syncComprasConsumoStock({ startYear = 2024 } = {}) {
             const idArt = Number(r.id_articulo);
             if (EXCLUDED_ARTICULO_IDS.has(idArt)) continue;
             const infoAlm = almMap.get(idAlm) || { nombre: 'COMPRAS CENTRAL', grupo: 'CENTRAL' };
-            const artNombre = artMap.get(idArt)?.nombre || `ARTÍCULO ${idArt}`;
+            const artMeta = artMap.get(idArt);
+            const artNombre = artMeta?.nombre || `ARTÍCULO ${idArt}`;
             const cant = Math.round(Number(r.cantidad || 0) * 100) / 100;
             const imp = Math.round(Number(r.importe_total || 0) * 100) / 100;
             const rem = Number(r.remitos || 0);
@@ -193,6 +207,9 @@ export async function syncComprasConsumoStock({ startYear = 2024 } = {}) {
                 proveedor: String(r.proveedor || 'SIN PROVEEDOR').trim(),
                 id_articulo: idArt,
                 articulo: artNombre,
+                seccion: artMeta?.seccion || 'Sin clasificar',
+                familia: artMeta?.familia || 'Sin clasificar',
+                subfamilia: artMeta?.subfamilia || 'Sin clasificar',
                 id_almacen: idAlm,
                 almacen: infoAlm.nombre,
                 grupo_almacen: infoAlm.grupo,
@@ -381,7 +398,9 @@ export async function syncComprasConsumoStock({ startYear = 2024 } = {}) {
                 id_articulo: item.id_articulo,
                 codigo: artInfo.codigo,
                 articulo: artInfo.nombre,
-                familia: 'GENERAL',
+                seccion: artInfo.seccion || 'Sin clasificar',
+                familia: artInfo.familia || 'Sin clasificar',
+                subfamilia: artInfo.subfamilia || 'Sin clasificar',
                 id_almacen: item.id_almacen,
                 almacen: almInfo.nombre,
                 grupo_almacen: almInfo.grupo,
@@ -623,7 +642,8 @@ async function syncDerivacionesYPedidosInterno(pool, almMap, artMap, getPrecio, 
         let b = secArtMap.get(k);
         if (!b) {
             const info = almMap.get(idSec) || { nombre: `SECTOR ${idSec}`, grupo: 'CLINICO' };
-            const artNombre = artMap.get(idArt)?.nombre || `ARTÍCULO ${idArt}`;
+            const artMeta = artMap.get(idArt);
+            const artNombre = artMeta?.nombre || `ARTÍCULO ${idArt}`;
             b = {
                 anio,
                 mes,
@@ -632,6 +652,9 @@ async function syncDerivacionesYPedidosInterno(pool, almMap, artMap, getPrecio, 
                 grupo_almacen: info.grupo,
                 id_articulo: idArt,
                 articulo: artNombre,
+                seccion: artMeta?.seccion || 'Sin clasificar',
+                familia: artMeta?.familia || 'Sin clasificar',
+                subfamilia: artMeta?.subfamilia || 'Sin clasificar',
                 pedidos_count: 0,
                 unidades_pedidas: 0,
                 traspasos_count: 0,
@@ -709,9 +732,12 @@ async function syncDerivacionesYPedidosInterno(pool, almMap, artMap, getPrecio, 
             p.unidades_pedidas = Math.round((p.unidades_pedidas + cantPed) * 100) / 100;
             p.unidades_entregadas = Math.round((p.unidades_entregadas + cantEnt) * 100) / 100;
             if (p.detalle_articulos.length < 40) {
+                const artMeta = artMap.get(idArt);
                 p.detalle_articulos.push({
                     id_articulo: idArt,
-                    articulo: artMap.get(idArt)?.nombre || `ARTÍCULO ${idArt}`,
+                    articulo: artMeta?.nombre || `ARTÍCULO ${idArt}`,
+                    familia: artMeta?.familia || 'Sin clasificar',
+                    subfamilia: artMeta?.subfamilia || 'Sin clasificar',
                     pedida: cantPed,
                     entregada: cantEnt,
                 });
@@ -758,7 +784,19 @@ export async function syncSoloDerivacionesYPedidos({ startYear = 2024 } = {}) {
     try {
         const [almRes, artRes, ultPrecioRes] = await Promise.all([
             pool.request().query(`SELECT id, ISNULL(descripcion, nombre) AS nombre FROM FM_Almacenes`),
-            pool.request().query(`SELECT id, descripcion1, ISNULL(precioUnitario, 0) AS precioUnitario FROM FM_Articulos WITH (NOLOCK)`),
+            pool.request().query(`
+                SELECT
+                    a.id,
+                    a.descripcion1,
+                    ISNULL(a.precioUnitario, 0) AS precioUnitario,
+                    LTRIM(RTRIM(ISNULL(sec.nombre, 'Sin clasificar'))) AS seccion,
+                    LTRIM(RTRIM(ISNULL(f.nombre, 'Sin clasificar'))) AS familia,
+                    LTRIM(RTRIM(ISNULL(sf.nombre, 'Sin clasificar'))) AS subfamilia
+                FROM FM_Articulos a WITH (NOLOCK)
+                LEFT JOIN FM_Subfamilias sf WITH (NOLOCK) ON sf.id = a.idSubfamilia
+                LEFT JOIN FM_Familias f WITH (NOLOCK) ON f.id = sf.idFamilia
+                LEFT JOIN FM_Secciones sec WITH (NOLOCK) ON sec.id = f.idSeccion
+            `),
             pool.request().query(`
                 SELECT idArticulo, precio FROM (
                     SELECT l.idArticulo, la.importeUnitario AS precio,
@@ -779,6 +817,9 @@ export async function syncSoloDerivacionesYPedidos({ startYear = 2024 } = {}) {
         for (const a of artRes.recordset) {
             artMap.set(Number(a.id), {
                 nombre: (a.descripcion1 ? String(a.descripcion1).trim() : `ARTÍCULO ${a.id}`) || `ARTÍCULO ${a.id}`,
+                seccion: (a.seccion ? String(a.seccion).trim() : 'Sin clasificar') || 'Sin clasificar',
+                familia: (a.familia ? String(a.familia).trim() : 'Sin clasificar') || 'Sin clasificar',
+                subfamilia: (a.subfamilia ? String(a.subfamilia).trim() : 'Sin clasificar') || 'Sin clasificar',
                 precioFallback: Number(a.precioUnitario || 0),
             });
         }
@@ -812,6 +853,8 @@ async function syncConsumoUpcInterno(pool, startYear = 2025, nowIso = new Date()
             YEAR(m.Fecha) AS anio,
             MONTH(m.Fecha) AS mes,
             sec.nombre AS seccion,
+            LTRIM(RTRIM(ISNULL(f.nombre, 'Sin clasificar'))) AS familia,
+            LTRIM(RTRIM(ISNULL(sf.nombre, 'Sin clasificar'))) AS subfamilia,
             m.tipo,
             m.idAlmacen AS id_almacen,
             LTRIM(RTRIM(ISNULL(alm.descripcion, alm.nombre))) AS almacen,
@@ -837,7 +880,10 @@ async function syncConsumoUpcInterno(pool, startYear = 2025, nowIso = new Date()
           AND sec.nombre IN ('Medicamento', 'Descartable')
           AND m.idAlmacen IS NOT NULL
         GROUP BY
-            YEAR(m.Fecha), MONTH(m.Fecha), sec.nombre, m.tipo,
+            YEAR(m.Fecha), MONTH(m.Fecha), sec.nombre,
+            LTRIM(RTRIM(ISNULL(f.nombre, 'Sin clasificar'))),
+            LTRIM(RTRIM(ISNULL(sf.nombre, 'Sin clasificar'))),
+            m.tipo,
             m.idAlmacen, LTRIM(RTRIM(ISNULL(alm.descripcion, alm.nombre))),
             l.idArticulo, LTRIM(RTRIM(ISNULL(a.descripcion1, 'ARTICULO ' + CAST(l.idArticulo AS VARCHAR(20))))),
             UPPER(LTRIM(RTRIM(ISNULL(a.codigobarras, '')))),
@@ -889,6 +935,8 @@ async function syncConsumoUpcInterno(pool, startYear = 2025, nowIso = new Date()
             mes,
             ym,
             seccion: sec,
+            familia: (r.familia ? String(r.familia).trim() : 'Sin clasificar') || 'Sin clasificar',
+            subfamilia: (r.subfamilia ? String(r.subfamilia).trim() : 'Sin clasificar') || 'Sin clasificar',
             modalidad,
             grupo_sector: grupoSector,
             id_almacen: idAlm,

@@ -211,11 +211,13 @@ export default function InternadoRealTimeTab({ garantiasIndex, currentUser, addT
     const handleSyncNow = async () => {
         setSyncing(true);
         try {
-            const res = await triggerGuardiaSalusSync({ mode: 'internado' });
+            const res = await triggerGuardiaSalusSync({ mode: 'all', requestedBy: operatorName });
             await loadCamas(true);
-            addToast?.(`SALUS actualizado en vivo: ${res.ocupadas ?? 0} de ${res.total_camas ?? 0} camas ocupadas.`, 'success');
+            const ocup = res?.internado?.ocupadas ?? res?.ocupadas ?? 0;
+            const tot = res?.internado?.total_camas ?? res?.total_camas ?? 0;
+            addToast?.(`Guardias Operativas actualizadas desde SALUS (${ocup}/${tot} camas ocupadas).`, 'success');
         } catch (err) {
-            addToast?.('Error conectando con sync-server SALUS: ' + err.message, 'error');
+            addToast?.('Error actualizando Guardias Operativas desde SALUS: ' + err.message, 'error');
         } finally {
             setSyncing(false);
         }

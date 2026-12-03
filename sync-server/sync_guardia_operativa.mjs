@@ -647,12 +647,39 @@ export async function syncGuardiaOperativaAll({ fechaDesde, fechaHasta, includeC
     }
 }
 
-// CLI directo: node sync_guardia_operativa.mjs [--full]
+// CLI directo: node sync_guardia_operativa.mjs [--mode=all|internado|dxi|catalogo] [--desde=YYYY-MM-DD] [--hasta=YYYY-MM-DD] [--include-catalog] [--full] [--json-out]
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
 if (isMain) {
+    const getArg = (prefix) => {
+        const hit = process.argv.find(a => a.startsWith(`${prefix}=`));
+        return hit ? hit.slice(prefix.length + 1) : null;
+    };
     const isFull = process.argv.includes('--full');
-    const desde = isFull ? '2026-09-01' : getArgDateISO(-45);
-    syncGuardiaOperativaAll({ fechaDesde: desde, fechaHasta: getArgDateISO(0), includeCatalog: true })
-        .then(res => { console.log(JSON.stringify(res, null, 2)); process.exit(0); })
-        .catch(err => { console.error('[syncGuardiaOperativa] ERROR:', err); process.exit(1); });
+    const jsonOut = process.argv.includes('--json-out');
+    const includeCatalog = isFull || process.argv.includes('--include-catalog');
+    const mode = getArg('--mode') || 'all';
+    const desde = getArg('--desde') || (isFull ? '2026-09-01' : getArgDateISO(-14));
+    const hasta = getArg('--hasta') || getArgDateISO(0);
+
+    (async () => {
+        let res;
+        if (mode === 'internado') {
+            res = await syncInternadoRealTime(null, { includeHistory: true });
+        } else if (mode === 'dxi') {
+            res = await syncGuardiaDxiOperativa(null, { fechaDesde: desde, fechaHasta: hasta });
+        } else if (mode === 'catalogo') {
+            res = await syncSalusPersonalCatalog(null);
+        } else {
+            res = await syncGuardiaOperativaAll({ fechaDesde: desde, fechaHasta: hasta, includeCatalog });
+        }
+        if (jsonOut) {
+            console.log(`@@GUARDIA_OP_JSON@@${JSON.stringify(res)}`);
+        } else {
+            console.log(JSON.stringify(res, null, 2));
+        }
+        process.exit(0);
+    })().catch(err => {
+        console.error('[syncGuardiaOperativa] ERROR:', err);
+        process.exit(1);
+    });
 }

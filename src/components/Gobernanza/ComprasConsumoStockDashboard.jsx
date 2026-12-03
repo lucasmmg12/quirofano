@@ -3,7 +3,7 @@ import {
     Package, ShoppingCart, Activity, AlertTriangle, TrendingUp, Building2,
     Layers, Search, Download, RefreshCw, Calendar, Filter, ArrowUpRight,
     CheckCircle2, Clock, ShieldAlert, BarChart3, FileSpreadsheet, Boxes,
-    Truck, ClipboardList, ChevronDown, ChevronUp
+    Truck, ClipboardList, ChevronDown, ChevronUp, ChevronRight, FolderTree
 } from 'lucide-react';
 import {
     ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis,
@@ -87,10 +87,27 @@ export default function ComprasConsumoStockDashboard({
     const [activeTab, setActiveTab] = useState(() => currentTab || 'resumen');
     const [soloClinicos, setSoloClinicos] = useState(true); // Por defecto Clínicos + Central (Farmacia/Compras)
     const [filterAlmacen, setFilterAlmacen] = useState('TODOS');
+    const [filterSeccion, setFilterSeccion] = useState('TODAS');
+    const [filterFamilia, setFilterFamilia] = useState('TODAS');
     const [comprasSearch, setComprasSearch] = useState('');
+    const [comprasViewMode, setComprasViewMode] = useState('familias'); // 'familias' | 'articulos'
+    const [expandedComprasFamilias, setExpandedComprasFamilias] = useState(() => new Set());
+    const [sectorViewMode, setSectorViewMode] = useState('familias'); // 'familias' | 'articulos'
+    const [expandedSectorFamilias, setExpandedSectorFamilias] = useState(() => new Set());
+    const [stockViewMode, setStockViewMode] = useState('familias'); // 'familias' | 'articulos'
+    const [expandedStockFamilias, setExpandedStockFamilias] = useState(() => new Set());
     const [filterEstadoStock, setFilterEstadoStock] = useState('TODOS');
     const [searchTerm, setSearchTerm] = useState('');
     const [loading, setLoading] = useState(true);
+
+    const toggleSetItem = (setter, key) => {
+        setter(prev => {
+            const next = new Set(prev);
+            if (next.has(key)) next.delete(key);
+            else next.add(key);
+            return next;
+        });
+    };
 
     useEffect(() => {
         if (currentTab && currentTab !== activeTab) {
@@ -108,6 +125,7 @@ export default function ComprasConsumoStockDashboard({
     const [stockRows, setStockRows] = useState([]);
     const [proveedoresRows, setProveedoresRows] = useState([]);
     const [articulosComprasRows, setArticulosComprasRows] = useState([]);
+    const [familiasComprasRows, setFamiliasComprasRows] = useState([]);
 
     // Derivaciones y Pedidos por Sector
     const [derivacionesMensual, setDerivacionesMensual] = useState([]);
@@ -184,14 +202,23 @@ export default function ComprasConsumoStockDashboard({
                 .limit(1000);
             setPedidosInternos(pedData || []);
 
-            // 4. RPCs de Proveedores y Curva ABC / Inflación para el período Telar
-            const [provRes, artRes] = await Promise.all([
+            // 4. RPCs de Proveedores, Familias y Curva ABC / Inflación para el período Telar
+            const [provRes, artRes, famRes] = await Promise.all([
                 supabase.rpc('get_gob_ccs_proveedores', {
                     p_desde_ym: desdeYM,
                     p_hasta_ym: hastaYM,
                     p_solo_clinicos: soloClinicos,
+                    p_familia: filterFamilia === 'TODAS' ? null : filterFamilia,
+                    p_seccion: filterSeccion === 'TODAS' ? null : filterSeccion,
                 }),
                 supabase.rpc('get_gob_ccs_articulos_compras', {
+                    p_desde_ym: desdeYM,
+                    p_hasta_ym: hastaYM,
+                    p_solo_clinicos: soloClinicos,
+                    p_familia: filterFamilia === 'TODAS' ? null : filterFamilia,
+                    p_seccion: filterSeccion === 'TODAS' ? null : filterSeccion,
+                }),
+                supabase.rpc('get_gob_ccs_familias_compras', {
                     p_desde_ym: desdeYM,
                     p_hasta_ym: hastaYM,
                     p_solo_clinicos: soloClinicos,
@@ -199,17 +226,18 @@ export default function ComprasConsumoStockDashboard({
             ]);
             if (!provRes.error) setProveedoresRows(provRes.data || []);
             if (!artRes.error) setArticulosComprasRows(artRes.data || []);
+            if (!famRes.error) setFamiliasComprasRows(famRes.data || []);
         } catch (err) {
             console.error('[ComprasConsumoStockDashboard] Error:', err);
             addToast?.('Error al cargar datos de Compras, Consumo y Stock', 'error');
         } finally {
             setLoading(false);
         }
-    }, [desdeYM, hastaYM, effectiveDesde, effectiveHasta, soloClinicos, addToast]);
+    }, [desdeYM, hastaYM, effectiveDesde, effectiveHasta, soloClinicos, filterFamilia, filterSeccion, addToast]);
 
     useEffect(() => { loadAllData(); }, [loadAllData]);
 
-    // Cargar detalle de artículos derivados/pedidos al cambiar el sector seleccionado o el período del Telar
+    // Cargar detalle de artículos derivados/pedidos al cambiar el sector seleccionado, familia o el período del Telar
     useEffect(() => {
         let cancelled = false;
         async function fetchSectorArt() {
@@ -219,6 +247,8 @@ export default function ComprasConsumoStockDashboard({
                     p_desde_ym: desdeYM,
                     p_hasta_ym: hastaYM,
                     p_sector: selectedSectorDeriv === 'TODOS' ? null : selectedSectorDeriv,
+                    p_familia: filterFamilia === 'TODAS' ? null : filterFamilia,
+                    p_seccion: filterSeccion === 'TODAS' ? null : filterSeccion,
                 });
                 if (!cancelled && !error) setSectorArticulos(data || []);
             } finally {
@@ -227,7 +257,7 @@ export default function ComprasConsumoStockDashboard({
         }
         fetchSectorArt();
         return () => { cancelled = true; };
-    }, [desdeYM, hastaYM, selectedSectorDeriv]);
+    }, [desdeYM, hastaYM, selectedSectorDeriv, filterFamilia, filterSeccion]);
 
     // Resumen de Derivaciones y Pedidos por Sector en el período activo del Telar (SIEMPRE incluye TODOS los sectores, ej. Contact Center)
     const resumenSectoresPeriodo = useMemo(() => {
@@ -289,6 +319,9 @@ export default function ComprasConsumoStockDashboard({
             const rows = sectorArticulos.map(a => ({
                 'Período Telar': `${effectiveDesde} a ${effectiveHasta}`,
                 'Sector': selectedSectorDeriv === 'TODOS' ? 'TODOS LOS SECTORES' : selectedSectorDeriv,
+                'Sección': a.seccion || 'Sin clasificar',
+                'Familia': a.familia || 'Sin clasificar',
+                'Subfamilia': a.subfamilia || 'Sin clasificar',
                 'Artículo': a.articulo,
                 'Cant. Pedidos': a.pedidos_count,
                 'Unidades Pedidas': a.unidades_pedidas,
@@ -296,18 +329,57 @@ export default function ComprasConsumoStockDashboard({
                 'Unidades Derivadas': a.unidades_derivadas,
                 'Importe Derivado ($)': a.importe_derivado,
             }));
-            const ws = XLSX.utils.json_to_sheet(rows);
+            const byFam = new Map();
+            for (const a of sectorArticulos) {
+                const fam = a.familia || 'Sin clasificar';
+                let b = byFam.get(fam);
+                if (!b) {
+                    b = { 'Familia': fam, 'Sección': a.seccion || 'Sin clasificar', 'Artículos': 0, 'Unidades Pedidas': 0, 'Unidades Derivadas': 0, 'Importe Derivado ($)': 0 };
+                    byFam.set(fam, b);
+                }
+                b['Artículos'] += 1;
+                b['Unidades Pedidas'] += Number(a.unidades_pedidas || 0);
+                b['Unidades Derivadas'] += Number(a.unidades_derivadas || 0);
+                b['Importe Derivado ($)'] = Math.round((b['Importe Derivado ($)'] + Number(a.importe_derivado || 0)) * 100) / 100;
+            }
+            const famSheetRows = Array.from(byFam.values()).sort((x, y) => y['Importe Derivado ($)'] - x['Importe Derivado ($)']);
             const wb = XLSX.utils.book_new();
-            XLSX.utils.book_append_sheet(wb, ws, 'Derivaciones Sector');
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(famSheetRows), 'Por Familia');
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Detalle Artículos');
             const safeName = (selectedSectorDeriv || 'TODOS').replace(/[^a-zA-Z0-9_-]/g, '_');
             XLSX.writeFile(wb, `Derivaciones_${safeName}_${effectiveDesde}_a_${effectiveHasta}.xlsx`);
-            addToast?.(`Excel exportado (${rows.length} artículos)`, 'success');
+            addToast?.(`Excel exportado por Familia (${famSheetRows.length} familias · ${rows.length} artículos)`, 'success');
         } catch (err) {
             addToast?.('Error al exportar Excel del sector', 'error');
         }
     };
 
-    // ─── FILTRO DE ALCANCE (CLÍNICOS/FARMACIA VS TODOS) ───
+    // ─── CATÁLOGO DINÁMICO DE SECCIONES Y FAMILIAS SALUS ───
+    const seccionesUnicas = useMemo(() => {
+        const set = new Set();
+        familiasComprasRows.forEach(r => { if (r.seccion) set.add(r.seccion); });
+        stockRows.forEach(r => {
+            if (soloClinicos && r.grupo_almacen === 'SOPORTE') return;
+            if (r.seccion) set.add(r.seccion);
+        });
+        return Array.from(set).sort((a, b) => a.localeCompare(b, 'es'));
+    }, [familiasComprasRows, stockRows, soloClinicos]);
+
+    const familiasUnicas = useMemo(() => {
+        const set = new Set();
+        familiasComprasRows.forEach(r => {
+            if (filterSeccion !== 'TODAS' && r.seccion !== filterSeccion) return;
+            if (r.familia) set.add(r.familia);
+        });
+        stockRows.forEach(r => {
+            if (soloClinicos && r.grupo_almacen === 'SOPORTE') return;
+            if (filterSeccion !== 'TODAS' && r.seccion !== filterSeccion) return;
+            if (r.familia) set.add(r.familia);
+        });
+        return Array.from(set).sort((a, b) => a.localeCompare(b, 'es'));
+    }, [familiasComprasRows, stockRows, soloClinicos, filterSeccion]);
+
+    // ─── FILTRO DE ALCANCE (CLÍNICOS/FARMACIA VS TODOS + SECCIÓN / FAMILIA) ───
     const scopedMensual = useMemo(() => {
         return mensualRows.filter(r => {
             if (soloClinicos && r.grupo_almacen === 'SOPORTE') return false;
@@ -320,9 +392,11 @@ export default function ComprasConsumoStockDashboard({
         return stockRows.filter(r => {
             if (soloClinicos && r.grupo_almacen === 'SOPORTE') return false;
             if (filterAlmacen !== 'TODOS' && r.almacen !== filterAlmacen) return false;
+            if (filterSeccion !== 'TODAS' && (r.seccion || 'Sin clasificar') !== filterSeccion) return false;
+            if (filterFamilia !== 'TODAS' && (r.familia || 'Sin clasificar') !== filterFamilia) return false;
             return true;
         });
-    }, [stockRows, soloClinicos, filterAlmacen]);
+    }, [stockRows, soloClinicos, filterAlmacen, filterSeccion, filterFamilia]);
 
     const almacenesUnicos = useMemo(() => {
         const set = new Set();
@@ -475,26 +549,147 @@ export default function ComprasConsumoStockDashboard({
         return Array.from(byAlm.values()).sort((a, b) => b.consumoImp - a.consumoImp);
     }, [scopedMensual, scopedStock, desdeYM, hastaYM]);
 
+    // ─── RANKING EJECUTIVO POR FAMILIA SALUS (COMPRAS + STOCK + ALERTAS) ───
+    const rankingFamilias = useMemo(() => {
+        const byFam = new Map();
+        const ensure = (famName, secName = 'Sin clasificar') => {
+            const key = famName || 'Sin clasificar';
+            let b = byFam.get(key);
+            if (!b) {
+                b = {
+                    familia: key,
+                    seccion: secName || 'Sin clasificar',
+                    subfamiliasSet: new Set(),
+                    skusCompras: 0,
+                    remitos: 0,
+                    unidadesCompradas: 0,
+                    comprasImp: 0,
+                    skusStockSet: new Set(),
+                    valorStock: 0,
+                    consumo30dImp: 0,
+                    quiebres: 0,
+                    reponer: 0,
+                    subfamiliasList: [],
+                };
+                byFam.set(key, b);
+            }
+            return b;
+        };
+
+        for (const f of familiasComprasRows) {
+            if (filterSeccion !== 'TODAS' && f.seccion !== filterSeccion) continue;
+            if (filterFamilia !== 'TODAS' && f.familia !== filterFamilia) continue;
+            const b = ensure(f.familia, f.seccion);
+            if (f.subfamilia) b.subfamiliasSet.add(f.subfamilia);
+            b.skusCompras += Number(f.articulos_unicos || 0);
+            b.remitos += Number(f.remitos || 0);
+            b.unidadesCompradas += Number(f.unidades || 0);
+            b.comprasImp += Number(f.importe_total || 0);
+            b.subfamiliasList.push({
+                subfamilia: f.subfamilia || 'Sin clasificar',
+                articulos: Number(f.articulos_unicos || 0),
+                unidades: Number(f.unidades || 0),
+                importe: Number(f.importe_total || 0),
+            });
+        }
+
+        for (const s of scopedStock) {
+            const b = ensure(s.familia || 'Sin clasificar', s.seccion || 'Sin clasificar');
+            if (s.subfamilia) b.subfamiliasSet.add(s.subfamilia);
+            if (s.stock_actual > 0) b.skusStockSet.add(s.id_articulo);
+            b.valorStock += Number(s.valor_stock || 0);
+            b.consumo30dImp += Number(s.consumo_30d || 0) * Number(s.ultimo_precio_compra || 0);
+            if (s.estado_stock === 'QUIEBRE' || s.estado_stock === 'CRITICO') b.quiebres += 1;
+            else if (s.estado_stock === 'REPONER') b.reponer += 1;
+        }
+
+        return Array.from(byFam.values())
+            .map(b => ({
+                ...b,
+                subfamiliasCount: b.subfamiliasSet.size,
+                skusStock: b.skusStockSet.size,
+                subfamiliasList: b.subfamiliasList.sort((x, y) => y.importe - x.importe),
+            }))
+            .sort((a, b) => (b.comprasImp - a.comprasImp) || (b.valorStock - a.valorStock));
+    }, [familiasComprasRows, scopedStock, filterSeccion, filterFamilia]);
+
+    const sectorPorFamilia = useMemo(() => {
+        const map = new Map();
+        for (const a of sectorArticulos) {
+            const fam = a.familia || 'Sin clasificar';
+            let g = map.get(fam);
+            if (!g) {
+                g = {
+                    familia: fam,
+                    seccion: a.seccion || 'Sin clasificar',
+                    articulosCount: 0,
+                    unidadesPedidas: 0,
+                    unidadesDerivadas: 0,
+                    importeDerivado: 0,
+                    items: [],
+                };
+                map.set(fam, g);
+            }
+            g.articulosCount += 1;
+            g.unidadesPedidas += Number(a.unidades_pedidas || 0);
+            g.unidadesDerivadas += Number(a.unidades_derivadas || 0);
+            g.importeDerivado += Number(a.importe_derivado || 0);
+            g.items.push(a);
+        }
+        return Array.from(map.values()).sort((x, y) => y.importeDerivado - x.importeDerivado || y.unidadesDerivadas - x.unidadesDerivadas);
+    }, [sectorArticulos]);
+
     // ─── TABLA FILTRADA DE STOCK Y REPOSICIÓN ───
     const stockFiltrado = useMemo(() => {
         const q = searchTerm.trim().toLowerCase();
         return scopedStock.filter(s => {
             if (filterEstadoStock !== 'TODOS' && s.estado_stock !== filterEstadoStock) return false;
             if (q) {
-                const hay = `${s.articulo} ${s.codigo || ''} ${s.almacen}`.toLowerCase();
+                const hay = `${s.articulo} ${s.codigo || ''} ${s.almacen} ${s.familia || ''} ${s.subfamilia || ''} ${s.seccion || ''}`.toLowerCase();
                 if (!hay.includes(q)) return false;
             }
             return true;
         });
     }, [scopedStock, filterEstadoStock, searchTerm]);
 
-    // ─── EXPORTAR EXCEL (REPOSICIÓN O INVENTARIO COMPLETO) ───
+    const stockPorFamilia = useMemo(() => {
+        const map = new Map();
+        for (const s of stockFiltrado) {
+            const fam = s.familia || 'Sin clasificar';
+            let g = map.get(fam);
+            if (!g) {
+                g = {
+                    familia: fam,
+                    seccion: s.seccion || 'Sin clasificar',
+                    itemsCount: 0,
+                    quiebres: 0,
+                    reponer: 0,
+                    sugerenciaTotal: 0,
+                    valorStock: 0,
+                    items: [],
+                };
+                map.set(fam, g);
+            }
+            g.itemsCount += 1;
+            if (s.estado_stock === 'QUIEBRE' || s.estado_stock === 'CRITICO') g.quiebres += 1;
+            else if (s.estado_stock === 'REPONER') g.reponer += 1;
+            g.sugerenciaTotal += Number(s.sugerencia_compra || 0);
+            g.valorStock += Number(s.valor_stock || 0);
+            g.items.push(s);
+        }
+        return Array.from(map.values()).sort((a, b) => b.valorStock - a.valorStock || b.quiebres - a.quiebres);
+    }, [stockFiltrado]);
+
+    // ─── EXPORTAR EXCEL (REPOSICIÓN O INVENTARIO COMPLETO AGRUPADO POR FAMILIA) ───
     const handleExportExcel = (onlyReponer = false) => {
         try {
             const source = onlyReponer
                 ? scopedStock.filter(s => s.sugerencia_compra > 0 || s.estado_stock === 'QUIEBRE' || s.estado_stock === 'CRITICO')
                 : stockFiltrado;
             const rows = source.map(s => ({
+                'Sección': s.seccion || 'Sin clasificar',
+                'Familia': s.familia || 'Sin clasificar',
+                'Subfamilia': s.subfamilia || 'Sin clasificar',
                 'Código': s.codigo || '',
                 'Artículo': s.articulo,
                 'Almacén': s.almacen,
@@ -513,13 +708,77 @@ export default function ComprasConsumoStockDashboard({
                 'Valor Stock ($)': s.valor_stock,
                 'Lotes Vencidos': s.lotes_vencidos,
             }));
-            const ws = XLSX.utils.json_to_sheet(rows);
+            const famMap = new Map();
+            for (const s of source) {
+                const fam = s.familia || 'Sin clasificar';
+                let b = famMap.get(fam);
+                if (!b) {
+                    b = { 'Sección': s.seccion || 'Sin clasificar', 'Familia': fam, 'Ítems': 0, 'Críticos / Quiebres': 0, 'Unidades Sugeridas Compra': 0, 'Valor Stock ($)': 0 };
+                    famMap.set(fam, b);
+                }
+                b['Ítems'] += 1;
+                if (s.estado_stock === 'QUIEBRE' || s.estado_stock === 'CRITICO') b['Críticos / Quiebres'] += 1;
+                b['Unidades Sugeridas Compra'] += Number(s.sugerencia_compra || 0);
+                b['Valor Stock ($)'] = Math.round((b['Valor Stock ($)'] + Number(s.valor_stock || 0)) * 100) / 100;
+            }
+            const famRows = Array.from(famMap.values()).sort((x, y) => y['Valor Stock ($)'] - x['Valor Stock ($)']);
             const wb = XLSX.utils.book_new();
-            XLSX.utils.book_append_sheet(wb, ws, onlyReponer ? 'Sugerencia Reposicion' : 'Stock y Cobertura');
-            XLSX.writeFile(wb, `${onlyReponer ? 'Sugerencia_Compras' : 'Stock_Consumo'}_${effectiveDesde}_a_${effectiveHasta}.xlsx`);
-            addToast?.(`Excel exportado (${rows.length} artículos)`, 'success');
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(famRows), 'Resumen por Familia');
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), onlyReponer ? 'Sugerencia Reposicion' : 'Stock y Cobertura');
+            XLSX.writeFile(wb, `${onlyReponer ? 'Sugerencia_Compras' : 'Stock_Consumo'}_PorFamilia_${effectiveDesde}_a_${effectiveHasta}.xlsx`);
+            addToast?.(`Excel exportado por Familia (${famRows.length} familias · ${rows.length} ítems)`, 'success');
         } catch (err) {
             addToast?.('Error exportando Excel', 'error');
+        }
+    };
+
+    const handleExportFamiliasComprasExcel = () => {
+        try {
+            const famSummary = rankingFamilias.filter(f => f.comprasImp > 0 || f.valorStock > 0).map(f => ({
+                'Período': `${effectiveDesde} a ${effectiveHasta}`,
+                'Sección': f.seccion,
+                'Familia SALUS': f.familia,
+                'Subfamilias': f.subfamiliasCount,
+                'Artículos Comprados': f.skusCompras,
+                'Remitos': f.remitos,
+                'Unidades Compradas': Math.round(f.unidadesCompradas * 100) / 100,
+                'Compras Período ($)': Math.round(f.comprasImp * 100) / 100,
+                'Stock Valorizado Actual ($)': Math.round(f.valorStock * 100) / 100,
+                'Alertas Críticas / Quiebre': f.quiebres,
+            }));
+            const subRows = familiasComprasRows
+                .filter(r => (filterSeccion === 'TODAS' || r.seccion === filterSeccion) && (filterFamilia === 'TODAS' || r.familia === filterFamilia))
+                .map(r => ({
+                    'Sección': r.seccion,
+                    'Familia': r.familia,
+                    'Subfamilia': r.subfamilia,
+                    'Artículos Únicos': r.articulos_unicos,
+                    'Proveedores': r.proveedores_unicos,
+                    'Remitos': r.remitos,
+                    'Unidades': r.unidades,
+                    'Importe Comprado ($)': r.importe_total,
+                }));
+            const artRows = articulosComprasRows.map(a => ({
+                'Sección': a.seccion || 'Sin clasificar',
+                'Familia': a.familia || 'Sin clasificar',
+                'Subfamilia': a.subfamilia || 'Sin clasificar',
+                'ID Artículo': a.id_articulo,
+                'Artículo': a.articulo,
+                'Proveedores': a.proveedores_count,
+                'Cantidad Comprada': a.cantidad,
+                'Precio Prom. Período ($)': a.precio_prom_periodo,
+                'Precio Mín. Hist. ($)': a.precio_min_hist,
+                'Variación (%)': a.variacion_pct,
+                'Importe Total ($)': a.importe_total,
+            }));
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(famSummary), '1_Compras_por_Familia');
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(subRows), '2_Familia_y_Subfamilia');
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(artRows), '3_Articulos_Comprados');
+            XLSX.writeFile(wb, `Compras_Agrupadas_Por_Familia_${effectiveDesde}_a_${effectiveHasta}.xlsx`);
+            addToast?.(`Excel de Compras por Familia exportado (${famSummary.length} familias)`, 'success');
+        } catch (err) {
+            addToast?.('Error exportando Excel por Familia', 'error');
         }
     };
 
@@ -687,79 +946,129 @@ export default function ComprasConsumoStockDashboard({
                     })}
                 </div>
 
-                {/* Mostrar el filtro contextual exacto según la pestaña activa (evita filtros desconectados) */}
-                {['resumen', 'consumo', 'stock', 'auditoria', 'explorador'].includes(activeTab) && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <Filter size={13} color={filterAlmacen !== 'TODOS' ? '#0284C7' : '#64748B'} />
-                        <select
-                            value={filterAlmacen}
-                            onChange={e => setFilterAlmacen(e.target.value)}
-                            style={{
-                                padding: '6px 10px',
-                                borderRadius: '7px',
-                                border: filterAlmacen !== 'TODOS' ? '1.5px solid #0284C7' : '1px solid #CBD5E1',
-                                background: filterAlmacen !== 'TODOS' ? '#F0F9FF' : '#FFFFFF',
-                                color: filterAlmacen !== 'TODOS' ? '#003B73' : '#334155',
-                                fontWeight: filterAlmacen !== 'TODOS' ? 700 : 500,
-                                fontSize: '0.76rem',
-                                maxWidth: '260px',
-                            }}
-                        >
-                            <option value="TODOS">Almacén: Todos ({almacenesUnicos.length})</option>
-                            {almacenesUnicos.map(a => <option key={a} value={a}>{a}</option>)}
-                        </select>
-                        {filterAlmacen !== 'TODOS' && (
-                            <button
-                                type="button"
-                                onClick={() => setFilterAlmacen('TODOS')}
-                                title="Quitar filtro de almacén"
+                {/* Filtros Globales: Sección + Familia SALUS + Almacén / Buscador contextual */}
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
+                    {activeTab !== 'consumo_upc' && (
+                        <>
+                            <FolderTree size={14} color={filterFamilia !== 'TODAS' || filterSeccion !== 'TODAS' ? '#0284C7' : '#64748B'} />
+                            <select
+                                value={filterSeccion}
+                                onChange={e => { setFilterSeccion(e.target.value); setFilterFamilia('TODAS'); }}
                                 style={{
-                                    padding: '5px 8px',
+                                    padding: '6px 10px',
                                     borderRadius: '7px',
-                                    border: '1px solid #CBD5E1',
-                                    background: '#F8FAFC',
-                                    color: '#475569',
-                                    fontSize: '0.72rem',
-                                    fontWeight: 700,
-                                    cursor: 'pointer',
+                                    border: filterSeccion !== 'TODAS' ? '1.5px solid #0284C7' : '1px solid #CBD5E1',
+                                    background: filterSeccion !== 'TODAS' ? '#F0F9FF' : '#FFFFFF',
+                                    color: filterSeccion !== 'TODAS' ? '#003B73' : '#334155',
+                                    fontWeight: filterSeccion !== 'TODAS' ? 700 : 500,
+                                    fontSize: '0.75rem',
+                                    maxWidth: '185px',
                                 }}
                             >
-                                × Todos
-                            </button>
-                        )}
-                    </div>
-                )}
+                                <option value="TODAS">Sección: Todas ({seccionesUnicas.length})</option>
+                                {seccionesUnicas.map(s => <option key={s} value={s}>{s}</option>)}
+                            </select>
 
-                {activeTab === 'compras' && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <div style={{ position: 'relative' }}>
-                            <Search size={13} style={{ position: 'absolute', left: '9px', top: '8px', color: '#64748B' }} />
-                            <input
-                                type="text"
-                                value={comprasSearch}
-                                onChange={e => setComprasSearch(e.target.value)}
-                                placeholder="Filtrar proveedor o artículo..."
+                            <select
+                                value={filterFamilia}
+                                onChange={e => setFilterFamilia(e.target.value)}
                                 style={{
-                                    padding: '6px 10px 6px 28px',
+                                    padding: '6px 10px',
                                     borderRadius: '7px',
-                                    border: comprasSearch ? '1.5px solid #0284C7' : '1px solid #CBD5E1',
-                                    background: comprasSearch ? '#F0F9FF' : '#FFFFFF',
-                                    fontSize: '0.76rem',
-                                    width: '240px',
+                                    border: filterFamilia !== 'TODAS' ? '1.5px solid #0284C7' : '1px solid #CBD5E1',
+                                    background: filterFamilia !== 'TODAS' ? '#F0F9FF' : '#FFFFFF',
+                                    color: filterFamilia !== 'TODAS' ? '#003B73' : '#334155',
+                                    fontWeight: filterFamilia !== 'TODAS' ? 700 : 500,
+                                    fontSize: '0.75rem',
+                                    maxWidth: '250px',
                                 }}
-                            />
-                        </div>
-                        {comprasSearch && (
-                            <button
-                                type="button"
-                                onClick={() => setComprasSearch('')}
-                                style={{ padding: '5px 8px', borderRadius: '7px', border: '1px solid #CBD5E1', background: '#F8FAFC', color: '#475569', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}
                             >
-                                ×
-                            </button>
-                        )}
-                    </div>
-                )}
+                                <option value="TODAS">Familia SALUS: Todas ({familiasUnicas.length})</option>
+                                {familiasUnicas.map(f => <option key={f} value={f}>{f}</option>)}
+                            </select>
+
+                            {(filterFamilia !== 'TODAS' || filterSeccion !== 'TODAS') && (
+                                <button
+                                    type="button"
+                                    onClick={() => { setFilterSeccion('TODAS'); setFilterFamilia('TODAS'); }}
+                                    title="Quitar filtro de Sección / Familia"
+                                    style={{
+                                        padding: '5px 8px', borderRadius: '7px', border: '1px solid #0284C7',
+                                        background: '#EFF6FF', color: '#003B73', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer',
+                                    }}
+                                >
+                                    × Todas las Familias
+                                </button>
+                            )}
+                        </>
+                    )}
+
+                    {['resumen', 'consumo', 'stock', 'auditoria', 'explorador'].includes(activeTab) && (
+                        <>
+                            <select
+                                value={filterAlmacen}
+                                onChange={e => setFilterAlmacen(e.target.value)}
+                                style={{
+                                    padding: '6px 10px',
+                                    borderRadius: '7px',
+                                    border: filterAlmacen !== 'TODOS' ? '1.5px solid #0284C7' : '1px solid #CBD5E1',
+                                    background: filterAlmacen !== 'TODOS' ? '#F0F9FF' : '#FFFFFF',
+                                    color: filterAlmacen !== 'TODOS' ? '#003B73' : '#334155',
+                                    fontWeight: filterAlmacen !== 'TODOS' ? 700 : 500,
+                                    fontSize: '0.75rem',
+                                    maxWidth: '230px',
+                                }}
+                            >
+                                <option value="TODOS">Almacén: Todos ({almacenesUnicos.length})</option>
+                                {almacenesUnicos.map(a => <option key={a} value={a}>{a}</option>)}
+                            </select>
+                            {filterAlmacen !== 'TODOS' && (
+                                <button
+                                    type="button"
+                                    onClick={() => setFilterAlmacen('TODOS')}
+                                    title="Quitar filtro de almacén"
+                                    style={{
+                                        padding: '5px 8px', borderRadius: '7px', border: '1px solid #CBD5E1',
+                                        background: '#F8FAFC', color: '#475569', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer',
+                                    }}
+                                >
+                                    × Almacén
+                                </button>
+                            )}
+                        </>
+                    )}
+
+                    {activeTab === 'compras' && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                            <div style={{ position: 'relative' }}>
+                                <Search size={13} style={{ position: 'absolute', left: '9px', top: '8px', color: '#64748B' }} />
+                                <input
+                                    type="text"
+                                    value={comprasSearch}
+                                    onChange={e => setComprasSearch(e.target.value)}
+                                    placeholder="Filtrar familia, prov. o art..."
+                                    style={{
+                                        padding: '6px 10px 6px 28px',
+                                        borderRadius: '7px',
+                                        border: comprasSearch ? '1.5px solid #0284C7' : '1px solid #CBD5E1',
+                                        background: comprasSearch ? '#F0F9FF' : '#FFFFFF',
+                                        fontSize: '0.75rem',
+                                        width: '215px',
+                                    }}
+                                />
+                            </div>
+                            {comprasSearch && (
+                                <button
+                                    type="button"
+                                    onClick={() => setComprasSearch('')}
+                                    style={{ padding: '5px 8px', borderRadius: '7px', border: '1px solid #CBD5E1', background: '#F8FAFC', color: '#475569', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}
+                                >
+                                    ×
+                                </button>
+                            )}
+                        </div>
+                    )}
+                </div>
             </div>
 
             {/* ═══ 1. RESUMEN INTEGRADO ═══ */}
@@ -870,6 +1179,74 @@ export default function ComprasConsumoStockDashboard({
                             />
                         );
                     })()}
+
+                    {/* Matriz Ejecutiva por Familia SALUS (FM_Familias) */}
+                    <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '12px', overflow: 'hidden' }}>
+                        <div style={{ padding: '12px 16px', background: '#EFF6FF', borderBottom: '1px solid #BFDBFE', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                            <div>
+                                <div style={{ fontSize: '0.88rem', fontWeight: 800, color: '#003B73', display: 'flex', alignItems: 'center', gap: '7px' }}>
+                                    <FolderTree size={16} /> Balance Integrado por Familia SALUS ({effectiveDesde} al {effectiveHasta})
+                                </div>
+                                <div style={{ fontSize: '0.71rem', color: '#475569' }}>
+                                    Hacé clic en cualquier Familia para filtrar Compras, Proveedores, Derivaciones y Stock en todo el módulo
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={handleExportFamiliasComprasExcel}
+                                style={{ padding: '6px 12px', borderRadius: '8px', border: 'none', background: '#003B73', color: '#FFFFFF', fontSize: '0.73rem', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+                            >
+                                <Download size={13} /> Excel por Familia
+                            </button>
+                        </div>
+                        <div style={{ overflowX: 'auto', maxHeight: '420px', overflowY: 'auto' }}>
+                            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.76rem', fontVariantNumeric: 'tabular-nums' }}>
+                                <thead style={{ position: 'sticky', top: 0, background: '#F8FAFC', zIndex: 2 }}>
+                                    <tr style={{ borderBottom: '1px solid #E2E8F0', color: '#475569' }}>
+                                        <th style={{ padding: '8px 12px', textAlign: 'left' }}>Familia SALUS</th>
+                                        <th style={{ padding: '8px 8px', textAlign: 'left' }}>Sección</th>
+                                        <th style={{ padding: '8px 8px', textAlign: 'right' }}>Subfam.</th>
+                                        <th style={{ padding: '8px 8px', textAlign: 'right' }}>SKUs Comprados</th>
+                                        <th style={{ padding: '8px 10px', textAlign: 'right' }}>Compras Período ($)</th>
+                                        <th style={{ padding: '8px 10px', textAlign: 'right' }}>Consumo 30d ($)</th>
+                                        <th style={{ padding: '8px 10px', textAlign: 'right' }}>Stock Actual ($)</th>
+                                        <th style={{ padding: '8px 12px', textAlign: 'right' }}>Alertas Críticas</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {rankingFamilias.filter(f => f.comprasImp > 0 || f.valorStock > 0).slice(0, 30).map((f, idx) => {
+                                        const isSelected = filterFamilia === f.familia;
+                                        return (
+                                            <tr
+                                                key={f.familia}
+                                                onClick={() => setFilterFamilia(isSelected ? 'TODAS' : f.familia)}
+                                                style={{
+                                                    borderBottom: '1px solid #F1F5F9',
+                                                    background: isSelected ? '#DBEAFE' : (idx % 2 ? '#F8FAFC' : '#FFFFFF'),
+                                                    cursor: 'pointer',
+                                                }}
+                                            >
+                                                <td style={{ padding: '8px 12px', fontWeight: 800, color: '#003B73' }}>{f.familia}</td>
+                                                <td style={{ padding: '8px 8px', color: '#475569', fontSize: '0.71rem', fontWeight: 600 }}>{f.seccion}</td>
+                                                <td style={{ padding: '8px 8px', textAlign: 'right', color: '#64748B' }}>{fmtNum(f.subfamiliasCount)}</td>
+                                                <td style={{ padding: '8px 8px', textAlign: 'right', fontWeight: 700, color: '#334155' }}>{fmtNum(f.skusCompras)}</td>
+                                                <td style={{ padding: '8px 10px', textAlign: 'right', color: '#003B73', fontWeight: 800 }}>{fmtARS(f.comprasImp)}</td>
+                                                <td style={{ padding: '8px 10px', textAlign: 'right', color: '#059669', fontWeight: 700 }}>{fmtARS(f.consumo30dImp)}</td>
+                                                <td style={{ padding: '8px 10px', textAlign: 'right', color: '#0F172A', fontWeight: 700 }}>{fmtARS(f.valorStock)}</td>
+                                                <td style={{ padding: '8px 12px', textAlign: 'right' }}>
+                                                    {f.quiebres > 0 ? (
+                                                        <span style={{ background: '#FEE2E2', color: '#B91C1C', padding: '2px 8px', borderRadius: '999px', fontWeight: 800, fontSize: '0.7rem' }}>
+                                                            {f.quiebres} críticos
+                                                        </span>
+                                                    ) : <span style={{ color: '#94A3B8' }}>0</span>}
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
 
                     {/* Matriz Rápida por Almacén */}
                     <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '12px', overflow: 'hidden' }}>
@@ -1048,51 +1425,136 @@ export default function ComprasConsumoStockDashboard({
                             </div>
                         </div>
 
-                        {/* Detalle de artículos derivados al sector seleccionado */}
+                        {/* Detalle de artículos derivados al sector seleccionado (Agrupado por Familia o por Artículo) */}
                         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '12px', overflow: 'hidden' }}>
-                            <div style={{ padding: '11px 14px', background: '#EFF6FF', borderBottom: '1px solid #BFDBFE', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <div style={{ padding: '11px 14px', background: '#EFF6FF', borderBottom: '1px solid #BFDBFE', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
                                 <span style={{ fontSize: '0.84rem', fontWeight: 800, color: '#003B73' }}>
-                                    Artículos Derivados → {selectedSectorDeriv === 'TODOS' ? 'Todos los Sectores (Top 200)' : selectedSectorDeriv}
+                                    Derivados → {selectedSectorDeriv === 'TODOS' ? 'Todos los Sectores' : selectedSectorDeriv}
                                 </span>
-                                <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#0284C7' }}>
-                                    {loadingSectorArt ? 'Cargando...' : `${fmtNum(sectorArticulos.length)} artículos`}
-                                </span>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                    <div style={{ display: 'inline-flex', background: '#DBEAFE', padding: '2px', borderRadius: '6px', gap: '2px' }}>
+                                        <button
+                                            type="button"
+                                            onClick={() => setSectorViewMode('familias')}
+                                            style={{
+                                                padding: '3px 8px', borderRadius: '5px', border: 'none', cursor: 'pointer', fontSize: '0.69rem', fontWeight: 800,
+                                                background: sectorViewMode === 'familias' ? '#003B73' : 'transparent',
+                                                color: sectorViewMode === 'familias' ? '#FFFFFF' : '#003B73',
+                                            }}
+                                        >
+                                            Por Familia ({sectorPorFamilia.length})
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setSectorViewMode('articulos')}
+                                            style={{
+                                                padding: '3px 8px', borderRadius: '5px', border: 'none', cursor: 'pointer', fontSize: '0.69rem', fontWeight: 800,
+                                                background: sectorViewMode === 'articulos' ? '#003B73' : 'transparent',
+                                                color: sectorViewMode === 'articulos' ? '#FFFFFF' : '#003B73',
+                                            }}
+                                        >
+                                            Artículos ({sectorArticulos.length})
+                                        </button>
+                                    </div>
+                                </div>
                             </div>
                             <div style={{ maxHeight: '520px', overflowY: 'auto' }}>
-                                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.73rem', fontVariantNumeric: 'tabular-nums' }}>
-                                    <thead style={{ position: 'sticky', top: 0, background: '#F1F5F9', zIndex: 2 }}>
-                                        <tr style={{ borderBottom: '1px solid #CBD5E1', color: '#475569' }}>
-                                            <th style={{ padding: '7px 10px', textAlign: 'left' }}>Artículo</th>
-                                            <th style={{ padding: '7px 6px', textAlign: 'right' }}>Pedida</th>
-                                            <th style={{ padding: '7px 6px', textAlign: 'right' }}>Derivada</th>
-                                            <th style={{ padding: '7px 10px', textAlign: 'right' }}>Importe ($)</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {sectorArticulos.map((a, idx) => (
-                                            <tr key={a.id_articulo} style={{ borderBottom: '1px solid #F1F5F9', background: idx % 2 ? '#F8FAFC' : '#FFFFFF' }}>
-                                                <td style={{ padding: '7px 10px', fontWeight: 600, color: '#0F172A' }}>{a.articulo}</td>
-                                                <td style={{ padding: '7px 6px', textAlign: 'right', color: '#64748B' }}>
-                                                    {fmtNum(a.unidades_pedidas)}
-                                                    {Number(a.unidades_pedidas) > 0 && Number(a.unidades_derivadas) >= Number(a.unidades_pedidas) * 5 && (
-                                                        <span title="El sector solicita en bultos/cajas y Depósito entrega en unidades sueltas" style={{ display: 'block', fontSize: '0.6rem', color: '#B45309', fontWeight: 700 }}>
-                                                            (bulto→unid)
-                                                        </span>
-                                                    )}
-                                                </td>
-                                                <td style={{ padding: '7px 6px', textAlign: 'right', fontWeight: 800, color: '#0284C7' }}>{fmtNum(a.unidades_derivadas)}</td>
-                                                <td style={{ padding: '7px 10px', textAlign: 'right', fontWeight: 700, color: '#003B73' }}>{fmtARS(a.importe_derivado)}</td>
+                                {sectorViewMode === 'familias' ? (
+                                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.73rem', fontVariantNumeric: 'tabular-nums' }}>
+                                        <thead style={{ position: 'sticky', top: 0, background: '#F1F5F9', zIndex: 2 }}>
+                                            <tr style={{ borderBottom: '1px solid #CBD5E1', color: '#475569' }}>
+                                                <th style={{ padding: '7px 10px', textAlign: 'left' }}>Familia SALUS</th>
+                                                <th style={{ padding: '7px 6px', textAlign: 'right' }}>Art.</th>
+                                                <th style={{ padding: '7px 6px', textAlign: 'right' }}>Derivada</th>
+                                                <th style={{ padding: '7px 10px', textAlign: 'right' }}>Importe ($)</th>
                                             </tr>
-                                        ))}
-                                        {!loadingSectorArt && sectorArticulos.length === 0 && (
-                                            <tr>
-                                                <td colSpan={4} style={{ padding: '20px', textAlign: 'center', color: '#94A3B8' }}>
-                                                    No hay artículos derivados en el período seleccionado.
-                                                </td>
+                                        </thead>
+                                        <tbody>
+                                            {sectorPorFamilia.map((g, idx) => {
+                                                const isExp = expandedSectorFamilias.has(g.familia);
+                                                return (
+                                                    <React.Fragment key={g.familia}>
+                                                        <tr
+                                                            onClick={() => toggleSetItem(setExpandedSectorFamilias, g.familia)}
+                                                            style={{
+                                                                borderBottom: '1px solid #E2E8F0',
+                                                                background: isExp ? '#EFF6FF' : (idx % 2 ? '#F8FAFC' : '#FFFFFF'),
+                                                                cursor: 'pointer',
+                                                            }}
+                                                        >
+                                                            <td style={{ padding: '8px 10px', fontWeight: 800, color: '#003B73', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                                                                {isExp ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                                                                <div>
+                                                                    <div>{g.familia}</div>
+                                                                    <div style={{ fontSize: '0.63rem', color: '#64748B', fontWeight: 600 }}>{g.seccion}</div>
+                                                                </div>
+                                                            </td>
+                                                            <td style={{ padding: '8px 6px', textAlign: 'right', fontWeight: 700, color: '#334155' }}>{fmtNum(g.articulosCount)}</td>
+                                                            <td style={{ padding: '8px 6px', textAlign: 'right', fontWeight: 800, color: '#0284C7' }}>{fmtNum(g.unidadesDerivadas)}</td>
+                                                            <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 800, color: '#003B73' }}>{fmtARS(g.importeDerivado)}</td>
+                                                        </tr>
+                                                        {isExp && g.items.map(a => (
+                                                            <tr key={a.id_articulo} style={{ background: '#F8FAFC', borderBottom: '1px solid #F1F5F9' }}>
+                                                                <td style={{ padding: '6px 10px 6px 28px', fontWeight: 600, color: '#0F172A' }}>
+                                                                    <div>{a.articulo}</div>
+                                                                    <div style={{ fontSize: '0.62rem', color: '#64748B' }}>{a.subfamilia}</div>
+                                                                </td>
+                                                                <td style={{ padding: '6px 6px', textAlign: 'right', color: '#64748B' }}>Ped: {fmtNum(a.unidades_pedidas)}</td>
+                                                                <td style={{ padding: '6px 6px', textAlign: 'right', fontWeight: 700, color: '#0284C7' }}>{fmtNum(a.unidades_derivadas)}</td>
+                                                                <td style={{ padding: '6px 10px', textAlign: 'right', fontWeight: 700, color: '#0F172A' }}>{fmtARS(a.importe_derivado)}</td>
+                                                            </tr>
+                                                        ))}
+                                                    </React.Fragment>
+                                                );
+                                            })}
+                                            {!loadingSectorArt && sectorPorFamilia.length === 0 && (
+                                                <tr>
+                                                    <td colSpan={4} style={{ padding: '20px', textAlign: 'center', color: '#94A3B8' }}>
+                                                        No hay artículos derivados en el período seleccionado.
+                                                    </td>
+                                                </tr>
+                                            )}
+                                        </tbody>
+                                    </table>
+                                ) : (
+                                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.73rem', fontVariantNumeric: 'tabular-nums' }}>
+                                        <thead style={{ position: 'sticky', top: 0, background: '#F1F5F9', zIndex: 2 }}>
+                                            <tr style={{ borderBottom: '1px solid #CBD5E1', color: '#475569' }}>
+                                                <th style={{ padding: '7px 10px', textAlign: 'left' }}>Artículo · Familia</th>
+                                                <th style={{ padding: '7px 6px', textAlign: 'right' }}>Pedida</th>
+                                                <th style={{ padding: '7px 6px', textAlign: 'right' }}>Derivada</th>
+                                                <th style={{ padding: '7px 10px', textAlign: 'right' }}>Importe ($)</th>
                                             </tr>
-                                        )}
-                                    </tbody>
-                                </table>
+                                        </thead>
+                                        <tbody>
+                                            {sectorArticulos.map((a, idx) => (
+                                                <tr key={a.id_articulo} style={{ borderBottom: '1px solid #F1F5F9', background: idx % 2 ? '#F8FAFC' : '#FFFFFF' }}>
+                                                    <td style={{ padding: '7px 10px', fontWeight: 600, color: '#0F172A' }}>
+                                                        <div>{a.articulo}</div>
+                                                        <div style={{ fontSize: '0.63rem', color: '#003B73', fontWeight: 700 }}>{a.familia} · {a.subfamilia}</div>
+                                                    </td>
+                                                    <td style={{ padding: '7px 6px', textAlign: 'right', color: '#64748B' }}>
+                                                        {fmtNum(a.unidades_pedidas)}
+                                                        {Number(a.unidades_pedidas) > 0 && Number(a.unidades_derivadas) >= Number(a.unidades_pedidas) * 5 && (
+                                                            <span title="El sector solicita en bultos/cajas y Depósito entrega en unidades sueltas" style={{ display: 'block', fontSize: '0.6rem', color: '#B45309', fontWeight: 700 }}>
+                                                                (bulto→unid)
+                                                            </span>
+                                                        )}
+                                                    </td>
+                                                    <td style={{ padding: '7px 6px', textAlign: 'right', fontWeight: 800, color: '#0284C7' }}>{fmtNum(a.unidades_derivadas)}</td>
+                                                    <td style={{ padding: '7px 10px', textAlign: 'right', fontWeight: 700, color: '#003B73' }}>{fmtARS(a.importe_derivado)}</td>
+                                                </tr>
+                                            ))}
+                                            {!loadingSectorArt && sectorArticulos.length === 0 && (
+                                                <tr>
+                                                    <td colSpan={4} style={{ padding: '20px', textAlign: 'center', color: '#94A3B8' }}>
+                                                        No hay artículos derivados en el período seleccionado.
+                                                    </td>
+                                                </tr>
+                                            )}
+                                        </tbody>
+                                    </table>
+                                )}
                             </div>
                         </div>
                     </div>
@@ -1225,27 +1687,61 @@ export default function ComprasConsumoStockDashboard({
                 </div>
             )}
 
-            {/* ═══ 2. COMPRAS Y PROVEEDORES (RANKING + CURVA ABC + INFLACIÓN) ═══ */}
+            {/* ═══ 2. COMPRAS Y PROVEEDORES (AGRUPADO POR FAMILIA + CURVA ABC + INFLACIÓN) ═══ */}
             {activeTab === 'compras' && (() => {
                 const q = comprasSearch.trim().toLowerCase();
                 const filteredProv = q
                     ? proveedoresRows.filter(p => String(p.proveedor || '').toLowerCase().includes(q))
                     : proveedoresRows;
                 const filteredArt = q
-                    ? articulosComprasRows.filter(a => String(a.articulo || '').toLowerCase().includes(q) || String(a.id_articulo || '').includes(q))
+                    ? articulosComprasRows.filter(a =>
+                        String(a.articulo || '').toLowerCase().includes(q) ||
+                        String(a.familia || '').toLowerCase().includes(q) ||
+                        String(a.subfamilia || '').toLowerCase().includes(q) ||
+                        String(a.id_articulo || '').includes(q)
+                    )
                     : articulosComprasRows;
                 const filteredProvTotal = filteredProv.reduce((s, p) => s + Number(p.importe_total || 0), 0);
+
+                // Agrupar artículos comprados por Familia SALUS -> Subfamilias y Artículos
+                const famMap = new Map();
+                for (const a of filteredArt) {
+                    const fam = a.familia || 'Sin clasificar';
+                    let g = famMap.get(fam);
+                    if (!g) {
+                        g = {
+                            familia: fam,
+                            seccion: a.seccion || 'Sin clasificar',
+                            subfamiliasSet: new Set(),
+                            articulosCount: 0,
+                            cantidad: 0,
+                            importeTotal: 0,
+                            items: [],
+                        };
+                        famMap.set(fam, g);
+                    }
+                    if (a.subfamilia) g.subfamiliasSet.add(a.subfamilia);
+                    g.articulosCount += 1;
+                    g.cantidad += Number(a.cantidad || 0);
+                    g.importeTotal += Number(a.importe_total || 0);
+                    g.items.push(a);
+                }
+                const comprasFamiliasList = Array.from(famMap.values()).sort((x, y) => y.importeTotal - x.importeTotal);
+                const totalComprasFam = comprasFamiliasList.reduce((s, g) => s + g.importeTotal, 0);
+
                 return (
-                <div style={{ display: 'grid', gridTemplateColumns: 'minmax(320px, 1fr) minmax(420px, 1.4fr)', gap: '16px', alignItems: 'start' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'minmax(310px, 0.95fr) minmax(440px, 1.45fr)', gap: '16px', alignItems: 'start' }}>
                     {/* Ranking Proveedores */}
                     <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '12px', overflow: 'hidden' }}>
-                        <div style={{ padding: '12px 14px', background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between' }}>
-                            <span style={{ fontSize: '0.84rem', fontWeight: 800, color: '#003B73' }}>Ranking de Proveedores (Compras Central · Período Telar)</span>
+                        <div style={{ padding: '12px 14px', background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <span style={{ fontSize: '0.84rem', fontWeight: 800, color: '#003B73' }}>
+                                Proveedores {filterFamilia !== 'TODAS' ? `· ${filterFamilia}` : '(Período Telar)'}
+                            </span>
                             <span style={{ fontSize: '0.75rem', fontWeight: 800, color: '#0284C7' }}>{fmtARS(filteredProvTotal, true)}</span>
                         </div>
-                        <div style={{ maxHeight: '580px', overflowY: 'auto' }}>
+                        <div style={{ maxHeight: '600px', overflowY: 'auto' }}>
                             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.74rem', fontVariantNumeric: 'tabular-nums' }}>
-                                <thead style={{ position: 'sticky', top: 0, background: '#F1F5F9' }}>
+                                <thead style={{ position: 'sticky', top: 0, background: '#F1F5F9', zIndex: 2 }}>
                                     <tr style={{ borderBottom: '1px solid #CBD5E1', color: '#475569' }}>
                                         <th style={{ padding: '7px 10px', textAlign: 'left' }}>Proveedor</th>
                                         <th style={{ padding: '7px 6px', textAlign: 'right' }}>Rem.</th>
@@ -1270,46 +1766,161 @@ export default function ComprasConsumoStockDashboard({
                         </div>
                     </div>
 
-                    {/* Curva ABC + Monitor de Inflación / Variación de Precios */}
+                    {/* Compras Agrupadas por Familia SALUS + Curva ABC & Monitor de Precios */}
                     <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '12px', overflow: 'hidden' }}>
-                        <div style={{ padding: '12px 14px', background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between' }}>
-                            <span style={{ fontSize: '0.84rem', fontWeight: 800, color: '#003B73' }}>Curva ABC de Compras & Monitor de Precios</span>
-                            <span style={{ fontSize: '0.72rem', color: '#64748B' }}>{filteredArt.length} artículos</span>
+                        <div style={{ padding: '11px 14px', background: '#EFF6FF', borderBottom: '1px solid #BFDBFE', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                            <div>
+                                <div style={{ fontSize: '0.84rem', fontWeight: 800, color: '#003B73' }}>
+                                    Compras Agrupadas por Familia SALUS ({comprasFamiliasList.length} familias · {filteredArt.length} art.)
+                                </div>
+                                <div style={{ fontSize: '0.68rem', color: '#475569' }}>
+                                    Tocá una Familia para desplegar sus subfamilias y artículos con variación de precio
+                                </div>
+                            </div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                <div style={{ display: 'inline-flex', background: '#DBEAFE', padding: '2px', borderRadius: '6px', gap: '2px' }}>
+                                    <button
+                                        type="button"
+                                        onClick={() => setComprasViewMode('familias')}
+                                        style={{
+                                            padding: '4px 9px', borderRadius: '5px', border: 'none', cursor: 'pointer', fontSize: '0.7rem', fontWeight: 800,
+                                            background: comprasViewMode === 'familias' ? '#003B73' : 'transparent',
+                                            color: comprasViewMode === 'familias' ? '#FFFFFF' : '#003B73',
+                                        }}
+                                    >
+                                        Por Familia
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setComprasViewMode('articulos')}
+                                        style={{
+                                            padding: '4px 9px', borderRadius: '5px', border: 'none', cursor: 'pointer', fontSize: '0.7rem', fontWeight: 800,
+                                            background: comprasViewMode === 'articulos' ? '#003B73' : 'transparent',
+                                            color: comprasViewMode === 'articulos' ? '#FFFFFF' : '#003B73',
+                                        }}
+                                    >
+                                        Lista Artículos
+                                    </button>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={handleExportFamiliasComprasExcel}
+                                    style={{ padding: '5px 10px', borderRadius: '6px', border: 'none', background: '#059669', color: '#FFFFFF', fontSize: '0.71rem', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                                >
+                                    <Download size={12} /> Excel
+                                </button>
+                            </div>
                         </div>
-                        <div style={{ maxHeight: '580px', overflowY: 'auto' }}>
-                            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.73rem', fontVariantNumeric: 'tabular-nums' }}>
-                                <thead style={{ position: 'sticky', top: 0, background: '#F1F5F9' }}>
-                                    <tr style={{ borderBottom: '1px solid #CBD5E1', color: '#475569' }}>
-                                        <th style={{ padding: '7px 10px', textAlign: 'left' }}>Artículo</th>
-                                        <th style={{ padding: '7px 6px', textAlign: 'right' }}>Cant.</th>
-                                        <th style={{ padding: '7px 6px', textAlign: 'right' }}>Precio Prom.</th>
-                                        <th style={{ padding: '7px 6px', textAlign: 'right' }}>Var. vs Mín Hist.</th>
-                                        <th style={{ padding: '7px 10px', textAlign: 'right' }}>Gasto Total ($)</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {filteredArt.map((a, idx) => {
-                                        const varPct = Number(a.variacion_pct || 0);
-                                        return (
-                                            <tr key={a.id_articulo} style={{ borderBottom: '1px solid #F1F5F9', background: idx % 2 ? '#F8FAFC' : '#FFFFFF' }}>
-                                                <td style={{ padding: '7px 10px', fontWeight: 600, color: '#0F172A' }}>{a.articulo}</td>
-                                                <td style={{ padding: '7px 6px', textAlign: 'right', color: '#475569' }}>{fmtNum(a.cantidad)}</td>
-                                                <td style={{ padding: '7px 6px', textAlign: 'right', color: '#334155', fontWeight: 600 }}>{fmtARS(a.precio_prom_periodo)}</td>
-                                                <td style={{ padding: '7px 6px', textAlign: 'right' }}>
-                                                    <span style={{
-                                                        padding: '2px 6px', borderRadius: '5px', fontWeight: 700, fontSize: '0.68rem',
-                                                        background: varPct >= 50 ? '#FEE2E2' : varPct >= 20 ? '#FEF3C7' : '#ECFDF5',
-                                                        color: varPct >= 50 ? '#B91C1C' : varPct >= 20 ? '#B45309' : '#047857',
-                                                    }}>
-                                                        +{fmtNum(varPct, 1)}%
-                                                    </span>
-                                                </td>
-                                                <td style={{ padding: '7px 10px', textAlign: 'right', fontWeight: 800, color: '#003B73' }}>{fmtARS(a.importe_total)}</td>
-                                            </tr>
-                                        );
-                                    })}
-                                </tbody>
-                            </table>
+                        <div style={{ maxHeight: '600px', overflowY: 'auto' }}>
+                            {comprasViewMode === 'familias' ? (
+                                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.73rem', fontVariantNumeric: 'tabular-nums' }}>
+                                    <thead style={{ position: 'sticky', top: 0, background: '#F1F5F9', zIndex: 2 }}>
+                                        <tr style={{ borderBottom: '1px solid #CBD5E1', color: '#475569' }}>
+                                            <th style={{ padding: '7px 10px', textAlign: 'left' }}>Familia · Subfamilias</th>
+                                            <th style={{ padding: '7px 6px', textAlign: 'right' }}>Art.</th>
+                                            <th style={{ padding: '7px 6px', textAlign: 'right' }}>Unid.</th>
+                                            <th style={{ padding: '7px 6px', textAlign: 'right' }}>%</th>
+                                            <th style={{ padding: '7px 10px', textAlign: 'right' }}>Gasto Total ($)</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {comprasFamiliasList.map((g, idx) => {
+                                            const isExp = expandedComprasFamilias.has(g.familia);
+                                            const pct = totalComprasFam > 0 ? (g.importeTotal / totalComprasFam) * 100 : 0;
+                                            return (
+                                                <React.Fragment key={g.familia}>
+                                                    <tr
+                                                        onClick={() => toggleSetItem(setExpandedComprasFamilias, g.familia)}
+                                                        style={{
+                                                            borderBottom: '1px solid #E2E8F0',
+                                                            background: isExp ? '#EFF6FF' : (idx % 2 ? '#F8FAFC' : '#FFFFFF'),
+                                                            cursor: 'pointer',
+                                                        }}
+                                                    >
+                                                        <td style={{ padding: '8px 10px', fontWeight: 800, color: '#003B73' }}>
+                                                            <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                                                                {isExp ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                                                                <span>{g.familia}</span>
+                                                            </div>
+                                                            <div style={{ fontSize: '0.64rem', color: '#64748B', fontWeight: 600, paddingLeft: '19px' }}>
+                                                                {g.seccion} · {g.subfamiliasSet.size} subfam.
+                                                            </div>
+                                                        </td>
+                                                        <td style={{ padding: '8px 6px', textAlign: 'right', fontWeight: 700, color: '#334155' }}>{fmtNum(g.articulosCount)}</td>
+                                                        <td style={{ padding: '8px 6px', textAlign: 'right', color: '#475569' }}>{fmtNum(g.cantidad)}</td>
+                                                        <td style={{ padding: '8px 6px', textAlign: 'right', color: '#0284C7', fontWeight: 700 }}>{fmtNum(pct, 1)}%</td>
+                                                        <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 800, color: '#003B73' }}>{fmtARS(g.importeTotal)}</td>
+                                                    </tr>
+                                                    {isExp && g.items.map(a => {
+                                                        const varPct = Number(a.variacion_pct || 0);
+                                                        return (
+                                                            <tr key={a.id_articulo} style={{ background: '#F8FAFC', borderBottom: '1px solid #F1F5F9' }}>
+                                                                <td style={{ padding: '6px 10px 6px 28px', fontWeight: 600, color: '#0F172A' }}>
+                                                                    <div>{a.articulo}</div>
+                                                                    <div style={{ fontSize: '0.63rem', color: '#64748B' }}>
+                                                                        Subfam: <strong>{a.subfamilia}</strong> · P. Prom: {fmtARS(a.precio_prom_periodo)}
+                                                                    </div>
+                                                                </td>
+                                                                <td style={{ padding: '6px 6px', textAlign: 'right', color: '#64748B', fontSize: '0.68rem' }}>
+                                                                    {a.proveedores_count} prov.
+                                                                </td>
+                                                                <td style={{ padding: '6px 6px', textAlign: 'right', color: '#334155', fontWeight: 600 }}>{fmtNum(a.cantidad)}</td>
+                                                                <td style={{ padding: '6px 6px', textAlign: 'right' }}>
+                                                                    <span style={{
+                                                                        padding: '1px 5px', borderRadius: '5px', fontWeight: 700, fontSize: '0.65rem',
+                                                                        background: varPct >= 50 ? '#FEE2E2' : varPct >= 20 ? '#FEF3C7' : '#ECFDF5',
+                                                                        color: varPct >= 50 ? '#B91C1C' : varPct >= 20 ? '#B45309' : '#047857',
+                                                                    }}>
+                                                                        +{fmtNum(varPct, 1)}%
+                                                                    </span>
+                                                                </td>
+                                                                <td style={{ padding: '6px 10px', textAlign: 'right', fontWeight: 700, color: '#0F172A' }}>{fmtARS(a.importe_total)}</td>
+                                                            </tr>
+                                                        );
+                                                    })}
+                                                </React.Fragment>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            ) : (
+                                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.73rem', fontVariantNumeric: 'tabular-nums' }}>
+                                    <thead style={{ position: 'sticky', top: 0, background: '#F1F5F9', zIndex: 2 }}>
+                                        <tr style={{ borderBottom: '1px solid #CBD5E1', color: '#475569' }}>
+                                            <th style={{ padding: '7px 10px', textAlign: 'left' }}>Artículo · Familia</th>
+                                            <th style={{ padding: '7px 6px', textAlign: 'right' }}>Cant.</th>
+                                            <th style={{ padding: '7px 6px', textAlign: 'right' }}>Precio Prom.</th>
+                                            <th style={{ padding: '7px 6px', textAlign: 'right' }}>Var. vs Mín Hist.</th>
+                                            <th style={{ padding: '7px 10px', textAlign: 'right' }}>Gasto Total ($)</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {filteredArt.map((a, idx) => {
+                                            const varPct = Number(a.variacion_pct || 0);
+                                            return (
+                                                <tr key={a.id_articulo} style={{ borderBottom: '1px solid #F1F5F9', background: idx % 2 ? '#F8FAFC' : '#FFFFFF' }}>
+                                                    <td style={{ padding: '7px 10px', fontWeight: 600, color: '#0F172A' }}>
+                                                        <div>{a.articulo}</div>
+                                                        <div style={{ fontSize: '0.63rem', color: '#003B73', fontWeight: 700 }}>{a.familia} · {a.subfamilia}</div>
+                                                    </td>
+                                                    <td style={{ padding: '7px 6px', textAlign: 'right', color: '#475569' }}>{fmtNum(a.cantidad)}</td>
+                                                    <td style={{ padding: '7px 6px', textAlign: 'right', color: '#334155', fontWeight: 600 }}>{fmtARS(a.precio_prom_periodo)}</td>
+                                                    <td style={{ padding: '7px 6px', textAlign: 'right' }}>
+                                                        <span style={{
+                                                            padding: '2px 6px', borderRadius: '5px', fontWeight: 700, fontSize: '0.68rem',
+                                                            background: varPct >= 50 ? '#FEE2E2' : varPct >= 20 ? '#FEF3C7' : '#ECFDF5',
+                                                            color: varPct >= 50 ? '#B91C1C' : varPct >= 20 ? '#B45309' : '#047857',
+                                                        }}>
+                                                            +{fmtNum(varPct, 1)}%
+                                                        </span>
+                                                    </td>
+                                                    <td style={{ padding: '7px 10px', textAlign: 'right', fontWeight: 800, color: '#003B73' }}>{fmtARS(a.importe_total)}</td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            )}
                         </div>
                     </div>
                 </div>
@@ -1411,69 +2022,183 @@ export default function ComprasConsumoStockDashboard({
                             })}
                         </div>
 
-                        <div style={{ position: 'relative' }}>
-                            <Search size={14} color="#94A3B8" style={{ position: 'absolute', left: '9px', top: '50%', transform: 'translateY(-50%)' }} />
-                            <input
-                                type="text"
-                                value={searchTerm}
-                                onChange={e => setSearchTerm(e.target.value)}
-                                placeholder="Buscar artículo, código o almacén..."
-                                style={{ padding: '6px 10px 6px 28px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.76rem', width: '240px' }}
-                            />
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                            <div style={{ display: 'inline-flex', background: '#E2E8F0', padding: '3px', borderRadius: '8px', gap: '2px' }}>
+                                <button
+                                    type="button"
+                                    onClick={() => setStockViewMode('familias')}
+                                    style={{
+                                        padding: '5px 10px', borderRadius: '6px', border: 'none', cursor: 'pointer', fontSize: '0.73rem', fontWeight: 800,
+                                        background: stockViewMode === 'familias' ? '#003B73' : 'transparent',
+                                        color: stockViewMode === 'familias' ? '#FFFFFF' : '#475569',
+                                    }}
+                                >
+                                    Por Familia ({stockPorFamilia.length})
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setStockViewMode('articulos')}
+                                    style={{
+                                        padding: '5px 10px', borderRadius: '6px', border: 'none', cursor: 'pointer', fontSize: '0.73rem', fontWeight: 800,
+                                        background: stockViewMode === 'articulos' ? '#003B73' : 'transparent',
+                                        color: stockViewMode === 'articulos' ? '#FFFFFF' : '#475569',
+                                    }}
+                                >
+                                    Todos los Ítems ({fmtNum(stockFiltrado.length)})
+                                </button>
+                            </div>
+                            <div style={{ position: 'relative' }}>
+                                <Search size={14} color="#94A3B8" style={{ position: 'absolute', left: '9px', top: '50%', transform: 'translateY(-50%)' }} />
+                                <input
+                                    type="text"
+                                    value={searchTerm}
+                                    onChange={e => setSearchTerm(e.target.value)}
+                                    placeholder="Buscar familia, artículo o almacén..."
+                                    style={{ padding: '6px 10px 6px 28px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.76rem', width: '240px' }}
+                                />
+                            </div>
                         </div>
                     </div>
 
                     <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '12px', overflow: 'hidden' }}>
                         <div style={{ maxHeight: '580px', overflow: 'auto' }}>
-                            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.74rem', fontVariantNumeric: 'tabular-nums' }}>
-                                <thead style={{ position: 'sticky', top: 0, background: '#F1F5F9', zIndex: 2 }}>
-                                    <tr style={{ borderBottom: '1px solid #CBD5E1', color: '#334155' }}>
-                                        <th style={{ padding: '8px 10px', textAlign: 'left' }}>Artículo</th>
-                                        <th style={{ padding: '8px 8px', textAlign: 'left' }}>Almacén</th>
-                                        <th style={{ padding: '8px 8px', textAlign: 'center' }}>Estado</th>
-                                        <th style={{ padding: '8px 8px', textAlign: 'right' }}>Stock Actual</th>
-                                        <th style={{ padding: '8px 8px', textAlign: 'right', color: '#047857' }}>Entradas 30d</th>
-                                        <th style={{ padding: '8px 8px', textAlign: 'right', color: '#0369A1' }}>Salidas 30d</th>
-                                        <th style={{ padding: '8px 8px', textAlign: 'right', color: '#475569' }}>Salidas 90d</th>
-                                        <th style={{ padding: '8px 8px', textAlign: 'right' }}>Cobertura</th>
-                                        <th style={{ padding: '8px 8px', textAlign: 'right' }}>Sugerencia Compra</th>
-                                        <th style={{ padding: '8px 10px', textAlign: 'right' }}>Valor Stock ($)</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {stockFiltrado.slice(0, 300).map((s, idx) => {
-                                        const meta = ESTADO_META[s.estado_stock] || ESTADO_META.OPTIMO;
-                                        return (
-                                            <tr key={`${s.id_articulo}-${s.id_almacen}`} style={{ borderBottom: '1px solid #F1F5F9', background: idx % 2 ? '#F8FAFC' : '#FFFFFF' }}>
-                                                <td style={{ padding: '7px 10px', fontWeight: 700, color: '#0F172A' }}>{s.articulo}</td>
-                                                <td style={{ padding: '7px 8px', color: '#475569' }}>{s.almacen}</td>
-                                                <td style={{ padding: '7px 8px', textAlign: 'center' }}>
-                                                    <span style={{ fontSize: '0.67rem', fontWeight: 800, padding: '2px 7px', borderRadius: '999px', background: meta.bg, color: meta.color, border: `1px solid ${meta.border}` }}>
-                                                        {meta.label}
-                                                    </span>
-                                                </td>
-                                                <td style={{ padding: '7px 8px', textAlign: 'right', fontWeight: 800, color: s.stock_actual <= 0 ? '#B91C1C' : '#0F172A' }}>{fmtNum(s.stock_actual)}</td>
-                                                <td style={{ padding: '7px 8px', textAlign: 'right', color: (s.entradas_30d || 0) > 0 ? '#047857' : '#CBD5E1', fontWeight: (s.entradas_30d || 0) > 0 ? 700 : 400 }}>
-                                                    {(s.entradas_30d || 0) > 0 ? `+${fmtNum(s.entradas_30d)}` : '0'}
-                                                </td>
-                                                <td style={{ padding: '7px 8px', textAlign: 'right', color: (s.salidas_30d || 0) > 0 ? '#0369A1' : '#CBD5E1', fontWeight: (s.salidas_30d || 0) > 0 ? 700 : 400 }}>
-                                                    {fmtNum(s.salidas_30d ?? s.consumo_30d ?? 0)}
-                                                </td>
-                                                <td style={{ padding: '7px 8px', textAlign: 'right', color: '#475569' }}>
-                                                    {fmtNum(s.salidas_90d ?? s.consumo_90d ?? 0)}
-                                                </td>
-                                                <td style={{ padding: '7px 8px', textAlign: 'right', fontWeight: 700, color: meta.color }}>
-                                                    {s.dias_cobertura !== null ? `${fmtNum(s.dias_cobertura, 1)} d` : '—'}
-                                                </td>
-                                                <td style={{ padding: '7px 8px', textAlign: 'right', fontWeight: 800, color: s.sugerencia_compra > 0 ? '#0284C7' : '#CBD5E1' }}>
-                                                    {s.sugerencia_compra > 0 ? `+${fmtNum(s.sugerencia_compra)}` : '—'}
-                                                </td>
-                                                <td style={{ padding: '7px 10px', textAlign: 'right', fontWeight: 700, color: '#003B73' }}>{fmtARS(s.valor_stock)}</td>
-                                            </tr>
-                                        );
-                                    })}
-                                </tbody>
-                            </table>
+                            {stockViewMode === 'familias' ? (
+                                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.74rem', fontVariantNumeric: 'tabular-nums' }}>
+                                    <thead style={{ position: 'sticky', top: 0, background: '#F1F5F9', zIndex: 2 }}>
+                                        <tr style={{ borderBottom: '1px solid #CBD5E1', color: '#334155' }}>
+                                            <th style={{ padding: '8px 12px', textAlign: 'left' }}>Familia SALUS · Sección</th>
+                                            <th style={{ padding: '8px 8px', textAlign: 'right' }}>Ítems</th>
+                                            <th style={{ padding: '8px 8px', textAlign: 'center' }}>Quiebres / Crít.</th>
+                                            <th style={{ padding: '8px 8px', textAlign: 'center' }}>A Reponer</th>
+                                            <th style={{ padding: '8px 8px', textAlign: 'right' }}>Sugerencia Compra</th>
+                                            <th style={{ padding: '8px 12px', textAlign: 'right' }}>Valor Stock ($)</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {stockPorFamilia.map((g, idx) => {
+                                            const isExp = expandedStockFamilias.has(g.familia);
+                                            return (
+                                                <React.Fragment key={g.familia}>
+                                                    <tr
+                                                        onClick={() => toggleSetItem(setExpandedStockFamilias, g.familia)}
+                                                        style={{
+                                                            borderBottom: '1px solid #E2E8F0',
+                                                            background: isExp ? '#EFF6FF' : (idx % 2 ? '#F8FAFC' : '#FFFFFF'),
+                                                            cursor: 'pointer',
+                                                        }}
+                                                    >
+                                                        <td style={{ padding: '9px 12px', fontWeight: 800, color: '#003B73' }}>
+                                                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                                                {isExp ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+                                                                <span>{g.familia}</span>
+                                                                <span style={{ fontSize: '0.67rem', color: '#64748B', fontWeight: 600 }}>({g.seccion})</span>
+                                                            </div>
+                                                        </td>
+                                                        <td style={{ padding: '9px 8px', textAlign: 'right', fontWeight: 700, color: '#334155' }}>{fmtNum(g.itemsCount)}</td>
+                                                        <td style={{ padding: '9px 8px', textAlign: 'center' }}>
+                                                            {g.quiebres > 0 ? (
+                                                                <span style={{ background: '#FEE2E2', color: '#B91C1C', padding: '2px 8px', borderRadius: '999px', fontWeight: 800, fontSize: '0.69rem' }}>
+                                                                    {g.quiebres}
+                                                                </span>
+                                                            ) : <span style={{ color: '#CBD5E1' }}>0</span>}
+                                                        </td>
+                                                        <td style={{ padding: '9px 8px', textAlign: 'center' }}>
+                                                            {g.reponer > 0 ? (
+                                                                <span style={{ background: '#FEF3C7', color: '#B45309', padding: '2px 8px', borderRadius: '999px', fontWeight: 800, fontSize: '0.69rem' }}>
+                                                                    {g.reponer}
+                                                                </span>
+                                                            ) : <span style={{ color: '#CBD5E1' }}>0</span>}
+                                                        </td>
+                                                        <td style={{ padding: '9px 8px', textAlign: 'right', fontWeight: 800, color: g.sugerenciaTotal > 0 ? '#0284C7' : '#CBD5E1' }}>
+                                                            {g.sugerenciaTotal > 0 ? `+${fmtNum(g.sugerenciaTotal)}` : '—'}
+                                                        </td>
+                                                        <td style={{ padding: '9px 12px', textAlign: 'right', fontWeight: 800, color: '#003B73' }}>{fmtARS(g.valorStock)}</td>
+                                                    </tr>
+                                                    {isExp && g.items.slice(0, 150).map(s => {
+                                                        const meta = ESTADO_META[s.estado_stock] || ESTADO_META.OPTIMO;
+                                                        return (
+                                                            <tr key={`${s.id_articulo}-${s.id_almacen}`} style={{ background: '#F8FAFC', borderBottom: '1px solid #F1F5F9' }}>
+                                                                <td style={{ padding: '6px 12px 6px 32px', fontWeight: 600, color: '#0F172A' }}>
+                                                                    <div>{s.articulo}</div>
+                                                                    <div style={{ fontSize: '0.64rem', color: '#64748B' }}>{s.almacen} · Subfam: {s.subfamilia || '—'}</div>
+                                                                </td>
+                                                                <td style={{ padding: '6px 8px', textAlign: 'right', fontWeight: 800, color: s.stock_actual <= 0 ? '#B91C1C' : '#0F172A' }}>
+                                                                    Stock: {fmtNum(s.stock_actual)}
+                                                                </td>
+                                                                <td style={{ padding: '6px 8px', textAlign: 'center' }}>
+                                                                    <span style={{ fontSize: '0.65rem', fontWeight: 800, padding: '2px 6px', borderRadius: '999px', background: meta.bg, color: meta.color, border: `1px solid ${meta.border}` }}>
+                                                                        {meta.label}
+                                                                    </span>
+                                                                </td>
+                                                                <td style={{ padding: '6px 8px', textAlign: 'center', fontWeight: 700, color: meta.color }}>
+                                                                    {s.dias_cobertura !== null ? `${fmtNum(s.dias_cobertura, 1)} d` : '—'}
+                                                                </td>
+                                                                <td style={{ padding: '6px 8px', textAlign: 'right', fontWeight: 800, color: s.sugerencia_compra > 0 ? '#0284C7' : '#CBD5E1' }}>
+                                                                    {s.sugerencia_compra > 0 ? `+${fmtNum(s.sugerencia_compra)}` : '—'}
+                                                                </td>
+                                                                <td style={{ padding: '6px 12px', textAlign: 'right', fontWeight: 700, color: '#0F172A' }}>{fmtARS(s.valor_stock)}</td>
+                                                            </tr>
+                                                        );
+                                                    })}
+                                                </React.Fragment>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            ) : (
+                                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.74rem', fontVariantNumeric: 'tabular-nums' }}>
+                                    <thead style={{ position: 'sticky', top: 0, background: '#F1F5F9', zIndex: 2 }}>
+                                        <tr style={{ borderBottom: '1px solid #CBD5E1', color: '#334155' }}>
+                                            <th style={{ padding: '8px 10px', textAlign: 'left' }}>Artículo · Familia</th>
+                                            <th style={{ padding: '8px 8px', textAlign: 'left' }}>Almacén</th>
+                                            <th style={{ padding: '8px 8px', textAlign: 'center' }}>Estado</th>
+                                            <th style={{ padding: '8px 8px', textAlign: 'right' }}>Stock Actual</th>
+                                            <th style={{ padding: '8px 8px', textAlign: 'right', color: '#047857' }}>Entradas 30d</th>
+                                            <th style={{ padding: '8px 8px', textAlign: 'right', color: '#0369A1' }}>Salidas 30d</th>
+                                            <th style={{ padding: '8px 8px', textAlign: 'right', color: '#475569' }}>Salidas 90d</th>
+                                            <th style={{ padding: '8px 8px', textAlign: 'right' }}>Cobertura</th>
+                                            <th style={{ padding: '8px 8px', textAlign: 'right' }}>Sugerencia Compra</th>
+                                            <th style={{ padding: '8px 10px', textAlign: 'right' }}>Valor Stock ($)</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {stockFiltrado.slice(0, 300).map((s, idx) => {
+                                            const meta = ESTADO_META[s.estado_stock] || ESTADO_META.OPTIMO;
+                                            return (
+                                                <tr key={`${s.id_articulo}-${s.id_almacen}`} style={{ borderBottom: '1px solid #F1F5F9', background: idx % 2 ? '#F8FAFC' : '#FFFFFF' }}>
+                                                    <td style={{ padding: '7px 10px', fontWeight: 700, color: '#0F172A' }}>
+                                                        <div>{s.articulo}</div>
+                                                        <div style={{ fontSize: '0.64rem', color: '#003B73', fontWeight: 700 }}>{s.familia || 'Sin clasificar'} · {s.subfamilia || '—'}</div>
+                                                    </td>
+                                                    <td style={{ padding: '7px 8px', color: '#475569' }}>{s.almacen}</td>
+                                                    <td style={{ padding: '7px 8px', textAlign: 'center' }}>
+                                                        <span style={{ fontSize: '0.67rem', fontWeight: 800, padding: '2px 7px', borderRadius: '999px', background: meta.bg, color: meta.color, border: `1px solid ${meta.border}` }}>
+                                                            {meta.label}
+                                                        </span>
+                                                    </td>
+                                                    <td style={{ padding: '7px 8px', textAlign: 'right', fontWeight: 800, color: s.stock_actual <= 0 ? '#B91C1C' : '#0F172A' }}>{fmtNum(s.stock_actual)}</td>
+                                                    <td style={{ padding: '7px 8px', textAlign: 'right', color: (s.entradas_30d || 0) > 0 ? '#047857' : '#CBD5E1', fontWeight: (s.entradas_30d || 0) > 0 ? 700 : 400 }}>
+                                                        {(s.entradas_30d || 0) > 0 ? `+${fmtNum(s.entradas_30d)}` : '0'}
+                                                    </td>
+                                                    <td style={{ padding: '7px 8px', textAlign: 'right', color: (s.salidas_30d || 0) > 0 ? '#0369A1' : '#CBD5E1', fontWeight: (s.salidas_30d || 0) > 0 ? 700 : 400 }}>
+                                                        {fmtNum(s.salidas_30d ?? s.consumo_30d ?? 0)}
+                                                    </td>
+                                                    <td style={{ padding: '7px 8px', textAlign: 'right', color: '#475569' }}>
+                                                        {fmtNum(s.salidas_90d ?? s.consumo_90d ?? 0)}
+                                                    </td>
+                                                    <td style={{ padding: '7px 8px', textAlign: 'right', fontWeight: 700, color: meta.color }}>
+                                                        {s.dias_cobertura !== null ? `${fmtNum(s.dias_cobertura, 1)} d` : '—'}
+                                                    </td>
+                                                    <td style={{ padding: '7px 8px', textAlign: 'right', fontWeight: 800, color: s.sugerencia_compra > 0 ? '#0284C7' : '#CBD5E1' }}>
+                                                        {s.sugerencia_compra > 0 ? `+${fmtNum(s.sugerencia_compra)}` : '—'}
+                                                    </td>
+                                                    <td style={{ padding: '7px 10px', textAlign: 'right', fontWeight: 700, color: '#003B73' }}>{fmtARS(s.valor_stock)}</td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            )}
                         </div>
                     </div>
                 </div>
@@ -1564,6 +2289,13 @@ export default function ComprasConsumoStockDashboard({
                             <div style={{ fontSize: '0.76rem', color: '#64748B' }}>Descargá planillas listas para Compras, Farmacia y Dirección Médica.</div>
                         </div>
                         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                            <button
+                                type="button"
+                                onClick={handleExportFamiliasComprasExcel}
+                                style={{ padding: '9px 16px', borderRadius: '8px', border: 'none', background: '#003B73', color: '#FFFFFF', fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                            >
+                                <FolderTree size={15} /> Descargar Compras Agrupadas por Familia (.xlsx)
+                            </button>
                             <button
                                 type="button"
                                 onClick={() => handleExportExcel(true)}
