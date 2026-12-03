@@ -18,6 +18,31 @@ import { exportInternadoRealTimeExcel } from '../../utils/guardiaOperativaExcel'
 
 const ESTADOS_COBRO_ALTA = ['Pendiente', 'Cobrado', 'Con Depósito Suficiente', 'Exento / Cubierto 100%', 'Derivado a Facturación'];
 
+// Paleta diferenciada de azules y celestes claros pasteles para cada sector de internación
+const SECTOR_PASTEL_PALETTE = [
+    { bg: '#E0F2FE', bgOpen: '#CBEAFB', border: '#7DD3FC', accent: '#0284C7', text: '#0C4A6E' }, // 0: Celeste Cielo Pastel (Planta Baja)
+    { bg: '#DBEAFE', bgOpen: '#C7DFFE', border: '#93C5FD', accent: '#2563EB', text: '#1E3A8A' }, // 1: Azul Aciano Pastel (Planta Alta)
+    { bg: '#CFFAFE', bgOpen: '#B4F4FC', border: '#67E8F9', accent: '#0891B2', text: '#164E63' }, // 2: Celeste Agua / Aqua Pastel (Hosp de Día)
+    { bg: '#E0E7FF', bgOpen: '#CDD8FE', border: '#A5B4FC', accent: '#4F46E5', text: '#312E81' }, // 3: Azul Bígaro / Periwinkle Pastel (Neonatología)
+    { bg: '#E2F6F8', bgOpen: '#CCEBF0', border: '#7DD3DC', accent: '#0E7490', text: '#155E75' }, // 4: Celeste Glacial Pastel (Pediatría UTIP)
+    { bg: '#DCE8F5', bgOpen: '#C9DCF0', border: '#8EB4DA', accent: '#1D4ED8', text: '#0F2E5A' }, // 5: Azul Acero Claro Pastel (Shock Room)
+    { bg: '#EAF4FF', bgOpen: '#D6E9FF', border: '#93C2F7', accent: '#0369A1', text: '#0B3B66' }, // 6: Azul Polvo / Powder Blue (Tomografía)
+    { bg: '#D3E3FA', bgOpen: '#BED5F7', border: '#7AA6EA', accent: '#003B73', text: '#002B55' }, // 7: Azul Cobalto Suave Pastel (UCI)
+];
+
+function getSectorPastelTheme(planta, idx = 0) {
+    const p = String(planta || '').toUpperCase();
+    if (p.includes('PLANTA BAJA')) return SECTOR_PASTEL_PALETTE[0];
+    if (p.includes('PLANTA ALTA')) return SECTOR_PASTEL_PALETTE[1];
+    if (p.includes('HOSP') && p.includes('DIA')) return SECTOR_PASTEL_PALETTE[2];
+    if (p.includes('NEO')) return SECTOR_PASTEL_PALETTE[3];
+    if (p.includes('PEDIATR') || p.includes('UTIP')) return SECTOR_PASTEL_PALETTE[4];
+    if (p.includes('SHOCK')) return SECTOR_PASTEL_PALETTE[5];
+    if (p.includes('TOMOGRAF')) return SECTOR_PASTEL_PALETTE[6];
+    if (p.includes('UCI')) return SECTOR_PASTEL_PALETTE[7];
+    return SECTOR_PASTEL_PALETTE[idx % SECTOR_PASTEL_PALETTE.length];
+}
+
 function formatARS(val) {
     const n = Number(val) || 0;
     return n.toLocaleString('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 });
@@ -579,30 +604,42 @@ export default function InternadoRealTimeTab({ garantiasIndex, currentUser, addT
             ) : viewMode === 'mapa' ? (
                 /* ═══════ VISTA 1: MAPA DE CAMAS INTERACTIVO (SECTORES COLAPSABLES) ═══════ */
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                    {camasPorPlanta.map(([planta, list]) => {
+                    {camasPorPlanta.map(([planta, list], sectorIdx) => {
                         const ocupCount = list.filter(x => x.estado === 'OCUPADA').length;
                         const freeCount = list.length - ocupCount;
                         const isExpanded = expandedPlantas.has(planta);
                         const suiteBeds = list.filter(x => getHabitacionCategoria(x.nombre_habitacion, x.nombre_planta) === 'SUITE');
                         const indivBeds = list.filter(x => getHabitacionCategoria(x.nombre_habitacion, x.nombre_planta) === 'INDIVIDUAL');
                         const debtCount = list.filter(x => x.estado === 'OCUPADA' && Number(x.total_deuda || 0) > 0).length;
+                        const sTheme = getSectorPastelTheme(planta, sectorIdx);
 
                         return (
-                            <div key={planta} style={{ background: '#FFFFFF', borderRadius: '10px', border: isExpanded ? '1.5px solid #BFDBFE' : '1px solid #E2E8F0', overflow: 'hidden', boxShadow: isExpanded ? '0 2px 8px rgba(0,59,115,0.06)' : '0 1px 2px rgba(15,23,42,0.03)' }}>
+                            <div
+                                key={planta}
+                                style={{
+                                    background: '#FFFFFF',
+                                    borderRadius: '10px',
+                                    border: `1.5px solid ${sTheme.border}`,
+                                    borderLeft: `5px solid ${sTheme.accent}`,
+                                    overflow: 'hidden',
+                                    boxShadow: isExpanded ? '0 3px 10px rgba(0,59,115,0.09)' : '0 1px 3px rgba(15,23,42,0.04)',
+                                }}
+                            >
                                 <button
                                     type="button"
                                     onClick={() => togglePlanta(planta)}
                                     style={{
                                         width: '100%', border: 'none', cursor: 'pointer', textAlign: 'left',
                                         padding: '12px 16px',
-                                        background: isExpanded ? '#EFF6FF' : '#F8FAFC',
-                                        borderBottom: isExpanded ? '1px solid #DBEAFE' : 'none',
+                                        background: isExpanded ? sTheme.bgOpen : sTheme.bg,
+                                        borderBottom: isExpanded ? `1px solid ${sTheme.border}` : 'none',
                                         display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap',
+                                        transition: 'background 0.15s ease',
                                     }}
                                 >
-                                    <div style={{ fontWeight: 800, fontSize: '0.9rem', color: '#003B73', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                                        {isExpanded ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
-                                        <BedDouble size={16} />
+                                    <div style={{ fontWeight: 800, fontSize: '0.9rem', color: sTheme.text, display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                        {isExpanded ? <ChevronDown size={18} style={{ color: sTheme.accent }} /> : <ChevronRight size={18} style={{ color: sTheme.accent }} />}
+                                        <BedDouble size={16} style={{ color: sTheme.accent }} />
                                         <span>{planta}</span>
                                         {suiteBeds.length > 0 && (
                                             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', background: '#FEF3C7', color: '#92400E', border: '1px solid #F59E0B', padding: '2px 7px', borderRadius: '999px', fontSize: '0.67rem', fontWeight: 800 }}>
@@ -621,10 +658,10 @@ export default function InternadoRealTimeTab({ garantiasIndex, currentUser, addT
                                         )}
                                     </div>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                                        <span style={{ fontSize: '0.77rem', fontWeight: 700, color: '#334155', background: '#FFFFFF', padding: '3px 10px', borderRadius: '999px', border: '1px solid #E2E8F0' }}>
-                                            <strong style={{ color: '#003B73' }}>{ocupCount}</strong> ocupadas · <strong style={{ color: '#059669' }}>{freeCount}</strong> libres
+                                        <span style={{ fontSize: '0.77rem', fontWeight: 700, color: '#334155', background: 'rgba(255,255,255,0.92)', padding: '3px 10px', borderRadius: '999px', border: `1px solid ${sTheme.border}` }}>
+                                            <strong style={{ color: sTheme.text }}>{ocupCount}</strong> ocupadas · <strong style={{ color: '#059669' }}>{freeCount}</strong> libres
                                         </span>
-                                        <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#0284C7' }}>
+                                        <span style={{ fontSize: '0.72rem', fontWeight: 800, color: sTheme.accent }}>
                                             {isExpanded ? 'Ocultar' : 'Ver camas'}
                                         </span>
                                     </div>
