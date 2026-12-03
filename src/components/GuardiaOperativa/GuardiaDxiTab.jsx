@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import {
     Search, RefreshCw, Download, Users, Plus, X, AlertTriangle, Phone,
-    ShieldCheck, CheckCircle2, Clock, Filter, FileSpreadsheet, Save
+    ShieldCheck, CheckCircle2, Clock, Filter, FileSpreadsheet, Save, History, ExternalLink
 } from 'lucide-react';
 import {
     fetchGuardiaDxiEstudios,
@@ -12,9 +12,27 @@ import {
     saveGuardiaDxiGestion,
     triggerGuardiaSalusSync,
     getArgTodayISO,
-    cleanDniKey,
+    lookupGarantias,
 } from '../../services/guardiaOperativaService';
+import { cambiarEstadoGarantia, fetchHistorialGarantia } from '../../services/garantiasService';
 import { exportGuardiaDxiExcel } from '../../utils/guardiaOperativaExcel';
+
+const GARANTIA_ESTADOS = [
+    'Pendiente',
+    'Activa',
+    'Archivada',
+    'Separada para Deuda',
+    'Gestión Judicial',
+    'Entregado a Paciente',
+    'Destruida',
+];
+
+function getGarantiaBadgeStyle(estado) {
+    if (estado === 'Activa') return { bg: '#ECFDF5', color: '#065F46', border: '#A7F3D0' };
+    if (estado === 'Pendiente') return { bg: '#FFFBEB', color: '#92400E', border: '#FCD34D' };
+    if (estado === 'Separada para Deuda' || estado === 'Gestión Judicial') return { bg: '#FEF2F2', color: '#991B1B', border: '#FCA5A5' };
+    return { bg: '#F1F5F9', color: '#475569', border: '#CBD5E1' };
+}
 
 const MODALIDAD_STYLES = {
     TOMOGRAFIA: { bg: '#F3E8FF', color: '#6B21A8', label: 'TC · Tomografía' },
@@ -24,12 +42,16 @@ const MODALIDAD_STYLES = {
 
 const ESTADOS_COBRO = ['Pendiente', 'Cobrado', 'Derivado a Caja', 'Exento', 'No Aplica'];
 
-export default function GuardiaDxiTab({ garantiasIndex, currentUser, addToast }) {
+export default function GuardiaDxiTab({ garantiasIndex, onRefreshGarantias, currentUser, addToast }) {
     const [fechaDesde, setFechaDesde] = useState(() => getArgTodayISO(-14));
     const [fechaHasta, setFechaHasta] = useState(() => getArgTodayISO(0));
     const [rows, setRows] = useState([]);
     const [loading, setLoading] = useState(true);
     const [syncing, setSyncing] = useState(false);
+    const [selectedGarantia, setSelectedGarantia] = useState(null);
+    const [garantiaHistorial, setGarantiaHistorial] = useState([]);
+    const [loadingGarHist, setLoadingGarHist] = useState(false);
+    const [savingGarantia, setSavingGarantia] = useState(false);
 
     // Filtros
     const [modalidadFiltro, setModalidadFiltro] = useState('TODAS');
@@ -233,10 +255,38 @@ export default function GuardiaDxiTab({ garantiasIndex, currentUser, addToast })
         [whitelist]
     );
 
-    const getGarantiasForDni = (dni) => {
-        const key = cleanDniKey(dni);
-        if (!key) return [];
-        return garantiasIndex?.byDni?.get(key) || [];
+    const getGarantiasForRow = (row) => {
+        if (!row) return [];
+        return lookupGarantias(garantiasIndex, { dni: row.dni, paciente: row.paciente });
+    };
+
+    const openGarantiaModal = async (gar, e) => {
+        e?.stopPropagation();
+        setSelectedGarantia(gar);
+        setLoadingGarHist(true);
+        try {
+            const hist = await fetchHistorialGarantia(gar.id);
+            setGarantiaHistorial(hist || []);
+        } catch {
+            setGarantiaHistorial([]);
+        } finally {
+            setLoadingGarHist(false);
+        }
+    };
+
+    const handleChangeGarantiaEstado = async (gar, nuevoEstado) => {
+        if (!gar?.id) return;
+        setSavingGarantia(true);
+        try {
+            await cambiarEstadoGarantia(gar.id, { garantia_estado: nuevoEstado }, operatorName, 'Actualizado desde Guardia DxI');
+            setSelectedGarantia(prev => (prev && prev.id === gar.id ? { ...prev, garantia_estado: nuevoEstado } : prev));
+            await onRefreshGarantias?.();
+            addToast?.(`Garantía actualizada a "${nuevoEstado}" en el módulo de Garantías.`, 'success');
+        } catch (err) {
+            addToast?.('Error actualizando garantía: ' + err.message, 'error');
+        } finally {
+            setSavingGarantia(false);
+        }
     };
 
     return (
@@ -534,7 +584,7 @@ export default function GuardiaDxiTab({ garantiasIndex, currentUser, addToast })
                             ) : (
                                 filteredRows.slice(0, 300).map((r) => {
                                     const mod = MODALIDAD_STYLES[r.modalidad] || { bg: '#F1F5F9', color: '#334155', label: r.modalidad };
-                                    const gars = getGarantiasForDni(r.dni);
+                                    const gars = getGarantiasForRow(r);
                                     const draftNota = editingNotes[r.salus_visita_id] ?? r.nota_gestion ?? '';
                                     return (
                                         <tr
@@ -587,15 +637,35 @@ export default function GuardiaDxiTab({ garantiasIndex, currentUser, addToast })
                                                 )}
                                             </td>
                                             <td style={{ padding: '8px 10px', fontSize: '0.73rem' }}>
-                                                {gars.length > 0 ? gars.slice(0, 2).map((g, i) => (
-                                                    <div key={i} style={{
-                                                        display: 'inline-flex', alignItems: 'center', gap: '4px',
-                                                        background: '#ECFDF5', color: '#065F46', border: '1px solid #A7F3D0',
-                                                        padding: '2px 6px', borderRadius: '6px', fontWeight: 700, marginBottom: '2px'
-                                                    }}>
-                                                        <ShieldCheck size={11} /> {g.garantia_estado}
+                                                {gars.length > 0 ? (
+                                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', alignItems: 'flex-start' }}>
+                                                        {gars.slice(0, 2).map((g) => {
+                                                            const st = getGarantiaBadgeStyle(g.garantia_estado);
+                                                            return (
+                                                                <button
+                                                                    key={g.id}
+                                                                    type="button"
+                                                                    onClick={(e) => openGarantiaModal(g, e)}
+                                                                    title={`Admisión ${g.numero_admision || '—'} · ${g.garantia_ubicacion || 'Sin ubicación'} · Clic para gestionar en Garantías`}
+                                                                    style={{
+                                                                        display: 'inline-flex', alignItems: 'center', gap: '4px',
+                                                                        background: st.bg, color: st.color, border: `1px solid ${st.border}`,
+                                                                        padding: '2px 7px', borderRadius: '6px', fontWeight: 700,
+                                                                        fontSize: '0.71rem', cursor: 'pointer', textAlign: 'left',
+                                                                    }}
+                                                                >
+                                                                    <ShieldCheck size={11} />
+                                                                    <span>{g.garantia_estado}{g.garantia_ubicacion ? ` · ${g.garantia_ubicacion}` : ''}</span>
+                                                                </button>
+                                                            );
+                                                        })}
+                                                        {gars.length > 2 && (
+                                                            <span style={{ fontSize: '0.66rem', color: '#0369A1', fontWeight: 700 }}>
+                                                                +{gars.length - 2} más en Garantías
+                                                            </span>
+                                                        )}
                                                     </div>
-                                                )) : <span style={{ color: '#94A3B8' }}>Sin garantía</span>}
+                                                ) : <span style={{ color: '#94A3B8' }}>Sin garantía</span>}
                                             </td>
                                             <td style={{ padding: '8px 10px', maxWidth: '220px' }}>
                                                 <div style={{ fontWeight: 600, color: '#0F172A' }}>{r.estudio}</div>
@@ -686,14 +756,27 @@ export default function GuardiaDxiTab({ garantiasIndex, currentUser, addToast })
                                 <div><strong>Solicitante:</strong> {selectedRow.solicitante || '—'}</div>
                             </div>
                             <div>
-                                <strong>Garantías registradas:</strong>
+                                <strong>Garantías registradas (Módulo Garantías):</strong>
                                 <div style={{ marginTop: '6px', display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                                    {getGarantiasForDni(selectedRow.dni).length > 0 ? (
-                                        getGarantiasForDni(selectedRow.dni).map((g, idx) => (
-                                            <span key={idx} style={{ background: '#ECFDF5', color: '#065F46', border: '1px solid #A7F3D0', padding: '4px 9px', borderRadius: '6px', fontSize: '0.78rem', fontWeight: 700 }}>
-                                                {g.garantia_estado} {g.garantia_ubicacion ? `· ${g.garantia_ubicacion}` : ''} ({g.fecha_ingreso})
-                                            </span>
-                                        ))
+                                    {getGarantiasForRow(selectedRow).length > 0 ? (
+                                        getGarantiasForRow(selectedRow).map((g) => {
+                                            const st = getGarantiaBadgeStyle(g.garantia_estado);
+                                            return (
+                                                <button
+                                                    key={g.id}
+                                                    type="button"
+                                                    onClick={(e) => openGarantiaModal(g, e)}
+                                                    style={{
+                                                        background: st.bg, color: st.color, border: `1px solid ${st.border}`,
+                                                        padding: '4px 9px', borderRadius: '6px', fontSize: '0.78rem', fontWeight: 700,
+                                                        cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '5px',
+                                                    }}
+                                                >
+                                                    <ShieldCheck size={13} />
+                                                    {g.garantia_estado} {g.garantia_ubicacion ? `· ${g.garantia_ubicacion}` : ''} {g.numero_admision ? `(Adm ${g.numero_admision})` : `(${g.fecha_ingreso || '—'})`}
+                                                </button>
+                                            );
+                                        })
                                     ) : (
                                         <span style={{ color: '#64748B' }}>Sin garantías vinculadas.</span>
                                     )}
@@ -705,6 +788,88 @@ export default function GuardiaDxiTab({ garantiasIndex, currentUser, addToast })
                                     <div style={{ marginTop: '4px', color: '#334155', whiteSpace: 'pre-wrap' }}>{selectedRow.comentarios}</div>
                                 </div>
                             )}
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Modal Gestión de Garantía (conectado directamente a garantiasService / altas_administrativas) */}
+            {selectedGarantia && (
+                <div onClick={() => setSelectedGarantia(null)} style={{
+                    position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.52)', zIndex: 1100,
+                    display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px'
+                }}>
+                    <div onClick={e => e.stopPropagation()} style={{
+                        background: '#FFFFFF', borderRadius: '12px', width: '100%', maxWidth: '560px',
+                        boxShadow: '0 24px 50px rgba(15,23,42,0.28)', overflow: 'hidden'
+                    }}>
+                        <div style={{ background: '#003B73', color: '#FFFFFF', padding: '14px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <div>
+                                <div style={{ fontWeight: 800, fontSize: '0.98rem', display: 'flex', alignItems: 'center', gap: '7px' }}>
+                                    <ShieldCheck size={18} /> Garantía Vinculada · {selectedGarantia.paciente}
+                                </div>
+                                <div style={{ fontSize: '0.75rem', opacity: 0.88 }}>
+                                    Admisión: {selectedGarantia.numero_admision || '—'} · Ingreso: {selectedGarantia.fecha_ingreso || '—'} · Ubicación: {selectedGarantia.garantia_ubicacion || '—'}
+                                </div>
+                            </div>
+                            <button type="button" onClick={() => setSelectedGarantia(null)} style={{ border: 'none', background: 'transparent', color: '#FFF', cursor: 'pointer' }}>
+                                <X size={20} />
+                            </button>
+                        </div>
+                        <div style={{ padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: '14px', fontSize: '0.82rem' }}>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'center', justifyContent: 'space-between', background: '#F8FAFC', padding: '12px', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
+                                <div>
+                                    <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Estado en Módulo de Garantías</div>
+                                    <select
+                                        value={selectedGarantia.garantia_estado || 'Pendiente'}
+                                        disabled={savingGarantia}
+                                        onChange={(e) => handleChangeGarantiaEstado(selectedGarantia, e.target.value)}
+                                        style={{ marginTop: '4px', padding: '6px 10px', borderRadius: '7px', border: '1.5px solid #0284C7', fontWeight: 700, fontSize: '0.8rem', background: '#FFFFFF', color: '#003B73' }}
+                                    >
+                                        {GARANTIA_ESTADOS.map(st => <option key={st} value={st}>{st}</option>)}
+                                    </select>
+                                </div>
+                                <a
+                                    href="/recepcion/garantias"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    style={{
+                                        display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '7px 12px',
+                                        borderRadius: '8px', border: '1px solid #003B73', background: '#EFF6FF',
+                                        color: '#003B73', fontWeight: 700, fontSize: '0.76rem', textDecoration: 'none',
+                                    }}
+                                >
+                                    <ExternalLink size={13} /> Abrir Módulo Garantías
+                                </a>
+                            </div>
+
+                            <div>
+                                <div style={{ fontWeight: 800, color: '#003B73', marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                    <History size={15} /> Historial de Movimientos ({garantiaHistorial.length})
+                                </div>
+                                {loadingGarHist ? (
+                                    <div style={{ color: '#64748B', fontSize: '0.78rem' }}>Cargando trazabilidad...</div>
+                                ) : garantiaHistorial.length === 0 ? (
+                                    <div style={{ color: '#64748B', fontSize: '0.78rem' }}>Sin movimientos registrados en el historial.</div>
+                                ) : (
+                                    <div style={{ maxHeight: '220px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                                        {garantiaHistorial.map(h => (
+                                            <div key={h.id} style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '7px', padding: '8px 10px', fontSize: '0.75rem' }}>
+                                                <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, color: '#0F172A' }}>
+                                                    <span>{h.tipo_movimiento} ({h.estado_vigente})</span>
+                                                    <span style={{ color: '#64748B', fontWeight: 600 }}>
+                                                        {h.fecha_movimiento ? new Date(h.fecha_movimiento).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'}
+                                                    </span>
+                                                </div>
+                                                <div style={{ color: '#475569', marginTop: '2px' }}>
+                                                    {h.origen} → {h.destino} · Por: <strong>{h.usuario || 'Sistema'}</strong>
+                                                    {h.observaciones ? ` · ${h.observaciones}` : ''}
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
                         </div>
                     </div>
                 </div>

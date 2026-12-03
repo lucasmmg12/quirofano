@@ -5,7 +5,7 @@
  */
 import ExcelJS from 'exceljs';
 import { getSanatorioLogoBase64, SANATORIO_LOGO_BASE64 } from './sanatorioLogoBase64';
-import { cleanDniKey, getHabitacionCategoria, formatCamaCodigo } from '../services/guardiaOperativaService';
+import { lookupGarantias, getHabitacionCategoria, formatCamaCodigo } from '../services/guardiaOperativaService';
 
 const NAVY_HEX = '003B73';
 const NAVY_SOFT = '1E56A0';
@@ -135,8 +135,7 @@ export async function exportGuardiaDxiExcel({ rows, fechaDesde, fechaHasta, gara
     styleTableHeaderRow(headerRow);
 
     rows.forEach((r, idx) => {
-        const dniKey = cleanDniKey(r.dni);
-        const gList = dniKey ? (garantiasIndex?.byDni?.get(dniKey) || []) : [];
+        const gList = lookupGarantias(garantiasIndex, { dni: r.dni, paciente: r.paciente });
         const garantiaTxt = gList.length > 0
             ? gList.map(g => `${g.garantia_estado}${g.garantia_ubicacion ? ` (${g.garantia_ubicacion})` : ''}`).join(' | ')
             : 'Sin garantía';
@@ -242,9 +241,9 @@ export async function exportInternadoRealTimeExcel({ camas, gestionMap, garantia
 
     camas.forEach((c, idx) => {
         const gest = c.numero_admision ? gestionMap?.get(c.numero_admision) : null;
-        const gByAdm = c.numero_admision ? garantiasIndex?.byAdmision?.get(c.numero_admision) : null;
-        const gByDni = c.dni ? (garantiasIndex?.byDni?.get(cleanDniKey(c.dni)) || [])[0] : null;
-        const gar = gByAdm || gByDni;
+        const gar = c.estado === 'OCUPADA'
+            ? (lookupGarantias(garantiasIndex, { numeroAdmision: c.numero_admision, dni: c.dni, paciente: c.paciente })[0] || null)
+            : null;
         const garTxt = gar ? `${gar.garantia_estado}${gar.garantia_ubicacion ? ` (${gar.garantia_ubicacion})` : ''}` : (c.estado === 'OCUPADA' ? 'Sin garantía' : '');
 
         const fIng = c.fecha_ingreso

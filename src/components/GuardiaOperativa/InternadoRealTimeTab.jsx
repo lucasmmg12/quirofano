@@ -10,10 +10,11 @@ import {
     saveInternadoGestion,
     triggerGuardiaSalusSync,
     getArgTodayISO,
-    cleanDniKey,
+    lookupGarantias,
     getHabitacionCategoria,
     formatCamaCodigo,
 } from '../../services/guardiaOperativaService';
+import { cambiarEstadoGarantia } from '../../services/garantiasService';
 import { exportInternadoRealTimeExcel } from '../../utils/guardiaOperativaExcel';
 
 const ESTADOS_COBRO_ALTA = ['Pendiente', 'Cobrado', 'Con Depósito Suficiente', 'Exento / Cubierto 100%', 'Derivado a Facturación'];
@@ -147,7 +148,7 @@ function getRoomVisualTheme(categoria, isOcc, isBlk, hasDebt) {
     };
 }
 
-export default function InternadoRealTimeTab({ garantiasIndex, currentUser, addToast }) {
+export default function InternadoRealTimeTab({ garantiasIndex, onRefreshGarantias, currentUser, addToast }) {
     const [viewMode, setViewMode] = useState('mapa'); // 'mapa' | 'excel'
     const [camas, setCamas] = useState([]);
     const [gestionMap, setGestionMap] = useState(new Map());
@@ -250,15 +251,22 @@ export default function InternadoRealTimeTab({ garantiasIndex, currentUser, addT
 
     const getGarantiaForBed = useCallback((bed) => {
         if (!bed || bed.estado !== 'OCUPADA') return null;
-        if (bed.numero_admision && garantiasIndex?.byAdmision?.has(bed.numero_admision)) {
-            return garantiasIndex.byAdmision.get(bed.numero_admision);
-        }
-        const dni = cleanDniKey(bed.dni);
-        if (dni && garantiasIndex?.byDni?.has(dni)) {
-            return garantiasIndex.byDni.get(dni)[0] || null;
-        }
-        return null;
+        return lookupGarantias(garantiasIndex, {
+            numeroAdmision: bed.numero_admision,
+            dni: bed.dni,
+            paciente: bed.paciente,
+        })[0] || null;
     }, [garantiasIndex]);
+
+    const handleQuickGarantiaChange = async (garId, nuevoEstado) => {
+        try {
+            await cambiarEstadoGarantia(garId, { garantia_estado: nuevoEstado }, operatorName, 'Actualizado desde Internado Tiempo Real');
+            await onRefreshGarantias?.();
+            addToast?.(`Garantía actualizada a "${nuevoEstado}" en el módulo de Garantías.`, 'success');
+        } catch (err) {
+            addToast?.('Error actualizando garantía: ' + err.message, 'error');
+        }
+    };
 
     const handleSaveGestion = async (bed, { estado, monto, nota }) => {
         if (!bed?.numero_admision) return;
@@ -1038,7 +1046,21 @@ export default function InternadoRealTimeTab({ garantiasIndex, currentUser, addT
                                     <strong>Garantía:</strong>{' '}
                                     {(() => {
                                         const g = getGarantiaForBed(selectedPatientBed);
-                                        return g ? `${g.garantia_estado}${g.garantia_ubicacion ? ` (${g.garantia_ubicacion})` : ''}` : 'Sin garantía';
+                                        if (!g) return 'Sin garantía';
+                                        return (
+                                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                                                <select
+                                                    value={g.garantia_estado || 'Pendiente'}
+                                                    onChange={(e) => handleQuickGarantiaChange(g.id, e.target.value)}
+                                                    style={{ padding: '2px 6px', borderRadius: '6px', border: '1px solid #10B981', background: '#ECFDF5', color: '#065F46', fontWeight: 700, fontSize: '0.76rem' }}
+                                                >
+                                                    {['Pendiente', 'Activa', 'Archivada', 'Separada para Deuda', 'Gestión Judicial', 'Entregado a Paciente', 'Destruida'].map(st => (
+                                                        <option key={st} value={st}>{st}</option>
+                                                    ))}
+                                                </select>
+                                                {g.garantia_ubicacion && <span style={{ color: '#475569', fontSize: '0.75rem' }}>({g.garantia_ubicacion})</span>}
+                                            </span>
+                                        );
                                     })()}
                                 </div>
                             </div>

@@ -11,7 +11,7 @@ export default function GuardiaOperativaPanel({ currentUser, addToast, selectedM
     const canSeeDxi = hasFullGuardia || selectedModules.includes('guardia_operativa_dxi');
 
     const [activeTab, setActiveTab] = useState(() => (canSeeInternado ? 'internado' : 'dxi')); // 'internado' | 'dxi'
-    const [garantiasIndex, setGarantiasIndex] = useState({ byAdmision: new Map(), byDni: new Map() });
+    const [garantiasIndex, setGarantiasIndex] = useState({ byAdmision: new Map(), byDni: new Map(), byPaciente: new Map() });
 
     useEffect(() => {
         if (activeTab === 'internado' && !canSeeInternado && canSeeDxi) setActiveTab('dxi');
@@ -117,12 +117,14 @@ export default function GuardiaOperativaPanel({ currentUser, addToast, selectedM
             {activeTab === 'internado' ? (
                 <InternadoRealTimeTab
                     garantiasIndex={garantiasIndex}
+                    onRefreshGarantias={loadGarantias}
                     currentUser={currentUser}
                     addToast={addToast}
                 />
             ) : (
                 <GuardiaDxiTab
                     garantiasIndex={garantiasIndex}
+                    onRefreshGarantias={loadGarantias}
                     currentUser={currentUser}
                     addToast={addToast}
                 />

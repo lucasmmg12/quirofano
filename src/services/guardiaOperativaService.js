@@ -12,6 +12,17 @@ export function cleanDniKey(raw) {
     return String(raw || '').replace(/[^\d]/g, '').trim();
 }
 
+export function normalizePacienteKey(raw) {
+    return String(raw || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toUpperCase()
+        .replace(/[^A-Z0-9,\s]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .replace(/\s*,\s*/g, ', ')
+        .trim();
+}
+
 // Clasificación oficial de habitaciones (Planta Baja y Planta Alta)
 export const HABITACIONES_SUITE = new Set(['209', '210', '216']);
 export const HABITACIONES_INDIVIDUAL = new Set([
@@ -121,22 +132,33 @@ export async function triggerGuardiaSalusSync({ mode = 'all', fechaDesde, fechaH
 }
 
 /**
- * Garantías desde altas_administrativas indexadas por numero_admision y DNI limpio
+ * Garantías desde el módulo oficial (altas_administrativas) indexadas por:
+ * numero_admision, DNI limpio y nombre normalizado del paciente.
  */
 export async function fetchGarantiasIndex() {
-    const { data, error } = await supabase
-        .from('altas_administrativas')
-        .select('id, numero_admision, id_paciente, paciente, fecha_ingreso, garantia_estado, garantia_ubicacion, en_carrito_rendicion, rendicion_garantia_id')
-        .not('garantia_estado', 'is', null)
-        .order('fecha_ingreso', { ascending: false })
-        .limit(1000);
-    if (error) throw error;
+    let all = [];
+    let from = 0;
+    const step = 1000;
+    while (true) {
+        const { data, error } = await supabase
+            .from('altas_administrativas')
+            .select('id, numero_admision, id_paciente, paciente, cliente, especialidad, fecha_ingreso, garantia_estado, garantia_ubicacion, en_carrito_rendicion, rendicion_garantia_id')
+            .not('garantia_estado', 'is', null)
+            .order('fecha_ingreso', { ascending: false })
+            .range(from, from + step - 1);
+        if (error) throw error;
+        const batch = data || [];
+        all = all.concat(batch);
+        if (batch.length < step) break;
+        from += step;
+    }
 
     const byAdmision = new Map();
     const byDni = new Map();
-    for (const g of (data || [])) {
+    const byPaciente = new Map();
+    for (const g of all) {
         if (g.numero_admision) {
-            const key = String(g.numero_admision).trim();
+            const key = String(g.numero_admision).trim().toUpperCase();
             if (!byAdmision.has(key)) byAdmision.set(key, g);
         }
         const dni = cleanDniKey(g.id_paciente);
@@ -144,8 +166,41 @@ export async function fetchGarantiasIndex() {
             if (!byDni.has(dni)) byDni.set(dni, []);
             byDni.get(dni).push(g);
         }
+        const pacKey = normalizePacienteKey(g.paciente);
+        if (pacKey) {
+            if (!byPaciente.has(pacKey)) byPaciente.set(pacKey, []);
+            byPaciente.get(pacKey).push(g);
+        }
     }
-    return { byAdmision, byDni };
+    return { byAdmision, byDni, byPaciente };
+}
+
+/**
+ * Busca garantías del módulo oficial por N° Admisión, DNI o Nombre de Paciente normalizado.
+ */
+export function lookupGarantias(garantiasIndex, { numeroAdmision, dni, paciente } = {}) {
+    if (!garantiasIndex) return [];
+    const seen = new Set();
+    const out = [];
+    const pushUnique = (g) => {
+        if (!g || !g.id || seen.has(g.id)) return;
+        seen.add(g.id);
+        out.push(g);
+    };
+
+    if (numeroAdmision) {
+        const admKey = String(numeroAdmision).trim().toUpperCase();
+        pushUnique(garantiasIndex.byAdmision?.get(admKey));
+    }
+    const dniKey = cleanDniKey(dni);
+    if (dniKey && garantiasIndex.byDni?.has(dniKey)) {
+        for (const g of garantiasIndex.byDni.get(dniKey)) pushUnique(g);
+    }
+    const pacKey = normalizePacienteKey(paciente);
+    if (pacKey && garantiasIndex.byPaciente?.has(pacKey)) {
+        for (const g of garantiasIndex.byPaciente.get(pacKey)) pushUnique(g);
+    }
+    return out;
 }
 
 // ═══════════════════════════════════════════════════════════════════════
