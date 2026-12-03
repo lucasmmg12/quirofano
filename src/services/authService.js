@@ -385,14 +385,25 @@ export async function verifyActiveUserSession(userId, sessionToken = null) {
             };
         }
 
-        if (data.status === 'ok' && data.session_token && current && current.sessionToken !== data.session_token) {
-            updateCurrentUserSession({ sessionToken: data.session_token });
+        if (data.status === 'ok' && current) {
+            const patch = {};
+            if (data.session_token && current.sessionToken !== data.session_token) patch.sessionToken = data.session_token;
+            if (data.usuario && current.usuario !== data.usuario) patch.usuario = data.usuario;
+            if (data.nombre && current.nombre !== data.nombre) patch.nombre = data.nombre;
+            if (data.iniciales && current.iniciales !== data.iniciales) patch.iniciales = data.iniciales;
+            if (data.rol && current.rol !== data.rol) patch.rol = data.rol;
+            if (Object.keys(patch).length > 0) {
+                updateCurrentUserSession(patch);
+            }
         }
 
         return {
             active: Boolean(data.active),
             status: data.status || 'ok',
             sessionToken: data.session_token || tokenToCheck,
+            usuario: data.usuario || current?.usuario,
+            nombre: data.nombre || current?.nombre,
+            iniciales: data.iniciales || current?.iniciales,
             otherDeviceLabel: data.other_device_label || 'Otra PC / Dispositivo',
             otherStartedAt: data.other_started_at || null,
             otherLastHeartbeat: data.other_last_heartbeat || null,

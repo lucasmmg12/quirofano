@@ -253,8 +253,21 @@ export default function AppRoot() {
                 });
             } else if (status.status === 'ok') {
                 setDisplacedConflict(null);
-                if (status.sessionToken && status.sessionToken !== currentUser.sessionToken) {
-                    setCurrentUser(prev => prev ? { ...prev, sessionToken: status.sessionToken } : prev);
+                const needsSync =
+                    (status.sessionToken && status.sessionToken !== currentUser.sessionToken) ||
+                    (status.usuario && status.usuario !== currentUser.usuario) ||
+                    (status.nombre && status.nombre !== currentUser.nombre) ||
+                    (status.iniciales && status.iniciales !== currentUser.iniciales) ||
+                    (status.rol && status.rol !== currentUser.rol);
+                if (needsSync) {
+                    setCurrentUser(prev => prev ? {
+                        ...prev,
+                        ...(status.sessionToken ? { sessionToken: status.sessionToken } : {}),
+                        ...(status.usuario ? { usuario: status.usuario } : {}),
+                        ...(status.nombre ? { nombre: status.nombre } : {}),
+                        ...(status.iniciales ? { iniciales: status.iniciales } : {}),
+                        ...(status.rol ? { rol: status.rol } : {}),
+                    } : prev);
                 }
             }
         };
