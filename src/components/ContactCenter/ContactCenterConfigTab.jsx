@@ -179,26 +179,28 @@ export default function ContactCenterConfigTab({ currentUser, activeAgent, addTo
         }
     };
 
-    const handleResetOrDeleteQuickReply = async (qr) => {
-        const isPersonalOverride = qr.isPersonal && qr.hasInstitutionalBase;
-        const confirmMsg = isPersonalOverride
+    const handleResetOrDeleteQuickReply = async (qr, forceMode = null) => {
+        const isPersonalOverride = qr.isPersonal && (qr.hasInstitutionalBase || qr.hasGlobalFallback);
+        const mode = forceMode || (isPersonalOverride ? 'reset' : 'delete');
+        const scope = mode === 'delete' ? (qr.isPersonal && !isPersonalOverride ? 'me' : 'all') : 'me';
+        const confirmMsg = mode === 'reset'
             ? `¿Restablecer "/${qr.shortcut}" a la versión oficial del equipo?`
-            : `¿Eliminar el atajo "/${qr.shortcut}"?`;
+            : `¿Eliminar la plantilla "/${qr.shortcut}"${scope === 'all' ? ' para todo el Contact Center' : ''}?`;
         if (!window.confirm(confirmMsg)) return;
 
         setIsSavingQuickReply(true);
         try {
-            const updatedList = await deleteOrResetQuickReply(qr, currentAgentId);
+            const updatedList = await deleteOrResetQuickReply(qr, currentAgentId, { mode, scope });
             setQuickRepliesList(updatedList);
             addToast?.(
-                isPersonalOverride
-                    ? `Atajo "/${qr.shortcut}" restablecido`
-                    : `Atajo "/${qr.shortcut}" eliminado`,
+                mode === 'reset'
+                    ? `Plantilla "/${qr.shortcut}" restablecida`
+                    : `Plantilla "/${qr.shortcut}" eliminada`,
                 'info'
             );
         } catch (err) {
             console.error('Error actualizando atajo:', err);
-            addToast?.('Error al actualizar el atajo', 'error');
+            addToast?.('Error al eliminar o actualizar la plantilla', 'error');
         } finally {
             setIsSavingQuickReply(false);
         }
@@ -533,20 +535,37 @@ export default function ContactCenterConfigTab({ currentUser, activeAgent, addTo
                                             >
                                                 <Edit3 size={14} />
                                             </button>
+                                            {qr.isPersonal && (qr.hasInstitutionalBase || qr.hasGlobalFallback) && (
+                                                <button
+                                                    type="button"
+                                                    title="Restablecer a versión oficial"
+                                                    onClick={() => handleResetOrDeleteQuickReply(qr, 'reset')}
+                                                    style={{
+                                                        padding: '5px',
+                                                        borderRadius: '6px',
+                                                        border: 'none',
+                                                        background: 'transparent',
+                                                        color: '#7C3AED',
+                                                        cursor: 'pointer'
+                                                    }}
+                                                >
+                                                    <RotateCw size={14} />
+                                                </button>
+                                            )}
                                             <button
                                                 type="button"
-                                                title={qr.isPersonal && qr.hasInstitutionalBase ? 'Restablecer a versión oficial' : 'Eliminar atajo'}
-                                                onClick={() => handleResetOrDeleteQuickReply(qr)}
+                                                title="Eliminar plantilla"
+                                                onClick={() => handleResetOrDeleteQuickReply(qr, 'delete')}
                                                 style={{
                                                     padding: '5px',
                                                     borderRadius: '6px',
                                                     border: 'none',
                                                     background: 'transparent',
-                                                    color: '#94A3B8',
+                                                    color: '#DC2626',
                                                     cursor: 'pointer'
                                                 }}
                                             >
-                                                {qr.isPersonal && qr.hasInstitutionalBase ? <RotateCw size={14} /> : <Trash2 size={14} />}
+                                                <Trash2 size={14} />
                                             </button>
                                         </div>
                                     </div>

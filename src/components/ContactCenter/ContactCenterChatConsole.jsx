@@ -1319,6 +1319,7 @@ export default function ContactCenterChatConsole({
     const [selectedQuickReplyIndex, setSelectedQuickReplyIndex] = useState(0);
     const [quickRepliesList, setQuickRepliesList] = useState(() => getContactCenterQuickReplies(currentAgentId));
     const [editingQuickReply, setEditingQuickReply] = useState(null);
+    const [deletingQuickReply, setDeletingQuickReply] = useState(null);
     const [isSavingQuickReply, setIsSavingQuickReply] = useState(false);
 
     // Resuelve variables como {{name}}, {{agent_name}}, {{tipo_consulta}}
@@ -1407,7 +1408,7 @@ export default function ContactCenterChatConsole({
 
         setIsSavingQuickReply(true);
         try {
-            const updatedList = await deleteOrResetQuickReply(qr, currentAgentId);
+            const updatedList = await deleteOrResetQuickReply(qr, currentAgentId, { mode: 'reset' });
             setQuickRepliesList(updatedList);
             alert(`Atajo "/${qr.shortcut}" restablecido a la versión oficial.`);
         } catch (err) {
@@ -1418,18 +1419,26 @@ export default function ContactCenterChatConsole({
         }
     };
 
-    const handleDeleteQuickReplyAction = async (qr) => {
-        if (!window.confirm(`¿Seguro que deseas eliminar el atajo "/${qr.shortcut}"?`)) {
-            return;
-        }
+    const handleDeleteQuickReplyAction = (qr) => {
+        setDeletingQuickReply(qr);
+    };
 
+    const confirmDeleteQuickReply = async (scope) => {
+        if (!deletingQuickReply) return;
         setIsSavingQuickReply(true);
         try {
-            const updatedList = await deleteOrResetQuickReply(qr, currentAgentId);
+            const updatedList = await deleteOrResetQuickReply(deletingQuickReply, currentAgentId, {
+                mode: 'delete',
+                scope,
+            });
             setQuickRepliesList(updatedList);
+            setDeletingQuickReply(null);
+            if (editingQuickReply && editingQuickReply.shortcut === deletingQuickReply.shortcut) {
+                setEditingQuickReply(null);
+            }
         } catch (err) {
-            console.error('Error eliminando respuesta rápida:', err);
-            alert('Error al eliminar la respuesta rápida.');
+            console.error('Error eliminando plantilla:', err);
+            alert(`Error al eliminar la plantilla: ${err.message || 'Intente nuevamente'}`);
         } finally {
             setIsSavingQuickReply(false);
         }
@@ -10673,21 +10682,19 @@ Fecha de solicitud: ${msg.orderAnalysis.fecha_solicitud || 'No especificada'}`;
                                                     </button>
                                                 )}
 
-                                                {qr.isPersonal && !qr.hasGlobalFallback && (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => handleDeleteQuickReplyAction(qr)}
-                                                        title="Eliminar este atajo personal"
-                                                        style={{
-                                                            display: 'flex', alignItems: 'center', gap: '3px',
-                                                            padding: '3px 8px', borderRadius: '5px', border: '1px solid #FCA5A5',
-                                                            background: '#FEF2F2', color: '#DC2626', fontSize: '0.68rem', fontWeight: 600,
-                                                            cursor: 'pointer'
-                                                        }}
-                                                    >
-                                                        <Trash2 size={11} /> Eliminar
-                                                    </button>
-                                                )}
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleDeleteQuickReplyAction(qr)}
+                                                    title="Eliminar esta plantilla"
+                                                    style={{
+                                                        display: 'flex', alignItems: 'center', gap: '3px',
+                                                        padding: '3px 8px', borderRadius: '5px', border: '1px solid #FCA5A5',
+                                                        background: '#FEF2F2', color: '#DC2626', fontSize: '0.68rem', fontWeight: 600,
+                                                        cursor: 'pointer'
+                                                    }}
+                                                >
+                                                    <Trash2 size={11} /> Eliminar
+                                                </button>
                                             </div>
                                         </div>
 
@@ -10912,18 +10919,35 @@ Fecha de solicitud: ${msg.orderAnalysis.fecha_solicitud || 'No especificada'}`;
                             padding: '14px 20px', borderTop: '1px solid #E2E8F0', background: '#F8FAFC',
                             display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '10px'
                         }}>
-                            <button
-                                type="button"
-                                disabled={isSavingQuickReply}
-                                onClick={() => setEditingQuickReply(null)}
-                                style={{
-                                    padding: '8px 16px', borderRadius: '8px', border: '1px solid #CBD5E1',
-                                    background: '#FFFFFF', color: '#475569', fontSize: '0.78rem', fontWeight: 600,
-                                    cursor: 'pointer'
-                                }}
-                            >
-                                Cancelar
-                            </button>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                <button
+                                    type="button"
+                                    disabled={isSavingQuickReply}
+                                    onClick={() => setEditingQuickReply(null)}
+                                    style={{
+                                        padding: '8px 16px', borderRadius: '8px', border: '1px solid #CBD5E1',
+                                        background: '#FFFFFF', color: '#475569', fontSize: '0.78rem', fontWeight: 600,
+                                        cursor: 'pointer'
+                                    }}
+                                >
+                                    Cancelar
+                                </button>
+                                {!editingQuickReply.isNew && (
+                                    <button
+                                        type="button"
+                                        disabled={isSavingQuickReply}
+                                        onClick={() => handleDeleteQuickReplyAction(editingQuickReply)}
+                                        style={{
+                                            display: 'inline-flex', alignItems: 'center', gap: '5px',
+                                            padding: '8px 12px', borderRadius: '8px', border: '1px solid #FCA5A5',
+                                            background: '#FEF2F2', color: '#DC2626', fontSize: '0.78rem', fontWeight: 700,
+                                            cursor: 'pointer'
+                                        }}
+                                    >
+                                        <Trash2 size={14} /> Eliminar
+                                    </button>
+                                )}
+                            </div>
 
                             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                                 {/* Botón: Cambiar solo para mí */}
@@ -10960,6 +10984,136 @@ Fecha de solicitud: ${msg.orderAnalysis.fecha_solicitud || 'No especificada'}`;
                                     Cambiar para todos
                                 </button>
                             </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* ═════════════════════════════════════════════════════════════════ */}
+            {/* SUBMODAL ELIMINAR PLANTILLA: SOLO PARA MÍ vs PARA TODOS           */}
+            {/* ═════════════════════════════════════════════════════════════════ */}
+            {deletingQuickReply && (
+                <div
+                    style={{
+                        position: 'fixed', inset: 0, zIndex: 10060,
+                        background: 'rgba(15, 23, 42, 0.62)', backdropFilter: 'blur(4px)',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px'
+                    }}
+                    onClick={() => !isSavingQuickReply && setDeletingQuickReply(null)}
+                >
+                    <div
+                        onClick={(e) => e.stopPropagation()}
+                        style={{
+                            background: '#FFFFFF', width: '100%', maxWidth: '470px',
+                            borderRadius: '14px', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
+                            border: '1px solid #E2E8F0', overflow: 'hidden'
+                        }}
+                    >
+                        <div style={{
+                            padding: '16px 20px', borderBottom: '1px solid #E2E8F0',
+                            background: '#FEF2F2', display: 'flex', justifyContent: 'space-between', alignItems: 'center'
+                        }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                <div style={{
+                                    width: '34px', height: '34px', borderRadius: '8px',
+                                    background: '#FEE2E2', color: '#DC2626',
+                                    display: 'flex', alignItems: 'center', justifyContent: 'center'
+                                }}>
+                                    <Trash2 size={18} />
+                                </div>
+                                <div>
+                                    <h3 style={{ margin: 0, fontSize: '0.96rem', fontWeight: 800, color: '#991B1B' }}>
+                                        Eliminar Plantilla /{deletingQuickReply.shortcut}
+                                    </h3>
+                                    <p style={{ margin: 0, fontSize: '0.73rem', color: '#7F1D1D' }}>
+                                        {deletingQuickReply.title || deletingQuickReply.shortcut}
+                                    </p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => !isSavingQuickReply && setDeletingQuickReply(null)}
+                                style={{ border: 'none', background: 'transparent', color: '#991B1B', cursor: 'pointer', padding: '4px' }}
+                            >
+                                <X size={18} />
+                            </button>
+                        </div>
+
+                        <div style={{ padding: '18px 20px', fontSize: '0.82rem', color: '#334155', lineHeight: 1.5 }}>
+                            {deletingQuickReply.isPersonal && !deletingQuickReply.hasGlobalFallback ? (
+                                <p style={{ margin: 0 }}>
+                                    ¿Confirmás eliminar tu plantilla personal <strong>/{deletingQuickReply.shortcut}</strong>?
+                                </p>
+                            ) : (
+                                <>
+                                    <p style={{ margin: '0 0 10px' }}>
+                                        Elegí cómo querés eliminar la plantilla <strong>/{deletingQuickReply.shortcut}</strong>:
+                                    </p>
+                                    <ul style={{ margin: 0, paddingLeft: '18px', fontSize: '0.76rem', color: '#475569' }}>
+                                        <li><strong>Solo para mí:</strong> deja de aparecer en tu usuario sin afectar al resto de las agentes.</li>
+                                        <li><strong>Para todo el Contact Center:</strong> la elimina para todo el equipo.</li>
+                                    </ul>
+                                </>
+                            )}
+                        </div>
+
+                        <div style={{
+                            padding: '12px 20px', borderTop: '1px solid #E2E8F0', background: '#F8FAFC',
+                            display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: '8px'
+                        }}>
+                            <button
+                                type="button"
+                                disabled={isSavingQuickReply}
+                                onClick={() => setDeletingQuickReply(null)}
+                                style={{
+                                    padding: '7px 14px', borderRadius: '8px', border: '1px solid #CBD5E1',
+                                    background: '#FFFFFF', color: '#475569', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer'
+                                }}
+                            >
+                                Cancelar
+                            </button>
+
+                            {deletingQuickReply.isPersonal && !deletingQuickReply.hasGlobalFallback ? (
+                                <button
+                                    type="button"
+                                    disabled={isSavingQuickReply}
+                                    onClick={() => confirmDeleteQuickReply('me')}
+                                    style={{
+                                        padding: '7px 16px', borderRadius: '8px', border: 'none',
+                                        background: '#DC2626', color: '#FFFFFF', fontSize: '0.78rem', fontWeight: 700,
+                                        cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px'
+                                    }}
+                                >
+                                    <Trash2 size={14} /> {isSavingQuickReply ? 'Eliminando...' : 'Eliminar Plantilla'}
+                                </button>
+                            ) : (
+                                <>
+                                    <button
+                                        type="button"
+                                        disabled={isSavingQuickReply}
+                                        onClick={() => confirmDeleteQuickReply('me')}
+                                        style={{
+                                            padding: '7px 14px', borderRadius: '8px', border: '1px solid #DDD6FE',
+                                            background: '#F5F3FF', color: '#6D28D9', fontSize: '0.78rem', fontWeight: 700,
+                                            cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '5px'
+                                        }}
+                                    >
+                                        <User size={13} /> Solo para mí
+                                    </button>
+                                    <button
+                                        type="button"
+                                        disabled={isSavingQuickReply}
+                                        onClick={() => confirmDeleteQuickReply('all')}
+                                        style={{
+                                            padding: '7px 15px', borderRadius: '8px', border: 'none',
+                                            background: '#DC2626', color: '#FFFFFF', fontSize: '0.78rem', fontWeight: 700,
+                                            cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '5px'
+                                        }}
+                                    >
+                                        <Trash2 size={13} /> Para todo el equipo
+                                    </button>
+                                </>
+                            )}
                         </div>
                     </div>
                 </div>

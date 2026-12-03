@@ -804,8 +804,9 @@ export function getContactCenterQuickReplies(agentId = null) {
 
     const resultMap = new Map();
 
-    // 1. Cargar institucionales globales
+    // 1. Cargar institucionales globales activas (excluyendo las marcadas isDeleted)
     globals.forEach(g => {
+        if (g.isDeleted) return;
         const key = g.shortcut.toLowerCase();
         resultMap.set(key, {
             ...g,
@@ -814,15 +815,21 @@ export function getContactCenterQuickReplies(agentId = null) {
         });
     });
 
-    // 2. Sobrescribir o añadir con las personalizadas del operador actual
+    // 2. Sobrescribir, añadir u ocultar según las personalizadas del operador actual
     personals.forEach(p => {
         const key = p.shortcut.toLowerCase();
+        if (p.isDeleted) {
+            resultMap.delete(key);
+            return;
+        }
         const existingGlobal = resultMap.get(key);
+        const hasFallback = Boolean(existingGlobal);
         resultMap.set(key, {
             ...p,
             isPersonal: true,
             scope: 'me',
-            hasGlobalFallback: Boolean(existingGlobal),
+            hasGlobalFallback: hasFallback,
+            hasInstitutionalBase: hasFallback,
             originalGlobalContent: existingGlobal ? existingGlobal.content : null
         });
     });
@@ -895,7 +902,8 @@ export async function syncQuickRepliesFromDb(agentId = null) {
                 title: d.title,
                 content: d.content,
                 category: d.category || 'general',
-                agentId: d.agent_id ? normalizeAgentId(d.agent_id) : null
+                agentId: d.agent_id ? normalizeAgentId(d.agent_id) : null,
+                isDeleted: Boolean(d.is_deleted)
             }));
 
             // Combinar DEFAULT_QUICK_REPLIES con la base de datos
@@ -969,14 +977,15 @@ export async function saveQuickReply({
         const existingRow = existingRows && existingRows.length > 0 ? existingRows[0] : null;
 
         if (existingRow?.id) {
-            // Actualizar registro existente
+            // Actualizar registro existente (reactivándolo si estaba eliminado)
             const { error: updErr } = await supabase
                 .from('contact_center_quick_replies')
                 .update({
                     title: title || cleanShortcut,
                     content,
                     category,
-                    shortcut: cleanShortcut
+                    shortcut: cleanShortcut,
+                    is_deleted: false
                 })
                 .eq('id', existingRow.id);
 
@@ -990,7 +999,8 @@ export async function saveQuickReply({
                     title: title || cleanShortcut,
                     content,
                     category,
-                    agent_id: targetAgentId
+                    agent_id: targetAgentId,
+                    is_deleted: false
                 });
 
             if (insErr) throw insErr;
@@ -1015,51 +1025,117 @@ export async function saveQuickReply({
 }
 
 /**
- * Restablece o elimina una respuesta rápida.
- * Si es una personalización del operador ('me'), la elimina para volver a la versión institucional original.
+ * Elimina o restablece una plantilla / respuesta rápida del Contact Center.
  * @param {Object} qr Objeto de la respuesta rápida a eliminar o restablecer
  * @param {string} agentId ID del operador actual
+ * @param {Object} [options]
+ * @param {'delete'|'reset'} [options.mode='delete'] 'reset' vuelve a la institucional; 'delete' elimina la plantilla
+ * @param {'me'|'all'} [options.scope] 'me' elimina solo para el agente; 'all' elimina para todo el Contact Center
  */
-export async function deleteOrResetQuickReply(qr, agentId) {
+export async function deleteOrResetQuickReply(qr, agentId, options = {}) {
     const normAgentId = normalizeAgentId(agentId);
     const cleanShortcut = (qr.shortcut || '').replace(/^\//, '').toLowerCase().trim();
+    const mode = options.mode || 'delete';
+    const targetScope = options.scope || (qr.isPersonal ? 'me' : 'all');
+
+    const upsertTombstone = async (targetAgent) => {
+        let q = supabase
+            .from('contact_center_quick_replies')
+            .select('id')
+            .eq('shortcut', cleanShortcut);
+        q = targetAgent ? q.eq('agent_id', targetAgent) : q.is('agent_id', null);
+        const { data: rows } = await q;
+        const existingId = rows?.[0]?.id;
+
+        if (existingId) {
+            const { error } = await supabase
+                .from('contact_center_quick_replies')
+                .update({ is_deleted: true })
+                .eq('id', existingId);
+            if (error) throw error;
+        } else {
+            const { error } = await supabase
+                .from('contact_center_quick_replies')
+                .insert({
+                    shortcut: cleanShortcut,
+                    title: qr.title || cleanShortcut,
+                    content: qr.content || '[eliminado]',
+                    category: qr.category || 'general',
+                    agent_id: targetAgent,
+                    is_deleted: true,
+                });
+            if (error) throw error;
+        }
+    };
 
     try {
-        if (qr.isPersonal || (qr.agentId && normalizeAgentId(qr.agentId) === normAgentId)) {
-            // Eliminar personalización del usuario en Supabase
+        if (mode === 'reset') {
             if (qr.dbId && !isNaN(Number(qr.dbId))) {
-                await supabase
+                const { error } = await supabase.from('contact_center_quick_replies').delete().eq('id', qr.dbId);
+                if (error) throw error;
+            } else if (normAgentId) {
+                const { error } = await supabase
                     .from('contact_center_quick_replies')
                     .delete()
-                    .eq('id', qr.dbId);
-            } else {
+                    .eq('shortcut', cleanShortcut)
+                    .eq('agent_id', normAgentId);
+                if (error) throw error;
+            }
+        } else if (targetScope === 'all') {
+            // Eliminar para todo el Contact Center
+            if (normAgentId) {
                 await supabase
                     .from('contact_center_quick_replies')
                     .delete()
                     .eq('shortcut', cleanShortcut)
                     .eq('agent_id', normAgentId);
             }
-        } else {
-            // Eliminar versión institucional
-            if (qr.dbId && !isNaN(Number(qr.dbId))) {
-                await supabase
-                    .from('contact_center_quick_replies')
-                    .delete()
-                    .eq('id', qr.dbId);
+            const existsInDefaultsGlobal = DEFAULT_QUICK_REPLIES.some(
+                d => !d.agentId && d.shortcut.toLowerCase() === cleanShortcut
+            );
+            if (existsInDefaultsGlobal) {
+                await upsertTombstone(null);
             } else {
-                await supabase
+                const { error } = await supabase
                     .from('contact_center_quick_replies')
                     .delete()
                     .eq('shortcut', cleanShortcut)
                     .is('agent_id', null);
+                if (error) throw error;
+            }
+            // Si también existía un saludo precargado por defecto para este agente, ocultarlo también
+            const existsInDefaultsPersonal = normAgentId && DEFAULT_QUICK_REPLIES.some(
+                d => normalizeAgentId(d.agentId) === normAgentId && d.shortcut.toLowerCase() === cleanShortcut
+            );
+            if (existsInDefaultsPersonal) {
+                await upsertTombstone(normAgentId);
+            }
+        } else {
+            // targetScope === 'me': Eliminar / ocultar solo para este agente
+            if (!normAgentId) throw new Error('No se pudo identificar al agente actual.');
+            const hasGlobalOrDefault = Boolean(qr.hasGlobalFallback || qr.hasInstitutionalBase)
+                || rawQuickReplies.some(r => !r.agentId && !r.isDeleted && r.shortcut.toLowerCase() === cleanShortcut)
+                || DEFAULT_QUICK_REPLIES.some(
+                    d => d.shortcut.toLowerCase() === cleanShortcut
+                        && (!d.agentId || normalizeAgentId(d.agentId) === normAgentId)
+                );
+
+            if (hasGlobalOrDefault) {
+                await upsertTombstone(normAgentId);
+            } else {
+                const { error } = await supabase
+                    .from('contact_center_quick_replies')
+                    .delete()
+                    .eq('shortcut', cleanShortcut)
+                    .eq('agent_id', normAgentId);
+                if (error) throw error;
             }
         }
 
         await syncQuickRepliesFromDb(normAgentId);
         return getContactCenterQuickReplies(normAgentId);
     } catch (err) {
-        console.error('[QuickReplies] Error eliminando o restableciendo respuesta rápida:', err);
-        rawQuickReplies = rawQuickReplies.filter(r => !(r.shortcut.toLowerCase() === cleanShortcut && normalizeAgentId(r.agentId) === normAgentId));
-        return getContactCenterQuickReplies(normAgentId);
+        console.error('[QuickReplies] Error eliminando o restableciendo plantilla:', err);
+        throw new Error(err?.message || 'No se pudo eliminar la plantilla.');
     }
 }
