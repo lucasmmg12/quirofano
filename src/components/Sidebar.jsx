@@ -21,7 +21,8 @@ export default function Sidebar({ collapsed, onToggle, activeView, onViewChange,
 
     // Module visibility: null/empty = show all, array = only show listed + always-visible
     const ALWAYS_VISIBLE = ['inicio', 'config'];
-    const CC_CHILD_IDS = ['contact_center', 'contact_center_chats', 'contact_center_nueva', 'contact_center_cancelaciones', 'turnos_online', 'contact_center_metricas', 'contact_center_config', 'contact_center_permisos'];
+    const CC_CHILD_IDS = ['contact_center', 'contact_center_chats', 'contact_center_nueva', 'contact_center_cancelaciones', 'turnos_online', 'contact_center_metricas', 'contact_center_incentivos', 'contact_center_config', 'contact_center_permisos'];
+    const GUARDIA_OP_IDS = ['guardia_operativa', 'guardia_operativa_internado', 'guardia_operativa_dxi'];
     const isModuleVisible = (id) => {
         if (id === 'inicio') return true;
 
@@ -29,6 +30,9 @@ export default function Sidebar({ collapsed, onToggle, activeView, onViewChange,
         if (isCustomRole) {
             if (id === 'contact_center') {
                 return selectedModules.includes('contact_center') || CC_CHILD_IDS.some(cid => selectedModules.includes(cid));
+            }
+            if (id === 'guardia_operativa') {
+                return GUARDIA_OP_IDS.some(gid => selectedModules.includes(gid));
             }
             return selectedModules.includes(id);
         }
@@ -87,6 +91,11 @@ export default function Sidebar({ collapsed, onToggle, activeView, onViewChange,
         // Simon IA — Acceso completo y público para todos los usuarios
         if (['beto', 'simon', 'beto_rules', 'beto_analytics'].includes(id)) {
             return true;
+        }
+
+        // Guardia Operativa
+        if (id === 'guardia_operativa') {
+            return GUARDIA_OP_IDS.some(gid => selectedModules.includes(gid));
         }
 
         // Gobernanza

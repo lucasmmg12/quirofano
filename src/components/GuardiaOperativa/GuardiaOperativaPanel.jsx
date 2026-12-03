@@ -4,9 +4,19 @@ import { fetchGarantiasIndex } from '../../services/guardiaOperativaService';
 import GuardiaDxiTab from './GuardiaDxiTab';
 import InternadoRealTimeTab from './InternadoRealTimeTab';
 
-export default function GuardiaOperativaPanel({ currentUser, addToast }) {
-    const [activeTab, setActiveTab] = useState('internado'); // 'internado' | 'dxi'
+export default function GuardiaOperativaPanel({ currentUser, addToast, selectedModules = null }) {
+    const isCustomRole = currentUser?.rol === 'personalizado' && Array.isArray(selectedModules);
+    const hasFullGuardia = !isCustomRole || selectedModules.includes('guardia_operativa');
+    const canSeeInternado = hasFullGuardia || selectedModules.includes('guardia_operativa_internado');
+    const canSeeDxi = hasFullGuardia || selectedModules.includes('guardia_operativa_dxi');
+
+    const [activeTab, setActiveTab] = useState(() => (canSeeInternado ? 'internado' : 'dxi')); // 'internado' | 'dxi'
     const [garantiasIndex, setGarantiasIndex] = useState({ byAdmision: new Map(), byDni: new Map() });
+
+    useEffect(() => {
+        if (activeTab === 'internado' && !canSeeInternado && canSeeDxi) setActiveTab('dxi');
+        else if (activeTab === 'dxi' && !canSeeDxi && canSeeInternado) setActiveTab('internado');
+    }, [activeTab, canSeeInternado, canSeeDxi]);
 
     const loadGarantias = useCallback(async () => {
         try {
@@ -66,36 +76,40 @@ export default function GuardiaOperativaPanel({ currentUser, addToast }) {
 
                 {/* Selector de Bloque */}
                 <div style={{ display: 'inline-flex', background: '#F1F5F9', padding: '4px', borderRadius: '10px', border: '1px solid #E2E8F0', gap: '4px' }}>
-                    <button
-                        type="button"
-                        onClick={() => setActiveTab('internado')}
-                        style={{
-                            display: 'flex', alignItems: 'center', gap: '7px',
-                            padding: '8px 16px', borderRadius: '8px', border: 'none', cursor: 'pointer',
-                            fontSize: '0.84rem', fontWeight: 800, transition: 'all 0.15s ease',
-                            background: activeTab === 'internado' ? '#003B73' : 'transparent',
-                            color: activeTab === 'internado' ? '#FFFFFF' : '#475569',
-                            boxShadow: activeTab === 'internado' ? '0 1px 3px rgba(0,59,115,0.25)' : 'none',
-                        }}
-                    >
-                        <BedDouble size={16} />
-                        Internado en Tiempo Real
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => setActiveTab('dxi')}
-                        style={{
-                            display: 'flex', alignItems: 'center', gap: '7px',
-                            padding: '8px 16px', borderRadius: '8px', border: 'none', cursor: 'pointer',
-                            fontSize: '0.84rem', fontWeight: 800, transition: 'all 0.15s ease',
-                            background: activeTab === 'dxi' ? '#003B73' : 'transparent',
-                            color: activeTab === 'dxi' ? '#FFFFFF' : '#475569',
-                            boxShadow: activeTab === 'dxi' ? '0 1px 3px rgba(0,59,115,0.25)' : 'none',
-                        }}
-                    >
-                        <Activity size={16} />
-                        Guardia DxI · Sede 2 (TC · RX · ECO)
-                    </button>
+                    {canSeeInternado && (
+                        <button
+                            type="button"
+                            onClick={() => setActiveTab('internado')}
+                            style={{
+                                display: 'flex', alignItems: 'center', gap: '7px',
+                                padding: '8px 16px', borderRadius: '8px', border: 'none', cursor: 'pointer',
+                                fontSize: '0.84rem', fontWeight: 800, transition: 'all 0.15s ease',
+                                background: activeTab === 'internado' ? '#003B73' : 'transparent',
+                                color: activeTab === 'internado' ? '#FFFFFF' : '#475569',
+                                boxShadow: activeTab === 'internado' ? '0 1px 3px rgba(0,59,115,0.25)' : 'none',
+                            }}
+                        >
+                            <BedDouble size={16} />
+                            Internado en Tiempo Real
+                        </button>
+                    )}
+                    {canSeeDxi && (
+                        <button
+                            type="button"
+                            onClick={() => setActiveTab('dxi')}
+                            style={{
+                                display: 'flex', alignItems: 'center', gap: '7px',
+                                padding: '8px 16px', borderRadius: '8px', border: 'none', cursor: 'pointer',
+                                fontSize: '0.84rem', fontWeight: 800, transition: 'all 0.15s ease',
+                                background: activeTab === 'dxi' ? '#003B73' : 'transparent',
+                                color: activeTab === 'dxi' ? '#FFFFFF' : '#475569',
+                                boxShadow: activeTab === 'dxi' ? '0 1px 3px rgba(0,59,115,0.25)' : 'none',
+                            }}
+                        >
+                            <Activity size={16} />
+                            Guardia DxI · Sede 2 (TC · RX · ECO)
+                        </button>
+                    )}
                 </div>
             </div>
 

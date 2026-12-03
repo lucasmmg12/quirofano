@@ -12,6 +12,17 @@ export const CUSTOM_ROLES_CONFIG_KEY = 'custom_roles_catalog';
  */
 export const MODULE_TREE = [
     {
+        id: 'guardia_operativa_group',
+        label: 'Guardias Operativas',
+        description: 'Guardia DxI Sede 2 (TC · RX · ECO) e Internado en Tiempo Real',
+        color: '#003B73',
+        items: [
+            { id: 'guardia_operativa', label: 'Guardia Operativa (Acceso Completo)' },
+            { id: 'guardia_operativa_internado', label: 'Internado en Tiempo Real (Mapa & Excel)' },
+            { id: 'guardia_operativa_dxi', label: 'Guardia DxI · Sede 2 (TC · RX · ECO)' },
+        ],
+    },
+    {
         id: 'gobernanza_group',
         label: 'Gobernanza de Datos',
         description: 'Tableros gerenciales, indicadores clínicos y análisis IA',
@@ -147,6 +158,7 @@ export const PRESET_ROLES = [
         color: '#334155',
         bg: '#F1F5F9',
         defaultModules: [
+            'guardia_operativa', 'guardia_operativa_internado', 'guardia_operativa_dxi',
             'mensajeria', 'plantillas',
             'pedidos', 'recetario', 'historial', 'nomenclador', 'pedidos_marcela',
             'entrega_fichas', 'altas', 'facturacion', 'txt_provincia', 'asignaciones', 'auditoria_historias',

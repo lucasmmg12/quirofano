@@ -45,6 +45,20 @@ const FRASES_MOTIVADORAS = [
 
 const WORKSPACE_CATALOG = [
     {
+        id: 'ws_guardia_operativa',
+        primaryModule: 'guardia_operativa',
+        title: 'Guardias Operativas (DxI Sede 2 & Internado)',
+        subtitle: 'Censo de camas, facturas, cobros y depósitos en tiempo real + Guardia DxI Sede 2 (TC · RX · ECO)',
+        icon: Stethoscope,
+        color: '#003B73',
+        bg: '#EFF6FF',
+        border: '#BFDBFE',
+        keywords: 'guardia operativa dxi sede 2 tomografia radiologia ecografia internado camas cobros depositos facturas garantias',
+        actions: [
+            { id: 'guardia_operativa', label: 'Abrir Guardia Operativa', icon: Stethoscope },
+        ],
+    },
+    {
         id: 'ws_cirugias',
         primaryModule: 'cirugias',
         title: 'Control de Cirugías y Quirófano',
@@ -290,6 +304,9 @@ export default function HomePanel({
 
             if (!selectedModules || selectedModules.length === 0) return true;
             if (selectedModules.length === 1 && selectedModules[0] === 'activos') return id === 'activos';
+            if (id === 'guardia_operativa') {
+                return ['guardia_operativa', 'guardia_operativa_internado', 'guardia_operativa_dxi'].some(m => selectedModules.includes(m));
+            }
             if (id === 'gobernanza' || id === 'gobernanza_indicadores') {
                 return selectedModules.includes('gobernanza') || selectedModules.includes('gobernanza_indicadores');
             }
