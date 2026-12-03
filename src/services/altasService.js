@@ -1177,18 +1177,58 @@ export async function ejecutarCorteDeMesProlongadas(fromDate, toDate) {
     const [y, m] = fromDate.split('-').map(Number);
     const nextY = m === 12 ? y + 1 : y;
     const nextM = m === 12 ? 1 : m + 1;
-    // Creamos la fecha a las 00:00:00
-    const nextMonthStart = `${nextY}-${String(nextM).padStart(2, '0')}-01T00:00:00.000Z`;
+    const nextMonthDateOnly = `${nextY}-${String(nextM).padStart(2, '0')}-01`;
+    const nextMonthStart = `${nextMonthDateOnly}T00:00:00.000Z`;
 
-    // Preparar nuevos registros para el mes siguiente
+    // Consultar admisiones base y posibles prórrogas ya existentes en el mes siguiente para evitar duplicados
+    const baseSet = Array.from(new Set(
+        prolongadas.map(p => String(p.numero_admision || '').replace(/-P\d*$/i, '').trim()).filter(Boolean)
+    ));
+
+    const [{ data: existingNextMonthRows }, { data: baseParentRows }] = await Promise.all([
+        supabase
+            .from('altas_administrativas')
+            .select('numero_admision, fecha_ingreso')
+            .gte('fecha_ingreso', nextMonthDateOnly),
+        baseSet.length > 0
+            ? supabase
+                .from('altas_administrativas')
+                .select('numero_admision, fecha_alta, motivo_alta, control_adm_finalizado')
+                .in('numero_admision', baseSet)
+            : Promise.resolve({ data: [] }),
+    ]);
+
+    const basesAlreadySplitNextMonth = new Set();
+    for (const r of (existingNextMonthRows || [])) {
+        if (/-P\d+$/i.test(r.numero_admision || '')) {
+            basesAlreadySplitNextMonth.add(r.numero_admision.replace(/-P\d*$/i, '').trim());
+        }
+    }
+    const parentMap = new Map((baseParentRows || []).map(r => [r.numero_admision, r]));
+
+    // Preparar nuevos registros para el mes siguiente (solo si aún no tienen corte creado en ese mes)
     const nuevosRegistros = [];
+    const prolongadasAProcesar = [];
     for (const p of prolongadas) {
+        const cleanBase = String(p.numero_admision || '').replace(/-P\d*$/i, '').trim();
+        if (!cleanBase || basesAlreadySplitNextMonth.has(cleanBase)) continue;
+        basesAlreadySplitNextMonth.add(cleanBase);
+
+        const parentRow = parentMap.get(cleanBase);
+        const parentAltaStr = parentRow?.fecha_alta ? String(parentRow.fecha_alta).split('T')[0] : null;
+        const inheritedFechaAlta = parentAltaStr && parentAltaStr >= nextMonthDateOnly ? parentRow.fecha_alta : null;
+        const inheritedMotivoAlta = inheritedFechaAlta ? (parentRow?.motivo_alta || p.motivo_alta || null) : null;
+
         const newNumeroAdmision = await generateNextNumeroAdmision(p.numero_admision);
-        const { id, created_at, ...rest } = p;
+        const { id, created_at, updated_at, ...rest } = p;
+        prolongadasAProcesar.push(p);
         nuevosRegistros.push({
             ...rest,
             numero_admision: newNumeroAdmision,
             fecha_ingreso: nextMonthStart,
+            fecha_alta: inheritedFechaAlta,
+            motivo_alta: inheritedMotivoAlta,
+            control_adm_finalizado: parentRow?.control_adm_finalizado || p.control_adm_finalizado || null,
             estado: 'Prórroga',
             estado_fac: 'Pendiente',
             notas_internas: (p.notas_internas ? p.notas_internas + '\n\n' : '') + `[Corte Automático] Prórroga arrastrada desde ${new Date(p.fecha_ingreso).toLocaleDateString('es-AR')}`,
@@ -1216,15 +1256,30 @@ export async function ejecutarCorteDeMesProlongadas(fromDate, toDate) {
         });
     }
 
-    // Ejecutar transacciones
-    // a. Actualizar viejos a "Alta Adm. Parcial"
-    const idsOld = prolongadas.map(p => p.id);
-    const { error: updErr } = await supabase
-        .from('altas_administrativas')
-        .update({ estado: 'Alta Adm. Parcial' })
-        .in('id', idsOld);
+    if (prolongadasAProcesar.length === 0) {
+        return { count: 0, message: 'Todas las internaciones prolongadas de este mes ya tenían su prórroga creada.' };
+    }
 
-    if (updErr) throw updErr;
+    // Ejecutar transacciones
+    // a. Actualizar viejos a "Alta Adm. Parcial" (y si el viejo ya era un -P*, cerrar su fecha_alta al fin de mes)
+    const idsBaseOld = prolongadasAProcesar.filter(p => !/-P\d+$/i.test(p.numero_admision || '')).map(p => p.id);
+    const idsProrrogaOld = prolongadasAProcesar.filter(p => /-P\d+$/i.test(p.numero_admision || '')).map(p => p.id);
+
+    if (idsBaseOld.length > 0) {
+        const { error: updErr1 } = await supabase
+            .from('altas_administrativas')
+            .update({ estado: 'Alta Adm. Parcial' })
+            .in('id', idsBaseOld);
+        if (updErr1) throw updErr1;
+    }
+
+    if (idsProrrogaOld.length > 0) {
+        const { error: updErr2 } = await supabase
+            .from('altas_administrativas')
+            .update({ estado: 'Alta Adm. Parcial', fecha_alta: toDate, motivo_alta: 'Corte de mes' })
+            .in('id', idsProrrogaOld);
+        if (updErr2) throw updErr2;
+    }
 
     // b. Insertar nuevos
     const { error: insErr } = await supabase
@@ -1233,7 +1288,10 @@ export async function ejecutarCorteDeMesProlongadas(fromDate, toDate) {
 
     if (insErr) throw insErr;
 
-    return { count: prolongadas.length, message: `Se procesaron ${prolongadas.length} internaciones prolongadas.` };
+    // c. Sincronizar cualquier alta de padre pendiente en hijos -P*
+    await supabase.rpc('propagar_altas_a_cortes_mes', { p_base_admision: null }).catch(() => {});
+
+    return { count: prolongadasAProcesar.length, message: `Se procesaron ${prolongadasAProcesar.length} internaciones prolongadas.` };
 }
 
 // ─── Reingreso Real ───

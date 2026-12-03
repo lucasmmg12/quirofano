@@ -2237,7 +2237,21 @@ async function syncAltasAdministrativas(db, fastSync = false) {
         }
     }
 
-    const summary = { total: result.recordset.length, inserted, updated, skipped };
+    // Propagar fecha_alta y motivo_alta desde admisiones base SALUS hacia sus hijos de Corte de Mes (-P1, -P2, etc.)
+    let cortesPropagados = 0;
+    try {
+        const { data: rpcCount, error: rpcErr } = await supabase.rpc('propagar_altas_a_cortes_mes', { p_base_admision: null });
+        if (!rpcErr && Number.isFinite(Number(rpcCount))) {
+            cortesPropagados = Number(rpcCount);
+            if (cortesPropagados > 0) {
+                console.log(`   ✂️ Cortes de mes (-P*): ${cortesPropagados} fichas sincronizadas con fecha_alta del padre`);
+            }
+        }
+    } catch (e) {
+        console.warn('   ⚠️ Error propagando altas a cortes de mes (-P*):', e.message);
+    }
+
+    const summary = { total: result.recordset.length, inserted, updated, skipped, cortesPropagados };
     console.log(`   –… Altas: ${inserted} nuevas, ${updated} actualizadas, ${skipped} errores`);
     return summary;
 }

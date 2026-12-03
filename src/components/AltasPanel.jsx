@@ -873,17 +873,47 @@ export default function AltasPanel({ addToast, currentUser }) {
         return result.filter(a => !a._isObsoleteAdmission && (!a._cruzaMes || hasSearch));
     }, [altas, criterios, selectedMonth, debouncedSearch]);
 
-    // ── Internaciones prolongadas (cruza mes, sin alta) — para banner y corte ──
+    // ── Internaciones prolongadas (del mes seleccionado, sin alta y sin corte ya creado al mes siguiente) — para banner y corte ──
     const prolongadasAltas = useMemo(() => {
         const [selY, selM] = selectedMonth.split('-').map(Number);
         const lastDay = new Date(selY, selM, 0).getDate();
         const mesStart = `${selectedMonth}-01`;
         const mesEnd = `${selectedMonth}-${String(lastDay).padStart(2, '0')}`;
-        return altas.filter(a =>
-            a.fecha_ingreso && a.fecha_ingreso < mesStart &&
-            (!a.fecha_alta || a.fecha_alta >= mesStart) &&
-            a.estado !== 'Suspendida' && a.estado !== 'Alta Adm. Parcial'
-        );
+        const nextY = selM === 12 ? selY + 1 : selY;
+        const nextM = selM === 12 ? 1 : selM + 1;
+        const nextMonthStart = `${nextY}-${String(nextM).padStart(2, '0')}-01`;
+
+        // Identificar bases que YA tienen un corte -P* creado a partir del mes siguiente
+        const basesConCorteSiguiente = new Set();
+        const parentConAltaMap = new Map();
+        for (const row of altas) {
+            const num = String(row.numero_admision || '').trim();
+            const isProrroga = /-P\d+$/i.test(num);
+            const cleanBase = num.replace(/-P\d*$/i, '');
+            const fIng = row.fecha_ingreso ? String(row.fecha_ingreso).split('T')[0] : null;
+            const fAlta = row.fecha_alta ? String(row.fecha_alta).split('T')[0] : null;
+            if (isProrroga && fIng && fIng >= nextMonthStart) {
+                basesConCorteSiguiente.add(cleanBase);
+            }
+            if (!isProrroga && fAlta) {
+                parentConAltaMap.set(cleanBase, fAlta);
+            }
+        }
+
+        return altas.filter(a => {
+            const num = String(a.numero_admision || '').trim();
+            const cleanBase = num.replace(/-P\d*$/i, '');
+            const fIng = a.fecha_ingreso ? String(a.fecha_ingreso).split('T')[0] : null;
+            const fAlta = a.fecha_alta ? String(a.fecha_alta).split('T')[0] : null;
+            if (!fIng || fIng < mesStart || fIng > mesEnd) return false;
+            if (fAlta) return false;
+            if (a.estado === 'Suspendida' || a.estado === 'Alta Adm. Parcial') return false;
+            if (basesConCorteSiguiente.has(cleanBase)) return false;
+            // Si el padre ya tiene fecha de alta dentro o antes de fin de mes, no es prolongada sin alta
+            const pAlta = parentConAltaMap.get(cleanBase);
+            if (pAlta && pAlta <= mesEnd) return false;
+            return true;
+        });
     }, [altas, selectedMonth]);
 
     // ── Permiso para editar responsable (disponible para todo usuario de admisión, no solo jcorrea) ──
