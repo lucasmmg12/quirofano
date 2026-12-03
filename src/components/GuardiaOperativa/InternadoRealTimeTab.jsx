@@ -1,7 +1,8 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import {
     BedDouble, Table2, LayoutGrid, RefreshCw, Download, Search, Phone,
-    ShieldCheck, Receipt, Wallet, AlertTriangle, History, X, Clock, User, Crown, Sparkles
+    ShieldCheck, Receipt, Wallet, AlertTriangle, History, X, Clock, User, Crown, Sparkles,
+    ChevronDown, ChevronRight
 } from 'lucide-react';
 import {
     fetchInternadoCamas,
@@ -134,6 +135,18 @@ export default function InternadoRealTimeTab({ garantiasIndex, currentUser, addT
     const [soloOcupadas, setSoloOcupadas] = useState(false);
     const [soloConSaldo, setSoloConSaldo] = useState(false);
     const [searchText, setSearchText] = useState('');
+
+    // Sectores colapsados por defecto: solo se despliegan los que el operador toca
+    const [expandedPlantas, setExpandedPlantas] = useState(() => new Set());
+
+    const togglePlanta = useCallback((planta) => {
+        setExpandedPlantas(prev => {
+            const next = new Set(prev);
+            if (next.has(planta)) next.delete(planta);
+            else next.add(planta);
+            return next;
+        });
+    }, []);
 
     // Modal 1: Ficha completa del paciente (clic en paciente)
     const [selectedPatientBed, setSelectedPatientBed] = useState(null);
@@ -529,15 +542,32 @@ export default function InternadoRealTimeTab({ garantiasIndex, currentUser, addT
                     </button>
                 </div>
 
-                {categoriaFiltro !== 'TODAS' && (
-                    <button
-                        type="button"
-                        onClick={() => setCategoriaFiltro('TODAS')}
-                        style={{ border: 'none', background: 'transparent', color: '#64748B', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer', textDecoration: 'underline' }}
-                    >
-                        Limpiar filtro de categoría
-                    </button>
-                )}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                    {categoriaFiltro !== 'TODAS' && (
+                        <button
+                            type="button"
+                            onClick={() => setCategoriaFiltro('TODAS')}
+                            style={{ border: 'none', background: 'transparent', color: '#64748B', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer', textDecoration: 'underline' }}
+                        >
+                            Limpiar filtro de categoría
+                        </button>
+                    )}
+                    {viewMode === 'mapa' && camasPorPlanta.length > 0 && (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                const allExpanded = camasPorPlanta.every(([p]) => expandedPlantas.has(p));
+                                setExpandedPlantas(allExpanded ? new Set() : new Set(camasPorPlanta.map(([p]) => p)));
+                            }}
+                            style={{
+                                border: '1px solid #CBD5E1', background: '#F8FAFC', color: '#334155',
+                                padding: '4px 10px', borderRadius: '8px', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer'
+                            }}
+                        >
+                            {camasPorPlanta.every(([p]) => expandedPlantas.has(p)) ? 'Colapsar sectores' : 'Desplegar todos'}
+                        </button>
+                    )}
+                </div>
             </div>
 
             {loading ? (
@@ -545,23 +575,59 @@ export default function InternadoRealTimeTab({ garantiasIndex, currentUser, addT
                     Cargando mapa de internado en tiempo real...
                 </div>
             ) : viewMode === 'mapa' ? (
-                /* ═══════ VISTA 1: MAPA DE CAMAS INTERACTIVO ═══════ */
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+                /* ═══════ VISTA 1: MAPA DE CAMAS INTERACTIVO (SECTORES COLAPSABLES) ═══════ */
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                     {camasPorPlanta.map(([planta, list]) => {
                         const ocupCount = list.filter(x => x.estado === 'OCUPADA').length;
+                        const freeCount = list.length - ocupCount;
+                        const isExpanded = expandedPlantas.has(planta);
+                        const suiteBeds = list.filter(x => getHabitacionCategoria(x.nombre_habitacion, x.nombre_planta) === 'SUITE');
+                        const indivBeds = list.filter(x => getHabitacionCategoria(x.nombre_habitacion, x.nombre_planta) === 'INDIVIDUAL');
+                        const debtCount = list.filter(x => x.estado === 'OCUPADA' && Number(x.total_deuda || 0) > 0).length;
+
                         return (
-                            <div key={planta} style={{ background: '#FFFFFF', borderRadius: '10px', border: '1px solid #E2E8F0', overflow: 'hidden' }}>
-                                <div style={{
-                                    padding: '10px 16px', background: '#F8FAFC', borderBottom: '1px solid #E2E8F0',
-                                    display: 'flex', justifyContent: 'space-between', alignItems: 'center'
-                                }}>
-                                    <div style={{ fontWeight: 800, fontSize: '0.88rem', color: '#003B73', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                        <BedDouble size={16} /> {planta}
+                            <div key={planta} style={{ background: '#FFFFFF', borderRadius: '10px', border: isExpanded ? '1.5px solid #BFDBFE' : '1px solid #E2E8F0', overflow: 'hidden', boxShadow: isExpanded ? '0 2px 8px rgba(0,59,115,0.06)' : '0 1px 2px rgba(15,23,42,0.03)' }}>
+                                <button
+                                    type="button"
+                                    onClick={() => togglePlanta(planta)}
+                                    style={{
+                                        width: '100%', border: 'none', cursor: 'pointer', textAlign: 'left',
+                                        padding: '12px 16px',
+                                        background: isExpanded ? '#EFF6FF' : '#F8FAFC',
+                                        borderBottom: isExpanded ? '1px solid #DBEAFE' : 'none',
+                                        display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap',
+                                    }}
+                                >
+                                    <div style={{ fontWeight: 800, fontSize: '0.9rem', color: '#003B73', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                        {isExpanded ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
+                                        <BedDouble size={16} />
+                                        <span>{planta}</span>
+                                        {suiteBeds.length > 0 && (
+                                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', background: '#FEF3C7', color: '#92400E', border: '1px solid #F59E0B', padding: '2px 7px', borderRadius: '999px', fontSize: '0.67rem', fontWeight: 800 }}>
+                                                <Crown size={10} /> {suiteBeds.filter(x => x.estado === 'OCUPADA').length}/{suiteBeds.length} Suite
+                                            </span>
+                                        )}
+                                        {indivBeds.length > 0 && (
+                                            <span style={{ background: '#CCFBF1', color: '#115E59', border: '1px solid #5EEAD4', padding: '2px 7px', borderRadius: '999px', fontSize: '0.67rem', fontWeight: 800 }}>
+                                                {indivBeds.filter(x => x.estado === 'OCUPADA').length}/{indivBeds.length} Indiv.
+                                            </span>
+                                        )}
+                                        {debtCount > 0 && (
+                                            <span style={{ background: '#FEF2F2', color: '#DC2626', border: '1px solid #FCA5A5', padding: '2px 7px', borderRadius: '999px', fontSize: '0.67rem', fontWeight: 800 }}>
+                                                {debtCount} c/deuda
+                                            </span>
+                                        )}
                                     </div>
-                                    <span style={{ fontSize: '0.76rem', fontWeight: 700, color: '#475569' }}>
-                                        {ocupCount} ocupadas · {list.length - ocupCount} libres
-                                    </span>
-                                </div>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                        <span style={{ fontSize: '0.77rem', fontWeight: 700, color: '#334155', background: '#FFFFFF', padding: '3px 10px', borderRadius: '999px', border: '1px solid #E2E8F0' }}>
+                                            <strong style={{ color: '#003B73' }}>{ocupCount}</strong> ocupadas · <strong style={{ color: '#059669' }}>{freeCount}</strong> libres
+                                        </span>
+                                        <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#0284C7' }}>
+                                            {isExpanded ? 'Ocultar' : 'Ver camas'}
+                                        </span>
+                                    </div>
+                                </button>
+                                {isExpanded && (
                                 <div style={{
                                     padding: '14px', display: 'grid',
                                     gridTemplateColumns: 'repeat(auto-fill, minmax(235px, 1fr))', gap: '12px'
@@ -705,6 +771,7 @@ export default function InternadoRealTimeTab({ garantiasIndex, currentUser, addT
                                         );
                                     })}
                                 </div>
+                                )}
                             </div>
                         );
                     })}
