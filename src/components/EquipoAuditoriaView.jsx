@@ -3,7 +3,7 @@ import {
     Shield, MapPin, Activity, Calendar, Wrench, Download, AlertTriangle, 
     Image as ImageIcon, CheckCircle, Clock, Plus, ArrowLeft, FileText, ExternalLink
 } from 'lucide-react';
-import { fetchEquipoById, fetchIntervenciones, registrarIntervencion } from '../services/activosService';
+import { fetchEquipoById, fetchIntervenciones, registrarIntervencion, normalizeIntervencionDocs } from '../services/activosService';
 
 export default function EquipoAuditoriaView({ equipoId }) {
     const [equipo, setEquipo] = useState(null);
@@ -287,21 +287,27 @@ export default function EquipoAuditoriaView({ equipoId }) {
                                                 Estado post: <strong>{item.estado_post || 'Operativo'}</strong>
                                             </span>
 
-                                            {item.doc_url && (
-                                                <a 
-                                                    href={item.doc_url} 
-                                                    target="_blank" 
-                                                    rel="noreferrer" 
-                                                    style={{ 
-                                                        display: 'inline-flex', alignItems: 'center', gap: '6px', 
-                                                        fontSize: '0.8rem', color: '#2563eb', fontWeight: 700, 
-                                                        background: '#eff6ff', border: '1px solid #bfdbfe', 
-                                                        padding: '6px 12px', borderRadius: '8px', textDecoration: 'none' 
-                                                    }}
-                                                >
-                                                    <ExternalLink size={14} /> Ver Certificado / Adjunto
-                                                </a>
-                                            )}
+                                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                                                {normalizeIntervencionDocs(item).map((docObj, dIdx, arr) => (
+                                                    <a 
+                                                        key={docObj.url + dIdx}
+                                                        href={docObj.url} 
+                                                        target="_blank" 
+                                                        rel="noreferrer" 
+                                                        style={{ 
+                                                            display: 'inline-flex', alignItems: 'center', gap: '6px', 
+                                                            fontSize: '0.8rem', color: '#2563eb', fontWeight: 700, 
+                                                            background: '#eff6ff', border: '1px solid #bfdbfe', 
+                                                            padding: '6px 12px', borderRadius: '8px', textDecoration: 'none' 
+                                                        }}
+                                                    >
+                                                        <ExternalLink size={14} />
+                                                        {arr.length === 1 && docObj.nombre === 'Registro Adjunto'
+                                                            ? 'Ver Certificado / Adjunto'
+                                                            : docObj.nombre}
+                                                    </a>
+                                                ))}
+                                            </div>
                                         </div>
                                     </div>
                                 ))}

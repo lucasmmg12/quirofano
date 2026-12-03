@@ -4,6 +4,72 @@ import { supabase } from '../lib/supabase';
  * Módulo de Gestión de Activos y Mantenimiento (CMMS)
  */
 
+export function normalizeIntervencionDocs(item) {
+    if (!item) return [];
+    const seen = new Set();
+    const result = [];
+
+    if (Array.isArray(item.documentos)) {
+        for (const d of item.documentos) {
+            if (d && d.url && !seen.has(d.url)) {
+                seen.add(d.url);
+                result.push({
+                    url: d.url,
+                    nombre: d.nombre || 'Registro Adjunto',
+                    uploaded_at: d.uploaded_at || item.created_at || null,
+                });
+            }
+        }
+    }
+
+    if (item.doc_url && !seen.has(item.doc_url)) {
+        seen.add(item.doc_url);
+        result.push({
+            url: item.doc_url,
+            nombre: 'Registro Adjunto',
+            uploaded_at: item.created_at || null,
+        });
+    }
+
+    return result;
+}
+
+export async function uploadActivoFiles(equipoId, fileOrFiles) {
+    if (!fileOrFiles) return [];
+    const list = Array.isArray(fileOrFiles)
+        ? fileOrFiles
+        : (fileOrFiles instanceof FileList ? Array.from(fileOrFiles) : [fileOrFiles]);
+    const validFiles = list.filter(Boolean);
+    if (validFiles.length === 0) return [];
+
+    const uploaded = [];
+    for (const file of validFiles) {
+        const parts = String(file.name || 'archivo').split('.');
+        const fileExt = parts.length > 1 ? parts.pop() : 'bin';
+        const fileName = `${Date.now()}_${Math.random().toString(36).substring(2, 8)}.${fileExt}`;
+        const filePath = `${equipoId}/${fileName}`;
+
+        const { error: uploadError } = await supabase.storage
+            .from('activos_documentos')
+            .upload(filePath, file);
+
+        if (uploadError) {
+            throw new Error(`Error al subir "${file.name}": ${uploadError.message}`);
+        }
+
+        const { data: publicUrlData } = supabase.storage
+            .from('activos_documentos')
+            .getPublicUrl(filePath);
+
+        uploaded.push({
+            url: publicUrlData.publicUrl,
+            nombre: file.name || 'Documento Adjunto',
+            uploaded_at: new Date().toISOString(),
+        });
+    }
+    return uploaded;
+}
+
 export async function fetchSedes() {
     const { data, error } = await supabase
         .from('activos_sedes')
@@ -106,43 +172,22 @@ export async function fetchIntervenciones(equipoId) {
     return data;
 }
 
-export async function registrarIntervencion(intervencionData, file = null) {
-    let doc_url = null;
-    
-    // Subir archivo a Storage si existe
-    if (file) {
-        const fileExt = file.name.split('.').pop();
-        const fileName = `${Date.now()}_${Math.random().toString(36).substring(7)}.${fileExt}`;
-        const filePath = `${intervencionData.equipo_id}/${fileName}`;
-        
-        const { error: uploadError } = await supabase.storage
-            .from('activos_documentos')
-            .upload(filePath, file);
-        
-        if (uploadError) {
-            throw new Error('Error al subir el archivo: ' + uploadError.message);
-        }
-        
-        // Obtener la URL pública
-        const { data: publicUrlData } = supabase.storage
-            .from('activos_documentos')
-            .getPublicUrl(filePath);
-            
-        doc_url = publicUrlData.publicUrl;
-    }
+export async function registrarIntervencion(intervencionData, fileOrFiles = null) {
+    const uploadedDocs = await uploadActivoFiles(intervencionData.equipo_id, fileOrFiles);
+    const primaryUrl = uploadedDocs[0]?.url || null;
 
-    // Insertar la intervención
     const { data, error } = await supabase
         .from('activos_intervenciones')
         .insert([{
             equipo_id: intervencionData.equipo_id,
             tipo_tarea: intervencionData.tipo_tarea,
             responsable: intervencionData.responsable,
-            fecha_intervencion: intervencionData.fecha_intervencion || new Date().toISOString(),
+            fecha_intervencion: intervencionData.fecha_intervencion || new Date().toISOString().slice(0, 10),
             proximo_mantenimiento: intervencionData.proximo_mantenimiento || null,
             estado_post: intervencionData.estado_post,
             notas: intervencionData.notas,
-            doc_url: doc_url,
+            doc_url: primaryUrl,
+            documentos: uploadedDocs,
             created_by: intervencionData.created_by
         }])
         .select()
@@ -150,7 +195,6 @@ export async function registrarIntervencion(intervencionData, file = null) {
     
     if (error) throw new Error(error.message);
     
-    // Actualizar el estado y próximo mantenimiento del equipo
     if (intervencionData.estado_post || intervencionData.proximo_mantenimiento) {
         await actualizarEstadoEquipo(
             intervencionData.equipo_id, 
@@ -159,5 +203,70 @@ export async function registrarIntervencion(intervencionData, file = null) {
         );
     }
     
+    return data;
+}
+
+export async function actualizarIntervencion(intervencionId, {
+    equipoId,
+    tipo_tarea,
+    responsable,
+    fecha_intervencion,
+    proximo_mantenimiento,
+    estado_post,
+    notas,
+    existingDocs = [],
+    newFiles = [],
+    syncEquipoEstado = false,
+}) {
+    const newlyUploaded = await uploadActivoFiles(equipoId, newFiles);
+    const finalDocs = [...existingDocs, ...newlyUploaded];
+    const primaryUrl = finalDocs[0]?.url || null;
+
+    const payload = {
+        tipo_tarea,
+        responsable,
+        fecha_intervencion: fecha_intervencion || null,
+        proximo_mantenimiento: proximo_mantenimiento || null,
+        estado_post,
+        notas: notas || null,
+        doc_url: primaryUrl,
+        documentos: finalDocs,
+        updated_at: new Date().toISOString(),
+    };
+
+    const { data, error } = await supabase
+        .from('activos_intervenciones')
+        .update(payload)
+        .eq('id', intervencionId)
+        .select()
+        .single();
+
+    if (error) throw new Error(error.message);
+
+    if (syncEquipoEstado && equipoId && estado_post) {
+        await actualizarEstadoEquipo(equipoId, estado_post, proximo_mantenimiento);
+    }
+
+    return data;
+}
+
+export async function agregarDocumentosAIntervencion(intervencion, files) {
+    const currentDocs = normalizeIntervencionDocs(intervencion);
+    const newlyUploaded = await uploadActivoFiles(intervencion.equipo_id, files);
+    const finalDocs = [...currentDocs, ...newlyUploaded];
+    const primaryUrl = finalDocs[0]?.url || null;
+
+    const { data, error } = await supabase
+        .from('activos_intervenciones')
+        .update({
+            doc_url: primaryUrl,
+            documentos: finalDocs,
+            updated_at: new Date().toISOString(),
+        })
+        .eq('id', intervencion.id)
+        .select()
+        .single();
+
+    if (error) throw new Error(error.message);
     return data;
 }

@@ -5,7 +5,11 @@ import {
     FileText, Download, ExternalLink, ZoomIn, ZoomOut, RotateCw, LayoutGrid, List, Activity
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
-import { fetchSedes, fetchEquipos, crearEquipo, actualizarEquipo, registrarIntervencion, fetchIntervenciones } from '../services/activosService';
+import {
+    fetchSedes, fetchEquipos, crearEquipo, actualizarEquipo,
+    registrarIntervencion, fetchIntervenciones,
+    actualizarIntervencion, agregarDocumentosAIntervencion, normalizeIntervencionDocs
+} from '../services/activosService';
 
 export default function ActivosPanel({ currentUser, addToast }) {
     const [equipos, setEquipos] = useState([]);
@@ -837,7 +841,12 @@ export default function ActivosPanel({ currentUser, addToast }) {
             )}
 
             {showHistorialModal && (
-                <HistorialModal equipo={showHistorialModal} onClose={() => setShowHistorialModal(null)} />
+                <HistorialModal
+                    equipo={showHistorialModal}
+                    onClose={() => setShowHistorialModal(null)}
+                    addToast={addToast}
+                    onEquipoUpdated={loadData}
+                />
             )}
         </div>
     );
@@ -1488,38 +1497,47 @@ function formatFechaCorta(dateStr) {
     }
 }
 
-function HistorialModal({ equipo, onClose }) {
+function HistorialModal({ equipo, onClose, addToast, onEquipoUpdated }) {
     const [historial, setHistorial] = useState([]);
     const [loading, setLoading] = useState(true);
     const [filterTipo, setFilterTipo] = useState('TODOS');
-    const [activeAttachment, setActiveAttachment] = useState(null); // { url, title, subtitle, kind }
+    const [activeAttachment, setActiveAttachment] = useState(null); // { url, title, subtitle, kind, siblings, activeIdx }
     const [imgZoom, setImgZoom] = useState(1);
     const [imgRotate, setImgRotate] = useState(0);
 
-    useEffect(() => {
-        const fetchHistory = async () => {
-            try {
-                const data = await fetchIntervenciones(equipo.id);
-                setHistorial(data || []);
-            } catch (err) {
-                console.error(err);
-            } finally {
-                setLoading(false);
-            }
-        };
-        fetchHistory();
+    // Estado de edición inline y carga rápida de documentos
+    const [editingId, setEditingId] = useState(null);
+    const [editForm, setEditForm] = useState(null);
+    const [editNewFiles, setEditNewFiles] = useState([]);
+    const [savingEdit, setSavingEdit] = useState(false);
+    const [uploadingForId, setUploadingForId] = useState(null);
+
+    const fetchHistory = useCallback(async () => {
+        try {
+            const data = await fetchIntervenciones(equipo.id);
+            setHistorial(data || []);
+        } catch (err) {
+            console.error(err);
+        } finally {
+            setLoading(false);
+        }
     }, [equipo.id]);
+
+    useEffect(() => {
+        fetchHistory();
+    }, [fetchHistory]);
 
     useEffect(() => {
         const onKeyDown = (e) => {
             if (e.key === 'Escape') {
                 if (activeAttachment) setActiveAttachment(null);
+                else if (editingId) { setEditingId(null); setEditForm(null); setEditNewFiles([]); }
                 else onClose?.();
             }
         };
         window.addEventListener('keydown', onKeyDown);
         return () => window.removeEventListener('keydown', onKeyDown);
-    }, [activeAttachment, onClose]);
+    }, [activeAttachment, editingId, onClose]);
 
     const tiposDisponibles = useMemo(() => {
         const set = new Set();
@@ -1533,22 +1551,89 @@ function HistorialModal({ equipo, onClose }) {
     }, [historial, filterTipo]);
 
     const adjuntosCount = useMemo(
-        () => historial.filter(i => Boolean(i.doc_url)).length,
+        () => historial.reduce((acc, i) => acc + normalizeIntervencionDocs(i).length, 0),
         [historial]
     );
 
-    const openAttachmentViewer = (item) => {
+    const openAttachmentViewer = (item, docObj = null, docIdx = 0) => {
+        const docs = normalizeIntervencionDocs(item);
+        const target = docObj || docs[docIdx] || { url: item.doc_url, nombre: 'Registro Adjunto' };
+        if (!target?.url) return;
         const fechaStr = formatFechaCorta(item.fecha_intervencion);
         setImgZoom(1);
         setImgRotate(0);
         setActiveAttachment({
-            url: item.doc_url,
-            title: `${item.tipo_tarea || 'Registro Adjunto'} · ${equipo.nombre}`,
+            url: target.url,
+            title: `${target.nombre || item.tipo_tarea || 'Registro Adjunto'} · ${equipo.nombre}`,
             subtitle: [fechaStr, item.responsable ? `Técnico: ${item.responsable}` : null, item.notas || null]
                 .filter(Boolean)
                 .join(' · '),
-            kind: detectAttachmentKind(item.doc_url)
+            kind: detectAttachmentKind(target.url),
+            siblings: docs,
+            activeIdx: docIdx,
+            itemRef: item,
         });
+    };
+
+    const startEditing = (item) => {
+        setEditingId(item.id);
+        setEditNewFiles([]);
+        setEditForm({
+            tipo_tarea: item.tipo_tarea || 'Mantenimiento Preventivo',
+            fecha_intervencion: item.fecha_intervencion ? String(item.fecha_intervencion).slice(0, 10) : '',
+            proximo_mantenimiento: item.proximo_mantenimiento ? String(item.proximo_mantenimiento).slice(0, 10) : '',
+            responsable: item.responsable || '',
+            estado_post: item.estado_post || 'Operativo',
+            notas: item.notas || '',
+            docs: normalizeIntervencionDocs(item).map(d => ({ ...d })),
+        });
+    };
+
+    const cancelEditing = () => {
+        setEditingId(null);
+        setEditForm(null);
+        setEditNewFiles([]);
+    };
+
+    const handleSaveEdit = async (item, isMostRecent) => {
+        if (!editForm) return;
+        setSavingEdit(true);
+        try {
+            const updated = await actualizarIntervencion(item.id, {
+                equipoId: equipo.id,
+                tipo_tarea: editForm.tipo_tarea,
+                responsable: editForm.responsable,
+                fecha_intervencion: editForm.fecha_intervencion,
+                proximo_mantenimiento: editForm.proximo_mantenimiento || null,
+                estado_post: editForm.estado_post,
+                notas: editForm.notas,
+                existingDocs: editForm.docs,
+                newFiles: editNewFiles,
+                syncEquipoEstado: isMostRecent,
+            });
+            setHistorial(prev => prev.map(h => (h.id === item.id ? updated : h)));
+            cancelEditing();
+            addToast?.('Intervención actualizada correctamente.', 'success');
+            if (isMostRecent) onEquipoUpdated?.();
+        } catch (err) {
+            addToast?.('Error actualizando intervención: ' + err.message, 'error');
+        } finally {
+            setSavingEdit(false);
+        }
+    };
+
+    const handleQuickAddDocs = async (item, fileList) => {
+        if (!fileList || fileList.length === 0) return;
+        setUploadingForId(item.id);
+        try {
+            const updated = await agregarDocumentosAIntervencion(item, fileList);
+            setHistorial(prev => prev.map(h => (h.id === item.id ? updated : h)));
+            addToast?.(`${fileList.length === 1 ? 'Documento adjuntado' : `${fileList.length} documentos adjuntados`} correctamente.`, 'success');
+        } catch (err) {
+            addToast?.('Error adjuntando documento: ' + err.message, 'error');
+        } finally {
+            setUploadingForId(null);
+        }
     };
 
     const eqEstadoStyle = getEstadoBadgeStyle(equipo.estado_operativo);
@@ -1731,9 +1816,13 @@ function HistorialModal({ equipo, onClose }) {
                             }} />
 
                             {filteredHistorial.map((item, idx) => {
-                                const isPdf = detectAttachmentKind(item.doc_url) === 'pdf';
+                                const docs = normalizeIntervencionDocs(item);
                                 const taskSt = getTaskStyle(item.tipo_tarea);
                                 const estSt = getEstadoBadgeStyle(item.estado_post);
+                                const isEditing = editingId === item.id;
+                                const isMostRecentGlobal = historial[0]?.id === item.id;
+                                const isUploading = uploadingForId === item.id;
+
                                 return (
                                     <div key={item.id} style={{ position: 'relative' }}>
                                         {/* Nodo de la timeline */}
@@ -1746,96 +1835,331 @@ function HistorialModal({ equipo, onClose }) {
                                         }} />
 
                                         <div style={{
-                                            border: '1px solid #E2E8F0',
+                                            border: isEditing ? '1.5px solid #0284C7' : '1px solid #E2E8F0',
                                             borderRadius: '12px',
                                             padding: '14px 16px',
-                                            background: '#FFFFFF',
+                                            background: isEditing ? '#F8FAFC' : '#FFFFFF',
                                             boxShadow: '0 1px 3px rgba(15,23,42,0.03)'
                                         }}>
-                                            {/* Fila superior: Tipo + Fecha + Estado post */}
-                                            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
-                                                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
-                                                    <span style={{
-                                                        fontSize: '0.74rem', fontWeight: 800,
-                                                        color: taskSt.color, background: taskSt.bg,
-                                                        border: `1px solid ${taskSt.border}`,
-                                                        padding: '3px 9px', borderRadius: '6px'
-                                                    }}>
-                                                        {item.tipo_tarea}
-                                                    </span>
-                                                    <span style={{
-                                                        display: 'inline-flex', alignItems: 'center', gap: '4px',
-                                                        fontSize: '0.76rem', fontWeight: 700, color: '#475569'
-                                                    }}>
-                                                        <Clock size={12} color="#94A3B8" />
-                                                        {formatFechaCorta(item.fecha_intervencion)}
-                                                    </span>
-                                                    {idx === 0 && filterTipo === 'TODOS' && (
-                                                        <span style={{
-                                                            fontSize: '0.64rem', fontWeight: 800,
-                                                            color: '#0D3B66', background: '#E0F2FE',
-                                                            padding: '2px 7px', borderRadius: '999px',
-                                                            textTransform: 'uppercase'
-                                                        }}>
-                                                            Más reciente
+                                            {isEditing && editForm ? (
+                                                /* ═══════ MODO EDICIÓN INLINE DE INTERVENCIÓN Y DOCUMENTOS ═══════ */
+                                                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                                        <span style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0D3B66' }}>
+                                                            Editar Intervención y Documentos
                                                         </span>
+                                                        <button type="button" onClick={cancelEditing} style={{ border: 'none', background: 'transparent', color: '#64748B', cursor: 'pointer' }}>
+                                                            <X size={16} />
+                                                        </button>
+                                                    </div>
+
+                                                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                                                        <div>
+                                                            <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>Tipo de Tarea</label>
+                                                            <select
+                                                                value={editForm.tipo_tarea}
+                                                                onChange={e => setEditForm(f => ({ ...f, tipo_tarea: e.target.value }))}
+                                                                style={{ width: '100%', padding: '7px 9px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.8rem', background: '#FFF' }}
+                                                            >
+                                                                {!['Mantenimiento Preventivo', 'Mantenimiento Correctivo', 'Calibración', 'Auditoría / Inspección'].includes(editForm.tipo_tarea) && (
+                                                                    <option value={editForm.tipo_tarea}>{editForm.tipo_tarea}</option>
+                                                                )}
+                                                                <option value="Mantenimiento Preventivo">Mantenimiento Preventivo</option>
+                                                                <option value="Mantenimiento Correctivo">Mantenimiento Correctivo</option>
+                                                                <option value="Calibración">Calibración</option>
+                                                                <option value="Auditoría / Inspección">Auditoría / Inspección</option>
+                                                            </select>
+                                                        </div>
+                                                        <div>
+                                                            <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>Estado Post-Intervención</label>
+                                                            <select
+                                                                value={editForm.estado_post}
+                                                                onChange={e => setEditForm(f => ({ ...f, estado_post: e.target.value }))}
+                                                                style={{ width: '100%', padding: '7px 9px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.8rem', background: '#FFF' }}
+                                                            >
+                                                                <option value="Operativo">Operativo</option>
+                                                                <option value="En Revisión">En Revisión</option>
+                                                                <option value="Fuera de Servicio">Fuera de Servicio</option>
+                                                            </select>
+                                                        </div>
+                                                        <div>
+                                                            <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>Fecha Intervención</label>
+                                                            <input
+                                                                type="date"
+                                                                value={editForm.fecha_intervencion}
+                                                                onChange={e => setEditForm(f => ({ ...f, fecha_intervencion: e.target.value }))}
+                                                                style={{ width: '100%', padding: '7px 9px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.8rem', background: '#FFF' }}
+                                                            />
+                                                        </div>
+                                                        <div>
+                                                            <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>Técnico / Proveedor</label>
+                                                            <input
+                                                                type="text"
+                                                                value={editForm.responsable}
+                                                                onChange={e => setEditForm(f => ({ ...f, responsable: e.target.value }))}
+                                                                placeholder="Nombre del técnico o proveedor"
+                                                                style={{ width: '100%', padding: '7px 9px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.8rem', background: '#FFF' }}
+                                                            />
+                                                        </div>
+                                                    </div>
+
+                                                    <div>
+                                                        <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>Notas / Observaciones</label>
+                                                        <textarea
+                                                            rows={2}
+                                                            value={editForm.notas}
+                                                            onChange={e => setEditForm(f => ({ ...f, notas: e.target.value }))}
+                                                            placeholder="Detalle del trabajo realizado..."
+                                                            style={{ width: '100%', padding: '7px 9px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.8rem', background: '#FFF', resize: 'vertical' }}
+                                                        />
+                                                    </div>
+
+                                                    {/* Gestión de documentos existentes */}
+                                                    <div>
+                                                        <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: '#475569', marginBottom: '6px' }}>
+                                                            Documentos Adjuntos ({editForm.docs.length})
+                                                        </label>
+                                                        {editForm.docs.length > 0 && (
+                                                            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginBottom: '8px' }}>
+                                                                {editForm.docs.map((d, dIdx) => (
+                                                                    <div key={d.url + dIdx} style={{
+                                                                        display: 'flex', alignItems: 'center', gap: '8px',
+                                                                        background: '#FFFFFF', border: '1px solid #E2E8F0',
+                                                                        borderRadius: '8px', padding: '6px 8px'
+                                                                    }}>
+                                                                        <FileText size={14} color="#0284C7" style={{ flexShrink: 0 }} />
+                                                                        <input
+                                                                            type="text"
+                                                                            value={d.nombre}
+                                                                            onChange={e => setEditForm(f => ({
+                                                                                ...f,
+                                                                                docs: f.docs.map((x, k) => (k === dIdx ? { ...x, nombre: e.target.value } : x))
+                                                                            }))}
+                                                                            placeholder="Nombre del documento"
+                                                                            style={{ flex: 1, border: '1px solid #E2E8F0', borderRadius: '6px', padding: '4px 7px', fontSize: '0.76rem' }}
+                                                                        />
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => openAttachmentViewer(item, d, dIdx)}
+                                                                            style={{ border: '1px solid #BAE6FD', background: '#F0F9FF', color: '#0369A1', borderRadius: '6px', padding: '4px 8px', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}
+                                                                        >
+                                                                            Ver
+                                                                        </button>
+                                                                        <button
+                                                                            type="button"
+                                                                            title="Quitar documento"
+                                                                            onClick={() => setEditForm(f => ({
+                                                                                ...f,
+                                                                                docs: f.docs.filter((_, k) => k !== dIdx)
+                                                                            }))}
+                                                                            style={{ border: '1px solid #FECACA', background: '#FEF2F2', color: '#DC2626', borderRadius: '6px', padding: '4px 7px', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}
+                                                                        >
+                                                                            Quitar
+                                                                        </button>
+                                                                    </div>
+                                                                ))}
+                                                            </div>
+                                                        )}
+
+                                                        {/* Subir nuevos documentos */}
+                                                        <label style={{
+                                                            display: 'inline-flex', alignItems: 'center', gap: '6px',
+                                                            padding: '7px 12px', borderRadius: '8px',
+                                                            border: '1px dashed #0284C7', background: '#F0F9FF',
+                                                            color: '#0369A1', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer'
+                                                        }}>
+                                                            <Upload size={14} />
+                                                            Agregar PDF o Imágenes
+                                                            <input
+                                                                type="file"
+                                                                accept=".pdf,image/*"
+                                                                multiple
+                                                                style={{ display: 'none' }}
+                                                                onChange={e => {
+                                                                    const files = Array.from(e.target.files || []);
+                                                                    if (files.length > 0) setEditNewFiles(prev => [...prev, ...files]);
+                                                                    e.target.value = '';
+                                                                }}
+                                                            />
+                                                        </label>
+
+                                                        {editNewFiles.length > 0 && (
+                                                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '8px' }}>
+                                                                {editNewFiles.map((nf, nfIdx) => (
+                                                                    <span key={nfIdx} style={{
+                                                                        display: 'inline-flex', alignItems: 'center', gap: '5px',
+                                                                        background: '#ECFDF5', border: '1px solid #A7F3D0', color: '#065F46',
+                                                                        borderRadius: '6px', padding: '3px 8px', fontSize: '0.72rem', fontWeight: 700
+                                                                    }}>
+                                                                        + {nf.name}
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => setEditNewFiles(prev => prev.filter((_, k) => k !== nfIdx))}
+                                                                            style={{ border: 'none', background: 'transparent', color: '#DC2626', cursor: 'pointer', padding: 0, display: 'flex' }}
+                                                                        >
+                                                                            <X size={12} />
+                                                                        </button>
+                                                                    </span>
+                                                                ))}
+                                                            </div>
+                                                        )}
+                                                    </div>
+
+                                                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', paddingTop: '6px', borderTop: '1px solid #E2E8F0' }}>
+                                                        <button
+                                                            type="button"
+                                                            onClick={cancelEditing}
+                                                            disabled={savingEdit}
+                                                            style={{ padding: '7px 14px', borderRadius: '8px', border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#475569', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer' }}
+                                                        >
+                                                            Cancelar
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleSaveEdit(item, isMostRecentGlobal)}
+                                                            disabled={savingEdit}
+                                                            style={{ padding: '7px 16px', borderRadius: '8px', border: 'none', background: '#0D3B66', color: '#FFFFFF', fontSize: '0.78rem', fontWeight: 700, cursor: savingEdit ? 'wait' : 'pointer' }}
+                                                        >
+                                                            {savingEdit ? 'Guardando...' : 'Guardar Cambios'}
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            ) : (
+                                                /* ═══════ MODO LECTURA + ACCIONES RÁPIDAS ═══════ */
+                                                <>
+                                                    {/* Fila superior: Tipo + Fecha + Editar + Estado post */}
+                                                    <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
+                                                        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
+                                                            <span style={{
+                                                                fontSize: '0.74rem', fontWeight: 800,
+                                                                color: taskSt.color, background: taskSt.bg,
+                                                                border: `1px solid ${taskSt.border}`,
+                                                                padding: '3px 9px', borderRadius: '6px'
+                                                            }}>
+                                                                {item.tipo_tarea}
+                                                            </span>
+                                                            <span style={{
+                                                                display: 'inline-flex', alignItems: 'center', gap: '4px',
+                                                                fontSize: '0.76rem', fontWeight: 700, color: '#475569'
+                                                            }}>
+                                                                <Clock size={12} color="#94A3B8" />
+                                                                {formatFechaCorta(item.fecha_intervencion)}
+                                                            </span>
+                                                            {idx === 0 && filterTipo === 'TODOS' && (
+                                                                <span style={{
+                                                                    fontSize: '0.64rem', fontWeight: 800,
+                                                                    color: '#0D3B66', background: '#E0F2FE',
+                                                                    padding: '2px 7px', borderRadius: '999px',
+                                                                    textTransform: 'uppercase'
+                                                                }}>
+                                                                    Más reciente
+                                                                </span>
+                                                            )}
+                                                        </div>
+
+                                                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => startEditing(item)}
+                                                                title="Editar intervención o gestionar documentos"
+                                                                style={{
+                                                                    display: 'inline-flex', alignItems: 'center', gap: '5px',
+                                                                    fontSize: '0.72rem', fontWeight: 700,
+                                                                    color: '#0D3B66', background: '#F8FAFC',
+                                                                    border: '1px solid #CBD5E1',
+                                                                    padding: '3px 9px', borderRadius: '7px', cursor: 'pointer'
+                                                                }}
+                                                            >
+                                                                <Pencil size={12} /> Editar
+                                                            </button>
+
+                                                            {item.estado_post && (
+                                                                <span style={{
+                                                                    display: 'inline-flex', alignItems: 'center', gap: '5px',
+                                                                    fontSize: '0.72rem', fontWeight: 700,
+                                                                    color: estSt.color, background: estSt.bg,
+                                                                    border: `1px solid ${estSt.border}`,
+                                                                    padding: '3px 9px', borderRadius: '999px'
+                                                                }}>
+                                                                    <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: estSt.dot }} />
+                                                                    {item.estado_post}
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                    </div>
+
+                                                    {/* Técnico */}
+                                                    <div style={{ fontSize: '0.82rem', color: '#334155', marginBottom: '10px' }}>
+                                                        <span style={{ color: '#64748B', fontWeight: 600 }}>Técnico / Proveedor:</span>{' '}
+                                                        <strong style={{ color: '#0F172A' }}>{item.responsable || 'No especificado'}</strong>
+                                                    </div>
+
+                                                    {/* Notas con barra lateral */}
+                                                    {item.notas && (
+                                                        <div style={{
+                                                            marginBottom: '12px',
+                                                            fontSize: '0.83rem',
+                                                            color: '#334155',
+                                                            background: '#F8FAFC',
+                                                            borderLeft: `3px solid ${taskSt.dot}`,
+                                                            padding: '9px 12px',
+                                                            borderRadius: '0 8px 8px 0',
+                                                            lineHeight: 1.45
+                                                        }}>
+                                                            {item.notas}
+                                                        </div>
                                                     )}
-                                                </div>
 
-                                                {item.estado_post && (
-                                                    <span style={{
-                                                        display: 'inline-flex', alignItems: 'center', gap: '5px',
-                                                        fontSize: '0.72rem', fontWeight: 700,
-                                                        color: estSt.color, background: estSt.bg,
-                                                        border: `1px solid ${estSt.border}`,
-                                                        padding: '3px 9px', borderRadius: '999px'
-                                                    }}>
-                                                        <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: estSt.dot }} />
-                                                        {item.estado_post}
-                                                    </span>
-                                                )}
-                                            </div>
+                                                    {/* Documentos Adjuntos + Botón rápido "+ Agregar documento" */}
+                                                    <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                                                        {docs.map((docObj, dIdx) => {
+                                                            const docIsPdf = detectAttachmentKind(docObj.url) === 'pdf';
+                                                            const label = docs.length === 1 && docObj.nombre === 'Registro Adjunto'
+                                                                ? `Ver Registro Adjunto ${docIsPdf ? '(PDF)' : '(Imagen)'}`
+                                                                : `${docObj.nombre} ${docIsPdf ? '(PDF)' : '(Img)'}`;
+                                                            return (
+                                                                <button
+                                                                    key={docObj.url + dIdx}
+                                                                    type="button"
+                                                                    onClick={() => openAttachmentViewer(item, docObj, dIdx)}
+                                                                    style={{
+                                                                        display: 'inline-flex', alignItems: 'center', gap: '7px',
+                                                                        fontSize: '0.78rem', color: '#0D3B66', fontWeight: 700,
+                                                                        border: '1px solid #BAE6FD', padding: '7px 13px',
+                                                                        borderRadius: '8px', background: '#F0F9FF',
+                                                                        cursor: 'pointer', transition: 'all 0.15s'
+                                                                    }}
+                                                                >
+                                                                    {docIsPdf ? <FileText size={14} color="#0284C7" /> : <ImageIcon size={14} color="#0284C7" />}
+                                                                    {label}
+                                                                </button>
+                                                            );
+                                                        })}
 
-                                            {/* Técnico */}
-                                            <div style={{ fontSize: '0.82rem', color: '#334155', marginBottom: item.notas || item.doc_url ? '10px' : 0 }}>
-                                                <span style={{ color: '#64748B', fontWeight: 600 }}>Técnico / Proveedor:</span>{' '}
-                                                <strong style={{ color: '#0F172A' }}>{item.responsable || 'No especificado'}</strong>
-                                            </div>
-
-                                            {/* Notas con barra lateral */}
-                                            {item.notas && (
-                                                <div style={{
-                                                    marginBottom: item.doc_url ? '12px' : 0,
-                                                    fontSize: '0.83rem',
-                                                    color: '#334155',
-                                                    background: '#F8FAFC',
-                                                    borderLeft: `3px solid ${taskSt.dot}`,
-                                                    padding: '9px 12px',
-                                                    borderRadius: '0 8px 8px 0',
-                                                    lineHeight: 1.45
-                                                }}>
-                                                    {item.notas}
-                                                </div>
-                                            )}
-
-                                            {/* Adjunto */}
-                                            {item.doc_url && (
-                                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => openAttachmentViewer(item)}
-                                                        style={{
-                                                            display: 'inline-flex', alignItems: 'center', gap: '7px',
-                                                            fontSize: '0.78rem', color: '#0D3B66', fontWeight: 700,
-                                                            border: '1px solid #BAE6FD', padding: '7px 13px',
-                                                            borderRadius: '8px', background: '#F0F9FF',
-                                                            cursor: 'pointer', transition: 'all 0.15s'
-                                                        }}
-                                                    >
-                                                        {isPdf ? <FileText size={14} color="#0284C7" /> : <ImageIcon size={14} color="#0284C7" />}
-                                                        Ver Registro Adjunto {isPdf ? '(PDF)' : '(Imagen)'}
-                                                    </button>
-                                                </div>
+                                                        <label style={{
+                                                            display: 'inline-flex', alignItems: 'center', gap: '5px',
+                                                            fontSize: '0.75rem', color: '#0369A1', fontWeight: 700,
+                                                            border: '1px dashed #93C5FD', padding: '6px 11px',
+                                                            borderRadius: '8px', background: '#FFFFFF',
+                                                            cursor: isUploading ? 'wait' : 'pointer'
+                                                        }}>
+                                                            <Plus size={13} />
+                                                            {isUploading ? 'Subiendo...' : 'Agregar documento'}
+                                                            <input
+                                                                type="file"
+                                                                accept=".pdf,image/*"
+                                                                multiple
+                                                                disabled={isUploading}
+                                                                style={{ display: 'none' }}
+                                                                onChange={e => {
+                                                                    const files = Array.from(e.target.files || []);
+                                                                    if (files.length > 0) handleQuickAddDocs(item, files);
+                                                                    e.target.value = '';
+                                                                }}
+                                                            />
+                                                        </label>
+                                                    </div>
+                                                </>
                                             )}
                                         </div>
                                     </div>
@@ -1974,6 +2298,37 @@ function HistorialModal({ equipo, onClose }) {
                                 </button>
                             </div>
                         </div>
+
+                        {/* Selector de múltiples documentos de la misma intervención */}
+                        {Array.isArray(activeAttachment.siblings) && activeAttachment.siblings.length > 1 && (
+                            <div style={{
+                                background: '#E2E8F0', padding: '8px 16px',
+                                display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center',
+                                borderBottom: '1px solid #CBD5E1'
+                            }}>
+                                <span style={{ fontSize: '0.73rem', fontWeight: 700, color: '#475569', marginRight: '4px' }}>
+                                    Documentos de esta intervención:
+                                </span>
+                                {activeAttachment.siblings.map((sib, sIdx) => {
+                                    const isSel = sIdx === activeAttachment.activeIdx;
+                                    return (
+                                        <button
+                                            key={sib.url + sIdx}
+                                            type="button"
+                                            onClick={() => openAttachmentViewer(activeAttachment.itemRef, sib, sIdx)}
+                                            style={{
+                                                padding: '4px 10px', borderRadius: '6px', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer',
+                                                border: isSel ? '1px solid #0D3B66' : '1px solid #CBD5E1',
+                                                background: isSel ? '#0D3B66' : '#FFFFFF',
+                                                color: isSel ? '#FFFFFF' : '#334155'
+                                            }}
+                                        >
+                                            {sib.nombre || `Documento ${sIdx + 1}`}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        )}
 
                         {/* Cuerpo del Visor */}
                         <div style={{ flex: 1, background: '#f1f5f9', overflow: 'auto', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative' }}>
