@@ -127,7 +127,6 @@ export default function InternadoRealTimeTab({ garantiasIndex, currentUser, addT
     const [gestionMap, setGestionMap] = useState(new Map());
     const [loading, setLoading] = useState(true);
     const [syncing, setSyncing] = useState(false);
-    const [lastUpdated, setLastUpdated] = useState(null);
 
     // Filtros
     const [plantaFiltro, setPlantaFiltro] = useState('TODAS');
@@ -159,8 +158,6 @@ export default function InternadoRealTimeTab({ garantiasIndex, currentUser, addT
             const { camas: cList, gestionMap: gMap } = await fetchInternadoCamas();
             setCamas(cList);
             setGestionMap(gMap);
-            const newest = cList.reduce((acc, c) => (c.updated_at && (!acc || c.updated_at > acc) ? c.updated_at : acc), null);
-            setLastUpdated(newest || new Date().toISOString());
         } catch (err) {
             console.error('[InternadoRealTimeTab] Error:', err);
             if (!silent) addToast?.('Error cargando internado: ' + err.message, 'error');
@@ -409,12 +406,6 @@ export default function InternadoRealTimeTab({ garantiasIndex, currentUser, addT
                 </div>
 
                 <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                    {lastUpdated && (
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.74rem', color: '#059669', fontWeight: 700, background: '#ECFDF5', padding: '5px 10px', borderRadius: '999px', border: '1px solid #A7F3D0' }}>
-                            <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: '#10B981' }} />
-                            SALUS: {new Date(lastUpdated).toLocaleTimeString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', minute: '2-digit', second: '2-digit' })}
-                        </span>
-                    )}
                     <button
                         type="button" onClick={handleSyncNow} disabled={syncing}
                         style={{
