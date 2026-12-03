@@ -5,7 +5,7 @@
  */
 import ExcelJS from 'exceljs';
 import { getSanatorioLogoBase64, SANATORIO_LOGO_BASE64 } from './sanatorioLogoBase64';
-import { cleanDniKey } from '../services/guardiaOperativaService';
+import { cleanDniKey, getHabitacionCategoria, formatCamaCodigo } from '../services/guardiaOperativaService';
 
 const NAVY_HEX = '003B73';
 const NAVY_SOFT = '1E56A0';
@@ -204,6 +204,7 @@ export async function exportInternadoRealTimeExcel({ camas, gestionMap, garantia
     const cols = [
         { header: 'Planta / Sector', width: 24 },
         { header: 'Habitación', width: 13 },
+        { header: 'Tipo Hab.', width: 14 },
         { header: 'Cama', width: 8 },
         { header: 'Estado', width: 12 },
         { header: 'N° Admisión', width: 15 },
@@ -250,10 +251,14 @@ export async function exportInternadoRealTimeExcel({ camas, gestionMap, garantia
             ? new Date(c.fecha_ingreso).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
             : '';
 
+        const categoria = getHabitacionCategoria(c.nombre_habitacion, c.nombre_planta);
+        const tipoHabLabel = categoria === 'SUITE' ? 'SUITE' : categoria === 'INDIVIDUAL' ? 'INDIVIDUAL' : 'ESTÁNDAR';
+
         const row = ws.addRow([
             c.nombre_planta || '',
             c.nombre_habitacion || '',
-            c.nombre_cama || '',
+            tipoHabLabel,
+            formatCamaCodigo(c.nombre_cama),
             c.estado || '',
             c.numero_admision || '',
             c.paciente || '',
@@ -282,24 +287,35 @@ export async function exportInternadoRealTimeExcel({ camas, gestionMap, garantia
         const bg = hasDebt ? ALERT_BG : (idx % 2 === 1 ? ZEBRA_BG : 'FFFFFFFF');
 
         row.eachCell((cell, colNum) => {
-            const isMoney = [18, 19, 20, 21, 23].includes(colNum);
+            const isMoney = [19, 20, 21, 22, 24].includes(colNum);
             if (isMoney && typeof cell.value === 'number') {
                 cell.numFmt = '$#,##0.00';
             }
             let textColor = 'FF1E293B';
             let isBold = false;
-            if (colNum === 20 && hasDebt) { textColor = `FF${ALERT_TEXT}`; isBold = true; }
-            if (colNum === 21 && hasDep) { textColor = `FF${OK_TEXT}`; isBold = true; }
+            let cellBg = bg.startsWith('FF') ? bg : `FF${bg}`;
+
+            if (colNum === 3 && categoria === 'SUITE') {
+                textColor = 'FF78350F';
+                cellBg = 'FFFEF3C7';
+                isBold = true;
+            } else if (colNum === 3 && categoria === 'INDIVIDUAL') {
+                textColor = 'FF115E59';
+                cellBg = 'FFCCFBF1';
+                isBold = true;
+            }
+            if (colNum === 21 && hasDebt) { textColor = `FF${ALERT_TEXT}`; isBold = true; }
+            if (colNum === 22 && hasDep) { textColor = `FF${OK_TEXT}`; cellBg = `FF${OK_BG}`; isBold = true; }
 
             cell.font = { name: 'Calibri', size: 10, bold: isBold, color: { argb: textColor } };
             cell.fill = {
                 type: 'pattern',
                 pattern: 'solid',
-                fgColor: { argb: colNum === 21 && hasDep ? `FF${OK_BG}` : (bg.startsWith('FF') ? bg : `FF${bg}`) },
+                fgColor: { argb: cellBg },
             };
             cell.alignment = {
                 vertical: 'middle',
-                horizontal: isMoney ? 'right' : ([2, 3, 4, 5, 7, 8, 16, 17, 22].includes(colNum) ? 'center' : 'left'),
+                horizontal: isMoney ? 'right' : ([2, 3, 4, 5, 6, 8, 9, 17, 18, 23].includes(colNum) ? 'center' : 'left'),
             };
             cell.border = {
                 top: { style: 'hair', color: { argb: 'FFE2E8F0' } },

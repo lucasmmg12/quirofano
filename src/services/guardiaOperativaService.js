@@ -12,6 +12,37 @@ export function cleanDniKey(raw) {
     return String(raw || '').replace(/[^\d]/g, '').trim();
 }
 
+// Clasificación oficial de habitaciones (Planta Baja y Planta Alta)
+export const HABITACIONES_SUITE = new Set(['209', '210', '216']);
+export const HABITACIONES_INDIVIDUAL = new Set([
+    '120', '122', '124',
+    '207', '208', '215', '217', '218', '219', '220',
+]);
+
+/**
+ * Devuelve 'SUITE' | 'INDIVIDUAL' | 'ESTANDAR' según número de habitación y sector.
+ */
+export function getHabitacionCategoria(nombreHabitacion, nombrePlanta = '') {
+    const plantaUpper = String(nombrePlanta || '').toUpperCase();
+    if (
+        plantaUpper.includes('UCI') ||
+        plantaUpper.includes('PEDIATR') ||
+        plantaUpper.includes('NEO') ||
+        plantaUpper.includes('SHOCK')
+    ) {
+        return 'ESTANDAR';
+    }
+    const hab = String(nombreHabitacion || '').trim();
+    if (HABITACIONES_SUITE.has(hab)) return 'SUITE';
+    if (HABITACIONES_INDIVIDUAL.has(hab)) return 'INDIVIDUAL';
+    return 'ESTANDAR';
+}
+
+export function formatCamaCodigo(nombreCama) {
+    const clean = String(nombreCama || '').replace(/,/g, '').trim();
+    return clean;
+}
+
 /**
  * Dispara sincronización directa contra SALUS (vía sync-server local :3456 -> SALUS :2450)
  */

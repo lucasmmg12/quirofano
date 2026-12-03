@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import {
     BedDouble, Table2, LayoutGrid, RefreshCw, Download, Search, Phone,
-    ShieldCheck, Receipt, Wallet, AlertTriangle, History, X, Clock, User
+    ShieldCheck, Receipt, Wallet, AlertTriangle, History, X, Clock, User, Crown, Sparkles
 } from 'lucide-react';
 import {
     fetchInternadoCamas,
@@ -10,6 +10,8 @@ import {
     triggerGuardiaSalusSync,
     getArgTodayISO,
     cleanDniKey,
+    getHabitacionCategoria,
+    formatCamaCodigo,
 } from '../../services/guardiaOperativaService';
 import { exportInternadoRealTimeExcel } from '../../utils/guardiaOperativaExcel';
 
@@ -29,6 +31,96 @@ function formatDateTimeAR(iso) {
     });
 }
 
+function getRoomVisualTheme(categoria, isOcc, isBlk, hasDebt) {
+    if (categoria === 'SUITE') {
+        if (isBlk) {
+            return {
+                cardBorder: '1.5px dashed #D97706',
+                cardBg: 'linear-gradient(180deg, #FFFBEB 0%, #FEF3C7 100%)',
+                cardShadow: '0 3px 10px rgba(180, 130, 25, 0.12)',
+                headerBg: 'linear-gradient(135deg, #92400E 0%, #78350F 100%)',
+                headerColor: '#FEF3C7',
+                topRibbon: 'linear-gradient(90deg, #92400E 0%, #F59E0B 35%, #FDE68A 50%, #D97706 75%, #92400E 100%)',
+                freeText: 'Suite Bloqueada',
+                freeColor: '#92400E',
+            };
+        }
+        if (isOcc) {
+            return {
+                cardBorder: hasDebt ? '1.5px solid #EF4444' : '1.5px solid #D97706',
+                cardBg: 'linear-gradient(180deg, #FFFDF5 0%, #FFFFFF 55%, #FEFCE8 100%)',
+                cardShadow: '0 6px 18px rgba(180, 130, 25, 0.15), inset 0 0 0 1px rgba(245, 158, 11, 0.18)',
+                headerBg: 'linear-gradient(135deg, #0F172A 0%, #1E293B 52%, #78350F 100%)',
+                headerColor: '#FEF3C7',
+                topRibbon: 'linear-gradient(90deg, #92400E 0%, #F59E0B 30%, #FDE68A 50%, #D97706 75%, #92400E 100%)',
+                freeText: '',
+                freeColor: '#92400E',
+            };
+        }
+        return {
+            cardBorder: '1.5px solid #FCD34D',
+            cardBg: 'linear-gradient(180deg, #FFFBEB 0%, #FFFFFF 100%)',
+            cardShadow: '0 3px 12px rgba(217, 119, 6, 0.09)',
+            headerBg: 'linear-gradient(135deg, #FEF3C7 0%, #FDE68A 100%)',
+            headerColor: '#78350F',
+            topRibbon: 'linear-gradient(90deg, #B45309 0%, #F59E0B 40%, #FDE68A 60%, #D97706 100%)',
+            freeText: 'Suite Disponible',
+            freeColor: '#92400E',
+        };
+    }
+
+    if (categoria === 'INDIVIDUAL') {
+        if (isBlk) {
+            return {
+                cardBorder: '1.5px dashed #F59E0B',
+                cardBg: '#FFFBEB',
+                cardShadow: 'none',
+                headerBg: '#D97706',
+                headerColor: '#FFFFFF',
+                topRibbon: null,
+                freeText: 'Individual Bloqueada',
+                freeColor: '#B45309',
+            };
+        }
+        if (isOcc) {
+            return {
+                cardBorder: hasDebt ? '1.5px solid #FCA5A5' : '1.5px solid #2DD4BF',
+                cardBg: 'linear-gradient(180deg, #F0FDFA 0%, #FFFFFF 52%)',
+                cardShadow: '0 3px 10px rgba(13, 148, 136, 0.10)',
+                headerBg: 'linear-gradient(135deg, #115E59 0%, #0D9488 100%)',
+                headerColor: '#FFFFFF',
+                topRibbon: null,
+                freeText: '',
+                freeColor: '#0F766E',
+            };
+        }
+        return {
+            cardBorder: '1px solid #99F6E4',
+            cardBg: '#F0FDFA',
+            cardShadow: 'none',
+            headerBg: '#CCFBF1',
+            headerColor: '#115E59',
+            topRibbon: null,
+            freeText: 'Individual Disponible',
+            freeColor: '#0F766E',
+        };
+    }
+
+    // ESTANDAR (Compartida / UCI / UTIP / Shock Room)
+    return {
+        cardBorder: isOcc
+            ? (hasDebt ? '1.5px solid #FCA5A5' : '1.5px solid #93C5FD')
+            : isBlk ? '1.5px dashed #F59E0B' : '1px solid #E2E8F0',
+        cardBg: isOcc ? '#FFFFFF' : isBlk ? '#FFFBEB' : '#F8FAFC',
+        cardShadow: isOcc ? '0 1px 4px rgba(0,59,115,0.06)' : 'none',
+        headerBg: isOcc ? '#003B73' : isBlk ? '#D97706' : '#E2E8F0',
+        headerColor: isOcc || isBlk ? '#FFFFFF' : '#475569',
+        topRibbon: null,
+        freeText: isBlk ? 'Cama Bloqueada' : 'Cama Disponible',
+        freeColor: '#94A3B8',
+    };
+}
+
 export default function InternadoRealTimeTab({ garantiasIndex, currentUser, addToast }) {
     const [viewMode, setViewMode] = useState('mapa'); // 'mapa' | 'excel'
     const [camas, setCamas] = useState([]);
@@ -39,6 +131,7 @@ export default function InternadoRealTimeTab({ garantiasIndex, currentUser, addT
 
     // Filtros
     const [plantaFiltro, setPlantaFiltro] = useState('TODAS');
+    const [categoriaFiltro, setCategoriaFiltro] = useState('TODAS'); // 'TODAS' | 'SUITE' | 'INDIVIDUAL' | 'ESTANDAR'
     const [soloOcupadas, setSoloOcupadas] = useState(false);
     const [soloConSaldo, setSoloConSaldo] = useState(false);
     const [searchText, setSearchText] = useState('');
@@ -166,15 +259,32 @@ export default function InternadoRealTimeTab({ garantiasIndex, currentUser, addT
         return Array.from(set);
     }, [camas]);
 
+    const categoriaStats = useMemo(() => {
+        const stats = {
+            SUITE: { total: 0, ocupadas: 0 },
+            INDIVIDUAL: { total: 0, ocupadas: 0 },
+            ESTANDAR: { total: 0, ocupadas: 0 },
+        };
+        for (const c of camas) {
+            if (plantaFiltro !== 'TODAS' && c.nombre_planta !== plantaFiltro) continue;
+            const cat = getHabitacionCategoria(c.nombre_habitacion, c.nombre_planta);
+            stats[cat].total += 1;
+            if (c.estado === 'OCUPADA') stats[cat].ocupadas += 1;
+        }
+        return stats;
+    }, [camas, plantaFiltro]);
+
     const filteredCamas = useMemo(() => {
         const q = searchText.trim().toLowerCase();
         return camas.filter(c => {
             if (plantaFiltro !== 'TODAS' && c.nombre_planta !== plantaFiltro) return false;
+            const cat = getHabitacionCategoria(c.nombre_habitacion, c.nombre_planta);
+            if (categoriaFiltro !== 'TODAS' && cat !== categoriaFiltro) return false;
             if (soloOcupadas && c.estado !== 'OCUPADA') return false;
             if (soloConSaldo && !(Number(c.total_deuda || 0) > 0 || Number(c.total_depositos_sin_imputar || 0) > 0 || c.es_osp_sin_coseguro)) return false;
             if (q) {
                 const hay = [
-                    c.nombre_planta, c.nombre_habitacion, c.nombre_cama,
+                    c.nombre_planta, c.nombre_habitacion, c.nombre_cama, cat,
                     c.paciente, c.dni, c.nhc, c.obra_social, c.coseguro,
                     c.doctor, c.servicio, c.telefono1, c.telefono2, c.numero_admision,
                 ].join(' ').toLowerCase();
@@ -182,7 +292,7 @@ export default function InternadoRealTimeTab({ garantiasIndex, currentUser, addT
             }
             return true;
         });
-    }, [camas, plantaFiltro, soloOcupadas, soloConSaldo, searchText]);
+    }, [camas, plantaFiltro, categoriaFiltro, soloOcupadas, soloConSaldo, searchText]);
 
     const camasPorPlanta = useMemo(() => {
         const map = new Map();
@@ -352,6 +462,93 @@ export default function InternadoRealTimeTab({ garantiasIndex, currentUser, addT
                 </div>
             </div>
 
+            {/* Leyenda cromática y filtro rápido por tipo de habitación (Suite · Individual · Estándar) */}
+            <div style={{
+                background: '#FFFFFF', borderRadius: '10px', border: '1px solid #E2E8F0',
+                padding: '9px 14px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '10px'
+            }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
+                    <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.03em', marginRight: '4px' }}>
+                        Tipo de Habitación:
+                    </span>
+
+                    <button
+                        type="button"
+                        onClick={() => setCategoriaFiltro('TODAS')}
+                        style={{
+                            padding: '5px 11px', borderRadius: '999px', fontSize: '0.75rem', fontWeight: 700, cursor: 'pointer',
+                            border: categoriaFiltro === 'TODAS' ? '1.5px solid #0F172A' : '1px solid #CBD5E1',
+                            background: categoriaFiltro === 'TODAS' ? '#0F172A' : '#F8FAFC',
+                            color: categoriaFiltro === 'TODAS' ? '#FFFFFF' : '#475569',
+                        }}
+                    >
+                        Todas ({categoriaStats.SUITE.total + categoriaStats.INDIVIDUAL.total + categoriaStats.ESTANDAR.total})
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={() => setCategoriaFiltro(prev => prev === 'SUITE' ? 'TODAS' : 'SUITE')}
+                        title="Habitaciones Suite: 209, 210 y 216"
+                        style={{
+                            display: 'inline-flex', alignItems: 'center', gap: '6px',
+                            padding: '5px 12px', borderRadius: '999px', fontSize: '0.75rem', fontWeight: 800, cursor: 'pointer',
+                            border: categoriaFiltro === 'SUITE' ? '1.5px solid #B45309' : '1px solid #F59E0B',
+                            background: categoriaFiltro === 'SUITE'
+                                ? 'linear-gradient(135deg, #0F172A 0%, #78350F 100%)'
+                                : 'linear-gradient(135deg, #FFFBEB 0%, #FEF3C7 100%)',
+                            color: categoriaFiltro === 'SUITE' ? '#FEF3C7' : '#78350F',
+                            boxShadow: categoriaFiltro === 'SUITE' ? '0 2px 8px rgba(180, 83, 9, 0.25)' : 'none',
+                        }}
+                    >
+                        <Crown size={13} style={{ color: '#D97706' }} />
+                        Suite · 209, 210, 216 ({categoriaStats.SUITE.ocupadas}/{categoriaStats.SUITE.total} ocup.)
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={() => setCategoriaFiltro(prev => prev === 'INDIVIDUAL' ? 'TODAS' : 'INDIVIDUAL')}
+                        title="Habitaciones Individuales: 120, 122, 124, 207, 208, 215, 217, 218, 219 y 220"
+                        style={{
+                            display: 'inline-flex', alignItems: 'center', gap: '6px',
+                            padding: '5px 12px', borderRadius: '999px', fontSize: '0.75rem', fontWeight: 800, cursor: 'pointer',
+                            border: categoriaFiltro === 'INDIVIDUAL' ? '1.5px solid #0F766E' : '1px solid #5EEAD4',
+                            background: categoriaFiltro === 'INDIVIDUAL'
+                                ? 'linear-gradient(135deg, #115E59 0%, #0D9488 100%)'
+                                : '#F0FDFA',
+                            color: categoriaFiltro === 'INDIVIDUAL' ? '#FFFFFF' : '#0F766E',
+                        }}
+                    >
+                        <User size={13} />
+                        Individual ({categoriaStats.INDIVIDUAL.ocupadas}/{categoriaStats.INDIVIDUAL.total} ocup.)
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={() => setCategoriaFiltro(prev => prev === 'ESTANDAR' ? 'TODAS' : 'ESTANDAR')}
+                        style={{
+                            display: 'inline-flex', alignItems: 'center', gap: '6px',
+                            padding: '5px 12px', borderRadius: '999px', fontSize: '0.75rem', fontWeight: 700, cursor: 'pointer',
+                            border: categoriaFiltro === 'ESTANDAR' ? '1.5px solid #003B73' : '1px solid #BFDBFE',
+                            background: categoriaFiltro === 'ESTANDAR' ? '#003B73' : '#EFF6FF',
+                            color: categoriaFiltro === 'ESTANDAR' ? '#FFFFFF' : '#003B73',
+                        }}
+                    >
+                        <BedDouble size={13} />
+                        Compartida / Unidades ({categoriaStats.ESTANDAR.ocupadas}/{categoriaStats.ESTANDAR.total} ocup.)
+                    </button>
+                </div>
+
+                {categoriaFiltro !== 'TODAS' && (
+                    <button
+                        type="button"
+                        onClick={() => setCategoriaFiltro('TODAS')}
+                        style={{ border: 'none', background: 'transparent', color: '#64748B', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer', textDecoration: 'underline' }}
+                    >
+                        Limpiar filtro de categoría
+                    </button>
+                )}
+            </div>
+
             {loading ? (
                 <div style={{ background: '#FFF', borderRadius: '10px', border: '1px solid #E2E8F0', padding: '40px', textAlign: 'center', color: '#64748B' }}>
                     Cargando mapa de internado en tiempo real...
@@ -384,21 +581,29 @@ export default function InternadoRealTimeTab({ garantiasIndex, currentUser, addT
                                         const gar = getGarantiaForBed(bed);
                                         const hasDebt = Number(bed.total_deuda || 0) > 0;
                                         const hasDep = Number(bed.total_depositos_sin_imputar || 0) > 0;
+                                        const categoria = getHabitacionCategoria(bed.nombre_habitacion, bed.nombre_planta);
+                                        const isSuite = categoria === 'SUITE';
+                                        const isIndiv = categoria === 'INDIVIDUAL';
+                                        const camaCod = formatCamaCodigo(bed.nombre_cama);
+                                        const theme = getRoomVisualTheme(categoria, isOcc, isBlk, hasDebt);
 
                                         return (
                                             <div
                                                 key={bed.id_cama}
                                                 style={{
                                                     borderRadius: '10px',
-                                                    border: isOcc
-                                                        ? (hasDebt ? '1.5px solid #FCA5A5' : '1.5px solid #93C5FD')
-                                                        : isBlk ? '1.5px dashed #F59E0B' : '1px solid #E2E8F0',
-                                                    background: isOcc ? '#FFFFFF' : isBlk ? '#FFFBEB' : '#F8FAFC',
+                                                    border: theme.cardBorder,
+                                                    background: theme.cardBg,
                                                     overflow: 'hidden',
-                                                    boxShadow: isOcc ? '0 1px 4px rgba(0,59,115,0.06)' : 'none',
+                                                    boxShadow: theme.cardShadow,
                                                     display: 'flex', flexDirection: 'column',
+                                                    position: 'relative',
                                                 }}
                                             >
+                                                {theme.topRibbon && (
+                                                    <div style={{ height: '3px', width: '100%', background: theme.topRibbon }} />
+                                                )}
+
                                                 {/* Cabecera de la CAMA -> Clic abre Historial de la Cama */}
                                                 <button
                                                     type="button"
@@ -406,15 +611,44 @@ export default function InternadoRealTimeTab({ garantiasIndex, currentUser, addT
                                                     title="Clic para ver historial de ocupación de esta cama"
                                                     style={{
                                                         width: '100%', border: 'none', cursor: 'pointer',
-                                                        padding: '7px 10px',
-                                                        background: isOcc ? '#003B73' : isBlk ? '#D97706' : '#E2E8F0',
-                                                        color: isOcc || isBlk ? '#FFFFFF' : '#475569',
+                                                        padding: isSuite ? '8px 10px' : '7px 10px',
+                                                        background: theme.headerBg,
+                                                        color: theme.headerColor,
                                                         display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-                                                        fontSize: '0.76rem', fontWeight: 800,
+                                                        fontSize: '0.76rem', fontWeight: 800, gap: '6px',
                                                     }}
                                                 >
-                                                    <span>Hab. {bed.nombre_habitacion} · {bed.nombre_cama}</span>
-                                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.68rem', opacity: 0.92 }}>
+                                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
+                                                        <span>Hab. {bed.nombre_habitacion}{camaCod ? ` · ${camaCod}` : ''}</span>
+                                                        {isSuite && (
+                                                            <span style={{
+                                                                display: 'inline-flex', alignItems: 'center', gap: '3px',
+                                                                padding: '1.5px 6px', borderRadius: '999px',
+                                                                fontSize: '0.62rem', fontWeight: 900, letterSpacing: '0.05em',
+                                                                background: isOcc || isBlk
+                                                                    ? 'linear-gradient(135deg, #FEF3C7 0%, #FDE68A 100%)'
+                                                                    : '#78350F',
+                                                                color: isOcc || isBlk ? '#78350F' : '#FEF3C7',
+                                                                border: isOcc || isBlk ? '1px solid #F59E0B' : '1px solid #92400E',
+                                                                boxShadow: '0 1px 2px rgba(0,0,0,0.18)',
+                                                            }}>
+                                                                <Crown size={10} /> SUITE
+                                                            </span>
+                                                        )}
+                                                        {isIndiv && (
+                                                            <span style={{
+                                                                display: 'inline-flex', alignItems: 'center', gap: '3px',
+                                                                padding: '1.5px 6px', borderRadius: '999px',
+                                                                fontSize: '0.61rem', fontWeight: 800, letterSpacing: '0.03em',
+                                                                background: isOcc ? 'rgba(204, 251, 241, 0.95)' : '#0F766E',
+                                                                color: isOcc ? '#115E59' : '#FFFFFF',
+                                                                border: isOcc ? '1px solid #5EEAD4' : 'none',
+                                                            }}>
+                                                                <User size={9} /> INDIV.
+                                                            </span>
+                                                        )}
+                                                    </span>
+                                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.67rem', opacity: 0.92, flexShrink: 0 }}>
                                                         <History size={12} /> Historial
                                                     </span>
                                                 </button>
@@ -425,7 +659,7 @@ export default function InternadoRealTimeTab({ garantiasIndex, currentUser, addT
                                                         onClick={() => setSelectedPatientBed(bed)}
                                                         style={{ padding: '10px', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: '6px', flex: 1 }}
                                                     >
-                                                        <div style={{ fontWeight: 800, fontSize: '0.82rem', color: '#0F172A', lineHeight: 1.25 }}>
+                                                        <div style={{ fontWeight: 800, fontSize: '0.82rem', color: isSuite ? '#1E293B' : '#0F172A', lineHeight: 1.25 }}>
                                                             {bed.paciente}
                                                         </div>
                                                         <div style={{ fontSize: '0.72rem', color: '#475569' }}>
@@ -467,8 +701,13 @@ export default function InternadoRealTimeTab({ garantiasIndex, currentUser, addT
                                                         </div>
                                                     </div>
                                                 ) : (
-                                                    <div style={{ padding: '16px 10px', textAlign: 'center', fontSize: '0.76rem', color: '#94A3B8', fontWeight: 600 }}>
-                                                        {isBlk ? 'Cama Bloqueada' : 'Cama Disponible'}
+                                                    <div style={{
+                                                        padding: '16px 10px', textAlign: 'center', fontSize: '0.76rem',
+                                                        color: theme.freeColor, fontWeight: isSuite || isIndiv ? 700 : 600,
+                                                        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '5px', flex: 1,
+                                                    }}>
+                                                        {isSuite && <Sparkles size={13} style={{ color: '#D97706' }} />}
+                                                        {theme.freeText}
                                                     </div>
                                                 )}
                                             </div>
@@ -508,23 +747,55 @@ export default function InternadoRealTimeTab({ garantiasIndex, currentUser, addT
                                     const notaVal = draftNotes[bed.numero_admision] ?? gest?.nota_guardia ?? '';
                                     const montoVal = draftMontos[bed.numero_admision] ?? (gest?.monto_estimado_alta ?? '');
                                     const hasDebt = Number(bed.total_deuda || 0) > 0;
+                                    const categoria = getHabitacionCategoria(bed.nombre_habitacion, bed.nombre_planta);
+                                    const isSuite = categoria === 'SUITE';
+                                    const isIndiv = categoria === 'INDIVIDUAL';
+                                    const camaCod = formatCamaCodigo(bed.nombre_cama);
 
                                     return (
                                         <tr
                                             key={bed.id_cama}
                                             style={{
                                                 borderBottom: '1px solid #E2E8F0',
-                                                background: hasDebt ? '#FEF2F2' : isOcc ? '#FFFFFF' : '#F8FAFC',
+                                                borderLeft: isSuite ? '4px solid #D97706' : isIndiv ? '4px solid #0D9488' : '4px solid transparent',
+                                                background: hasDebt
+                                                    ? '#FEF2F2'
+                                                    : isSuite
+                                                        ? '#FFFDF5'
+                                                        : isIndiv && isOcc
+                                                            ? '#F0FDFA'
+                                                            : isOcc ? '#FFFFFF' : '#F8FAFC',
                                             }}
                                         >
                                             <td style={{ padding: '7px 8px', whiteSpace: 'nowrap' }}>
-                                                <button
-                                                    type="button"
-                                                    onClick={(e) => openBedHistory(bed, e)}
-                                                    style={{ border: 'none', background: '#EFF6FF', color: '#003B73', padding: '3px 7px', borderRadius: '6px', fontWeight: 800, fontSize: '0.74rem', cursor: 'pointer' }}
-                                                >
-                                                    {bed.nombre_habitacion} · {bed.nombre_cama}
-                                                </button>
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => openBedHistory(bed, e)}
+                                                        style={{
+                                                            border: isSuite ? '1px solid #F59E0B' : isIndiv ? '1px solid #5EEAD4' : 'none',
+                                                            background: isSuite
+                                                                ? 'linear-gradient(135deg, #0F172A 0%, #78350F 100%)'
+                                                                : isIndiv
+                                                                    ? '#CCFBF1'
+                                                                    : '#EFF6FF',
+                                                            color: isSuite ? '#FEF3C7' : isIndiv ? '#115E59' : '#003B73',
+                                                            padding: '3px 7px', borderRadius: '6px', fontWeight: 800, fontSize: '0.74rem', cursor: 'pointer',
+                                                        }}
+                                                    >
+                                                        {bed.nombre_habitacion}{camaCod ? ` · ${camaCod}` : ''}
+                                                    </button>
+                                                    {isSuite && (
+                                                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', background: '#FEF3C7', color: '#92400E', border: '1px solid #F59E0B', padding: '1px 5px', borderRadius: '999px', fontSize: '0.62rem', fontWeight: 900 }}>
+                                                            <Crown size={9} /> SUITE
+                                                        </span>
+                                                    )}
+                                                    {isIndiv && (
+                                                        <span style={{ background: '#F0FDFA', color: '#0F766E', border: '1px solid #99F6E4', padding: '1px 5px', borderRadius: '999px', fontSize: '0.62rem', fontWeight: 800 }}>
+                                                            INDIV.
+                                                        </span>
+                                                    )}
+                                                </div>
                                                 <div style={{ fontSize: '0.67rem', color: '#64748B', marginTop: '2px' }}>{bed.nombre_planta}</div>
                                             </td>
                                             <td style={{ padding: '7px 8px', cursor: isOcc ? 'pointer' : 'default' }} onClick={() => isOcc && setSelectedPatientBed(bed)}>
@@ -621,17 +892,40 @@ export default function InternadoRealTimeTab({ garantiasIndex, currentUser, addT
                         background: '#FFFFFF', borderRadius: '12px', width: '100%', maxWidth: '780px', maxHeight: '88vh',
                         display: 'flex', flexDirection: 'column', overflow: 'hidden', boxShadow: '0 24px 50px rgba(15,23,42,0.25)'
                     }}>
-                        <div style={{ background: '#003B73', color: '#FFF', padding: '14px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <div>
-                                <div style={{ fontSize: '1.02rem', fontWeight: 800 }}>{selectedPatientBed.paciente}</div>
-                                <div style={{ fontSize: '0.78rem', opacity: 0.9 }}>
-                                    {selectedPatientBed.nombre_planta} · Hab. {selectedPatientBed.nombre_habitacion} Cama {selectedPatientBed.nombre_cama} · Admisión {selectedPatientBed.numero_admision}
+                        {(() => {
+                            const mCat = getHabitacionCategoria(selectedPatientBed.nombre_habitacion, selectedPatientBed.nombre_planta);
+                            const mHeaderBg = mCat === 'SUITE'
+                                ? 'linear-gradient(135deg, #0F172A 0%, #1E293B 55%, #78350F 100%)'
+                                : mCat === 'INDIVIDUAL'
+                                    ? 'linear-gradient(135deg, #115E59 0%, #0D9488 100%)'
+                                    : '#003B73';
+                            const mCama = formatCamaCodigo(selectedPatientBed.nombre_cama);
+                            return (
+                                <div style={{ background: mHeaderBg, color: '#FFF', padding: '14px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                    <div>
+                                        <div style={{ fontSize: '1.02rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                            <span>{selectedPatientBed.paciente}</span>
+                                            {mCat === 'SUITE' && (
+                                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', background: 'linear-gradient(135deg, #FEF3C7 0%, #FDE68A 100%)', color: '#78350F', border: '1px solid #F59E0B', padding: '2px 8px', borderRadius: '999px', fontSize: '0.68rem', fontWeight: 900 }}>
+                                                    <Crown size={11} /> HABITACIÓN SUITE
+                                                </span>
+                                            )}
+                                            {mCat === 'INDIVIDUAL' && (
+                                                <span style={{ background: '#CCFBF1', color: '#115E59', padding: '2px 8px', borderRadius: '999px', fontSize: '0.68rem', fontWeight: 800 }}>
+                                                    HABITACIÓN INDIVIDUAL
+                                                </span>
+                                            )}
+                                        </div>
+                                        <div style={{ fontSize: '0.78rem', opacity: 0.9, marginTop: '2px' }}>
+                                            {selectedPatientBed.nombre_planta} · Hab. {selectedPatientBed.nombre_habitacion}{mCama ? ` Cama ${mCama}` : ''} · Admisión {selectedPatientBed.numero_admision}
+                                        </div>
+                                    </div>
+                                    <button type="button" onClick={() => setSelectedPatientBed(null)} style={{ border: 'none', background: 'transparent', color: '#FFF', cursor: 'pointer' }}>
+                                        <X size={20} />
+                                    </button>
                                 </div>
-                            </div>
-                            <button type="button" onClick={() => setSelectedPatientBed(null)} style={{ border: 'none', background: 'transparent', color: '#FFF', cursor: 'pointer' }}>
-                                <X size={20} />
-                            </button>
-                        </div>
+                            );
+                        })()}
 
                         <div style={{ padding: '18px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '16px', fontSize: '0.83rem' }}>
                             {/* Datos Personales, Teléfonos 1 y 2 y Garantía */}
@@ -760,17 +1054,39 @@ export default function InternadoRealTimeTab({ garantiasIndex, currentUser, addT
                         background: '#FFFFFF', borderRadius: '12px', width: '100%', maxWidth: '680px', maxHeight: '85vh',
                         display: 'flex', flexDirection: 'column', overflow: 'hidden', boxShadow: '0 24px 50px rgba(15,23,42,0.25)'
                     }}>
-                        <div style={{ background: '#003B73', color: '#FFF', padding: '14px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <div>
-                                <div style={{ fontSize: '1rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                    <History size={17} /> Historial de Cama · Hab. {selectedHistoryBed.nombre_habitacion} ({selectedHistoryBed.nombre_cama})
+                        {(() => {
+                            const hCat = getHabitacionCategoria(selectedHistoryBed.nombre_habitacion, selectedHistoryBed.nombre_planta);
+                            const hHeaderBg = hCat === 'SUITE'
+                                ? 'linear-gradient(135deg, #0F172A 0%, #1E293B 55%, #78350F 100%)'
+                                : hCat === 'INDIVIDUAL'
+                                    ? 'linear-gradient(135deg, #115E59 0%, #0D9488 100%)'
+                                    : '#003B73';
+                            const hCama = formatCamaCodigo(selectedHistoryBed.nombre_cama);
+                            return (
+                                <div style={{ background: hHeaderBg, color: '#FFF', padding: '14px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                    <div>
+                                        <div style={{ fontSize: '1rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                            <History size={17} />
+                                            <span>Historial de Cama · Hab. {selectedHistoryBed.nombre_habitacion}{hCama ? ` (${hCama})` : ''}</span>
+                                            {hCat === 'SUITE' && (
+                                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', background: 'linear-gradient(135deg, #FEF3C7 0%, #FDE68A 100%)', color: '#78350F', border: '1px solid #F59E0B', padding: '2px 8px', borderRadius: '999px', fontSize: '0.68rem', fontWeight: 900 }}>
+                                                    <Crown size={11} /> SUITE
+                                                </span>
+                                            )}
+                                            {hCat === 'INDIVIDUAL' && (
+                                                <span style={{ background: '#CCFBF1', color: '#115E59', padding: '2px 8px', borderRadius: '999px', fontSize: '0.68rem', fontWeight: 800 }}>
+                                                    INDIVIDUAL
+                                                </span>
+                                            )}
+                                        </div>
+                                        <div style={{ fontSize: '0.76rem', opacity: 0.85, marginTop: '2px' }}>{selectedHistoryBed.nombre_planta}</div>
+                                    </div>
+                                    <button type="button" onClick={() => setSelectedHistoryBed(null)} style={{ border: 'none', background: 'transparent', color: '#FFF', cursor: 'pointer' }}>
+                                        <X size={20} />
+                                    </button>
                                 </div>
-                                <div style={{ fontSize: '0.76rem', opacity: 0.85 }}>{selectedHistoryBed.nombre_planta}</div>
-                            </div>
-                            <button type="button" onClick={() => setSelectedHistoryBed(null)} style={{ border: 'none', background: 'transparent', color: '#FFF', cursor: 'pointer' }}>
-                                <X size={20} />
-                            </button>
-                        </div>
+                            );
+                        })()}
 
                         <div style={{ padding: '12px 18px', background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
                             <label style={{ fontSize: '0.76rem', fontWeight: 700, color: '#475569' }}>Período:</label>
