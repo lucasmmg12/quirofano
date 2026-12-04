@@ -8,6 +8,7 @@
 //   Línea C:             https://hakysnqiryimxbwdslwe.supabase.co/functions/v1/whatsapp-webhook?line=line_c
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.48.1';
+import { isCitaOnlineSandboxPhone, handleCitaOnlineSandboxPilot } from './cita_online_sandbox.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
@@ -1250,17 +1251,31 @@ DIRECTIVAS CLÍNICAS OBLIGATORIAS:
 
                 console.log(`[webhook-debounce] 📦 Ráfaga consolidada para ${phone} (${burstMessages?.length || 1} msgs agrupados):\n"${consolidatedText}"`);
 
-                console.log(`[webhook] 🤖 Llamando a handleChatbotTriage para ${phone}...`);
-                triageResult = await handleChatbotTriage(
-                    supabase, 
-                    phone, 
-                    consolidatedText, 
-                    senderName, 
-                    lineId || 'contact_center', 
-                    consolidatedMediaType, 
-                    consolidatedMediaUrl
-                );
-                console.log(`[webhook] ✅ handleChatbotTriage completado para ${phone}:`, JSON.stringify(triageResult));
+                // ── PILOTO AISLADO CITA ONLINE (SOLO TELÉFONO DE PRUEBA 2645438114) ──
+                // No modifica en absoluto el comportamiento de handleChatbotTriage para el resto de los pacientes.
+                if (isCitaOnlineSandboxPhone(phone)) {
+                    console.log(`[webhook] 🧪 Piloto aislado Cita Online activado SOLO para ${phone}...`);
+                    triageResult = await handleCitaOnlineSandboxPilot({
+                        supabase,
+                        phone,
+                        text: consolidatedText,
+                        lineId: lineId || 'contact_center',
+                        sendReply: sendBotWhatsAppReply,
+                    });
+                    console.log(`[webhook] ✅ Piloto Cita Online completado para ${phone}:`, JSON.stringify(triageResult));
+                } else {
+                    console.log(`[webhook] 🤖 Llamando a handleChatbotTriage para ${phone}...`);
+                    triageResult = await handleChatbotTriage(
+                        supabase, 
+                        phone, 
+                        consolidatedText, 
+                        senderName, 
+                        lineId || 'contact_center', 
+                        consolidatedMediaType, 
+                        consolidatedMediaUrl
+                    );
+                    console.log(`[webhook] ✅ handleChatbotTriage completado para ${phone}:`, JSON.stringify(triageResult));
+                }
 
                 // AHORRO CRÍTICO DE TOKENS IA:
                 // NO llamar a contact-center-chat-summary por cada mensaje intermedio del paciente en el bot.
