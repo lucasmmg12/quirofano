@@ -7,7 +7,7 @@
  * Ningún otro paciente del Sanatorio entra a este módulo ni ve ningún cambio.
  */
 
-const WSSALUS_BASE = 'https://video.itsanarg.com.ar/WSSalus';
+const WSSALUS_BASE = 'https://ws.itsanarg.com.ar/WSSalus';
 const WSSALUS_CLIENT_ID = '7F7FD8D85A5A545447475C5C6D0C768B0D9B2C2CD9E54BBA61A05831';
 const WSSALUS_MYURL = `https://video.itsanarg.com.ar/citanueva/home/${WSSALUS_CLIENT_ID}/es`;
 const WSSALUS_AUTH2 = 'Basic Q2l0YVdlYlNhbHVzOlBBU0RGSmFrc2RsZjk4LmxsLmFzZGZqYXNrZGY4';
@@ -104,9 +104,11 @@ async function getWsSalusContext(forceRefresh = false) {
 }
 
 async function loginPatientInWsSalus(userName: string, password: string) {
+    // WSSalus exige el Bearer token anónimo de GetConfiguration también en /Login
+    const ctx = await getWsSalusContext(true);
     const r = await fetch(`${WSSALUS_BASE}/api/citaonline/Login`, {
         method: 'POST',
-        headers: buildWsHeaders(),
+        headers: buildWsHeaders(ctx.token),
         body: JSON.stringify({
             User: {
                 Name: userName.trim(),
@@ -118,6 +120,8 @@ async function loginPatientInWsSalus(userName: string, password: string) {
     let data: any = null;
     try { data = txt ? JSON.parse(txt) : null; } catch (_) { data = null; }
     if (!r.ok || !data || !data.token) {
+        // Un login fallido invalida el token de sesión en WSSalus -> limpiar caché
+        wsCache = null;
         return { ok: false, status: r.status, data };
     }
     const p = data.response || data;
