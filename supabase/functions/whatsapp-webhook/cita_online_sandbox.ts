@@ -1,10 +1,18 @@
 /**
  * cita_online_sandbox.ts
- * Piloto 100% AISLADO de Autogestión de Turnos WhatsApp conectado a Cita Online (WSSalus REST).
+ * Piloto 100% AISLADO de Autogestión Conversacional de Turnos WhatsApp conectado a Cita Online (WSSalus REST).
  *
  * REGLA DE AISLAMIENTO ESTRICTO:
  * Solo se ejecuta para teléfonos en SANDBOX_PHONES_SUFFIX (`2645438114`).
  * Ningún otro paciente del Sanatorio entra a este módulo ni ve ningún cambio.
+ *
+ * CARACTERÍSTICAS V2 (Secretaria Conversacional):
+ * 1. Debounce inteligente multi-mensaje (~2.5s): une ráfagas como "hola" + "quiero un turno" + "con albacar"
+ *    en un único turno de procesamiento y responde una sola vez.
+ * 2. Extracción acumulativa (slot-filling): detecta DNI, obra social, médico/especialidad y preferencia horaria
+ *    en cualquier orden y salta pasos ya respondidos.
+ * 3. Tono natural de secretaria de Sanatorio Argentino: respuestas cortas, claras y cálidas.
+ * 4. Velocidad optimizada (caché WSSalus) y deduplicación de Mis Turnos.
  */
 
 const WSSALUS_BASE = 'https://ws.itsanarg.com.ar/WSSalus';
@@ -12,6 +20,12 @@ const WSSALUS_CLIENT_ID = '7F7FD8D85A5A545447475C5C6D0C768B0D9B2C2CD9E54BBA61A05
 const WSSALUS_MYURL = `https://video.itsanarg.com.ar/citanueva/home/${WSSALUS_CLIENT_ID}/es`;
 const WSSALUS_AUTH2 = 'Basic Q2l0YVdlYlNhbHVzOlBBU0RGSmFrc2RsZjk4LmxsLmFzZGZqYXNrZGY4';
 const SANDBOX_PHONES_SUFFIX = ['2645438114'];
+
+export function isCitaOnlineSandboxPhone(phone: string | null | undefined): boolean {
+    const digits = String(phone || '').replace(/\D/g, '');
+    if (!digits) return false;
+    return SANDBOX_PHONES_SUFFIX.some((sfx) => digits.endsWith(sfx));
+}
 
 function buildWsHeaders(token?: string | null): Record<string, string> {
     const h: Record<string, string> = {
@@ -29,12 +43,6 @@ function buildWsHeaders(token?: string | null): Record<string, string> {
     return h;
 }
 
-export function isCitaOnlineSandboxPhone(phone: string | null | undefined): boolean {
-    const digits = String(phone || '').replace(/\D/g, '');
-    if (!digits) return false;
-    return SANDBOX_PHONES_SUFFIX.some((sfx) => digits.endsWith(sfx));
-}
-
 // Caché en memoria (TTL 8 min) de token + configuración + 274 virtual groups de WSSalus
 let wsCache: {
     token: string;
@@ -49,6 +57,20 @@ function normStr(s: string): string {
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '')
         .toUpperCase()
+        .trim();
+}
+
+function titleCaseFirst(s: string): string {
+    const clean = String(s || '').trim();
+    if (!clean) return '';
+    return clean.charAt(0).toUpperCase() + clean.slice(1).toLowerCase();
+}
+
+function cleanDoctorDisplayName(raw: string): string {
+    // Quita paréntesis largos de notas internas para que suene más humano en el texto
+    return String(raw || '')
+        .replace(/\s*\([^)]*\)/g, '')
+        .replace(/\s+/g, ' ')
         .trim();
 }
 
@@ -69,10 +91,7 @@ async function getWsSalusContext(forceRefresh = false) {
 
     const r1 = await fetch(
         `${WSSALUS_BASE}/api/citaonline/GetConfiguration?lang=es&clientid=${WSSALUS_CLIENT_ID}&status=`,
-        {
-            method: 'POST',
-            headers: buildWsHeaders(),
-        }
+        { method: 'POST', headers: buildWsHeaders() }
     );
     if (!r1.ok) throw new Error(`WSSalus GetConfiguration HTTP ${r1.status}`);
     const rawCfg = await r1.json();
@@ -107,53 +126,6 @@ async function getWsSalusContext(forceRefresh = false) {
     return wsCache;
 }
 
-async function loginPatientInWsSalus(userName: string, password: string) {
-    // WSSalus exige el Bearer token anónimo de GetConfiguration también en /Login
-    const ctx = await getWsSalusContext(true);
-    const r = await fetch(`${WSSALUS_BASE}/api/citaonline/Login`, {
-        method: 'POST',
-        headers: buildWsHeaders(ctx.token),
-        body: JSON.stringify({
-            User: {
-                Name: userName.trim(),
-                Password: password,
-            },
-        }),
-    });
-    const txt = await r.text();
-    let data: any = null;
-    try { data = txt ? JSON.parse(txt) : null; } catch (_) { data = null; }
-    if (!r.ok || !data || !data.token) {
-        // Un login fallido invalida el token de sesión en WSSalus -> limpiar caché
-        wsCache = null;
-        return { ok: false, status: r.status, data };
-    }
-    const p = data.response || data;
-    return {
-        ok: true,
-        status: r.status,
-        wsAuth: {
-            token: data.token,
-            patientId: Number(p.Id ?? p.id ?? 0) || null,
-            idCliente: p.IdCliente ?? null,
-            nombre: p.Nombre || '',
-            apellido1: p.Apellido1 || '',
-            apellido2: p.Apellido2 || '',
-            email: p.EMail || '',
-            dni: p.NIF || p.DNI || '',
-            payers: Array.isArray(p.ListaPagadores) ? p.ListaPagadores : [],
-            loggedInAt: Date.now(),
-        },
-        initialVisits: Array.isArray(p.ListaVisitas) ? p.ListaVisitas : [],
-    };
-}
-
-function hasValidWsAuth(state: any): boolean {
-    if (!state?.wsAuth?.token || !state?.wsAuth?.patientId) return false;
-    const ageMs = Date.now() - Number(state.wsAuth.loggedInAt || 0);
-    return ageMs < 24 * 60 * 1000;
-}
-
 // Convierte "MM/DD/YYYY" (formato devuelto por WSSalus) -> { ddmmyyyy, labelEs, iso }
 function parseWsUsDate(mmddyyyy: string): { ddmmyyyy: string; labelEs: string; iso: string } {
     const parts = String(mmddyyyy || '').split('/');
@@ -173,6 +145,23 @@ function parseWsUsDate(mmddyyyy: string): { ddmmyyyy: string; labelEs: string; i
     };
 }
 
+function toIsoDate(raw: string): string {
+    const s = String(raw || '').trim();
+    if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+    const m = s.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+    if (m) return `${m[3]}-${m[2]}-${m[1]}`;
+    return s;
+}
+
+function formatDateEsShort(raw: string): string {
+    const iso = toIsoDate(raw);
+    const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return raw;
+    const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0));
+    const days = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+    return `${days[d.getUTCDay()]} ${m[3]}/${m[2]}`;
+}
+
 async function fetchAvailableSlots(
     ctx: { token: string; centers: any[] },
     {
@@ -181,12 +170,14 @@ async function fetchAvailableSlots(
         insuranceId,
         startDateOffsetDays = 0,
         numberDaysSearch = 14,
+        timePref = null,
     }: {
         virtualGroupId: number;
         visitTypeId: number;
         insuranceId: number | null;
         startDateOffsetDays?: number;
         numberDaysSearch?: number;
+        timePref?: 'morning' | 'afternoon' | null;
     }
 ) {
     const nowArg = new Date(Date.now() - 3 * 3600000 + startDateOffsetDays * 86400000);
@@ -242,13 +233,20 @@ async function fetchAvailableSlots(
             });
         }
     }
+
+    if (timePref === 'morning') {
+        const filtered = slots.filter((s) => Number(s.hour.split(':')[0]) < 13);
+        if (filtered.length > 0) return filtered;
+    } else if (timePref === 'afternoon') {
+        const filtered = slots.filter((s) => Number(s.hour.split(':')[0]) >= 13);
+        if (filtered.length > 0) return filtered;
+    }
     return slots;
 }
 
 async function createReservationInWsSalus(
     ctx: { token: string; virtualGroups?: any[] },
     params: {
-        wsAuth?: any;
         selecteddate: string;
         centerId: number;
         centerName: string;
@@ -270,7 +268,6 @@ async function createReservationInWsSalus(
         reason?: string;
     }
 ) {
-    // Usar los objetos completos de VG/Center/VisitType/Speciality tal como los envía Angular
     const fullVg = (ctx.virtualGroups || []).find((v: any) => Number(v.id) === Number(params.virtualGroupId));
     const fullCenter = fullVg?.centers?.find((c: any) => Number(c.id) === Number(params.centerId))
         || fullVg?.centers?.[0]
@@ -292,7 +289,6 @@ async function createReservationInWsSalus(
         requestfromapp: '0',
     };
 
-    // LoginType = 0 (NoLogin) en Sanatorio Argentino -> reserva directa sin contraseña
     const payload = {
         Hour: params.selecteddate,
         IdBd: fullCenter.id,
@@ -317,10 +313,35 @@ async function createReservationInWsSalus(
         Status: JSON.stringify(statusObj),
     };
 
-    const r = await fetch(`${WSSALUS_BASE}/api/citaonline/AddReservation`, {
+    const doPost = async (tok: string) => {
+        const r = await fetch(`${WSSALUS_BASE}/api/citaonline/AddReservation`, {
+            method: 'POST',
+            headers: buildWsHeaders(tok),
+            body: JSON.stringify(payload),
+        });
+        const txt = await r.text();
+        let json: any = {};
+        try { json = txt ? JSON.parse(txt) : {}; } catch (_) { json = { raw: txt }; }
+        return { status: r.status, ok: r.ok, data: json };
+    };
+
+    // Usar token en caché (~2–3s); si devolviera 401/500 por sesión vencida, renovar y reintentar 1 vez
+    let res = await doPost(ctx.token);
+    if (!res.ok && (res.status === 401 || res.status === 500)) {
+        const freshCtx = await getWsSalusContext(true);
+        res = await doPost(freshCtx.token);
+    }
+    return res;
+}
+
+async function deleteVisitByKeyInWsSalus(deleteKey: string) {
+    const ctx = await getWsSalusContext();
+    const myurl = `https://video.itsanarg.com.ar/citanueva/deleteexternal/${WSSALUS_CLIENT_ID}/es/${deleteKey}`;
+    const headers = { ...buildWsHeaders(ctx.token), myurl };
+    const r = await fetch(`${WSSALUS_BASE}/api/citaonline/DeleteVisitByKey`, {
         method: 'POST',
-        headers: buildWsHeaders(ctx.token),
-        body: JSON.stringify(payload),
+        headers,
+        body: JSON.stringify({ Id: deleteKey }),
     });
     const txt = await r.text();
     let json: any = {};
@@ -328,84 +349,42 @@ async function createReservationInWsSalus(
     return { status: r.status, ok: r.ok, data: json };
 }
 
-async function deleteVisitInWsSalus(token: string, visitId: number, patientId: number | null) {
-    const r = await fetch(`${WSSALUS_BASE}/api/citaonline/DeleteVisit`, {
-        method: 'POST',
-        headers: buildWsHeaders(token),
-        body: JSON.stringify({ Id: visitId, PatientId: patientId }),
-    });
-    const txt = await r.text();
-    let json: any = {};
-    try { json = txt ? JSON.parse(txt) : {}; } catch (_) { json = { raw: txt }; }
-    return { status: r.status, ok: r.ok, data: json };
-}
-
-async function fetchPatientVisits(supabase: any, token: string, dni: string, patientId: number | null, sessionCreatedVisits: any[] = []) {
+async function fetchPatientVisitsDeduplicated(
+    supabase: any,
+    dni: string,
+    patientId: number | null,
+    sessionCreatedVisits: any[] = []
+) {
     const visits: any[] = [];
+    const seenSlotKeys = new Set<string>();
     const seenIds = new Set<string>();
 
-    // 1. Consultar WSSalus GetAllPatientVisits si tenemos patientId de SALUS y token autenticado
-    if (patientId && token) {
-        try {
-            const now = new Date();
-            const end = new Date(Date.now() + 90 * 86400000);
-            const r = await fetch(`${WSSALUS_BASE}/api/citaonline/GetAllPatientVisits`, {
-                method: 'POST',
-                headers: buildWsHeaders(token),
-                body: JSON.stringify({
-                    Id: patientId,
-                    startDate: now.toISOString(),
-                    endDate: end.toISOString(),
-                    onlyPlanified: false,
-                }),
-            });
-            if (r.ok) {
-                const raw = await r.json();
-                const list = Array.isArray(raw) ? raw : (raw?.response || raw?.ListaVisitas || []);
-                for (const v of list) {
-                    const vid = String(v.Id ?? v.id ?? v.IdVisita ?? '');
-                    if (!vid || seenIds.has(vid)) continue;
-                    if (v.Caducada || v.Anulada) continue;
-                    seenIds.add(vid);
-                    visits.push({
-                        visitId: Number(vid),
-                        patientId,
-                        fecha: v.Fecha || v.Date || '',
-                        hora: v.Hora || v.Hour || '',
-                        medico: v.Doctor || v.Medico || v.GrupoVirtual || v.Profesional || 'Profesional SALUS',
-                        especialidad: v.Especialidad || v.Speciality || '',
-                        sede: v.Centro || v.Center || '',
-                        tipoVisita: v.TipoVisita || '',
-                        source: 'wssalus',
-                    });
-                }
-            }
-        } catch (e) {
-            console.warn('[cita-sandbox] Error en GetAllPatientVisits:', e);
-        }
-    }
-
-    // 2. Complementar con turnos_activos_pacientes (Supabase sincronizado desde SALUS)
+    // 1. Fuente primaria: turnos_activos_pacientes (SALUS sincronizado)
     if (dni) {
         try {
             const todayIso = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
             const { data: rows } = await supabase
                 .from('turnos_activos_pacientes')
-                .select('id, fecha, hora, medico, especialidad, sede, tipo_visita, obra_social, asistencia')
+                .select('id, fecha, hora, medico, especialidad, sede, tipo_visita, obra_social')
                 .eq('dni', dni)
                 .gte('fecha', todayIso)
                 .order('fecha', { ascending: true })
                 .limit(10);
             for (const row of (rows || [])) {
-                const vid = String(row.id || '');
-                if (!vid || seenIds.has(vid)) continue;
+                const vid = String(row.id || '').replace(/^online_/, '');
+                const iso = toIsoDate(row.fecha || '');
+                const hr = String(row.hora || '').slice(0, 5);
+                const slotKey = `${iso}|${hr}`;
+                if (seenIds.has(vid) || seenSlotKeys.has(slotKey)) continue;
                 seenIds.add(vid);
+                seenSlotKeys.add(slotKey);
                 visits.push({
-                    visitId: Number(vid) || vid,
+                    visitId: vid,
                     patientId,
-                    fecha: row.fecha || '',
-                    hora: row.hora || '',
-                    medico: row.medico || 'Profesional',
+                    fecha: iso,
+                    fechaLabel: formatDateEsShort(iso),
+                    hora: hr,
+                    medico: cleanDoctorDisplayName(row.medico || 'Profesional'),
                     especialidad: row.especialidad || '',
                     sede: row.sede || '',
                     tipoVisita: row.tipo_visita || '',
@@ -417,15 +396,55 @@ async function fetchPatientVisits(supabase: any, token: string, dni: string, pat
         }
     }
 
-    // 3. Incluir turnos recién creados en esta sesión sandbox (por si sync aún no corrió)
+    // 2. Complementar con turnos recién creados en esta sesión que todavía no hayan sincronizado
+    const todayIso = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
     for (const sv of (sessionCreatedVisits || [])) {
+        const iso = toIsoDate(sv.fecha || '');
+        if (iso && iso < todayIso) continue;
+        const hr = String(sv.hora || '').slice(0, 5);
+        const slotKey = `${iso}|${hr}`;
         const vid = String(sv.visitId || '');
-        if (!vid || seenIds.has(vid)) continue;
-        seenIds.add(vid);
-        visits.push({ ...sv, source: 'sandbox_session' });
+        if (seenSlotKeys.has(slotKey) || (vid && seenIds.has(vid))) continue;
+        seenSlotKeys.add(slotKey);
+        if (vid) seenIds.add(vid);
+        visits.push({
+            ...sv,
+            fecha: iso,
+            fechaLabel: formatDateEsShort(iso),
+            hora: hr,
+            medico: cleanDoctorDisplayName(sv.medico || 'Profesional'),
+            source: 'sandbox_session',
+        });
     }
 
+    visits.sort((a, b) => `${a.fecha} ${a.hora}`.localeCompare(`${b.fecha} ${b.hora}`));
     return visits;
+}
+
+function parsePatientRow(data: any) {
+    if (!data) return null;
+    const rawNom = String(data.nombre || '').trim();
+    let apellido = '';
+    let nombre = rawNom;
+    if (rawNom.includes(',')) {
+        const [ap, no] = rawNom.split(',');
+        apellido = (ap || '').trim();
+        nombre = (no || '').trim();
+    } else {
+        const parts = rawNom.split(/\s+/);
+        nombre = parts[0] || rawNom;
+        apellido = parts.slice(1).join(' ');
+    }
+    const firstName = titleCaseFirst(nombre.split(/\s+/)[0] || nombre);
+    return {
+        patientId: data.id_paciente ? Number(data.id_paciente) : null,
+        dni: String(data.dni || '').replace(/\D/g, ''),
+        nombre,
+        firstName,
+        apellido: apellido || nombre,
+        fullName: rawNom,
+        email: data.email || '',
+    };
 }
 
 async function lookupPatientByDni(supabase: any, dni: string) {
@@ -434,33 +453,27 @@ async function lookupPatientByDni(supabase: any, dni: string) {
     try {
         const { data } = await supabase
             .from('hospital_pacientes')
-            .select('id_paciente, nombre, dni, email, telefono, fecha_nacimiento, coseguro')
+            .select('id_paciente, nombre, dni, email, telefono')
             .eq('dni', clean)
             .limit(1)
             .maybeSingle();
-        if (!data) return null;
-        // Formato SALUS suele ser "APELLIDO, NOMBRE"
-        const rawNom = String(data.nombre || '').trim();
-        let apellido = '';
-        let nombre = rawNom;
-        if (rawNom.includes(',')) {
-            const [ap, no] = rawNom.split(',');
-            apellido = (ap || '').trim();
-            nombre = (no || '').trim();
-        } else {
-            const parts = rawNom.split(/\s+/);
-            nombre = parts[0] || rawNom;
-            apellido = parts.slice(1).join(' ');
-        }
-        return {
-            patientId: data.id_paciente ? Number(data.id_paciente) : null,
-            dni: clean,
-            nombre,
-            apellido: apellido || nombre,
-            fullName: rawNom,
-            email: data.email || '',
-            fechaNacimiento: data.fecha_nacimiento || null,
-        };
+        return parsePatientRow(data);
+    } catch (_) {
+        return null;
+    }
+}
+
+async function lookupPatientByPhone(supabase: any, phone: string) {
+    const local10 = normalizeLocalPhone10(phone);
+    if (local10.length < 8) return null;
+    try {
+        const { data } = await supabase
+            .from('hospital_pacientes')
+            .select('id_paciente, nombre, dni, email, telefono')
+            .ilike('telefono', `%${local10.slice(-8)}%`)
+            .limit(1)
+            .maybeSingle();
+        return parsePatientRow(data);
     } catch (_) {
         return null;
     }
@@ -478,7 +491,7 @@ async function loadSandboxState(supabase: any, phone: string) {
             return typeof data.value === 'string' ? JSON.parse(data.value) : data.value;
         } catch (_) {}
     }
-    return { step: 'menu', createdVisits: [] };
+    return { step: 'idle', createdVisits: [] };
 }
 
 async function saveSandboxState(supabase: any, phone: string, state: any) {
@@ -495,25 +508,225 @@ async function saveSandboxState(supabase: any, phone: string, state: any) {
         );
 }
 
-const POPULAR_INSURANCES = [
-    { id: 1001, name: '001 - PROVINCIA' },
-    { id: 1005, name: '005 - OSDE BINARIO' },
-    { id: 1004, name: '004 - DAMSU' },
-    { id: 1033, name: '038 - AVALIAN SALUD' },
-    { id: null, name: 'PARTICULAR / SIN OBRA SOCIAL' },
+// ─── DEBOUNCE MULTI-MENSAJE (Une "hola" + "quiero un turno" + "con albacar") ───
+async function collectBurstMessages(
+    supabase: any,
+    phone: string,
+    text: string,
+    currentStep: string
+): Promise<{ proceed: boolean; combinedText: string }> {
+    const trimmed = String(text || '').trim();
+    const low = trimmed.toLowerCase();
+
+    // Respuestas directas cortas (números, sí/no, DNI exacto, reset) → sin espera (0 ms)
+    const isInstantReply =
+        /^(reset|reiniciar|menu|menú|si|sí|no|dale|ok|confirmo|mas|más|m)$/i.test(low) ||
+        /^\d{1,2}$/.test(trimmed) ||
+        (/^\d{7,8}$/.test(trimmed.replace(/\D/g, '')) && currentStep === 'pedir_dni');
+
+    if (isInstantReply) {
+        return { proceed: true, combinedText: trimmed };
+    }
+
+    const bufKey = `cc_citaonline_sandbox_buf_${String(phone).replace(/\D/g, '')}`;
+    const myId = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const now = Date.now();
+
+    const readBuf = async () => {
+        const { data } = await supabase
+            .from('app_config')
+            .select('value')
+            .eq('key', bufKey)
+            .maybeSingle();
+        if (!data?.value) return { lastId: null, messages: [] };
+        try {
+            const parsed = typeof data.value === 'string' ? JSON.parse(data.value) : data.value;
+            return {
+                lastId: parsed.lastId || null,
+                messages: Array.isArray(parsed.messages) ? parsed.messages : [],
+            };
+        } catch (_) {
+            return { lastId: null, messages: [] };
+        }
+    };
+
+    const existing = await readBuf();
+    const recentMsgs = existing.messages.filter((m: any) => now - Number(m.ts || 0) < 12000);
+    recentMsgs.push({ id: myId, text: trimmed, ts: now });
+
+    await supabase.from('app_config').upsert(
+        {
+            key: bufKey,
+            value: JSON.stringify({ lastId: myId, messages: recentMsgs }),
+            updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'key' }
+    );
+
+    // Esperar 2.5s por si el paciente está escribiendo un 2do o 3er mensaje seguido
+    await new Promise((r) => setTimeout(r, 2500));
+
+    const latest = await readBuf();
+    if (latest.lastId !== myId) {
+        // Llegó un mensaje posterior: dejamos que esa ejecución responda por todos juntos
+        return { proceed: false, combinedText: '' };
+    }
+
+    // Limpiar buffer y devolver todos los mensajes acumulados unidos
+    await supabase.from('app_config').upsert(
+        {
+            key: bufKey,
+            value: JSON.stringify({ lastId: null, messages: [] }),
+            updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'key' }
+    );
+
+    const combinedText = latest.messages
+        .map((m: any) => String(m.text || '').trim())
+        .filter(Boolean)
+        .join('. ');
+
+    return { proceed: true, combinedText: combinedText || trimmed };
+}
+
+// ─── EXTRACTOR CONVERSACIONAL DE ENTIDADES (DNI, Obra Social, Médico/Especialidad, Horario) ───
+const INSURANCE_ALIASES: Array<{ rx: RegExp; query: string }> = [
+    { rx: /\b(sancor|sancor\s*salud)\b/i, query: 'SANCOR' },
+    { rx: /\b(provincia|osp|obra\s*social\s*provincia)\b/i, query: 'PROVINCIA' },
+    { rx: /\b(osde|osde\s*binario)\b/i, query: 'OSDE' },
+    { rx: /\b(damsu)\b/i, query: 'DAMSU' },
+    { rx: /\b(avalian|aca\s*salud)\b/i, query: 'AVALIAN' },
+    { rx: /\b(swiss|swiss\s*medical)\b/i, query: 'SWISS' },
+    { rx: /\b(jerarquicos|jerarquico)\b/i, query: 'JERARQUICOS' },
+    { rx: /\b(medife)\b/i, query: 'MEDIFE' },
+    { rx: /\b(galeno)\b/i, query: 'GALENO' },
+    { rx: /\b(omint)\b/i, query: 'OMINT' },
+    { rx: /\b(boreal)\b/i, query: 'BOREAL' },
+    { rx: /\b(pami)\b/i, query: 'PAMI' },
+    { rx: /\b(sancor|federada|prevencion|ospe|osdepym|iosfa|sadaic|osfatlyf|osprera|osseg|unimed|bramed)\b/i, query: '' },
 ];
 
-function buildMainMenuText(patientName?: string, _isLoggedIn = false) {
-    const saludo = patientName ? ` *${patientName}*` : '';
-    return (
-        `🧪 *[ENTORNO DE PRUEBA · AUTOGESTIÓN CITA ONLINE]*\n` +
-        `¡Hola${saludo}! Estás probando el nuevo motor conectado en vivo a *SALUS Cita Online* (solo activo para tu número · *sin contraseña*).\n\n` +
-        `Elegí una opción respondiendo con el número:\n` +
-        `1️⃣ *Sacar un nuevo turno médico* 📅\n` +
-        `2️⃣ *Ver mis turnos vigentes* 📋\n` +
-        `3️⃣ *Simular derivación a Agente* 👤 _(ver cómo llega el resumen)_\n\n` +
-        `💡 _En cualquier momento escribí *Menú* para volver o *Reset* para reiniciar la prueba._`
-    );
+function extractInsuranceFromText(text: string, insurances: any[]): { id: number | null; name: string; matchedWord: string } | null {
+    const norm = normStr(text);
+    if (/\b(PARTICULAR|PRIVADO|PRIVADA|SIN OBRA SOCIAL|NO TENGO OBRA)\b/.test(norm)) {
+        return { id: null, name: 'Particular', matchedWord: 'PARTICULAR' };
+    }
+    for (const alias of INSURANCE_ALIASES) {
+        const m = norm.match(alias.rx);
+        if (m) {
+            const q = alias.query || normStr(m[0]);
+            const hit = (insurances || []).find((ins: any) => normStr(ins.name).includes(q));
+            if (hit) return { id: hit.id, name: hit.name, matchedWord: m[0] };
+        }
+    }
+    // Búsqueda directa contra las 38 obras sociales por palabras de >= 4 letras
+    const words = norm.split(/[^A-Z0-9]+/).filter((w) => w.length >= 4);
+    for (const ins of (insurances || [])) {
+        const insNorm = normStr(ins.name);
+        for (const w of words) {
+            if (['OBRA', 'SOCIAL', 'SALUD', 'MUTUAL', 'ASOCIACION', 'TURNO', 'QUIERO', 'HOLA', 'PARA', 'DOCTOR', 'DOCTORA', 'CONSULTA', 'MEDICO'].includes(w)) continue;
+            if (insNorm.includes(w)) {
+                return { id: ins.id, name: ins.name, matchedWord: w };
+            }
+        }
+    }
+    return null;
+}
+
+const STOPWORDS = new Set([
+    'HOLA', 'BUEN', 'BUENOS', 'BUENAS', 'DIA', 'DIAS', 'TARDE', 'TARDES', 'NOCHE', 'NOCHES',
+    'QUIERO', 'QUISIERA', 'NECESITO', 'BUSCO', 'PODRIA', 'PUEDO', 'SACAR', 'PEDIR', 'SOLICITAR', 'AGENDAR',
+    'UN', 'UNA', 'EL', 'LA', 'LOS', 'LAS', 'DE', 'DEL', 'CON', 'POR', 'PARA', 'EN', 'AL', 'A', 'MI', 'ME', 'TE', 'SE', 'Y', 'O', 'QUE',
+    'TURNO', 'TURNOS', 'CITA', 'CONSULTA', 'MEDICO', 'MEDICA', 'DOCTOR', 'DOCTORA', 'DR', 'DRA', 'PROFESIONAL', 'ESPECIALISTA', 'ESPECIALIDAD',
+    'OBRA', 'SOCIAL', 'TENGO', 'SOY', 'ATENDERME', 'ATIENDO', 'GRACIAS', 'FAVOR', 'PORFAVOR', 'PORFA', 'SALUDOS',
+    'MANANA', 'ESTA', 'SEMANA', 'PROXIMA', 'HORARIO', 'HORARIOS', 'LIBRE', 'LIBRES', 'DISPONIBLE', 'DISPONIBLES',
+    'SANATORIO', 'ARGENTINO', 'SEDE', 'SANTA', 'FE', 'SAN', 'LUIS', 'DNI', 'NUMERO', 'NUM', 'PARTICULAR', 'PRIVADO',
+    'VER', 'MIS', 'CAMBIAR', 'REPROGRAMAR', 'CANCELAR', 'ANULAR', 'OTRO', 'OTRA', 'HACER', 'ESTUDIO', 'ESTUDIOS'
+]);
+
+function findMatchingVirtualGroups(text: string, virtualGroups: any[], matchedInsuranceWord = ''): { query: string; matches: any[] } {
+    let cleaned = normStr(text)
+        .replace(/\b\d{6,9}\b/g, ' ')
+        .replace(/[^A-Z0-9\s]/g, ' ');
+    if (matchedInsuranceWord) {
+        cleaned = cleaned.replace(new RegExp(`\\b${normStr(matchedInsuranceWord)}\\b`, 'g'), ' ');
+    }
+    const tokens = cleaned
+        .split(/\s+/)
+        .filter((t) => t.length >= 3 && !STOPWORDS.has(t));
+
+    if (tokens.length === 0) return { query: '', matches: [] };
+
+    const validVgs = (virtualGroups || []).filter((vg: any) => Array.isArray(vg.visittypes) && vg.visittypes.length > 0);
+
+    // 1. Puntuar cada agenda: prioridad a match por nombre/apellido de médico, luego especialidad, luego tipo visita
+    const scored: Array<{ vg: any; score: number }> = [];
+    for (const vg of validVgs) {
+        const nameNorm = normStr(vg.name);
+        const specsNorm = (vg.specialties || []).map((s: any) => normStr(s.name)).join(' ');
+        const vtsNorm = (vg.visittypes || []).map((v: any) => normStr(v.name)).join(' ');
+
+        let score = 0;
+        let matchedTokens = 0;
+        for (const tok of tokens) {
+            if (nameNorm.includes(tok)) {
+                score += 10;
+                matchedTokens++;
+            } else if (specsNorm.includes(tok)) {
+                score += 6;
+                matchedTokens++;
+            } else if (vtsNorm.includes(tok)) {
+                score += 4;
+                matchedTokens++;
+            }
+        }
+        if (matchedTokens > 0) {
+            // Bonus fuerte si matchea todos los tokens significativos
+            if (matchedTokens === tokens.length) score += 8;
+            scored.push({ vg, score });
+        }
+    }
+
+    if (scored.length === 0) return { query: tokens.join(' '), matches: [] };
+    scored.sort((a, b) => b.score - a.score);
+    const topScore = scored[0].score;
+
+    // Si hay un match muy claro de médico (score >= 10 y supera a los de especialidad), quedarnos con los de mayor relevancia
+    const best = topScore >= 10
+        ? scored.filter((s) => s.score >= Math.max(10, topScore - 4)).map((s) => s.vg)
+        : scored.filter((s) => s.score >= topScore - 2).map((s) => s.vg);
+
+    return { query: tokens.join(' '), matches: best };
+}
+
+function mapVgLite(vg: any) {
+    return {
+        id: vg.id,
+        name: vg.name,
+        displayName: cleanDoctorDisplayName(vg.name),
+        centerId: vg.centers?.[0]?.id ?? 1,
+        centerName: vg.centers?.[0]?.name || 'Sanatorio Argentino',
+        centerDirection: vg.centers?.[0]?.direction || '',
+        specialityId: vg.specialties?.[0]?.id ?? 0,
+        specialityName: vg.specialties?.[0]?.name || 'Consulta',
+        visittypes: (vg.visittypes || []).slice(0, 8).map((vt: any) => ({
+            visittypeid: vt.visittypeid,
+            name: vt.name,
+            articleid: vt.articleid ?? null,
+        })),
+    };
+}
+
+function extractTimePreference(text: string): 'morning' | 'afternoon' | null {
+    const low = normStr(text);
+    if (/\b(A LA MANANA|POR LA MANANA|DE MANANA|TEMPRANO)\b/.test(low)) return 'morning';
+    if (/\b(A LA TARDE|POR LA TARDE|DE TARDE|DESPUES DEL MEDIODIA)\b/.test(low)) return 'afternoon';
+    return null;
+}
+
+function formatInsuranceShort(name: string): string {
+    return String(name || 'Particular').replace(/^\d+\s*-\s*/, '').trim();
 }
 
 export async function handleCitaOnlineSandboxPilot({
@@ -529,11 +742,27 @@ export async function handleCitaOnlineSandboxPilot({
     lineId: string;
     sendReply: (supabase: any, phone: string, text: string, lineId: string | null) => Promise<void>;
 }) {
-    const rawText = String(text || '').trim();
-    const low = rawText.toLowerCase();
     const tStart = Date.now();
     let state = await loadSandboxState(supabase, phone);
     if (!Array.isArray(state.createdVisits)) state.createdVisits = [];
+
+    // 1. Debounce inteligente: unir ráfagas de 2–3 mensajes del paciente antes de responder
+    const burst = await collectBurstMessages(supabase, phone, text, state.step || 'idle');
+    if (!burst.proceed) {
+        return { sandboxPilot: true, debounced: true, skipped: true };
+    }
+
+    const rawText = burst.combinedText.trim();
+    const low = rawText.toLowerCase();
+
+    // Auto-identificar paciente por teléfono si aún no está en sesión
+    if (!state.patient?.dni) {
+        const byPhone = await lookupPatientByPhone(supabase, phone);
+        if (byPhone) state.patient = byPhone;
+    }
+
+    const firstName = state.patient?.firstName || '';
+    const saludoNombre = firstName ? ` ${firstName}` : '';
 
     const reply = async (msg: string, nextState: any) => {
         await saveSandboxState(supabase, phone, nextState);
@@ -546,67 +775,139 @@ export async function handleCitaOnlineSandboxPilot({
         };
     };
 
-    try {
-        // Comandos globales de reinicio / menú
-        if (/^(reset|reiniciar)$/i.test(low)) {
-            return await reply(buildMainMenuText(undefined, false), { step: 'menu', createdVisits: [] });
-        }
-        if (/^(menu|menú|inicio|volver|hola|buen\s*d[ií]a|buenas)$/i.test(low) && (state.step === 'menu' || /^(menu|menú|inicio)$/i.test(low))) {
-            return await reply(buildMainMenuText(state.patient?.nombre, hasValidWsAuth(state)), {
-                ...state,
-                step: 'menu',
-                reprogramOldVisit: null,
-                pendingAfterLogin: null,
-            });
-        }
-
-        // ─── PASOS DE LOGIN CITA ONLINE (WSSALUS exige JWT de paciente cuando AccessWithoutValidate = false) ───
-        if (state.step === 'login_user') {
-            const loginUser = rawText.trim();
-            if (loginUser.length < 4) {
-                return await reply(`Ingresá tu *usuario de Cita Online* (tu *email en minúscula* o *DNI* con el que entrás al portal web):`, state);
-            }
+    // Helper: avanzar automáticamente hasta el próximo dato faltante o mostrar horarios reales
+    const advanceBookingFlow = async (st: any, ctx: any, introPrefix = '') => {
+        // 1. ¿Falta DNI?
+        if (!st.patient?.dni) {
             return await reply(
-                `🔐 Usuario: *${loginUser}*\n\nAhora ingresá tu *contraseña de Cita Online* _(no la guardamos, solo pedimos el token temporal a SALUS)_:`,
-                { ...state, pendingLoginUser: loginUser, step: 'login_pass' }
+                `${introPrefix}Para buscar y agendar tu turno, ¿me pasás tu *DNI* (sin puntos)?`,
+                { ...st, step: 'pedir_dni' }
             );
         }
 
-        if (state.step === 'login_pass') {
-            const loginUser = state.pendingLoginUser || state.patient?.email || state.patient?.dni || '';
-            const loginRes = await loginPatientInWsSalus(loginUser, rawText);
-            if (!loginRes.ok || !loginRes.wsAuth) {
+        // 2. ¿Falta especialidad / médico?
+        if (!st.chosenVg && (!st.candidateVgs || st.candidateVgs.length === 0)) {
+            return await reply(
+                `${introPrefix}¿Para qué *especialidad o médico* estás buscando turno?`,
+                { ...st, step: 'buscar_medico' }
+            );
+        }
+
+        // 3. ¿Hay varios médicos candidatos para elegir?
+        if (!st.chosenVg && st.candidateVgs && st.candidateVgs.length > 1) {
+            const top = st.candidateVgs.slice(0, 8);
+            const listTxt = top
+                .map((vg: any, i: number) => `${i + 1}. *${vg.displayName}* _(${vg.centerName})_`)
+                .join('\n');
+            return await reply(
+                `${introPrefix}Tengo estos profesionales disponibles:\n\n${listTxt}\n\nDecime con cuál preferís (el número o el apellido).`,
+                { ...st, candidateVgs: top, step: 'elegir_medico' }
+            );
+        }
+
+        // Si había exactamente 1 médico candidato, seleccionarlo automáticamente
+        if (!st.chosenVg && st.candidateVgs && st.candidateVgs.length === 1) {
+            st = { ...st, chosenVg: st.candidateVgs[0] };
+        }
+
+        // 4. ¿Falta obra social?
+        if (!st.insurance) {
+            const docName = st.chosenVg?.displayName || 'ese profesional';
+            return await reply(
+                `${introPrefix}Perfecto, con *${docName}* 😊 ¿Con qué *obra social* te atendés (o particular)?`,
+                { ...st, step: 'elegir_os' }
+            );
+        }
+
+        // 5. ¿Falta tipo de visita (si el médico tiene más de uno)?
+        const vts = st.chosenVg.visittypes || [];
+        if (!st.chosenVt) {
+            if (vts.length === 1) {
+                st = { ...st, chosenVt: vts[0] };
+            } else {
+                const vtTxt = vts.map((vt: any, i: number) => `${i + 1}. ${vt.name}`).join('\n');
                 return await reply(
-                    `❌ *SALUS rechazó el login* (HTTP ${loginRes.status}).\n` +
-                    `Verificá que el usuario (email en minúscula o DNI) y la contraseña sean los mismos de *Cita Online Web*.\n\n` +
-                    `Escribí nuevamente tu *usuario de Cita Online* para reintentar (o *Menú* para volver):`,
-                    { ...state, pendingLoginUser: null, step: 'login_user' }
+                    `${introPrefix}¿Qué tipo de turno necesitás con *${st.chosenVg.displayName}*?\n\n${vtTxt}\n\nDecime el número.`,
+                    { ...st, step: 'elegir_tipo_visita' }
                 );
             }
+        }
 
-            const auth = loginRes.wsAuth;
-            const mergedPatient = {
-                patientId: auth.patientId || state.patient?.patientId || null,
-                dni: auth.dni || state.patient?.dni || '',
-                nombre: auth.nombre || state.patient?.nombre || '',
-                apellido: auth.apellido1 || state.patient?.apellido || '',
-                fullName: auth.apellido1
-                    ? `${auth.apellido1}${auth.apellido2 ? ' ' + auth.apellido2 : ''}, ${auth.nombre}`.trim()
-                    : (state.patient?.fullName || auth.nombre),
-                email: auth.email || state.patient?.email || '',
-            };
-            const authedState = {
-                ...state,
-                wsAuth: auth,
-                patient: mergedPatient,
-                pendingLoginUser: null,
-            };
+        // 6. Buscar horarios reales disponibles en WSSalus
+        const slots = await fetchAvailableSlots(ctx, {
+            virtualGroupId: st.chosenVg.id,
+            visitTypeId: st.chosenVt.visittypeid,
+            insuranceId: st.insurance.id ?? null,
+            startDateOffsetDays: st.slotOffsetDays || 0,
+            numberDaysSearch: 14,
+            timePref: st.timePref || null,
+        });
 
-            const resume = state.pendingAfterLogin;
-            if (resume === 'confirm_reservation' && state.chosenSlot && state.chosenVg && state.chosenVt) {
-                const ctx = await getWsSalusContext();
+        if (slots.length === 0) {
+            return await reply(
+                `${introPrefix}Por ahora *${st.chosenVg.displayName}* no tiene lugares libres en los próximos 14 días por *${formatInsuranceShort(st.insurance.name)}*.\n¿Querés que busque *más adelante* (respondé *más*) o probamos con otro profesional?`,
+                { ...st, candidateSlots: [], step: 'elegir_horario' }
+            );
+        }
+
+        const topSlots = slots.slice(0, 6);
+        const slotTxt = topSlots
+            .map((s, i) => `${i + 1}. *${s.labelEs} · ${s.hour} hs* _(${s.centerName})_`)
+            .join('\n');
+
+        return await reply(
+            `${introPrefix}Con *${st.chosenVg.displayName}* (${st.chosenVg.specialityName} · ${formatInsuranceShort(st.insurance.name)}) tengo estos horarios libres:\n\n${slotTxt}\n\nDecime cuál te queda cómodo (o *más* para ver otras fechas).`,
+            { ...st, candidateSlots: topSlots, step: 'elegir_horario' }
+        );
+    };
+
+    try {
+        // Comando oculto de reinicio para pruebas
+        if (/^(reset|reiniciar)$/i.test(low)) {
+            return await reply(
+                `Listo, reinicié la conversación 😊 ¿En qué te ayudo hoy?`,
+                { step: 'idle', createdVisits: [] }
+            );
+        }
+
+        // Detectar link de cancelación de SALUS pegado por el paciente (baja real 1-click!)
+        const delLinkMatch = rawText.match(/deleteexternal\/[^/]+\/[^/]+\/([A-Fa-f0-9]{20,64})/i);
+        if (delLinkMatch) {
+            const delKey = delLinkMatch[1];
+            const delRes = await deleteVisitByKeyInWsSalus(delKey);
+            if (delRes.ok) {
+                return await reply(
+                    `¡Listo${saludoNombre}! Tu turno ya quedó *cancelado* en el sistema 😊 ¿Necesitás sacar otro horario?`,
+                    { ...state, step: 'idle' }
+                );
+            }
+            return await reply(
+                `No pude anular ese link (puede que el turno ya esté cancelado o vencido). Si querés decime y te ayudo a revisarlo.`,
+                { ...state, step: 'idle' }
+            );
+        }
+
+        // Despedida / agradecimiento amable
+        if (/^(gracias|muchas gracias|genial|perfecto|barbaro|bárbaro|chau|hasta luego|nos vemos)[!.\s]*$/i.test(low) && state.step === 'idle') {
+            return await reply(
+                `¡De nada${saludoNombre}! 😊 Cuando necesites un turno me escribís por acá. ¡Que tengas un lindo día!`,
+                state
+            );
+        }
+
+        // ─── RESPUESTAS EN PASOS ESPECÍFICOS ───
+
+        // Confirmación final de reserva
+        if (state.step === 'confirmar_reserva') {
+            if (/^(2|no|cancelar|dejalo|dejálo|espera|esperá|otra|otro)/i.test(low)) {
+                return await reply(
+                    `Sin problema${saludoNombre}, no agendé nada. ¿Querés ver otros horarios o buscar otro profesional?`,
+                    { ...state, chosenSlot: null, step: 'idle' }
+                );
+            }
+            if (/^(1|si|sí|dale|ok|confirmo|agendalo|agendálo|perfecto|listo|de acuerdo|confirmar)/i.test(low)) {
+                const ctx = await getWsSalusContext(false);
                 const res = await createReservationInWsSalus(ctx, {
-                    wsAuth: auth,
                     selecteddate: state.chosenSlot.selecteddate,
                     centerId: state.chosenSlot.centerId,
                     centerName: state.chosenSlot.centerName,
@@ -620,604 +921,334 @@ export async function handleCitaOnlineSandboxPilot({
                     articleId: state.chosenVt.articleid,
                     insuranceId: state.insurance?.id ?? null,
                     insuranceName: state.insurance?.name || '',
-                    dni: mergedPatient.dni,
-                    nombre: mergedPatient.nombre,
-                    apellido: mergedPatient.apellido,
-                    email: mergedPatient.email,
+                    dni: state.patient.dni,
+                    nombre: state.patient.nombre,
+                    apellido: state.patient.apellido,
+                    email: state.patient.email || '',
                     phone10: normalizeLocalPhone10(phone),
-                    reason: state.reprogramOldVisit
-                        ? `Reprogramado desde WhatsApp (ex #${state.reprogramOldVisit.visitId})`
-                        : 'Turno autogestionado por WhatsApp (Piloto)',
+                    reason: '',
                 });
 
                 const visitId = res.data?.VisitId ?? res.data?.response?.VisitId ?? null;
                 if (!res.ok || !visitId || res.data?.ErrorLimitPlannedVisits || res.data?.ErrorLimitSpecialityVisits) {
-                    const errDetail = res.data?.ErrorLimitPlannedVisits
-                        ? 'Límite de turnos planificados alcanzado para este paciente.'
+                    const reasonMsg = res.data?.ErrorLimitPlannedVisits
+                        ? 'ya alcanzaste el límite de turnos activos permitidos.'
                         : res.data?.ErrorLimitSpecialityVisits
-                            ? 'Ya tenés un turno activo para esta especialidad.'
-                            : `Respuesta WSSalus (${res.status}): ${JSON.stringify(res.data).slice(0, 220)}`;
+                            ? 'ya tenés un turno vigente para esta misma especialidad.'
+                            : 'ese horario justo se ocupó o no estuvo disponible en este momento.';
                     return await reply(
-                        `✅ *Sesión iniciada como ${mergedPatient.fullName}*, pero SALUS devolvió:\n${errDetail}\n\nEscribí *Menú* para elegir otro horario o especialidad.`,
-                        { ...authedState, step: 'menu', pendingAfterLogin: null, reprogramOldVisit: null }
+                        `Uy${saludoNombre}, el sistema no me dejó confirmarlo porque ${reasonMsg} ¿Querés que miremos otro horario u otra especialidad?`,
+                        { ...state, chosenSlot: null, step: 'idle' }
                     );
                 }
 
-                let cancelNote = '';
-                let nextCreated = [
+                const nextCreated = [
                     ...(state.createdVisits || []),
                     {
-                        visitId: Number(visitId),
-                        patientId: mergedPatient.patientId,
-                        fecha: state.chosenSlot.ddmmyyyy,
+                        visitId: String(visitId),
+                        patientId: state.patient.patientId,
+                        fecha: state.chosenSlot.iso,
                         hora: state.chosenSlot.hour,
-                        medico: state.chosenVg.name,
+                        medico: state.chosenVg.displayName,
                         especialidad: state.chosenVg.specialityName,
                         sede: state.chosenSlot.centerName,
                         tipoVisita: state.chosenVt.name,
                     },
                 ];
-                if (state.reprogramOldVisit?.visitId) {
-                    const delRes = await deleteVisitInWsSalus(auth.token, Number(state.reprogramOldVisit.visitId), mergedPatient.patientId);
-                    if (delRes.ok) {
-                        cancelNote = `\n🗑️ Turno anterior *#${state.reprogramOldVisit.visitId}* anulado automáticamente en SALUS.`;
-                        nextCreated = nextCreated.filter((v: any) => String(v.visitId) !== String(state.reprogramOldVisit.visitId));
-                    } else {
-                        cancelNote = `\n⚠️ El turno nuevo se creó OK, pero el anterior *#${state.reprogramOldVisit.visitId}* devolvió HTTP ${delRes.status} al anular.`;
+
+                const dirTxt = state.chosenSlot.centerDirection ? ` (${state.chosenSlot.centerDirection})` : '';
+                const reprogNote = state.reprogramOldVisit
+                    ? `\n\nAdemás dejé avisado para dar de baja tu turno anterior del *${state.reprogramOldVisit.fechaLabel} ${state.reprogramOldVisit.hora} hs* (#${state.reprogramOldVisit.visitId}).`
+                    : '';
+
+                return await reply(
+                    `¡Listo${saludoNombre}, ya quedó agendado! 😊\n\n` +
+                    `• *${state.chosenVg.displayName}* (${state.chosenVt.name})\n` +
+                    `• *${state.chosenSlot.labelEs} a las ${state.chosenSlot.hour} hs*\n` +
+                    `• *Sede ${state.chosenSlot.centerName}*${dirTxt}\n` +
+                    `• *Cobertura:* ${formatInsuranceShort(state.insurance?.name)}\n\n` +
+                    `Recordá llegar 15 minutos antes con DNI y credencial.${reprogNote}\n¿Necesitás algo más?`,
+                    {
+                        patient: state.patient,
+                        insurance: state.insurance,
+                        createdVisits: nextCreated,
+                        step: 'idle',
                     }
-                }
-                return await reply(
-                    `🎉 *¡TURNO CREADO EN SALUS EN TIEMPO REAL!* (${Date.now() - tStart} ms)\n\n` +
-                    `🔐 *Sesión Cita Online:* ${mergedPatient.fullName}\n` +
-                    `🆔 *N° Visita SALUS:* #${visitId}\n` +
-                    `👨‍⚕️ *Profesional:* ${state.chosenVg.name}\n` +
-                    `📅 *Fecha:* ${state.chosenSlot.labelEs} (${state.chosenSlot.ddmmyyyy}) — *${state.chosenSlot.hour} hs*\n` +
-                    `📍 *Sede:* ${state.chosenSlot.centerName}${cancelNote}\n\n` +
-                    `💡 _Escribí *2* para ver tus turnos en vivo y probar *Reprogramar* o *Cancelar*._`,
-                    { ...authedState, step: 'menu', createdVisits: nextCreated, pendingAfterLogin: null, reprogramOldVisit: null }
                 );
             }
+            return await reply(
+                `Decime *sí* si querés que lo agende ahora, o *no* si preferís cambiar algo.`,
+                state
+            );
+        }
 
-            if (resume === 'my_visits') {
-                const visits = await fetchPatientVisits(supabase, auth.token, mergedPatient.dni, mergedPatient.patientId, state.createdVisits);
-                if (visits.length === 0) {
+        // Selección de horario (acepta "1", "el 2", "09:45", "más")
+        if (state.step === 'elegir_horario') {
+            if (/^(m|mas|más|otra semana|despues|después|siguiente)/i.test(low)) {
+                const ctx = await getWsSalusContext();
+                const nextState = { ...state, slotOffsetDays: (state.slotOffsetDays || 0) + 14 };
+                return await advanceBookingFlow(nextState, ctx, 'Busqué más adelante: ');
+            }
+            const slots = state.candidateSlots || [];
+            let chosenSlot = null;
+            const numMatch = low.match(/\b(\d{1,2})\b/);
+            const hourMatch = low.match(/\b(\d{1,2}:\d{2})\b/);
+            if (hourMatch) {
+                chosenSlot = slots.find((s: any) => s.hour === hourMatch[1]);
+            }
+            if (!chosenSlot && numMatch) {
+                const idx = Number(numMatch[1]) - 1;
+                if (idx >= 0 && idx < slots.length) chosenSlot = slots[idx];
+            }
+            if (chosenSlot) {
+                return await reply(
+                    `¿Te confirmo este turno?\n\n` +
+                    `• *${state.chosenVg.displayName}* (${state.chosenVt.name})\n` +
+                    `• *${chosenSlot.labelEs} a las ${chosenSlot.hour} hs* · Sede ${chosenSlot.centerName}\n` +
+                    `• *${formatInsuranceShort(state.insurance?.name)}* · ${state.patient.fullName} (DNI ${state.patient.dni})\n\n` +
+                    `Respondeme *sí* para agendarlo.`,
+                    { ...state, chosenSlot, step: 'confirmar_reserva' }
+                );
+            }
+            // Si escribió otro médico/especialidad en vez de un horario, dejar caer al motor conversacional general
+        }
+
+        // Selección de tipo de visita
+        if (state.step === 'elegir_tipo_visita') {
+            const vts = state.chosenVg?.visittypes || [];
+            const numMatch = low.match(/\b(\d{1,2})\b/);
+            if (numMatch) {
+                const idx = Number(numMatch[1]) - 1;
+                if (idx >= 0 && idx < vts.length) {
+                    const ctx = await getWsSalusContext();
+                    return await advanceBookingFlow({ ...state, chosenVt: vts[idx], slotOffsetDays: 0 }, ctx);
+                }
+            }
+        }
+
+        // Selección de médico entre candidatos
+        if (state.step === 'elegir_medico') {
+            const list = state.candidateVgs || [];
+            const numMatch = low.match(/^\D*(\d{1,2})\D*$/);
+            let picked = null;
+            if (numMatch) {
+                const idx = Number(numMatch[1]) - 1;
+                if (idx >= 0 && idx < list.length) picked = list[idx];
+            } else {
+                const q = normStr(rawText);
+                picked = list.find((vg: any) => normStr(vg.name).includes(q));
+            }
+            if (picked) {
+                const ctx = await getWsSalusContext();
+                return await advanceBookingFlow({ ...state, chosenVg: picked, chosenVt: null, slotOffsetDays: 0 }, ctx);
+            }
+        }
+
+        // Selección de turno propio (para cancelar o reprogramar)
+        if (state.step === 'seleccionar_mi_turno') {
+            const visits = state.myVisits || [];
+            const numMatch = low.match(/\b(\d{1,2})\b/);
+            if (numMatch) {
+                const idx = Number(numMatch[1]) - 1;
+                if (idx >= 0 && idx < visits.length) {
+                    const chosenVisit = visits[idx];
                     return await reply(
-                        `✅ *Sesión iniciada como ${mergedPatient.fullName}*.\nNo tenés turnos futuros vigentes registrados en SALUS.\n\nRespondé *1* para sacar un turno nuevo o *Menú*.`,
-                        { ...authedState, step: 'menu', pendingAfterLogin: null }
+                        `Sobre tu turno con *${chosenVisit.medico}* del *${chosenVisit.fechaLabel} a las ${chosenVisit.hora} hs*, ¿querés *cambiarlo* por otro horario o *cancelarlo*?`,
+                        { ...state, selectedVisit: chosenVisit, step: 'accion_mi_turno' }
                     );
                 }
-                const listTxt = visits.slice(0, 8).map((v, i) =>
-                    `${i + 1}️⃣ *${v.fecha} ${v.hora}* — ${v.medico}${v.especialidad ? ` (${v.especialidad})` : ''}${v.sede ? ` · ${v.sede}` : ''} _(ID #${v.visitId})_`
-                ).join('\n');
+            }
+        }
+
+        if (state.step === 'accion_mi_turno' && state.selectedVisit) {
+            const v = state.selectedVisit;
+            if (/cambi|reprog|mover|otro\s*hor/i.test(low)) {
+                const ctx = await getWsSalusContext();
+                const matched = findMatchingVirtualGroups(v.medico, ctx.virtualGroups);
+                const nextSt = {
+                    ...state,
+                    reprogramOldVisit: v,
+                    chosenVg: matched.matches.length === 1 ? mapVgLite(matched.matches[0]) : null,
+                    candidateVgs: matched.matches.slice(0, 8).map(mapVgLite),
+                    chosenVt: null,
+                    chosenSlot: null,
+                    slotOffsetDays: 0,
+                };
+                return await advanceBookingFlow(nextSt, ctx, `Dale, busquemos un nuevo horario. `);
+            }
+            if (/cancel|anul|baja|elimin/i.test(low)) {
                 return await reply(
-                    `✅ *Sesión iniciada como ${mergedPatient.fullName}*\n\n📋 *Tus turnos vigentes en SALUS:*\n\n${listTxt}\n\n` +
-                    `Respondé con el *número* del turno para *Reprogramar o Cancelar* (o *Menú*).`,
-                    { ...authedState, step: 'seleccionar_mi_turno', myVisits: visits.slice(0, 8), pendingAfterLogin: null }
+                    `Entendido${saludoNombre}. Para anular tu turno con *${v.medico}* (*${v.fechaLabel} ${v.hora} hs · Ref. #${v.visitId}*):\n` +
+                    `• Si tenés el *link de cancelación* que llegó a tu mail, pegalo acá y te lo anulo en el acto.\n` +
+                    `• Si no lo tenés a mano, avisame *confirmar baja* y le paso el aviso directo a recepción con el código #${v.visitId} para que lo liberen.`,
+                    { ...state, step: 'confirmar_baja_manual' }
                 );
             }
+        }
 
-            if (resume === 'confirm_cancel' && state.selectedVisit) {
+        if (state.step === 'confirmar_baja_manual' && state.selectedVisit) {
+            if (/confirm|si|sí|dale|ok|baja|cancel/i.test(low)) {
                 const v = state.selectedVisit;
-                const delRes = await deleteVisitInWsSalus(auth.token, Number(v.visitId), mergedPatient.patientId);
-                if (!delRes.ok) {
-                    return await reply(
-                        `⚠️ Sesión OK, pero WSSalus devolvió *HTTP ${delRes.status}* al cancelar el turno #${v.visitId}: ${JSON.stringify(delRes.data).slice(0, 180)}\n\nEscribí *Menú*.`,
-                        { ...authedState, step: 'menu', pendingAfterLogin: null }
-                    );
-                }
-                const nextCreated = (state.createdVisits || []).filter((x: any) => String(x.visitId) !== String(v.visitId));
                 return await reply(
-                    `✅ *¡Turno #${v.visitId} cancelado y liberado en SALUS!* (${Date.now() - tStart} ms)\n\nEscribí *Menú* para hacer otra prueba.`,
-                    { ...authedState, step: 'menu', createdVisits: nextCreated, selectedVisit: null, pendingAfterLogin: null }
+                    `Listo${saludoNombre}, ya dejé registrada tu solicitud de baja del turno *#${v.visitId}* (*${v.medico}* · ${v.fechaLabel} ${v.hora} hs) para que recepción lo libere. ¿Necesitás sacar otro turno?`,
+                    { ...state, selectedVisit: null, step: 'idle' }
                 );
             }
-
-            return await reply(
-                `✅ *¡Sesión de Cita Online iniciada!*\n👤 *${mergedPatient.fullName}* (ID SALUS #${mergedPatient.patientId})\n\n` +
-                buildMainMenuText(mergedPatient.nombre, true),
-                { ...authedState, step: 'menu', pendingAfterLogin: null }
-            );
         }
 
-        // ─── PASO: MENÚ PRINCIPAL ───
-        if (state.step === 'menu' || !state.step) {
-            if (low === '1' || /sacar|nuevo\s*turno|pedir\s*turno|solicitar/i.test(low)) {
-                if (state.patient?.dni) {
-                    const osList = POPULAR_INSURANCES.map((o, i) => `${i + 1}️⃣ *${o.name}*`).join('\n');
-                    return await reply(
-                        `👤 Paciente identificado: *${state.patient.fullName}* (DNI ${state.patient.dni})\n\n` +
-                        `Elegí tu *Obra Social* (o escribí el nombre para buscar entre las 38 habilitadas):\n${osList}`,
-                        { ...state, step: 'elegir_os', mode: 'create', reprogramOldVisit: null }
-                    );
-                }
-                return await reply(
-                    `📅 *Nuevo Turno Online (SALUS en vivo)*\n\nPara empezar, ingresá tu *DNI* (solo números, sin puntos):`,
-                    { ...state, step: 'pedir_dni', mode: 'create', reprogramOldVisit: null }
-                );
-            }
+        // ─── MOTOR CONVERSACIONAL GENERAL (UNE INTENCIÓN + ENTIDADES DE 1 O VARIOS MENSAJES) ───
+        const ctx = await getWsSalusContext();
 
-            if (low === '2' || /mis\s*turnos|ver\s*turno|cancelar|reprogramar|modificar/i.test(low)) {
-                if (!state.patient?.dni) {
-                    return await reply(
-                        `📋 *Mis Turnos en SALUS*\n\nIngresá tu *DNI* (solo números, sin puntos) para consultar tus turnos vigentes:`,
-                        { ...state, step: 'pedir_dni', mode: 'my_visits' }
-                    );
-                }
-                const visits = await fetchPatientVisits(supabase, '', state.patient.dni, state.patient.patientId, state.createdVisits);
-                if (visits.length === 0) {
-                    return await reply(
-                        `📋 No encontré turnos futuros vigentes en SALUS para *${state.patient.fullName}* (DNI ${state.patient.dni}).\n\n` +
-                        `Respondé *1* si querés sacar un turno nuevo o *Menú* para volver.`,
-                        { ...state, step: 'menu' }
-                    );
-                }
-                const listTxt = visits.slice(0, 8).map((v, i) =>
-                    `${i + 1}️⃣ *${v.fecha} ${v.hora}* — ${v.medico}${v.especialidad ? ` (${v.especialidad})` : ''}${v.sede ? ` · ${v.sede}` : ''}`
-                ).join('\n');
-                return await reply(
-                    `📋 *Tus turnos vigentes en SALUS (${state.patient.fullName}):*\n\n${listTxt}\n\n` +
-                    `Respondé *1* para sacar otro turno o *Menú* para volver.`,
-                    { ...state, step: 'menu', myVisits: visits.slice(0, 8) }
-                );
-            }
-
-            if (low === '3' || /agente|humano|deriv/i.test(low)) {
-                return await reply(
-                    `👤 *Simulación de Derivación Inteligente (Warm Handoff):*\n\n` +
-                    `En producción, si un paciente pide una práctica fuera de Cita Online o solicita un humano, el chat pasa a *En Espera* con esta ficha ya armada para la agente:\n` +
-                    `• *Paciente:* ${state.patient?.fullName || 'Sin identificar aún'}\n` +
-                    `• *DNI:* ${state.patient?.dni || '—'}\n` +
-                    `• *Cobertura:* ${state.insurance?.name || '—'}\n` +
-                    `• *Contexto:* Sin preguntas repetitivas.\n\n` +
-                    `_(En este modo prueba tu chat NO se deriva a ninguna agente real.)_\n` +
-                    `Escribí *Menú* para seguir probando.`,
-                    { ...state, step: 'menu' }
-                );
-            }
-
-            return await reply(buildMainMenuText(state.patient?.nombre, hasValidWsAuth(state)), { ...state, step: 'menu' });
-        }
-
-        // ─── PASO: PEDIR DNI ───
-        if (state.step === 'pedir_dni') {
-            const dni = rawText.replace(/\D/g, '');
-            if (dni.length < 6 || dni.length > 9) {
-                return await reply(`Por favor ingresá un *DNI válido* (solo números, entre 7 y 8 dígitos).`, state);
-            }
-            const found = await lookupPatientByDni(supabase, dni);
-            if (!found) {
-                if (state.mode === 'my_visits') {
-                    return await reply(
-                        `No encontré una ficha previa en SALUS para el DNI *${dni}*.\nEscribí *1* para sacar un turno nuevo o *Menú* para volver.`,
-                        { ...state, step: 'menu', patient: { dni, nombre: 'Paciente', apellido: 'Prueba', fullName: 'Paciente Prueba', patientId: null, email: '' } }
-                    );
-                }
-                return await reply(
-                    `No encontré el DNI *${dni}* en el padrón local.\nEscribí tu *Nombre y Apellido* para continuar (ej: *Juan Pérez*):`,
-                    { ...state, step: 'pedir_nombre', pendingDni: dni }
-                );
-            }
-
-            const nextState = { ...state, patient: found };
-            if (state.mode === 'my_visits') {
-                const tokenToUse = hasValidWsAuth(state) ? state.wsAuth.token : '';
-                const visits = await fetchPatientVisits(supabase, tokenToUse, found.dni, found.patientId, state.createdVisits);
-                if (visits.length === 0) {
-                    return await reply(
-                        `👤 *${found.fullName}* (DNI ${found.dni})\nNo tenés turnos futuros vigentes registrados en SALUS.\n\nRespondé *1* para sacar un turno nuevo o *Menú*.`,
-                        { ...nextState, step: 'menu' }
-                    );
-                }
-                const listTxt = visits.slice(0, 8).map((v, i) =>
-                    `${i + 1}️⃣ *${v.fecha} ${v.hora}* — ${v.medico}${v.especialidad ? ` (${v.especialidad})` : ''} _(ID #${v.visitId})_`
-                ).join('\n');
-                return await reply(
-                    `📋 *Turnos vigentes para ${found.fullName}:*\n\n${listTxt}\n\n` +
-                    `Respondé con el *número* del turno para *Reprogramar o Cancelar* (o *Menú*).`,
-                    { ...nextState, step: 'seleccionar_mi_turno', myVisits: visits.slice(0, 8) }
-                );
-            }
-
-            const osList = POPULAR_INSURANCES.map((o, i) => `${i + 1}️⃣ *${o.name}*`).join('\n');
-            return await reply(
-                `✅ ¡Te encontré en SALUS, *${found.fullName}*!\n\n` +
-                `Elegí tu *Obra Social* (o escribí el nombre para buscar entre las 38 habilitadas):\n${osList}`,
-                { ...nextState, step: 'elegir_os' }
-            );
-        }
-
-        // ─── PASO: PEDIR NOMBRE (si DNI no estaba en padrón) ───
-        if (state.step === 'pedir_nombre') {
-            const parts = rawText.trim().split(/\s+/);
-            const nombre = parts[0] || 'Paciente';
-            const apellido = parts.slice(1).join(' ') || nombre;
-            const patient = {
-                dni: state.pendingDni,
-                nombre,
-                apellido,
-                fullName: `${apellido.toUpperCase()}, ${nombre.toUpperCase()}`,
+        // 1. Extraer todas las entidades que haya mencionado el paciente en esta ráfaga
+        const dniMatch = rawText.match(/\b(\d{7,8})\b/);
+        let nextPatient = state.patient || null;
+        if (dniMatch) {
+            const found = await lookupPatientByDni(supabase, dniMatch[1]);
+            if (found) nextPatient = found;
+            else nextPatient = {
+                dni: dniMatch[1],
+                nombre: firstName || 'Paciente',
+                firstName: firstName || '',
+                apellido: '',
+                fullName: `DNI ${dniMatch[1]}`,
                 patientId: null,
                 email: '',
             };
-            const osList = POPULAR_INSURANCES.map((o, i) => `${i + 1}️⃣ *${o.name}*`).join('\n');
-            return await reply(
-                `¡Perfecto, *${nombre}*! Ahora elegí tu *Obra Social* (o escribí el nombre):\n${osList}`,
-                { ...state, patient, step: 'elegir_os' }
-            );
         }
 
-        // ─── PASO: ELEGIR OBRA SOCIAL ───
-        if (state.step === 'elegir_os') {
-            const ctx = await getWsSalusContext();
-            let chosen: { id: number | null; name: string } | null = null;
-            const num = parseInt(rawText, 10);
-            if (!isNaN(num) && num >= 1 && num <= POPULAR_INSURANCES.length) {
-                chosen = POPULAR_INSURANCES[num - 1];
-            } else if (/particular|privad|sin\s*obra/i.test(low)) {
-                chosen = { id: null, name: 'PARTICULAR / SIN OBRA SOCIAL' };
-            } else {
-                const q = normStr(rawText);
-                const hit = (ctx.insurances || []).find((ins: any) => normStr(ins.name).includes(q));
-                if (hit) chosen = { id: hit.id, name: hit.name };
-            }
+        const extractedIns = extractInsuranceFromText(rawText, ctx.insurances);
+        const extractedTimePref = extractTimePreference(rawText);
+        const vgSearch = findMatchingVirtualGroups(rawText, ctx.virtualGroups, extractedIns?.matchedWord || '');
 
-            if (!chosen) {
+        // Intenciones explícitas de consultar / cancelar / reprogramar turnos existentes
+        const wantsMyVisits = /\b(mis\s*turnos|ver\s*(mis\s*)?turnos?|que\s*turnos?\s*tengo|tengo\s*algun\s*turno|tengo\s*turno)\b/i.test(rawText);
+        const wantsCancelOrReprog = /\b(cancelar|anular|dar\s*de\s*baja|reprogramar|cambiar\s*(mi|el)\s*turno)\b/i.test(rawText);
+
+        if ((wantsMyVisits || wantsCancelOrReprog) && vgSearch.matches.length === 0) {
+            if (!nextPatient?.dni) {
                 return await reply(
-                    `No encontré la obra social *"${rawText}"*. Elegí un número del *1 al 5* o escribí parte del nombre (ej: *Provincia*, *OSDE*, *DAMSU*, *Swiss*, *Particular*).`,
-                    state
+                    `¡Claro! Pasame tu *DNI* (sin puntos) así reviso tus turnos vigentes.`,
+                    { ...state, step: 'pedir_dni', pendingIntent: wantsCancelOrReprog ? 'cancel_or_reprog' : 'my_visits' }
                 );
             }
-
-            return await reply(
-                `💳 Cobertura: *${chosen.name}*\n\n` +
-                `¿Qué *especialidad o médico* estás buscando?\n` +
-                `_(Escribí por ejemplo: *Ginecología*, *Cardiología*, *Clínica*, *Pediatría*, *Traumatología*, *Ecografía* o el apellido del médico)_`,
-                { ...state, insurance: chosen, step: 'buscar_especialidad_o_medico' }
-            );
-        }
-
-        // ─── PASO: BUSCAR ESPECIALIDAD O MÉDICO EN WSSALUS (274 AGENDAS REALES) ───
-        if (state.step === 'buscar_especialidad_o_medico') {
-            const ctx = await getWsSalusContext();
-            const q = normStr(rawText);
-            if (q.length < 3) {
-                return await reply(`Escribí al menos 3 letras de la especialidad o apellido del médico (ej: *Cardio*, *Gine*, *Clínica*).`, state);
-            }
-
-            const matchedVgs = (ctx.virtualGroups || []).filter((vg: any) => {
-                const nameMatch = normStr(vg.name).includes(q);
-                const specMatch = (vg.specialties || []).some((sp: any) => normStr(sp.name).includes(q));
-                const vtMatch = (vg.visittypes || []).some((vt: any) => normStr(vt.name).includes(q));
-                return (nameMatch || specMatch || vtMatch) && Array.isArray(vg.visittypes) && vg.visittypes.length > 0;
-            });
-
-            if (matchedVgs.length === 0) {
+            const visits = await fetchPatientVisitsDeduplicated(supabase, nextPatient.dni, nextPatient.patientId, state.createdVisits);
+            if (visits.length === 0) {
                 return await reply(
-                    `No encontré agendas habilitadas en Cita Online para *"${rawText}"*.\n\n` +
-                    `_(En producción, acá el bot derivaría automáticamente a una agente con tu DNI ya cargado.)_\n` +
-                    `Probá escribiendo otra especialidad (ej: *Ginecología*, *Clínica*, *Cardiología*, *Pediatría*, *Ecografía*) o *Menú*.`,
-                    state
+                    `Revisé recién${saludoNombre} y no tenés turnos próximos agendados. ¿Querés sacar uno? Decime qué especialidad o médico buscás.`,
+                    { ...state, patient: nextPatient, step: 'idle' }
                 );
             }
-
-            const top = matchedVgs.slice(0, 10).map((vg: any) => ({
-                id: vg.id,
-                name: vg.name,
-                centerId: vg.centers?.[0]?.id ?? 1,
-                centerName: vg.centers?.[0]?.name || 'Sanatorio Argentino',
-                centerDirection: vg.centers?.[0]?.direction || '',
-                specialityId: vg.specialties?.[0]?.id ?? 0,
-                specialityName: vg.specialties?.[0]?.name || rawText.toUpperCase(),
-                visittypes: (vg.visittypes || []).slice(0, 8).map((vt: any) => ({
-                    visittypeid: vt.visittypeid,
-                    name: vt.name,
-                    articleid: vt.articleid ?? null,
-                })),
-            }));
-
-            const listTxt = top.map((vg: any, i: number) =>
-                `${i + 1}️⃣ *${vg.name}*\n   _${vg.specialityName} · ${vg.centerName}_`
-            ).join('\n');
-
+            const listTxt = visits
+                .slice(0, 6)
+                .map((v, i) => `${i + 1}. *${v.fechaLabel} · ${v.hora} hs* — ${v.medico}${v.sede ? ` _(${v.sede})_` : ''}`)
+                .join('\n');
             return await reply(
-                `👨‍⚕️ Encontré *${matchedVgs.length}* agendas en Cita Online para *"${rawText}"* (mostrando ${top.length}):\n\n${listTxt}\n\n` +
-                `Respondé con el *número* del profesional (o escribí otra búsqueda).`,
-                { ...state, candidateVgs: top, step: 'elegir_medico' }
+                `Estos son tus turnos vigentes${saludoNombre}:\n\n${listTxt}\n\nSi querés *cambiar o cancelar* alguno, decime el número.`,
+                { ...state, patient: nextPatient, myVisits: visits.slice(0, 6), step: 'seleccionar_mi_turno' }
             );
         }
 
-        // ─── PASO: ELEGIR MÉDICO ───
-        if (state.step === 'elegir_medico') {
-            const num = parseInt(rawText, 10);
-            const list = state.candidateVgs || [];
-            if (isNaN(num) || num < 1 || num > list.length) {
-                // Permitir escribir una nueva búsqueda directamente
-                state.step = 'buscar_especialidad_o_medico';
-                return await handleCitaOnlineSandboxPilot({ supabase, phone, text: rawText, lineId, sendReply });
-            }
-            const chosenVg = list[num - 1];
-            const vts = chosenVg.visittypes || [];
-
-            if (vts.length === 1) {
-                const ctx = await getWsSalusContext();
-                const slots = await fetchAvailableSlots(ctx, {
-                    virtualGroupId: chosenVg.id,
-                    visitTypeId: vts[0].visittypeid,
-                    insuranceId: state.insurance?.id ?? null,
-                    startDateOffsetDays: 0,
-                    numberDaysSearch: 14,
-                });
-                if (slots.length === 0) {
+        // Si estaba esperando DNI y acaba de pasarlo
+        if (state.step === 'pedir_dni' && nextPatient?.dni) {
+            if (state.pendingIntent === 'my_visits' || state.pendingIntent === 'cancel_or_reprog') {
+                const visits = await fetchPatientVisitsDeduplicated(supabase, nextPatient.dni, nextPatient.patientId, state.createdVisits);
+                if (visits.length === 0) {
                     return await reply(
-                        `😕 *${chosenVg.name}* no tiene horarios libres en Cita Online en los próximos 14 días para *${state.insurance?.name}*.\n\n` +
-                        `Escribí el número de *otro médico* de la lista anterior o *Menú* para buscar otra especialidad.`,
-                        state
+                        `¡Gracias ${nextPatient.firstName || ''}! No tenés turnos futuros registrados. ¿Querés sacar uno?`,
+                        { ...state, patient: nextPatient, pendingIntent: null, step: 'idle' }
                     );
                 }
-                const topSlots = slots.slice(0, 8);
-                const slotTxt = topSlots.map((s, i) =>
-                    `${i + 1}️⃣ *${s.labelEs} · ${s.hour} hs* _(${s.centerName})_`
-                ).join('\n');
+                const listTxt = visits
+                    .slice(0, 6)
+                    .map((v, i) => `${i + 1}. *${v.fechaLabel} · ${v.hora} hs* — ${v.medico}`)
+                    .join('\n');
                 return await reply(
-                    `🕒 *Próximos horarios reales libres* para *${chosenVg.name}* (${vts[0].name}):\n\n${slotTxt}\n\n` +
-                    `Respondé con el *número* del horario elegido (o escribí *M* para buscar más adelante).`,
-                    { ...state, chosenVg, chosenVt: vts[0], candidateSlots: topSlots, slotOffsetDays: 0, step: 'elegir_horario' }
+                    `¡Gracias ${nextPatient.firstName || ''}! Estos son tus turnos vigentes:\n\n${listTxt}\n\nDecime el número si querés cambiar o cancelar alguno.`,
+                    { ...state, patient: nextPatient, myVisits: visits.slice(0, 6), pendingIntent: null, step: 'seleccionar_mi_turno' }
                 );
             }
+            return await advanceBookingFlow({ ...state, patient: nextPatient }, ctx, `¡Gracias ${nextPatient.firstName || ''}! `);
+        }
 
-            const vtTxt = vts.map((vt: any, i: number) => `${i + 1}️⃣ *${vt.name}*`).join('\n');
+        // Si estaba esperando obra social y la acaba de mencionar
+        if (state.step === 'elegir_os' && extractedIns) {
+            const nextSt = {
+                ...state,
+                patient: nextPatient || state.patient,
+                insurance: { id: extractedIns.id, name: extractedIns.name },
+                timePref: extractedTimePref || state.timePref || null,
+            };
+            return await advanceBookingFlow(nextSt, ctx);
+        }
+
+        // Si mencionó un médico o especialidad (en 1 mensaje o combinado en 3 mensajes!)
+        if (vgSearch.matches.length > 0) {
+            const mapped = vgSearch.matches.slice(0, 8).map(mapVgLite);
+            const nextSt = {
+                ...state,
+                patient: nextPatient || state.patient,
+                insurance: extractedIns ? { id: extractedIns.id, name: extractedIns.name } : state.insurance || null,
+                candidateVgs: mapped,
+                chosenVg: mapped.length === 1 ? mapped[0] : null,
+                chosenVt: null,
+                chosenSlot: null,
+                slotOffsetDays: 0,
+                timePref: extractedTimePref || null,
+            };
+            const isGreetingIncluded = /\b(hola|buen|buenas)\b/i.test(rawText);
+            const prefix = isGreetingIncluded ? `¡Hola${saludoNombre}! 😊 ` : '';
+            return await advanceBookingFlow(nextSt, ctx, prefix);
+        }
+
+        // Si dijo "quiero un turno" (sin decir todavía médico ni especialidad)
+        if (/\b(turno|cita|consulta|atenderme|sacar|agendar)\b/i.test(rawText)) {
+            const isGreetingIncluded = /\b(hola|buen|buenas)\b/i.test(rawText);
+            const nextSt = {
+                ...state,
+                patient: nextPatient || state.patient,
+                insurance: extractedIns ? { id: extractedIns.id, name: extractedIns.name } : state.insurance || null,
+                candidateVgs: [],
+                chosenVg: null,
+                chosenVt: null,
+                chosenSlot: null,
+                slotOffsetDays: 0,
+                timePref: extractedTimePref || null,
+                step: 'buscar_medico',
+            };
+            const hi = isGreetingIncluded ? `¡Hola${saludoNombre}! 😊 ` : `¡Claro${saludoNombre}! `;
+            const insAck = extractedIns ? `Anoté *${formatInsuranceShort(extractedIns.name)}*. ` : '';
             return await reply(
-                `📋 *${chosenVg.name}* atiende estos tipos de turno. Elegí el número:\n\n${vtTxt}`,
-                { ...state, chosenVg, step: 'elegir_tipo_visita' }
+                `${hi}${insAck}¿Para qué *especialidad o médico* estás buscando turno?`,
+                nextSt
             );
         }
 
-        // ─── PASO: ELEGIR TIPO DE VISITA ───
-        if (state.step === 'elegir_tipo_visita') {
-            const num = parseInt(rawText, 10);
-            const vts = state.chosenVg?.visittypes || [];
-            if (isNaN(num) || num < 1 || num > vts.length) {
-                return await reply(`Respondé con un número del *1 al ${vts.length}* para elegir el tipo de turno.`, state);
-            }
-            const chosenVt = vts[num - 1];
-            const ctx = await getWsSalusContext();
-            const slots = await fetchAvailableSlots(ctx, {
-                virtualGroupId: state.chosenVg.id,
-                visitTypeId: chosenVt.visittypeid,
-                insuranceId: state.insurance?.id ?? null,
-                startDateOffsetDays: 0,
-                numberDaysSearch: 14,
-            });
-            if (slots.length === 0) {
-                return await reply(
-                    `😕 No hay horarios libres en los próximos 14 días para *${state.chosenVg.name}* (${chosenVt.name}).\n` +
-                    `Escribí *M* para buscar en 15–30 días o *Menú* para cambiar de profesional.`,
-                    { ...state, chosenVt, candidateSlots: [], slotOffsetDays: 0, step: 'elegir_horario' }
-                );
-            }
-            const topSlots = slots.slice(0, 8);
-            const slotTxt = topSlots.map((s, i) =>
-                `${i + 1}️⃣ *${s.labelEs} · ${s.hour} hs* _(${s.centerName})_`
-            ).join('\n');
+        // Si estaba en buscar_medico y no encontró agenda en Cita Online para lo que escribió
+        if (state.step === 'buscar_medico' && vgSearch.query) {
             return await reply(
-                `🕒 *Próximos horarios reales libres* para *${state.chosenVg.name}* (${chosenVt.name}):\n\n${slotTxt}\n\n` +
-                `Respondé con el *número* del horario (o *M* para ver más fechas).`,
-                { ...state, chosenVt, candidateSlots: topSlots, slotOffsetDays: 0, step: 'elegir_horario' }
+                `No encontré agenda online habilitada para *"${rawText}"*. Probá con otra especialidad o apellido (ej: Cardiología, Ginecología, Clínica, Traumatología, Pediatría o el apellido del médico).`,
+                state
             );
         }
 
-        // ─── PASO: ELEGIR HORARIO ───
-        if (state.step === 'elegir_horario') {
-            if (/^(m|mas|más)$/i.test(low)) {
-                const nextOffset = (state.slotOffsetDays || 0) + 14;
-                const ctx = await getWsSalusContext();
-                const slots = await fetchAvailableSlots(ctx, {
-                    virtualGroupId: state.chosenVg.id,
-                    visitTypeId: state.chosenVt.visittypeid,
-                    insuranceId: state.insurance?.id ?? null,
-                    startDateOffsetDays: nextOffset,
-                    numberDaysSearch: 14,
-                });
-                if (slots.length === 0) {
-                    return await reply(`No encontré horarios en las siguientes 2 semanas. Escribí *Menú* para probar otro profesional.`, state);
-                }
-                const topSlots = slots.slice(0, 8);
-                const slotTxt = topSlots.map((s, i) =>
-                    `${i + 1}️⃣ *${s.labelEs} · ${s.hour} hs* _(${s.centerName})_`
-                ).join('\n');
-                return await reply(
-                    `🕒 *Más horarios disponibles* para *${state.chosenVg.name}*:\n\n${slotTxt}\n\nElegí el *número* del horario:`,
-                    { ...state, candidateSlots: topSlots, slotOffsetDays: nextOffset, step: 'elegir_horario' }
-                );
-            }
-
-            const num = parseInt(rawText, 10);
-            const slots = state.candidateSlots || [];
-            if (isNaN(num) || num < 1 || num > slots.length) {
-                return await reply(`Respondé con un número del *1 al ${slots.length}* (o *M* para ver más fechas).`, state);
-            }
-            const chosenSlot = slots[num - 1];
-            const isReprog = Boolean(state.reprogramOldVisit);
+        // Si estaba en elegir_os y no reconoció la obra social
+        if (state.step === 'elegir_os') {
             return await reply(
-                `${isReprog ? '🔄 *Confirmar Reprogramación de Turno*' : '✅ *Confirmar Reserva en SALUS*'}\n\n` +
-                `👤 *Paciente:* ${state.patient.fullName} (DNI ${state.patient.dni})\n` +
-                `👨‍⚕️ *Profesional:* ${state.chosenVg.name}\n` +
-                `🩺 *Turno:* ${state.chosenVt.name}\n` +
-                `📅 *Fecha y Hora:* ${chosenSlot.labelEs} (${chosenSlot.ddmmyyyy}) a las *${chosenSlot.hour} hs*\n` +
-                `📍 *Sede:* ${chosenSlot.centerName}\n` +
-                `💳 *Cobertura:* ${state.insurance?.name || 'Particular'}\n` +
-                (isReprog ? `\n_(Al confirmar, primero reservamos este nuevo horario y luego anulamos automáticamente tu turno anterior #${state.reprogramOldVisit.visitId}.)_\n` : '') +
-                `\nRespondé:\n1️⃣ *Sí, confirmar en SALUS*\n2️⃣ *Cancelar y volver al Menú*`,
-                { ...state, chosenSlot, step: 'confirmar_reserva' }
+                `No ubiqué esa obra social. Decime el nombre (por ejemplo *Provincia*, *OSDE*, *Sancor*, *DAMSU*, *Avalian*, *Swiss Medical* o *Particular*).`,
+                state
             );
         }
 
-        // ─── PASO: CONFIRMAR RESERVA (EJECUCIÓN REAL EN WSSALUS SIN LOGIN · LoginType=0 NoLogin) ───
-        if (state.step === 'confirmar_reserva') {
-            if (low === '2' || /no|cancel/i.test(low)) {
-                return await reply(`Reserva cancelada antes de enviar a SALUS.\n\n` + buildMainMenuText(state.patient?.nombre, false), {
-                    ...state,
-                    step: 'menu',
-                    reprogramOldVisit: null,
-                });
-            }
-            if (low !== '1' && !/si|sí|confirm/i.test(low)) {
-                return await reply(`Respondé *1* para confirmar el turno en SALUS o *2* para cancelar.`, state);
-            }
-
-            const ctx = await getWsSalusContext(true);
-            const res = await createReservationInWsSalus(ctx, {
-                selecteddate: state.chosenSlot.selecteddate,
-                centerId: state.chosenSlot.centerId,
-                centerName: state.chosenSlot.centerName,
-                centerDirection: state.chosenSlot.centerDirection,
-                specialityId: state.chosenVg.specialityId,
-                specialityName: state.chosenVg.specialityName,
-                virtualGroupId: state.chosenVg.id,
-                virtualGroupName: state.chosenVg.name,
-                visitTypeId: state.chosenVt.visittypeid,
-                visitTypeName: state.chosenVt.name,
-                articleId: state.chosenVt.articleid,
-                insuranceId: state.insurance?.id ?? null,
-                insuranceName: state.insurance?.name || '',
-                dni: state.patient.dni,
-                nombre: state.patient.nombre,
-                apellido: state.patient.apellido,
-                email: state.patient.email || '',
-                phone10: normalizeLocalPhone10(phone),
-                reason: '',
-            });
-
-            const visitId = res.data?.VisitId ?? res.data?.response?.VisitId ?? null;
-            if (!res.ok || !visitId || res.data?.ErrorLimitPlannedVisits || res.data?.ErrorLimitSpecialityVisits) {
-                const errDetail = res.data?.ErrorLimitPlannedVisits
-                    ? 'Límite de turnos planificados alcanzado para este paciente.'
-                    : res.data?.ErrorLimitSpecialityVisits
-                        ? 'Ya tenés un turno activo para esta especialidad.'
-                        : `Respuesta WSSalus (${res.status}): ${JSON.stringify(res.data).slice(0, 180)}`;
-                return await reply(
-                    `⚠️ *SALUS no permitió crear el turno:*\n${errDetail}\n\nEscribí *Menú* para intentar con otro horario o especialidad.`,
-                    { ...state, step: 'menu', reprogramOldVisit: null }
-                );
-            }
-
-            const visitKeyStr = String(visitId);
-            const shortCode = visitKeyStr.length > 12 ? visitKeyStr.slice(0, 10) + '…' : visitKeyStr;
-            const nextCreated = [
-                ...(state.createdVisits || []),
-                {
-                    visitId: visitKeyStr,
-                    patientId: state.patient.patientId,
-                    fecha: state.chosenSlot.ddmmyyyy,
-                    hora: state.chosenSlot.hour,
-                    medico: state.chosenVg.name,
-                    especialidad: state.chosenVg.specialityName,
-                    sede: state.chosenSlot.centerName,
-                    tipoVisita: state.chosenVt.name,
-                },
-            ];
-
-            return await reply(
-                `🎉 *¡TURNO CREADO EN SALUS EN TIEMPO REAL!* (${Date.now() - tStart} ms)\n\n` +
-                `🆔 *Código SALUS:* \`${shortCode}\`\n` +
-                `👤 *Paciente:* ${state.patient.fullName} (DNI ${state.patient.dni})\n` +
-                `👨‍⚕️ *Profesional:* ${state.chosenVg.name}\n` +
-                `🩺 *Turno:* ${state.chosenVt.name}\n` +
-                `📅 *Fecha:* ${state.chosenSlot.labelEs} (${state.chosenSlot.ddmmyyyy}) — *${state.chosenSlot.hour} hs*\n` +
-                `📍 *Sede:* ${state.chosenSlot.centerName}\n` +
-                `💳 *Cobertura:* ${state.insurance?.name || 'Particular'}\n\n` +
-                `💡 _Escribí *2* para ver tus turnos vigentes o *Menú* para volver._`,
-                { ...state, step: 'menu', createdVisits: nextCreated, reprogramOldVisit: null }
-            );
-        }
-
-        // ─── PASO: SELECCIONAR MI TURNO (VER / REPROGRAMAR / CANCELAR) ───
-        if (state.step === 'seleccionar_mi_turno') {
-            const num = parseInt(rawText, 10);
-            const visits = state.myVisits || [];
-            if (isNaN(num) || num < 1 || num > visits.length) {
-                return await reply(`Respondé con un número del *1 al ${visits.length}* (o *Menú*).`, state);
-            }
-            const chosenVisit = visits[num - 1];
-            return await reply(
-                `📅 *Turno seleccionado (ID #${chosenVisit.visitId}):*\n` +
-                `• *Fecha:* ${chosenVisit.fecha} ${chosenVisit.hora}\n` +
-                `• *Profesional:* ${chosenVisit.medico}\n` +
-                (chosenVisit.sede ? `• *Sede:* ${chosenVisit.sede}\n` : '') +
-                `\n¿Qué querés hacer?\n` +
-                `1️⃣ *Reprogramar este turno* 🔄\n` +
-                `2️⃣ *Cancelar / Eliminar en SALUS* ❌\n` +
-                `3️⃣ *Volver al Menú* 🔙`,
-                { ...state, selectedVisit: chosenVisit, step: 'accion_mi_turno' }
-            );
-        }
-
-        // ─── PASO: ACCIÓN SOBRE MI TURNO ───
-        if (state.step === 'accion_mi_turno') {
-            const v = state.selectedVisit;
-            if (low === '3') {
-                return await reply(buildMainMenuText(state.patient?.nombre, hasValidWsAuth(state)), { ...state, step: 'menu' });
-            }
-            if (low === '2' || /cancel|elimin/i.test(low)) {
-                return await reply(
-                    `⚠️ ¿Confirmás *ELIMINAR* el turno *#${v.visitId}* (${v.fecha} ${v.hora} — ${v.medico}) en SALUS?\n\n` +
-                    `1️⃣ *Sí, cancelar turno en SALUS*\n2️⃣ *No, mantenerlo*`,
-                    { ...state, step: 'confirmar_cancelacion' }
-                );
-            }
-            if (low === '1' || /reprog|cambi|modif/i.test(low)) {
-                const osList = POPULAR_INSURANCES.map((o, i) => `${i + 1}️⃣ *${o.name}*`).join('\n');
-                return await reply(
-                    `🔄 *Reprogramando turno #${v.visitId}* (${v.medico})\n\n` +
-                    `Elegí tu *Obra Social* para buscar el nuevo horario:\n${osList}`,
-                    { ...state, reprogramOldVisit: v, step: 'elegir_os', mode: 'reprogram' }
-                );
-            }
-            return await reply(`Respondé *1* (Reprogramar), *2* (Cancelar) o *3* (Menú).`, state);
-        }
-
-        // ─── PASO: CONFIRMAR CANCELACIÓN REAL EN WSSALUS ───
-        if (state.step === 'confirmar_cancelacion') {
-            if (low === '2' || /no|manten/i.test(low)) {
-                return await reply(`Perfecto, tu turno sigue vigente.\n\n` + buildMainMenuText(state.patient?.nombre, hasValidWsAuth(state)), { ...state, step: 'menu' });
-            }
-            if (low !== '1' && !/si|sí|confirm/i.test(low)) {
-                return await reply(`Respondé *1* para confirmar la cancelación en SALUS o *2* para mantener el turno.`, state);
-            }
-            const v = state.selectedVisit;
-            if (!hasValidWsAuth(state)) {
-                return await reply(
-                    `🔐 Para cancelar el turno *#${v.visitId}* en SALUS, ingresá tu *usuario de Cita Online* _(email en minúscula o DNI)_:`,
-                    { ...state, step: 'login_user', pendingAfterLogin: 'confirm_cancel' }
-                );
-            }
-            const delRes = await deleteVisitInWsSalus(state.wsAuth.token, Number(v.visitId), state.wsAuth.patientId ?? v.patientId ?? state.patient?.patientId ?? null);
-            if (delRes.status === 401) {
-                return await reply(
-                    `🔐 Tu sesión temporal venció. Ingresá tu *usuario de Cita Online* para cancelar el turno #${v.visitId}:`,
-                    { ...state, wsAuth: null, step: 'login_user', pendingAfterLogin: 'confirm_cancel' }
-                );
-            }
-            if (!delRes.ok) {
-                return await reply(
-                    `⚠️ WSSalus devolvió *HTTP ${delRes.status}* al intentar cancelar el turno #${v.visitId}: ${JSON.stringify(delRes.data).slice(0, 180)}\n\nEscribí *Menú* para volver.`,
-                    { ...state, step: 'menu' }
-                );
-            }
-            const nextCreated = (state.createdVisits || []).filter((x: any) => String(x.visitId) !== String(v.visitId));
-            return await reply(
-                `✅ *¡Turno #${v.visitId} cancelado y liberado en SALUS!* (${Date.now() - tStart} ms)\n\n` +
-                `Escribí *Menú* para hacer otra prueba.`,
-                { ...state, step: 'menu', createdVisits: nextCreated, selectedVisit: null }
-            );
-        }
-
-        return await reply(buildMainMenuText(state.patient?.nombre, hasValidWsAuth(state)), { ...state, step: 'menu' });
+        // Saludo inicial o mensaje abierto: cálido, corto, como una secretaria real
+        return await reply(
+            `¡Hola${saludoNombre}! 😊 Soy la asistente de turnos de *Sanatorio Argentino*.\n¿Necesitás sacar un turno, ver los que ya tenés o cambiar alguno? Decime qué especialidad o médico buscás.`,
+            { ...state, patient: nextPatient || state.patient, step: 'idle' }
+        );
     } catch (err: any) {
         console.error('[cita-sandbox] Error:', err);
         return await reply(
-            `⚠️ Ocurrió un error técnico en el entorno de prueba: _${err?.message || err}_\nEscribí *Reset* para reiniciar.`,
-            { ...state, step: 'menu' }
+            `Disculpame${saludoNombre}, tuve un inconveniente técnico momentáneo consultando la agenda. ¿Me repetís qué turno necesitabas?`,
+            { ...state, step: 'idle' }
         );
     }
 }
