@@ -82,3 +82,41 @@ Reemplazar todas las referencias residuales a `quirofano.vercel.app` y habilitar
 4. **`vercel.json` (líneas 17-40):**
    - Eliminar las cabeceras duplicadas (`X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`) y agregar `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload`.
 
+---
+
+## 4. Auditoría y Blindaje Continuo — Fase 2 (09/12/2026)
+
+> **Estado:** ✅ **EJECUTADO Y VERIFICADO EN PRODUCCIÓN SIN CORTES (09/12/2026)**  
+> **Migración aplicada:** `supabase/migrations/091_security_hardening_rpcs_and_guardia.sql`  
+> **Impacto en usuarios activos:** CERO (los usuarios autenticados envían `x-session-token` y `sync-server` / Edge Functions operan con `service_role`).
+
+### 4.1. [CRÍTICA - V-07] Revocar `execute_readonly_query` y `get_schema_info` para `anon`
+- **Problema detectado:** Ambas funciones `SECURITY DEFINER` seguían ejecutables por `anon`, lo que permitía ejecutar cualquier `SELECT` arbitrario y saltear todo el RLS de la base de datos usando únicamente la `VITE_SUPABASE_ANON_KEY` pública.
+- **Acción ejecutada:** `REVOKE ALL ... FROM PUBLIC, anon, authenticated` y `GRANT EXECUTE ... TO service_role` (solo las consume `beto-assistant` vía `service_role`).
+- **Verificación en vivo:** `POST /rest/v1/rpc/execute_readonly_query` con `anon` devuelve `HTTP 401 (42501: permission denied)`.
+
+### 4.2. [CRÍTICA - V-08] Exigir rol Admin en `public.create_user()`
+- **Problema detectado:** `public.create_user(...)` (`SECURITY DEFINER`) aceptaba llamadas anónimas sin validar permisos de administrador.
+- **Acción ejecutada:** Se incorporó `PERFORM public.require_admqui_admin();` y `SET search_path TO 'public', 'extensions'` al inicio de la función.
+- **Verificación en vivo:** `POST /rest/v1/rpc/create_user` sin sesión devuelve `HTTP 400 (P0001: Acceso denegado: debe iniciar sesión como Administrador.)`.
+
+### 4.3. [ALTA - V-09] Revocar RPCs legados `send_whatsapp` y `verify_login` (v1) + Blindar `bulk_close_contact_center_chats`
+- **Problema detectado:**
+  - `public.send_whatsapp` (RPC SQL) y `public.verify_login(text, text)` (v1 sin 2FA ni bloqueo de intentos) seguían ejecutables por `anon` pese a no ser usados por el frontend actual (`verify_login_v2` y Edge Function `send-whatsapp`).
+  - `public.bulk_close_contact_center_chats` (`SECURITY DEFINER`) no verificaba sesión activa.
+- **Acción ejecutada:**
+  - `REVOKE ALL ... FROM PUBLIC, anon, authenticated` en `send_whatsapp` y `verify_login` (solo `service_role`).
+  - Validación obligatoria `IF NOT public.is_valid_admqui_session() THEN RAISE EXCEPTION ... USING ERRCODE = '42501'; END IF;` en `bulk_close_contact_center_chats`.
+- **Verificación en vivo:** `POST /rest/v1/rpc/bulk_close_contact_center_chats` sin sesión devuelve `HTTP 401 (42501: Sesión no autorizada)`.
+
+### 4.4. [ALTA - V-10] Blindar RLS en las 8 Tablas Nuevas de Guardia Operativa
+- **Problema detectado:** Las tablas creadas luego de la migración `077` (`guardia_dxi_estudios`, `guardia_dxi_gestion`, `guardia_dxi_usuarios_whitelist`, `guardia_feriados`, `guardia_internado_cama_historial`, `guardia_internado_camas`, `guardia_internado_gestion`, `guardia_salus_usuarios_catalogo`) tenían políticas `allow_all_*` con `USING (true) WITH CHECK (true)`, exponiendo datos clínicos y censo de internados sin login.
+- **Acción ejecutada:** Se reemplazaron todas por políticas `rls_session_all_guardia_*` con `USING ((SELECT public.is_valid_admqui_session())) WITH CHECK ((SELECT public.is_valid_admqui_session()))`.
+- **Verificación en vivo:** Lectura anónima sobre `guardia_dxi_estudios`, `guardia_internado_camas`, `guardia_dxi_gestion` y `guardia_internado_gestion` devuelve `[]` (0 filas).
+
+### 4.5. Próxima Etapa Planificada (Fase 3 — Pendiente)
+- [ ] **V-11 (Edge Functions):** Auditar autenticación (`x-session-token` / `Origin` / firma webhook) en las 13 Edge Functions (`send-whatsapp`, `beto-assistant`, `auditar-hc-pdf`, `gobernanza-ai`, `contact-center-chat-summary`, `analyze-medical-order`, `transcribe-audio`, `gemini-*`, `persist-existing-media`, `send-security-email`, `simon-email-ingest`, `whatsapp-webhook`).
+- [ ] **V-12 (Storage Buckets):** Revisar políticas de lectura/escritura en buckets de Supabase Storage (archivos de pacientes, auditorías HC, recibos/documentos de activos).
+- [ ] **V-13 (`sync-server`):** Revisar autenticación por token interno en endpoints de escritura/sync de `sync-server/index.js`.
+
+
