@@ -784,9 +784,9 @@ export async function getAgentDailyShiftMetrics({
         ? Math.min(100, Math.round((totalFinalizadas / totalGestionadas) * 100))
         : 100;
 
-    // 2. Promedio de mensajes por conversación finalizada
-    const promMensajesPorChat = totalFinalizadas > 0
-        ? (totalMensajes / totalFinalizadas).toFixed(1)
+    // 2. Promedio de mensajes por conversación atendida en la jornada
+    const promMensajesPorChat = totalAtendidasJornada > 0
+        ? (totalMensajes / totalAtendidasJornada).toFixed(1)
         : '0';
 
     // 3. Categoría predominante
@@ -803,7 +803,7 @@ export async function getAgentDailyShiftMetrics({
         ? Math.round((maxCategoriaCount / totalConsultasClasificadas) * 100)
         : 0;
 
-    // 4. Diagnóstico cualitativo del turno
+    // 4. Diagnóstico cualitativo del turno (unificado sobre Atendidas en la Jornada / Asignadas)
     let scoreNivel = 'Excelente';
     let scoreColor = '#10B981';
     let scoreDiagnostico = '';
@@ -811,19 +811,19 @@ export async function getAgentDailyShiftMetrics({
     if (isTeamOverview) {
         scoreNivel = 'Operación Global del Día';
         scoreColor = '#003B71';
-        scoreDiagnostico = `Balance diario del equipo: ${conversacionesIngresadas} consultas ingresadas hoy (${ingresadosHoyAtendidos} atendidas, ${conversacionesPendientes} pendientes de hoy) más ${arrastreAnteriorAtendido} casos de arrastre resueltos de días anteriores. Total atendidas en la jornada: ${totalAtendidasJornada} (${totalFinalizadas} cerradas). Se emitieron ${totalMensajes} mensajes y se agendaron ${turnosSalusCount} turnos en SALUS (${turnosCanceladosCount} cancelaciones procesadas).`;
-    } else if (totalFinalizadas >= 40 || turnosSalusCount >= 20 || totalMensajes >= 150) {
+        scoreDiagnostico = `Balance diario del equipo: ${conversacionesIngresadas} consultas ingresadas hoy (${ingresadosHoyAtendidos} atendidas, ${conversacionesPendientes} pendientes) más ${arrastreAnteriorAtendido} casos de arrastre de días anteriores. Total atendidas en la jornada (asignadas): ${totalAtendidasJornada}. Se emitieron ${totalMensajes} mensajes y se agendaron ${turnosSalusCount} turnos en SALUS (${turnosCanceladosCount} cancelaciones procesadas).`;
+    } else if (totalAtendidasJornada >= 40 || turnosSalusCount >= 20 || totalMensajes >= 150) {
         scoreNivel = 'Sobresaliente / Alto Impacto';
         scoreColor = '#059669';
-        scoreDiagnostico = `Jornada de máxima productividad: ${conversacionesIngresadas} consultas ingresadas hoy (${ingresadosHoyAtendidos} atendidas de hoy + ${arrastreAnteriorAtendido} de arrastre previo = ${totalAtendidasJornada} atendidas, ${totalFinalizadas} cerradas). Mantuviste un ritmo de respuesta continuo con ${totalMensajes} mensajes y ${turnosSalusCount} turnos efectivos cargados en SALUS.`;
-    } else if (totalFinalizadas >= 20 || turnosSalusCount >= 10 || totalMensajes >= 80) {
+        scoreDiagnostico = `Jornada de máxima productividad: ${totalAtendidasJornada} conversaciones atendidas en la jornada (${ingresadosHoyAtendidos} de hoy + ${arrastreAnteriorAtendido} de arrastre previo). Mantuviste un ritmo de respuesta continuo con ${totalMensajes} mensajes y ${turnosSalusCount} turnos efectivos cargados en SALUS.`;
+    } else if (totalAtendidasJornada >= 20 || turnosSalusCount >= 10 || totalMensajes >= 80) {
         scoreNivel = 'Muy Buena / Ritmo Estable';
         scoreColor = '#0284C7';
-        scoreDiagnostico = `Turno fluido y ordenado: ${totalAtendidasJornada} consultas atendidas (${ingresadosHoyAtendidos} de hoy + ${arrastreAnteriorAtendido} de días previos, ${totalFinalizadas} resueltas). Tasa resolutiva del ${tasaResolucion}% y ${turnosSalusCount} turnos en SALUS agendados.`;
+        scoreDiagnostico = `Turno fluido y ordenado: ${totalAtendidasJornada} conversaciones atendidas en la jornada (${ingresadosHoyAtendidos} de hoy + ${arrastreAnteriorAtendido} de días previos). Tasa de atención del ${tasaAtencion}% y ${turnosSalusCount} turnos en SALUS agendados.`;
     } else {
         scoreNivel = 'Moderada / En Seguimiento';
         scoreColor = '#D97706';
-        scoreDiagnostico = `Jornada con volumen balanceado: ${totalAtendidasJornada} consultas atendidas (${ingresadosHoyAtendidos} de hoy, ${arrastreAnteriorAtendido} de arrastre). Se registraron ${totalMensajes} mensajes y ${turnosSalusCount} turnos agendados.`;
+        scoreDiagnostico = `Jornada con volumen balanceado: ${totalAtendidasJornada} conversaciones atendidas en la jornada (${ingresadosHoyAtendidos} de hoy, ${arrastreAnteriorAtendido} de arrastre). Se registraron ${totalMensajes} mensajes y ${turnosSalusCount} turnos agendados.`;
     }
 
     const insights = [
@@ -839,11 +839,11 @@ export async function getAgentDailyShiftMetrics({
         },
         {
             id: 'efectividad',
-            titulo: 'Efectividad Resolutiva',
-            valor: `${tasaResolucion}%`,
-            descripcion: `${totalFinalizadas} de ${totalGestionadas} casos asignados fueron completamente resueltos y cerrados hoy.`,
-            tipo: tasaResolucion >= 80 ? 'success' : 'warning',
-            badge: 'Resolución'
+            titulo: 'Cobertura de Atención',
+            valor: `${tasaAtencion}%`,
+            descripcion: `${totalAtendidasJornada} conversaciones atendidas en la jornada (${ingresadosHoyAtendidos} de ${conversacionesIngresadas} ingresadas hoy + ${arrastreAnteriorAtendido} de arrastre).`,
+            tipo: tasaAtencion >= 80 ? 'success' : 'warning',
+            badge: 'Atención'
         },
         {
             id: 'salus_conversion',
@@ -1084,9 +1084,7 @@ export function buildShiftSummaryClipboardText(metrics) {
         `• 📊 *Tasa de Atención de Hoy:* ${kpis.tasaAtencion || 100}% (${kpis.ingresadosHoyAtendidos || 0} de ${kpis.conversacionesIngresadas || 0})`,
         `• ⏳ *Pendientes de Hoy:* ${kpis.conversacionesPendientes || 0}`,
         `• 💬 *Mensajes Enviados:* ${kpis.mensajesEnviados}`,
-        `• ✅ *Conversaciones Finalizadas:* ${kpis.conversacionesFinalizadas}`,
         `• 🩺 *Turnos Agendados en SALUS:* ${kpis.turnosSalus}`,
-        `• 🎯 *Efectividad Resolutiva:* ${kpis.tasaResolucion}%`,
         `• 💬 *Promedio de Mensajes/Caso:* ${kpis.promMensajesPorChat}`,
         ``,
         `📋 *TIPOS DE CONSULTAS GESTIONADAS:*`,

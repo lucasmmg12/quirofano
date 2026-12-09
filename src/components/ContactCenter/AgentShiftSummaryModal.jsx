@@ -365,7 +365,7 @@ export default function AgentShiftSummaryModal({
                         <>
 
 
-                            {/* ── 5 KPIS HERO DEL FINAL DE TURNO ── */}
+                            {/* ── 4 KPIS HERO UNIFICADOS DEL FINAL DE TURNO (Atendidas en la Jornada / Asignadas) ── */}
                             <div style={{
                                 display: 'grid',
                                 gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
@@ -467,50 +467,7 @@ export default function AgentShiftSummaryModal({
                                     </div>
                                 </div>
 
-                                {/* 3. Casos Finalizados */}
-                                <div style={{
-                                    background: '#FFFFFF',
-                                    borderRadius: '12px',
-                                    padding: '14px 16px',
-                                    border: '1px solid #E2E8F0',
-                                    boxShadow: '0 2px 4px rgba(0,0,0,0.02)',
-                                    display: 'flex',
-                                    flexDirection: 'column',
-                                    justifyContent: 'space-between'
-                                }}>
-                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-                                        <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#64748B' }}>
-                                            Casos Finalizados
-                                        </span>
-                                        <div style={{
-                                            width: '28px',
-                                            height: '28px',
-                                            borderRadius: '8px',
-                                            background: '#F8FAFC',
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            justifyContent: 'center',
-                                            border: '1px solid #E2E8F0'
-                                        }}>
-                                            <CheckCircle2 size={15} color="#059669" />
-                                        </div>
-                                    </div>
-                                    <div>
-                                        <div style={{ fontSize: '1.75rem', fontWeight: 800, color: '#0F172A', lineHeight: 1 }}>
-                                            {kpis.conversacionesFinalizadas || 0}
-                                        </div>
-                                        <span style={{ fontSize: '0.7rem', color: '#059669', fontWeight: 600, display: 'block', marginTop: '3px' }}>
-                                            {kpis.tasaResolucion}% tasa resolutiva
-                                        </span>
-                                        {(kpis.cerradasPorInactividad || 0) > 0 && (
-                                            <span style={{ fontSize: '0.66rem', color: '#64748B', fontWeight: 600, display: 'block', marginTop: '1px' }}>
-                                                {kpis.finalizadasPorEquipo || 0} equipo · {kpis.cerradasPorInactividad} inactividad
-                                            </span>
-                                        )}
-                                    </div>
-                                </div>
-
-                                {/* 4. Turnos Agendados SALUS */}
+                                {/* 3. Turnos Agendados SALUS */}
                                 <div
                                     onClick={() => setShowTurnosModal(true)}
                                     title="Haz clic para ver el detalle de los turnos y su mapeo con WhatsApp por DNI"

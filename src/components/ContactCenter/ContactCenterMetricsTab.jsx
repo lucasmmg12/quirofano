@@ -3776,33 +3776,35 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                             </div>
                         </div>
 
-                        {/* 5. CASOS FINALIZADOS ACTIVOS */}
+                        {/* 5. ATENDIDAS EN LA JORNADA (ASIGNADAS POR EQUIPO) */}
                         <div style={{
                             background: '#FFFFFF', borderRadius: '12px', padding: '18px 20px',
-                            border: '1px solid #E2E8F0', boxShadow: '0 1px 4px rgba(0,0,0,0.02)',
+                            border: '1px solid #BBF7D0', boxShadow: '0 1px 4px rgba(16,185,129,0.05)',
                             display: 'flex', flexDirection: 'column', justifyContent: 'space-between'
                         }}>
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                                 <div>
-                                    <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
-                                        Casos Resueltos Activos
+                                    <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#15803D', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+                                        Atendidas en la Jornada
                                     </span>
-                                    <div style={{ fontSize: '2rem', fontWeight: 900, color: '#8B5CF6', marginTop: '4px' }}>
-                                        {loading ? '...' : (metrics.activeResolvedCount || 0).toLocaleString('es-AR')}
+                                    <div style={{ fontSize: '2rem', fontWeight: 900, color: '#16A34A', marginTop: '4px' }}>
+                                        {loading ? '...' : pieAsesorasData.reduce((s, a) => s + (a.assignedCount || 0), 0).toLocaleString('es-AR')}
                                     </div>
                                 </div>
                                 <div style={{
-                                    width: '36px', height: '36px', borderRadius: '10px', background: '#F5F3FF',
-                                    color: '#8B5CF6', display: 'flex', alignItems: 'center', justifyContent: 'center'
+                                    width: '36px', height: '36px', borderRadius: '10px', background: '#F0FDF4',
+                                    color: '#16A34A', display: 'flex', alignItems: 'center', justifyContent: 'center'
                                 }}>
                                     <CheckCircle2 size={18} />
                                 </div>
                             </div>
                             <div style={{ fontSize: '0.72rem', color: '#64748B', marginTop: '10px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px' }}>
-                                <span>⚡ En &lt; 24hs de gestión</span>
-                                <span style={{ fontWeight: 700, color: '#475569', background: '#F1F5F9', padding: '2px 6px', borderRadius: '4px' }}>
-                                    +{(metrics.patientQuality?.archivedOver24hCount || 0).toLocaleString('es-AR')} inactivos (+24h)
-                                </span>
+                                <span>👩‍⚕️ Conversaciones asignadas y atendidas</span>
+                                {(metrics.patientQuality?.archivedOver24hCount || 0) > 0 && (
+                                    <span style={{ fontWeight: 700, color: '#475569', background: '#F1F5F9', padding: '2px 6px', borderRadius: '4px' }}>
+                                        +{(metrics.patientQuality?.archivedOver24hCount || 0).toLocaleString('es-AR')} inactivas (+24h)
+                                    </span>
+                                )}
                             </div>
                         </div>
 
@@ -6260,17 +6262,11 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                                                         </div>
                                                     </div>
 
-                                                    <div style={{ background: '#FFFFFF', padding: '10px 14px', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
-                                                        <div style={{ fontSize: '0.68rem', color: '#0284C7', fontWeight: 700 }}>Conversaciones Asignadas</div>
-                                                        <div style={{ fontSize: '1.2rem', fontWeight: 800, color: '#0369A1', marginTop: '2px' }}>{(ag.conversationsCount || 0).toLocaleString('es-AR')}</div>
-                                                        <div style={{ fontSize: '0.62rem', color: '#64748B' }}>Casos atendidos en el período</div>
-                                                    </div>
-
-                                                    <div style={{ background: '#FFFFFF', padding: '10px 14px', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
-                                                        <div style={{ fontSize: '0.68rem', color: '#065F46', fontWeight: 700 }}>Conversaciones Finalizadas</div>
-                                                        <div style={{ fontSize: '1.2rem', fontWeight: 800, color: '#059669', marginTop: '2px' }}>{(ag.resolvedCount || 0).toLocaleString('es-AR')}</div>
-                                                        <div style={{ fontSize: '0.62rem', color: '#64748B' }}>
-                                                            {ag.conversationsCount > 0 ? `${Math.round(((ag.resolvedCount || 0) / ag.conversationsCount) * 100)}% resueltas activas` : 'Cierres registrados'}
+                                                    <div style={{ background: '#F0FDF4', padding: '10px 14px', borderRadius: '8px', border: '1px solid #BBF7D0' }}>
+                                                        <div style={{ fontSize: '0.68rem', color: '#15803D', fontWeight: 800 }}>Atendidas en la Jornada (Asignadas)</div>
+                                                        <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#16A34A', marginTop: '2px' }}>{(ag.assignedCount || ag.conversationsCount || 0).toLocaleString('es-AR')}</div>
+                                                        <div style={{ fontSize: '0.62rem', color: '#166534' }}>
+                                                            Casos asignados y gestionados en el período
                                                         </div>
                                                     </div>
 
@@ -6504,14 +6500,14 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                                                             <div>
                                                                 <div style={{ fontSize: '0.8rem', fontWeight: 800, color: '#0F2942', display: 'flex', alignItems: 'center', gap: '6px' }}>
                                                                     <CheckCircle2 size={14} color="#059669" />
-                                                                    Trámites y Consultas Finalizadas
+                                                                    Trámites y Consultas Atendidas
                                                                 </div>
                                                                 <div style={{ fontSize: '0.64rem', color: '#64748B' }}>
-                                                                    Tipología de gestiones resueltas por la asesora
+                                                                    Tipología de gestiones atendidas por la asesora
                                                                 </div>
                                                             </div>
                                                             <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#059669' }}>
-                                                                {ag.resolvedCount} cerrados
+                                                                {(ag.assignedCount || ag.conversationsCount || 0).toLocaleString('es-AR')} atendidas
                                                             </span>
                                                         </div>
 
@@ -6542,7 +6538,7 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                                                         </div>
 
                                                         <div style={{ fontSize: '0.64rem', fontWeight: 700, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.3px', marginTop: '2px' }}>
-                                                            Desglose de Chats Finalizados en WhatsApp ({ag.resolvedCount} chats):
+                                                            Desglose de Motivos Tipificados en WhatsApp ({ag.assignedCount || ag.conversationsCount || 0} atendidas):
                                                         </div>
 
                                                         {ag.reasonsChartData && ag.reasonsChartData.length > 0 ? (
@@ -7150,9 +7146,7 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                                         <tr style={{ background: '#F8FAFC', borderBottom: '2px solid #E2E8F0', textAlign: 'left' }}>
                                             <th style={{ padding: '8px 10px', color: '#475569' }}>Asesora</th>
                                             <th style={{ padding: '8px 10px', color: '#475569', textAlign: 'right' }}>Mensajes</th>
-                                            <th style={{ padding: '8px 10px', color: '#475569', textAlign: 'right' }}>Conversaciones</th>
-                                            <th style={{ padding: '8px 10px', color: '#475569', textAlign: 'right' }}>Asignados</th>
-                                            <th style={{ padding: '8px 10px', color: '#475569', textAlign: 'right' }}>Finalizados</th>
+                                            <th style={{ padding: '8px 10px', color: '#15803D', textAlign: 'right' }}>Atendidas (Asignadas)</th>
                                             <th style={{ padding: '8px 10px', color: '#166534', textAlign: 'right' }}>Turnos SALUS</th>
                                             <th style={{ padding: '8px 10px', color: '#475569', textAlign: 'right' }}>Demora Prom.</th>
                                             <th style={{ padding: '8px 10px', color: '#475569', textAlign: 'right' }}>SLA (&le;15m)</th>
@@ -7163,14 +7157,12 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                                             <tr key={ag.id} style={{ borderBottom: '1px solid #E2E8F0' }}>
                                                 <td style={{ padding: '8px 10px', fontWeight: 700, color: '#0F2942' }}>{ag.name}</td>
                                                 <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 800, color: '#0284C7' }}>{ag.count.toLocaleString('es-AR')}</td>
-                                                <td style={{ padding: '8px 10px', textAlign: 'right', color: '#059669', fontWeight: 700 }}>
-                                                    {ag.conversationsCount || 0}
+                                                <td style={{ padding: '8px 10px', textAlign: 'right', color: '#16A34A', fontWeight: 800 }}>
+                                                    {(ag.assignedCount || ag.conversationsCount || 0).toLocaleString('es-AR')}
                                                     <span style={{ fontSize: '0.62rem', color: '#64748B', marginLeft: '4px', fontWeight: 400 }}>
                                                         (~{ag.avgMessagesPerConversation || 0}/conv)
                                                     </span>
                                                 </td>
-                                                <td style={{ padding: '8px 10px', textAlign: 'right', color: '#475569' }}>{ag.assignedCount}</td>
-                                                <td style={{ padding: '8px 10px', textAlign: 'right', color: '#059669', fontWeight: 700 }}>{ag.resolvedCount}</td>
                                                 <td style={{ padding: '8px 10px', textAlign: 'right', color: '#166534', fontWeight: 800 }}>
                                                     {(ag.turnosSalus || 0).toLocaleString('es-AR')}
                                                 </td>
@@ -7187,14 +7179,8 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                                             <td style={{ padding: '8px 10px', textAlign: 'right', color: '#0284C7' }}>
                                                 {metrics.byAgentList.reduce((acc, a) => acc + (a.count || 0), 0).toLocaleString('es-AR')}
                                             </td>
-                                            <td style={{ padding: '8px 10px', textAlign: 'right', color: '#059669' }}>
-                                                {metrics.byAgentList.reduce((acc, a) => acc + (a.conversationsCount || 0), 0).toLocaleString('es-AR')}
-                                            </td>
-                                            <td style={{ padding: '8px 10px', textAlign: 'right', color: '#475569' }}>
-                                                {metrics.byAgentList.reduce((acc, a) => acc + (a.assignedCount || 0), 0).toLocaleString('es-AR')}
-                                            </td>
-                                            <td style={{ padding: '8px 10px', textAlign: 'right', color: '#059669' }}>
-                                                {metrics.byAgentList.reduce((acc, a) => acc + (a.resolvedCount || 0), 0).toLocaleString('es-AR')}
+                                            <td style={{ padding: '8px 10px', textAlign: 'right', color: '#16A34A' }}>
+                                                {metrics.byAgentList.reduce((acc, a) => acc + (a.assignedCount || a.conversationsCount || 0), 0).toLocaleString('es-AR')}
                                             </td>
                                             <td style={{ padding: '8px 10px', textAlign: 'right', color: '#166534' }}>
                                                 {metrics.byAgentList.reduce((acc, a) => acc + (a.turnosSalus || 0), 0).toLocaleString('es-AR')}

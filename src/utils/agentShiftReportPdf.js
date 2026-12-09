@@ -192,7 +192,7 @@ export async function generateAgentShiftPdf(metrics, options = {}) {
 
     y += 21;
 
-    // ─── 5. 5 KPIS HERO (Bloques con elevación / cajas) ───
+    // ─── 5. 4 KPIS HERO UNIFICADOS (Sobre Atendidas en la Jornada / Asignadas) ───
     const kpiCards = [
         {
             title: 'INGRESADOS HOY',
@@ -201,16 +201,10 @@ export async function generateAgentShiftPdf(metrics, options = {}) {
             color: THEME.accent
         },
         {
-            title: 'ATENDIDOS JORNADA',
+            title: 'ATENDIDAS JORNADA',
             val: String(kpis.totalAtendidasJornada || kpis.conversacionesAtendidas || 0),
-            sub: `${kpis.arrastreAnteriorAtendido || 0} arrastre previo`,
+            sub: `${kpis.ingresadosHoyAtendidos || 0} hoy + ${kpis.arrastreAnteriorAtendido || 0} arrastre`,
             color: THEME.success
-        },
-        {
-            title: 'CASOS FINALIZADOS',
-            val: String(kpis.conversacionesFinalizadas || 0),
-            sub: `${kpis.tasaResolucion || 0}% tasa resolutiva`,
-            color: [5, 150, 105]
         },
         {
             title: 'TURNOS EN SALUS',
@@ -221,12 +215,12 @@ export async function generateAgentShiftPdf(metrics, options = {}) {
         {
             title: 'MENSAJES ENVIADOS',
             val: String(kpis.mensajesEnviados || 0),
-            sub: `~${kpis.promMensajesPorChat || 0} msgs/conv`,
+            sub: `~${kpis.promMensajesPorChat || 0} msgs/atendida`,
             color: THEME.navy
         }
     ];
 
-    const kpiCardW = (colW - 12) / 5;
+    const kpiCardW = (colW - 9) / 4;
     const kpiCardH = 21;
 
     kpiCards.forEach((kpi, i) => {
