@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import {
     fetchDeudores, fetchFacturas, fetchSeguimiento, addSeguimiento,
-    updateDeudorTelefono, updateDeudorCategoria, importarDeudas,
+    updateDeudorTelefono, updateDeudorCategoria, updateDeudorErrorRecepcion, importarDeudas,
     fetchMetricasDeudas, fetchWhatsAppTracking, CATEGORIAS_DEUDOR,
     updateDeudor, fetchPresupuestosPorNhc, MIN_DEUDA,
     fetchAltasPorAdmisiones, fetchPlanesPago, createPlanPago,
@@ -22,6 +22,7 @@ import {
     fetchCobros, fetchNotasCredito, fetchDeudaCanceladaInfo,
     fetchDeudasCanceladasEnPeriodo,
 } from '../services/deudaService';
+import { generarExcelListadoDeudas } from '../utils/deudaCobranzasExcelExporter';
 import { parseDeudaExcel } from '../utils/deudaExcelParser';
 import { subscribeToAllIncoming } from '../services/chatService';
 import ChatWindow from './ChatWindow';
@@ -43,6 +44,9 @@ export default function DeudasPanel({ addToast, currentUser }) {
     const [loading, setLoading] = useState(true);
     const [search, setSearch] = useState('');
     const [catFilter, setCatFilter] = useState(null);
+    const [errorRecepcionFilter, setErrorRecepcionFilter] = useState(false);
+    const [errorRecepcionDetalle, setErrorRecepcionDetalle] = useState('');
+    const [savingErrorRecepcion, setSavingErrorRecepcion] = useState(false);
     const [telFilter, setTelFilter] = useState(null); // null=todos, true=con, false=sin
     const [sortBy, setSortBy] = useState('deuda_total');
     const [sortDir, setSortDir] = useState('desc');
@@ -162,6 +166,7 @@ export default function DeudasPanel({ addToast, currentUser }) {
         try {
             const filters = {};
             if (catFilter) filters.categoria = catFilter;
+            if (errorRecepcionFilter) filters.errorRecepcion = true;
             if (search) filters.search = search;
             if (telFilter !== null) filters.conTelefono = telFilter;
             filters.sortBy = sortBy;
@@ -200,7 +205,7 @@ export default function DeudasPanel({ addToast, currentUser }) {
         } finally {
             setLoading(false);
         }
-    }, [catFilter, search, telFilter, sortBy, sortDir, dateFiltersWithField, addToast]);
+    }, [catFilter, errorRecepcionFilter, search, telFilter, sortBy, sortDir, dateFiltersWithField, addToast]);
 
     useEffect(() => { loadDeudores(); }, [loadDeudores]);
 
@@ -247,6 +252,7 @@ export default function DeudasPanel({ addToast, currentUser }) {
     // ─── Load detail ───
     const openDetail = useCallback(async (deudor, stayInSplitView = false) => {
         setSelectedDeudor(deudor);
+        setErrorRecepcionDetalle(deudor?.error_recepcion_detalle || '');
         if (!stayInSplitView) {
             setView(VIEWS.DETAIL);
         }
@@ -630,54 +636,69 @@ export default function DeudasPanel({ addToast, currentUser }) {
         }
     }, [selectedDeudor, addToast]);
 
-    // ─── Exportación ───
-    const exportToExcel = useCallback(() => {
-        if (!deudores.length) return;
-        const headers = [
-            'Paciente',
-            'NHC',
-            'Teléfono',
-            'Deuda Facturada SALUS ($)',
-            'Pagos a Cuenta / Cuotas ($)',
-            'Saldo Pendiente Real ($)',
-            'Cobros Caja SALUS ($)',
-            'Notas Crédito ($)',
-            'Facturas',
-            'Categoría',
-            'Cobertura',
-            'Última Factura',
-            'Último Contacto'
-        ];
-        const rows = deudores.map(d => {
-            const cat = CATEGORIAS_DEUDOR[d.categoria] || CATEGORIAS_DEUDOR.sin_gestionar;
-            const deudaSalus = Number(d.deuda_salus ?? d.deuda_total) || 0;
-            const cobradoVirtual = Number(d.cobrado_virtual || 0);
-            const isCanc = d.categoria === 'deuda_cancelada' || d.categoria === 'descuento_liquidacion';
-            const saldoPendiente = isCanc ? 0 : Number(d.saldo_pendiente ?? d.deuda_total) || 0;
-            return [
-                d.nombre, 
-                d.nhc, 
-                d.telefono || '', 
-                deudaSalus,
-                cobradoVirtual,
-                saldoPendiente,
-                Number(d.total_cobros) || 0,
-                Number(d.total_notas_credito) || 0,
-                d.cantidad_facturas, 
-                cat.label, 
-                d.obra_social || 'Sin datos',
-                d.fecha_ultima_factura ? new Date(d.fecha_ultima_factura).toLocaleDateString('es-AR') : '',
-                d.ultimo_contacto_at ? new Date(d.ultimo_contacto_at).toLocaleDateString('es-AR') : '',
-            ];
-        });
+    // ─── Toggle Etiqueta Error de Recepción ───
+    const handleToggleErrorRecepcion = useCallback(async (deudorTarget, nextValue, detalleOpcional = '') => {
+        if (!deudorTarget?.id) return;
+        setSavingErrorRecepcion(true);
+        try {
+            const updated = await updateDeudorErrorRecepcion(
+                deudorTarget.id,
+                nextValue,
+                detalleOpcional,
+                empleadoNombre
+            );
+            setDeudores(prev => {
+                const mapped = prev.map(d => d.id === deudorTarget.id ? { ...d, ...updated } : d);
+                return errorRecepcionFilter && !nextValue
+                    ? mapped.filter(d => d.id !== deudorTarget.id)
+                    : mapped;
+            });
+            if (selectedDeudor?.id === deudorTarget.id) {
+                setSelectedDeudor(prev => ({ ...prev, ...updated }));
+                setErrorRecepcionDetalle(updated.error_recepcion_detalle || '');
+                try {
+                    const seg = await fetchSeguimiento(deudorTarget.id);
+                    setSeguimiento(seg);
+                } catch (_) {}
+            }
+            addToast?.(
+                nextValue
+                    ? `Etiquetado como "Error de Recepción"`
+                    : `Etiqueta "Error de Recepción" quitada`,
+                'success'
+            );
+        } catch (err) {
+            console.error('Error actualizando etiqueta error_recepcion:', err);
+            addToast?.('No se pudo actualizar la etiqueta Error de Recepción', 'error');
+        } finally {
+            setSavingErrorRecepcion(false);
+        }
+    }, [empleadoNombre, errorRecepcionFilter, selectedDeudor, addToast]);
 
-        const worksheet = XLSX.utils.aoa_to_sheet([headers, ...rows]);
-        const workbook = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(workbook, worksheet, "Deudores");
-        
-        XLSX.writeFile(workbook, `deudas_pacientes_${new Date().toISOString().split('T')[0]}.xlsx`);
-        addToast?.(`${deudores.length} registros exportados a Excel (XLSX)`, 'success');
-    }, [deudores, addToast]);
+    // ─── Exportación Institucional ExcelJS (Innovación y Transformación Digital) ───
+    const exportToExcel = useCallback(async () => {
+        if (!deudores.length) return;
+        try {
+            const filtroPartes = [];
+            if (errorRecepcionFilter) filtroPartes.push('Solo Error de Recepción');
+            if (catFilter && CATEGORIAS_DEUDOR[catFilter]) filtroPartes.push(CATEGORIAS_DEUDOR[catFilter].label);
+            if (datePreset !== 'todos') filtroPartes.push(`Período: ${datePreset}`);
+            if (search) filtroPartes.push(`Búsqueda: "${search}"`);
+            const filtroLabel = filtroPartes.length > 0 ? filtroPartes.join(' · ') : 'Todos los registros';
+
+            await generarExcelListadoDeudas({
+                deudores,
+                responsablesMap,
+                categoriasMap: CATEGORIAS_DEUDOR,
+                soloErrorRecepcion: errorRecepcionFilter,
+                filtroLabel,
+            });
+            addToast?.(`${deudores.length} registros exportados en Excel institucional`, 'success');
+        } catch (err) {
+            console.error('Error exportando Excel institucional:', err);
+            addToast?.('Error al generar el Excel institucional', 'error');
+        }
+    }, [deudores, responsablesMap, errorRecepcionFilter, catFilter, datePreset, search, addToast]);
 
     const exportToPDF = useCallback(() => {
         if (!deudores.length) return;
@@ -1404,6 +1425,27 @@ export default function DeudasPanel({ addToast, currentUser }) {
                                 </button>
                             );
                         })}
+
+                        <div style={{ width: '1px', height: '20px', background: '#E2E8F0', margin: '0 4px', flexShrink: 0 }} />
+
+                        {/* Filtro etiqueta: Error de Recepción */}
+                        <button
+                            onClick={() => setErrorRecepcionFilter(prev => !prev)}
+                            title="Filtrar únicamente deudas originadas por Error de Recepción (exportables en Excel)"
+                            style={{
+                                display: 'flex', alignItems: 'center', gap: '5px',
+                                padding: '5px 12px', borderRadius: '8px',
+                                border: errorRecepcionFilter ? '1.5px solid #E11D48' : '1.5px solid #FECDD3',
+                                background: errorRecepcionFilter ? '#E11D48' : '#FFF1F2',
+                                fontSize: '0.72rem', fontWeight: 700,
+                                color: errorRecepcionFilter ? '#FFFFFF' : '#BE123C',
+                                cursor: 'pointer', transition: 'all 0.15s',
+                                whiteSpace: 'nowrap', flexShrink: 0,
+                                boxShadow: errorRecepcionFilter ? '0 2px 6px rgba(225,29,72,0.28)' : 'none',
+                            }}
+                        >
+                            🚨 Error de Recepción
+                        </button>
                     </div>
 
                     {/* ─── ROW 3: Filtro temporal ─── */}
@@ -1586,7 +1628,24 @@ export default function DeudasPanel({ addToast, currentUser }) {
                                     onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
                                 >
                                     <td style={st.td}>
-                                        <span style={{ fontWeight: 700, color: '#0D3B66', fontSize: '0.85rem' }}>{d.nombre}</span>
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', alignItems: 'flex-start' }}>
+                                            <span style={{ fontWeight: 700, color: '#0D3B66', fontSize: '0.85rem' }}>{d.nombre}</span>
+                                            {d.error_recepcion && (
+                                                <span
+                                                    title={d.error_recepcion_detalle || 'Deuda originada por Error de Recepción'}
+                                                    style={{
+                                                        display: 'inline-flex', alignItems: 'center', gap: '4px',
+                                                        padding: '2px 8px', borderRadius: '999px',
+                                                        background: '#FFF1F2', color: '#BE123C',
+                                                        border: '1px solid #FDA4AF',
+                                                        fontSize: '0.64rem', fontWeight: 800,
+                                                        whiteSpace: 'nowrap',
+                                                    }}
+                                                >
+                                                    🚨 Error de Recepción
+                                                </span>
+                                            )}
+                                        </div>
                                     </td>
                                     <td style={{ ...st.td, fontFamily: 'monospace', fontSize: '0.78rem', color: '#64748B' }}>{d.nhc}</td>
                                     <td style={{ ...st.td, fontSize: '0.75rem', color: '#475569' }}>
@@ -2365,6 +2424,70 @@ export default function DeudasPanel({ addToast, currentUser }) {
                                         </button>
                                     );
                                 })}
+                            </div>
+
+                            {/* ─── Etiqueta: Error de Recepción (filtrable y exportable) ─── */}
+                            <div style={{
+                                marginTop: '14px', padding: '12px 14px',
+                                borderRadius: '10px',
+                                background: selectedDeudor.error_recepcion ? '#FFF1F2' : '#F8FAFC',
+                                border: selectedDeudor.error_recepcion ? '1.5px solid #FDA4AF' : '1px solid #E2E8F0',
+                                display: 'flex', flexDirection: 'column', gap: '8px',
+                            }}>
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}>
+                                    <div>
+                                        <div style={{ fontSize: '0.78rem', fontWeight: 800, color: selectedDeudor.error_recepcion ? '#BE123C' : '#334155' }}>
+                                            🚨 Etiqueta: Error de Recepción
+                                        </div>
+                                        <div style={{ fontSize: '0.68rem', color: '#64748B' }}>
+                                            {selectedDeudor.error_recepcion
+                                                ? `Marcado por ${selectedDeudor.error_recepcion_por || 'Operador'}${selectedDeudor.error_recepcion_at ? ` el ${new Date(selectedDeudor.error_recepcion_at).toLocaleDateString('es-AR')}` : ''}`
+                                                : 'Marcá esta deuda si se originó por un error de admisión o recepción.'}
+                                        </div>
+                                    </div>
+                                    <button
+                                        disabled={savingErrorRecepcion}
+                                        onClick={() => handleToggleErrorRecepcion(selectedDeudor, !selectedDeudor.error_recepcion, errorRecepcionDetalle)}
+                                        style={{
+                                            padding: '6px 14px', borderRadius: '8px',
+                                            border: selectedDeudor.error_recepcion ? '1.5px solid #E11D48' : '1.5px solid #CBD5E1',
+                                            background: selectedDeudor.error_recepcion ? '#E11D48' : '#FFFFFF',
+                                            color: selectedDeudor.error_recepcion ? '#FFFFFF' : '#BE123C',
+                                            fontSize: '0.74rem', fontWeight: 700,
+                                            cursor: savingErrorRecepcion ? 'wait' : 'pointer',
+                                            transition: 'all 0.15s',
+                                        }}
+                                    >
+                                        {selectedDeudor.error_recepcion ? '✓ Marcado (Quitar)' : '+ Marcar Error de Recepción'}
+                                    </button>
+                                </div>
+                                <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                                    <input
+                                        type="text"
+                                        value={errorRecepcionDetalle}
+                                        onChange={e => setErrorRecepcionDetalle(e.target.value)}
+                                        placeholder="Motivo breve del error de recepción (opcional, ej: faltó orden / OS mal cargada)..."
+                                        style={{
+                                            flex: 1, padding: '7px 10px', borderRadius: '8px',
+                                            border: '1px solid #CBD5E1', background: '#FFFFFF',
+                                            fontSize: '0.76rem', color: '#0F172A', outline: 'none',
+                                        }}
+                                    />
+                                    {selectedDeudor.error_recepcion && (
+                                        <button
+                                            disabled={savingErrorRecepcion}
+                                            onClick={() => handleToggleErrorRecepcion(selectedDeudor, true, errorRecepcionDetalle)}
+                                            style={{
+                                                padding: '7px 12px', borderRadius: '8px',
+                                                border: 'none', background: '#0D3B66', color: '#FFFFFF',
+                                                fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer',
+                                                whiteSpace: 'nowrap',
+                                            }}
+                                        >
+                                            Guardar detalle
+                                        </button>
+                                    )}
+                                </div>
                             </div>
 
                             {/* ─── Banner de Deuda Cancelada ─── */}

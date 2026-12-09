@@ -203,12 +203,18 @@ export async function fetchDeudores(filters = {}) {
         .select('*')
         .order(sortBy, { ascending });
 
-    if (!hasSearch && filters.categoria !== 'deuda_cancelada') {
+    if (!hasSearch && filters.categoria !== 'deuda_cancelada' && filters.errorRecepcion !== true) {
         query = query.or(`deuda_total.gte.${MIN_DEUDA},categoria.eq.deuda_cancelada`);
     }
 
     if (filters.categoria) {
         query = query.eq('categoria', filters.categoria);
+    }
+    if (filters.errorRecepcion === true) {
+        query = query.eq('error_recepcion', true);
+    }
+    if (filters.errorRecepcion === false) {
+        query = query.or('error_recepcion.is.null,error_recepcion.eq.false');
     }
     if (hasSearch) {
         const tokens = filters.search
@@ -246,6 +252,39 @@ export async function fetchDeudores(filters = {}) {
         );
     }
     return enriched;
+}
+
+export async function updateDeudorErrorRecepcion(id, isError, detalle = '', empleado = 'Operador') {
+    const nowIso = new Date().toISOString();
+    const cleanDetalle = isError ? String(detalle || '').trim() || null : null;
+    const payload = {
+        error_recepcion: Boolean(isError),
+        error_recepcion_at: isError ? nowIso : null,
+        error_recepcion_por: isError ? empleado : null,
+        error_recepcion_detalle: cleanDetalle,
+    };
+    const { data, error } = await supabase
+        .from('deudas_pacientes')
+        .update(payload)
+        .eq('id', id)
+        .select('*')
+        .single();
+    if (error) throw error;
+
+    // Registrar en seguimiento para trazabilidad completa
+    try {
+        await supabase.from('deudas_seguimiento').insert({
+            paciente_id: id,
+            tipo: 'nota',
+            descripcion: isError
+                ? `🚨 Etiquetado como Error de Recepción${cleanDetalle ? `: ${cleanDetalle}` : ''}`
+                : `✓ Etiqueta "Error de Recepción" removida`,
+            empleado,
+        });
+    } catch (e) {
+        console.warn('No se pudo registrar seguimiento de error_recepcion:', e);
+    }
+    return data;
 }
 
 export async function fetchDeudorByNhc(nhc) {
