@@ -3,6 +3,7 @@
 // Transcribe audios de pacientes usando OpenAI Whisper y extrae intención médica con GPT-4o-mini.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { buildCorsHeaders, verifyEdgeAuth } from '../_shared/security.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
@@ -22,11 +23,7 @@ function normalizeArgentinePhone(phone: string): string {
 }
 
 Deno.serve(async (req) => {
-    const corsHeaders = {
-        'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-        'Access-Control-Allow-Methods': 'POST, OPTIONS',
-    };
+    const corsHeaders = buildCorsHeaders(req);
 
     if (req.method === 'OPTIONS') {
         return new Response('ok', { headers: corsHeaders });
@@ -35,6 +32,14 @@ Deno.serve(async (req) => {
     if (req.method !== 'POST') {
         return new Response(JSON.stringify({ error: 'Method not allowed' }), {
             status: 405,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+    }
+
+    const auth = await verifyEdgeAuth(req, { allowTrustedOriginFallback: true });
+    if (!auth.ok) {
+        return new Response(JSON.stringify({ error: auth.error }), {
+            status: 401,
             headers: { ...corsHeaders, 'Content-Type': 'application/json' },
         });
     }

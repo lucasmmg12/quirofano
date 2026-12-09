@@ -2,7 +2,7 @@
  * Servicio de datos para el módulo Auditoría HC por PDF.
  * Consume las tablas hc_auditorias y hc_errores_medicos en Supabase.
  */
-import { supabase, supabaseUrl, supabaseAnonKey } from '../lib/supabase';
+import { supabase, supabaseUrl, supabaseAnonKey, getActiveSessionHeaders } from '../lib/supabase';
 
 // ═══════════════════════════════════════════════════
 // DASHBOARD
@@ -179,7 +179,10 @@ export async function enviarAuditoriaPDF(pdfText, nombreArchivo) {
 
     const response = await fetch(edgeFunctionUrl, {
         method: 'POST',
-        headers: { 'Authorization': `Bearer ${supabaseAnonKey}` },
+        headers: {
+            'Authorization': `Bearer ${supabaseAnonKey}`,
+            ...getActiveSessionHeaders(),
+        },
         body: formData,
     });
 

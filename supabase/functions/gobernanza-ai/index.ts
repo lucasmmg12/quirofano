@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { buildCorsHeaders, verifyEdgeAuth } from '../_shared/security.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const SUPABASE_SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
@@ -6,14 +7,18 @@ const OPENAI_API_KEY = Deno.env.get('OPENAI_API_KEY') ?? '';
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY);
 
-const corsHeaders = {
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
-
 Deno.serve(async (req) => {
+    const corsHeaders = buildCorsHeaders(req);
     if (req.method === 'OPTIONS') {
         return new Response('ok', { headers: corsHeaders });
+    }
+
+    const auth = await verifyEdgeAuth(req, { allowTrustedOriginFallback: true });
+    if (!auth.ok) {
+        return new Response(JSON.stringify({ error: auth.error }), {
+            status: 401,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
     }
 
     try {
@@ -36,7 +41,8 @@ Deno.serve(async (req) => {
 
                 if (downloadError) throw new Error(`Error downloading audio: ${downloadError.message}`);
 
-                const DEEPGRAM_API_KEY = "896c8da735b5edce67498d67fc58422f11962dce";
+                const DEEPGRAM_API_KEY = Deno.env.get('DEEPGRAM_API_KEY') ?? '';
+                if (!DEEPGRAM_API_KEY) throw new Error('DEEPGRAM_API_KEY no configurada en secretos de Supabase.');
                 
                 const ext = audio_path.split('.').pop()?.toLowerCase() || 'webm';
                 let contentType = 'audio/webm';

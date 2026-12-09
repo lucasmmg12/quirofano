@@ -1,13 +1,7 @@
 // auditoria-handler.ts
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Allow-Headers":
-    "Content-Type, Authorization, X-Client-Info, Apikey",
-};
+import { buildCorsHeaders, verifyEdgeAuth } from "../_shared/security.ts";
 
 /* =========================
    Tipos base
@@ -2621,8 +2615,17 @@ function generarComunicacionesOptimizadas(
    Handler principal
    ========================= */
 Deno.serve(async (req: Request) => {
+  const corsHeaders = buildCorsHeaders(req);
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 200, headers: corsHeaders });
+  }
+
+  const auth = await verifyEdgeAuth(req, { allowTrustedOriginFallback: true });
+  if (!auth.ok) {
+    return new Response(
+      JSON.stringify({ success: false, error: auth.error }),
+      { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
   }
 
   try {

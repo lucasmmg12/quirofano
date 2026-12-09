@@ -22,39 +22,53 @@ const createMockChain = () => {
     return chain;
 };
 
+export function getActiveSessionHeaders() {
+    if (typeof window === 'undefined') return {};
+    try {
+        const rawSession =
+            window.localStorage?.getItem('admqui_session') ||
+            window.sessionStorage?.getItem('admqui_session') ||
+            window.sessionStorage?.getItem('labportal_session_aguero') ||
+            window.sessionStorage?.getItem('labportal_session_cedap') ||
+            window.sessionStorage?.getItem('labportal_session_cuyo');
+        const deviceToken = window.localStorage?.getItem('admqui_trusted_device_token') || '';
+        let sessionToken = '';
+        if (rawSession) {
+            try {
+                const parsed = JSON.parse(rawSession);
+                sessionToken = parsed?.sessionToken || parsed?.active_session_token || '';
+            } catch {
+                // ignore JSON parse error
+            }
+        }
+        const out = {};
+        if (sessionToken) out['x-session-token'] = sessionToken;
+        if (deviceToken) out['x-device-token'] = deviceToken;
+        return out;
+    } catch {
+        return {};
+    }
+}
+
 // Interceptor de seguridad y resiliencia de red para adjuntar x-session-token / x-device-token
-// y reintentar automáticamente ante caídas transitorias de socket (ERR_CONNECTION_TIMED_OUT)
+// en REST, RPC, Storage y Edge Functions, y reintentar automáticamente ante caídas transitorias de socket
 const secureFetch = async (url, options = {}) => {
     const urlStr = typeof url === 'string' ? url : String(url?.url || '');
     const isRestOrRpc = typeof window !== 'undefined' && urlStr.includes('/rest/v1/');
+    const isStorageOrFn = typeof window !== 'undefined' && (urlStr.includes('/storage/v1/') || urlStr.includes('/functions/v1/'));
     const method = String(options.method || 'GET').toUpperCase();
     const isRead = method === 'GET' || method === 'HEAD';
 
     let finalOptions = options;
-    if (isRestOrRpc) {
+    if (isRestOrRpc || isStorageOrFn) {
         try {
             const headers = new Headers(options.headers || {});
-            const rawSession =
-                window.localStorage?.getItem('admqui_session') ||
-                window.sessionStorage?.getItem('admqui_session') ||
-                window.sessionStorage?.getItem('labportal_session_aguero') ||
-                window.sessionStorage?.getItem('labportal_session_cedap') ||
-                window.sessionStorage?.getItem('labportal_session_cuyo');
-            const deviceToken = window.localStorage?.getItem('admqui_trusted_device_token') || '';
-            let sessionToken = '';
-            if (rawSession) {
-                try {
-                    const parsed = JSON.parse(rawSession);
-                    sessionToken = parsed?.sessionToken || parsed?.active_session_token || '';
-                } catch {
-                    // ignore JSON parse error
-                }
+            const sessionHeaders = getActiveSessionHeaders();
+            if (sessionHeaders['x-session-token'] && !headers.has('x-session-token')) {
+                headers.set('x-session-token', sessionHeaders['x-session-token']);
             }
-            if (sessionToken) {
-                headers.set('x-session-token', sessionToken);
-            }
-            if (deviceToken) {
-                headers.set('x-device-token', deviceToken);
+            if (sessionHeaders['x-device-token'] && !headers.has('x-device-token')) {
+                headers.set('x-device-token', sessionHeaders['x-device-token']);
             }
             finalOptions = { ...options, headers };
         } catch {
@@ -62,8 +76,8 @@ const secureFetch = async (url, options = {}) => {
         }
     }
 
-    const maxRetries = isRead ? 2 : 1;
-    const timeoutMs = isRead ? 9000 : 14000;
+    const maxRetries = isStorageOrFn ? 0 : (isRead ? 2 : 1);
+    const timeoutMs = isStorageOrFn ? 65000 : (isRead ? 9000 : 14000);
 
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
         const controller = !finalOptions.signal && typeof AbortController !== 'undefined' ? new AbortController() : null;

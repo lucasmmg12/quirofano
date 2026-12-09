@@ -114,9 +114,45 @@ Reemplazar todas las referencias residuales a `quirofano.vercel.app` y habilitar
 - **Acción ejecutada:** Se reemplazaron todas por políticas `rls_session_all_guardia_*` con `USING ((SELECT public.is_valid_admqui_session())) WITH CHECK ((SELECT public.is_valid_admqui_session()))`.
 - **Verificación en vivo:** Lectura anónima sobre `guardia_dxi_estudios`, `guardia_internado_camas`, `guardia_dxi_gestion` y `guardia_internado_gestion` devuelve `[]` (0 filas).
 
-### 4.5. Próxima Etapa Planificada (Fase 3 — Pendiente)
-- [ ] **V-11 (Edge Functions):** Auditar autenticación (`x-session-token` / `Origin` / firma webhook) en las 13 Edge Functions (`send-whatsapp`, `beto-assistant`, `auditar-hc-pdf`, `gobernanza-ai`, `contact-center-chat-summary`, `analyze-medical-order`, `transcribe-audio`, `gemini-*`, `persist-existing-media`, `send-security-email`, `simon-email-ingest`, `whatsapp-webhook`).
-- [ ] **V-12 (Storage Buckets):** Revisar políticas de lectura/escritura en buckets de Supabase Storage (archivos de pacientes, auditorías HC, recibos/documentos de activos).
-- [ ] **V-13 (`sync-server`):** Revisar autenticación por token interno en endpoints de escritura/sync de `sync-server/index.js`.
+### 4.5. Fase 3 — Blindaje de Edge Functions, Storage Buckets, Secretos y `sync-server` (09/12/2026)
+
+> **Estado:** ✅ **EJECUTADO Y VERIFICADO EN PRODUCCIÓN SIN CORTES (09/12/2026)**  
+> **Migración aplicada:** `supabase/migrations/092_security_hardening_storage_buckets.sql`  
+> **Módulo compartido:** `supabase/functions/_shared/security.ts`
+
+#### 4.5.1. [CRÍTICA - V-11] Propagación de `x-session-token` a Storage y Edge Functions (`src/lib/supabase.js`)
+- **Problema detectado:** `secureFetch()` solo inyectaba `x-session-token` y `x-device-token` en `/rest/v1/`, omitiendo `/storage/v1/` y `/functions/v1/`. Además, `auditoriaPdfService.js` invocaba `auditar-hc-pdf` sin `x-session-token`.
+- **Acción ejecutada:**
+  - Se exportó `getActiveSessionHeaders()` en `src/lib/supabase.js` y se amplió `secureFetch()` para adjuntar `x-session-token` / `x-device-token` en `/rest/v1/`, `/storage/v1/` y `/functions/v1/` (con timeout de `65 s` y sin reintentos POST en uploads/IA).
+  - Se actualizó `src/services/auditoriaPdfService.js` para enviar `...getActiveSessionHeaders()`.
+
+#### 4.5.2. [CRÍTICA - V-11b] Blindaje de CORS y Autenticación en 8 Edge Functions Internas
+- **Problema detectado:** 8 Edge Functions de IA y mantenimiento (`gemini-infographic`, `gemini-omniflash`, `persist-existing-media`, `analyze-medical-order`, `contact-center-chat-summary`, `transcribe-audio`, `gobernanza-ai`, `auditar-hc-pdf`) tenían `Access-Control-Allow-Origin: *` y cero validación de sesión, exponiendo cuotas pagas de Gemini/OpenAI y operaciones `service_role`.
+- **Acción ejecutada:**
+  - Se creó `supabase/functions/_shared/security.ts` con `buildCorsHeaders(req)` (restringido a `sanatorioargentino.app`, `*.sanatorioargentino.com.ar`, `video.itsanarg.com.ar`, `*.vercel.app`, `localhost` y red `128.223.*`, eliminando `*`) y `verifyEdgeAuth(req)`.
+  - **Modo estricto inmediato** (`service_role` o `x-session-token` activo obligatorio): `gemini-infographic`, `gemini-omniflash`, `persist-existing-media`.
+  - **Modo transición cero-cortes** (`service_role` o `x-session-token` válido, aceptando temporalmente solo `Origin: https://sanatorioargentino.app` para pestañas abiertas sin recargar, bloqueando 100% de llamadas externas/terceros): `analyze-medical-order`, `contact-center-chat-summary`, `transcribe-audio`, `gobernanza-ai`, `auditar-hc-pdf`.
+  - **Edge Functions verificadas como ya protegidas o webhooks externos legítimos:** `beto-assistant` (ya validaba `x-session-token`), `send-whatsapp` (ya validaba `x-session-token` / hook CitaOnline), `whatsapp-webhook` (webhook Meta/BuilderBot), `simon-email-ingest` (webhook entrante), `send-security-email` (OTP pre-login).
+- **Verificación en vivo:** Las 8 funciones respondieron `HTTP 401` y `Access-Control-Allow-Origin: https://sanatorioargentino.app` ante peticiones externas con `Origin` no autorizado y sin `x-session-token`.
+
+#### 4.5.3. [CRÍTICA - V-14] Eliminación de API Key Hardcodeada (`DEEPGRAM_API_KEY`)
+- **Problema detectado:** `supabase/functions/gobernanza-ai/index.ts` tenía la clave de Deepgram hardcodeada en texto plano en el repositorio.
+- **Acción ejecutada:** Se cargó `DEEPGRAM_API_KEY` en Supabase Secrets (`npx supabase secrets set`) y se reemplazó en código por `Deno.env.get('DEEPGRAM_API_KEY')`. *(Recomendación: rotar la clave en el panel de Deepgram y actualizar el secreto en Supabase).*
+
+#### 4.5.4. [ALTA - V-12] Blindaje de Storage Buckets propios de ADM-QUI (`092_security_hardening_storage_buckets.sql`)
+- **Problema detectado:** Los buckets propios `activos_documentos`, `gobernanza_documentos`, `gobernanza_audios` y `documentos` no tenían `file_size_limit` ni `allowed_mime_types` (permitiendo subir HTML/SVG ejecutables en URLs públicas — vector XSS almacenado), `whatsapp-media` permitía `image/svg+xml`, y los 6 buckets propios tenían políticas públicas abiertas para `DELETE` y `UPDATE`.
+- **Acción ejecutada:**
+  - Se establecieron límites de tamaño (`25 MB` documentos / `50 MB` audios) y listas blancas MIME seguras; se eliminó `image/svg+xml` de `whatsapp-media`.
+  - Se reemplazaron todas las políticas públicas de `DELETE` y `UPDATE` en los 6 buckets de ADM-QUI (`activos_documentos`, `gobernanza_documentos`, `gobernanza_audios`, `contact-center-wallpapers`, `documentos`, `whatsapp-media`) por `public.is_valid_admqui_session()`.
+  - No se tocaron buckets de otros sistemas compartidos ni se interrumpieron subidas de pestañas aún abiertas.
+
+#### 4.5.5. [MEDIA - V-13] Revisión de `sync-server/index.js`
+- **Verificación:** `sync-server/index.js` ya cuenta con lista blanca estricta de orígenes (`ALLOWED_ORIGIN_PATTERNS` incluyendo `sanatorioargentino.app` y red interna `128.223.*`) y middleware `requireAdmQuiClient` (`x-admqui-client`) sobre `/api/salus` y `/api/contact-center`.
+
+#### 4.5.6. Pendiente menor post-recarga (cuando todos los usuarios ya hayan recargado `sanatorioargentino.app`)
+- [ ] Pasar `allowTrustedOriginFallback: false` en las 5 Edge Functions de transición (`analyze-medical-order`, `contact-center-chat-summary`, `transcribe-audio`, `gobernanza-ai`, `auditar-hc-pdf`).
+- [ ] Aplicar `is_valid_admqui_session()` también en `INSERT` de los 6 buckets de Storage de ADM-QUI (migración `093`).
+- [ ] Rotar `DEEPGRAM_API_KEY` en el panel de Deepgram (al haber estado en el historial git).
+
 
 
