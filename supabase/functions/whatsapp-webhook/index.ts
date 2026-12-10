@@ -1260,6 +1260,8 @@ DIRECTIVAS CLÍNICAS OBLIGATORIAS:
                         phone,
                         text: consolidatedText,
                         lineId: lineId || 'contact_center',
+                        mediaType: consolidatedMediaType || 'text',
+                        mediaUrl: consolidatedMediaUrl || null,
                         sendReply: sendBotWhatsAppReply,
                     });
                     console.log(`[webhook] ✅ Betina v2 completada para ${phone}:`, JSON.stringify(triageResult));
