@@ -8,7 +8,7 @@
 //   Línea C:             https://hakysnqiryimxbwdslwe.supabase.co/functions/v1/whatsapp-webhook?line=line_c
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.48.1';
-import { isCitaOnlineSandboxPhone, handleCitaOnlineSandboxPilot } from './cita_online_sandbox.ts';
+import { isBetinaV2TestPhone, handleBetinaV2 } from './betina_v2.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
@@ -1251,18 +1251,18 @@ DIRECTIVAS CLÍNICAS OBLIGATORIAS:
 
                 console.log(`[webhook-debounce] 📦 Ráfaga consolidada para ${phone} (${burstMessages?.length || 1} msgs agrupados):\n"${consolidatedText}"`);
 
-                // ── PILOTO AISLADO CITA ONLINE (SOLO TELÉFONO DE PRUEBA 2645438114) ──
-                // No modifica en absoluto el comportamiento de handleChatbotTriage para el resto de los pacientes.
-                if (isCitaOnlineSandboxPhone(phone)) {
-                    console.log(`[webhook] 🧪 Piloto aislado Cita Online activado SOLO para ${phone}...`);
-                    triageResult = await handleCitaOnlineSandboxPilot({
+                // ── BETINA V2 EN MODO PRUEBA AISLADO (SOLO TELÉFONO 2645438114) ──
+                // No modifica en absoluto el comportamiento de Betina v1 (handleChatbotTriage) para el resto de pacientes.
+                if (isBetinaV2TestPhone(phone)) {
+                    console.log(`[webhook] 🧪 Betina v2 (piloto aislado) activada SOLO para ${phone}...`);
+                    triageResult = await handleBetinaV2({
                         supabase,
                         phone,
                         text: consolidatedText,
                         lineId: lineId || 'contact_center',
                         sendReply: sendBotWhatsAppReply,
                     });
-                    console.log(`[webhook] ✅ Piloto Cita Online completado para ${phone}:`, JSON.stringify(triageResult));
+                    console.log(`[webhook] ✅ Betina v2 completada para ${phone}:`, JSON.stringify(triageResult));
                 } else {
                     console.log(`[webhook] 🤖 Llamando a handleChatbotTriage para ${phone}...`);
                     triageResult = await handleChatbotTriage(
