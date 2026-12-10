@@ -33,6 +33,8 @@ import { getCurrentUser } from '../services/authService';
 
 const BETO_AVATAR = '/beto.jpg';
 const BETO_GIF = '/The_avatar_is_greetings.gif';
+const RICKY_AVATAR = '/ricardo-fort-asistente.webp';
+const RICKY_USERS = ['frojo', 'lmarinero'];
 
 const SIMON_VOICES = [
     { id: 'XrExE9yKIg1WjnnlVkGX', name: 'Matilda (Femenina · Cálida y Ejecutiva — Acento Argentino)', short: 'Matilda (AR)' },
@@ -243,6 +245,11 @@ export default function BetoWidget({
     onExternalClose
 }) {
     const effectiveUser = currentUser || getCurrentUser();
+    const isRickyUser = RICKY_USERS.includes((effectiveUser?.usuario || '').toLowerCase().trim());
+    const assistantName = isRickyUser ? 'Ricky' : 'Beto';
+    const assistantUpperName = isRickyUser ? 'RICKY' : 'BETO';
+    const assistantAvatar = isRickyUser ? RICKY_AVATAR : BETO_AVATAR;
+    const assistantLoadingAvatar = isRickyUser ? RICKY_AVATAR : BETO_GIF;
     const [isOpen, setIsOpen] = useState(false);
     const [isFullscreen, setIsFullscreen] = useState(false);
     const [messages, setMessages] = useState([]);
@@ -417,11 +424,13 @@ export default function BetoWidget({
             : effectiveUser?.nombre || 'usuario';
         setMessages([{
             role: 'assistant',
-            content:
-                `¡Hola **${userName}**! Soy **Beto**, tu asistente clínico y guía visual en pantalla.\n\n` +
-                `Podés consultarme sobre cualquier número, tabla o botón que estés viendo ahora mismo.`
+            content: isRickyUser
+                ? `¡Hola **${userName}**! Soy **Ricky**, tu asistente clínico y guía visual en pantalla.\n\n` +
+                  `¡Basta, chicos! Consultame sobre cualquier número, tabla o botón que estés viendo ahora mismo y lo resolvemos a nivel Rolls-Royce.`
+                : `¡Hola **${userName}**! Soy **Beto**, tu asistente clínico y guía visual en pantalla.\n\n` +
+                  `Podés consultarme sobre cualquier número, tabla o botón que estés viendo ahora mismo.`
         }]);
-    }, [effectiveUser]);
+    }, [effectiveUser, isRickyUser]);
 
     const handleOpen = useCallback(() => {
         setHasNewMessage(false);
@@ -1003,12 +1012,12 @@ export default function BetoWidget({
                         e.currentTarget.style.transform = 'scale(1)';
                         e.currentTarget.style.boxShadow = '0 6px 18px rgba(7, 30, 54, 0.38)';
                     }}
-                    title="Abrir Beto IA — Asistente Clínico y de Gobernanza"
+                    title={`Abrir ${assistantName} IA — Asistente Clínico y de Gobernanza`}
                 >
                     <img
-                        src={BETO_AVATAR}
-                        alt="Beto IA"
-                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                        src={assistantAvatar}
+                        alt={`${assistantName} IA`}
+                        style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: isRickyUser ? 'center top' : 'center' }}
                     />
                 </button>
             </div>
@@ -1067,7 +1076,7 @@ export default function BetoWidget({
                     }}>
                         <Sparkles size={42} color="#38BDF8" />
                         <div style={{ fontSize: '1.1rem', fontWeight: 800 }}>
-                            Soltá tus archivos para que Beto los analice
+                            Soltá tus archivos para que {assistantName} los analice
                         </div>
                         <div style={{ fontSize: '0.82rem', color: '#BAE6FD', maxWidth: '320px' }}>
                             Soporta Audios (.mp3, .wav, .ogg), Imágenes (.png, .jpg), Word (.docx), Excel (.xlsx, .csv) y PDF (.pdf)
@@ -1093,14 +1102,14 @@ export default function BetoWidget({
                         boxShadow: '0 0 12px rgba(56, 189, 248, 0.4)',
                         overflow: 'hidden', flexShrink: 0, position: 'relative'
                     }}>
-                        <img src={BETO_AVATAR} alt="Beto" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                        <img src={assistantAvatar} alt={assistantName} style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: isRickyUser ? 'center top' : 'center' }} />
                     </div>
                     <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{
                             fontSize: '0.98rem', fontWeight: 800, letterSpacing: '0.2px',
                             display: 'flex', alignItems: 'center', gap: '7px',
                         }}>
-                            <span>BETO</span>
+                            <span>{assistantUpperName}</span>
                         </div>
                         <div style={{
                             fontSize: '0.71rem', color: '#BAE6FD',
@@ -1521,7 +1530,7 @@ export default function BetoWidget({
                                         border: '1.5px solid #0D3B66',
                                         overflow: 'hidden', flexShrink: 0, marginTop: '2px',
                                     }}>
-                                        <img src={BETO_AVATAR} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                        <img src={assistantAvatar} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: isRickyUser ? 'center top' : 'center' }} />
                                     </div>
                                 )}
 
@@ -1768,7 +1777,7 @@ export default function BetoWidget({
                                 border: '1.5px solid #38BDF8',
                                 overflow: 'hidden', flexShrink: 0,
                             }}>
-                                <img src={BETO_GIF} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                <img src={assistantLoadingAvatar} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: isRickyUser ? 'center top' : 'center' }} />
                             </div>
                             <div style={{
                                 maxWidth: isFullscreen ? '68%' : '85%',
@@ -1788,7 +1797,7 @@ export default function BetoWidget({
                                         <span>
                                             {isTranscribingAudio
                                                 ? 'Transcribiendo audio clínico con IA...'
-                                                : 'Beto está procesando datos sincronizados...'}
+                                                : `${assistantName} está procesando datos sincronizados...`}
                                         </span>
                                     </div>
                                 )}
@@ -1977,7 +1986,7 @@ export default function BetoWidget({
                         type="button"
                         onClick={isRecordingVoice ? () => finishVoiceRecording(true) : startVoiceRecording}
                         disabled={isLoading || isTranscribingAudio}
-                        title={isRecordingVoice ? 'Detener y enviar audio' : 'Hablar con Beto por micrófono'}
+                        title={isRecordingVoice ? 'Detener y enviar audio' : `Hablar con ${assistantName} por micrófono`}
                         style={{
                             width: '38px', height: '38px',
                             borderRadius: '11px',
@@ -2043,7 +2052,7 @@ export default function BetoWidget({
                             transition: 'all 0.2s',
                             flexShrink: 0,
                         }}
-                        title="Enviar consulta a Beto"
+                        title={`Enviar consulta a ${assistantName}`}
                     >
                         <Send size={17} />
                     </button>

@@ -17,6 +17,7 @@ export default function Sidebar({ collapsed, onToggle, activeView, onViewChange,
     const isGobernanzaStrictOnly = ['franciscoromano89', 'franciscoromano89@gmail.com', 'fromano'].includes(username);
     const isGobernanzaOnly = isGobernanzaStrictOnly || ['gobernanza', 'gobernanza@sanatorioargentino.com.ar', 'mjpavia', 'mjpavia@sanatorioargentino.com.ar'].includes(username) || currentUser?.rol === 'gobernanza';
     const isLMarinero = ['lmarinero', 'lucas marinero'].includes(username) || MASTER_ADMINS.includes(username);
+    const isRickyUser = ['frojo', 'lmarinero'].includes(username);
     const isCustomRole = currentUser?.rol === 'personalizado' && Array.isArray(selectedModules);
 
     // Module visibility: null/empty = show all, array = only show listed + always-visible
@@ -751,17 +752,29 @@ export default function Sidebar({ collapsed, onToggle, activeView, onViewChange,
                                 position: 'relative', zIndex: 2,
                                 transition: 'all 0.3s ease',
                             }}>
-                                <video
-                                    src="/the_avatar_is_greetings_202606091123.mp4"
-                                    autoPlay
-                                    loop
-                                    muted
-                                    playsInline
-                                    style={{
-                                        width: '100%', height: '100%', objectFit: 'cover',
-                                        pointerEvents: 'none',
-                                    }}
-                                />
+                                {isRickyUser ? (
+                                    <img
+                                        src="/ricardo-fort-asistente.webp"
+                                        alt="Ricky IA"
+                                        style={{
+                                            width: '100%', height: '100%', objectFit: 'cover',
+                                            objectPosition: 'center top',
+                                            pointerEvents: 'none',
+                                        }}
+                                    />
+                                ) : (
+                                    <video
+                                        src="/the_avatar_is_greetings_202606091123.mp4"
+                                        autoPlay
+                                        loop
+                                        muted
+                                        playsInline
+                                        style={{
+                                            width: '100%', height: '100%', objectFit: 'cover',
+                                            pointerEvents: 'none',
+                                        }}
+                                    />
+                                )}
                             </div>
                             {/* Online indicator */}
                             <div style={{
@@ -783,11 +796,11 @@ export default function Sidebar({ collapsed, onToggle, activeView, onViewChange,
                                     margin: 0, fontSize: '0.72rem', fontWeight: 700,
                                     color: 'rgba(255,255,255,0.9)',
                                     letterSpacing: '0.5px',
-                                }}>BETO <span style={{ fontWeight: 400, opacity: 0.7 }}>IA</span></p>
+                                }}>{isRickyUser ? 'RICKY' : 'BETO'} <span style={{ fontWeight: 400, opacity: 0.7 }}>IA</span></p>
                                 <p style={{
                                     margin: '2px 0 0', fontSize: '0.6rem',
                                     color: 'rgba(255,255,255,0.45)',
-                                }}>Tu asistente personal</p>
+                                }}>{isRickyUser ? 'Tu Comandante personal' : 'Tu asistente personal'}</p>
                             </div>
                         )}
                     </>

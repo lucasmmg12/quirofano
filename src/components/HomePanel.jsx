@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { fetchUserPersonalCopilot } from '../services/dashboardService';
 import { canUserAccessContactCenter, isContactCenterExclusiveAgent, MASTER_ADMINS } from '../services/contactCenterService';
+import RickyScaleCard from './RickyScaleCard';
 
 const FRASES_MOTIVADORAS = [
     {
@@ -554,6 +555,9 @@ export default function HomePanel({
                     )}
                 </div>
             </div>
+
+            {/* ═══════ 1B. ESCALA DE RICKY FORT (EXCLUSIVO FROJO & LMARINERO) ═══════ */}
+            <RickyScaleCard currentUser={currentUser} />
 
             {/* ═══════ 2. COPILOTO PERSONAL DE CONTINUIDAD Y PACIENTES / ACTIVIDAD DEL USUARIO ═══════ */}
             <div style={{
