@@ -559,7 +559,314 @@ export default function HomePanel({
             {/* ═══════ 1B. ESCALA DE RICKY FORT (EXCLUSIVO FROJO) ═══════ */}
             <RickyScaleCard currentUser={currentUser} />
 
-            {/* ═══════ 2. COPILOTO PERSONAL DE CONTINUIDAD Y PACIENTES / ACTIVIDAD DEL USUARIO ═══════ */}
+            {/* ═══════ 2. HERRAMIENTAS PERSONALES DEL USUARIO: CHECKLIST DEL DÍA + NOTAS RÁPIDAS + CENTRO DE AYUDA ═══════ */}
+            <div style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(330px, 1fr))',
+                gap: '16px',
+                marginBottom: '18px',
+            }}>
+                {/* Mis Pendientes y Recordatorios Rápidos del Turno */}
+                <div style={{
+                    background: '#FFFFFF',
+                    borderRadius: '16px',
+                    border: '1px solid #E2E8F0',
+                    padding: '16px 18px',
+                    boxShadow: '0 2px 10px rgba(15, 23, 42, 0.04)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '10px',
+                }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                            <div style={{
+                                width: '32px', height: '32px', borderRadius: '8px',
+                                background: '#ECFDF5', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                            }}>
+                                <CheckCircle2 size={17} color="#059669" />
+                            </div>
+                            <div>
+                                <div style={{ fontSize: '0.88rem', fontWeight: 800, color: '#0F172A' }}>
+                                    Mis Pendientes Rápidos del Día
+                                </div>
+                                <div style={{ fontSize: '0.7rem', color: '#64748B' }}>
+                                    Anotá tareas cortas o NHC a revisar hoy (se guardan en tu PC)
+                                </div>
+                            </div>
+                        </div>
+                        <span style={{
+                            fontSize: '0.68rem', fontWeight: 800, padding: '2px 8px',
+                            borderRadius: '999px', background: '#F1F5F9', color: '#475569',
+                        }}>
+                            {quickTasks.filter(t => !t.done).length} pendientes
+                        </span>
+                    </div>
+
+                    <form onSubmit={handleAddTask} style={{ display: 'flex', gap: '6px' }}>
+                        <input
+                            type="text"
+                            value={newTaskText}
+                            onChange={e => setNewTaskText(e.target.value)}
+                            placeholder="Ej: Llamar a NHC 304130 / Controlar alta piso 2..."
+                            style={{
+                                flex: 1, padding: '7px 10px', borderRadius: '8px',
+                                border: '1px solid #CBD5E1', fontSize: '0.78rem', outline: 'none',
+                            }}
+                        />
+                        <button
+                            type="submit"
+                            style={{
+                                padding: '7px 12px', borderRadius: '8px', border: 'none',
+                                background: '#1E4078', color: '#FFFFFF', fontSize: '0.75rem',
+                                fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px',
+                            }}
+                        >
+                            <Plus size={14} /> Agregar
+                        </button>
+                    </form>
+
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '165px', overflowY: 'auto' }}>
+                        {quickTasks.length === 0 ? (
+                            <div style={{ fontSize: '0.75rem', color: '#94A3B8', textAlign: 'center', padding: '14px 0' }}>
+                                ¡No tenés pendientes anotados! Agregá uno arriba cuando lo necesites.
+                            </div>
+                        ) : (
+                            quickTasks.map(task => (
+                                <div
+                                    key={task.id}
+                                    style={{
+                                        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                                        gap: '8px', padding: '7px 10px', borderRadius: '8px',
+                                        background: task.done ? '#F8FAFC' : '#FFFFFF',
+                                        border: '1px solid #E2E8F0',
+                                    }}
+                                >
+                                    <button
+                                        type="button"
+                                        onClick={() => toggleTask(task.id)}
+                                        style={{
+                                            display: 'flex', alignItems: 'center', gap: '8px',
+                                            border: 'none', background: 'none', cursor: 'pointer',
+                                            textAlign: 'left', flex: 1, padding: 0,
+                                        }}
+                                    >
+                                        {task.done ? (
+                                            <CheckSquare size={16} color="#10B981" style={{ flexShrink: 0 }} />
+                                        ) : (
+                                            <Square size={16} color="#64748B" style={{ flexShrink: 0 }} />
+                                        )}
+                                        <span style={{
+                                            fontSize: '0.77rem',
+                                            fontWeight: 600,
+                                            color: task.done ? '#94A3B8' : '#1E293B',
+                                            textDecoration: task.done ? 'line-through' : 'none',
+                                        }}>
+                                            {task.text}
+                                        </span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => deleteTask(task.id)}
+                                        title="Eliminar pendiente"
+                                        style={{
+                                            border: 'none', background: 'none', color: '#94A3B8',
+                                            cursor: 'pointer', padding: '2px',
+                                        }}
+                                    >
+                                        <Trash2 size={13} />
+                                    </button>
+                                </div>
+                            ))
+                        )}
+                    </div>
+                </div>
+
+                {/* Bloc de Notas Rápidas del Usuario */}
+                <div style={{
+                    background: '#FFFFFF',
+                    borderRadius: '16px',
+                    border: '1px solid #E2E8F0',
+                    padding: '16px 18px',
+                    boxShadow: '0 2px 10px rgba(15, 23, 42, 0.04)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '10px',
+                }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                            <div style={{
+                                width: '32px', height: '32px', borderRadius: '8px',
+                                background: '#FFFBEB', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                            }}>
+                                <StickyNote size={17} color="#D97706" />
+                            </div>
+                            <div>
+                                <div style={{ fontSize: '0.88rem', fontWeight: 800, color: '#0F172A' }}>
+                                    Bloc de Notas Rápidas de tu Guardia / Turno
+                                </div>
+                                <div style={{ fontSize: '0.7rem', color: '#64748B' }}>
+                                    Apuntes libres (teléfonos, NHC, observaciones) con guardado automático
+                                </div>
+                            </div>
+                        </div>
+                        {quickNote && (
+                            <button
+                                type="button"
+                                onClick={() => setQuickNote('')}
+                                style={{
+                                    border: 'none', background: '#FEF3C7', color: '#B45309',
+                                    borderRadius: '6px', padding: '3px 8px', fontSize: '0.68rem',
+                                    fontWeight: 700, cursor: 'pointer',
+                                }}
+                            >
+                                Limpiar nota
+                            </button>
+                        )}
+                    </div>
+
+                    <textarea
+                        value={quickNote}
+                        onChange={e => setQuickNote(e.target.value)}
+                        placeholder="Escribí acá cualquier dato rápido que necesites tener a mano mientras cambiás de módulo o ventana..."
+                        style={{
+                            width: '100%',
+                            minHeight: '155px',
+                            resize: 'vertical',
+                            borderRadius: '10px',
+                            border: '1px solid #FDE68A',
+                            background: '#FFFDF5',
+                            padding: '10px 12px',
+                            fontSize: '0.79rem',
+                            color: '#1E293B',
+                            lineHeight: 1.5,
+                            outline: 'none',
+                            fontFamily: 'inherit',
+                        }}
+                    />
+                </div>
+
+                {/* Centro de Ayuda Rápida y Consejos Operativos */}
+                <div style={{
+                    background: '#FFFFFF',
+                    borderRadius: '16px',
+                    border: '1px solid #E2E8F0',
+                    padding: '16px 18px',
+                    boxShadow: '0 2px 10px rgba(15, 23, 42, 0.04)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'space-between',
+                    gap: '10px',
+                }}>
+                    <div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
+                            <div style={{
+                                width: '32px', height: '32px', borderRadius: '8px',
+                                background: '#EFF6FF', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                            }}>
+                                <HelpCircle size={17} color="#2563EB" />
+                            </div>
+                            <div>
+                                <div style={{ fontSize: '0.88rem', fontWeight: 800, color: '#0F172A' }}>
+                                    Centro de Ayuda y Recursos Rápidos
+                                </div>
+                                <div style={{ fontSize: '0.7rem', color: '#64748B' }}>
+                                    Asistencia inmediata, manuales y configuración de tu cuenta
+                                </div>
+                            </div>
+                        </div>
+
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
+                            <button
+                                type="button"
+                                onClick={() => onNavigate?.('beto')}
+                                style={{
+                                    display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                                    padding: '9px 12px', borderRadius: '10px', border: '1px solid #DBEAFE',
+                                    background: '#F8FAFC', cursor: 'pointer', textAlign: 'left',
+                                }}
+                            >
+                                <span style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.78rem', fontWeight: 700, color: '#1E3A8A' }}>
+                                    <Brain size={15} color="#2563EB" /> Consultar a Simon IA (Normas y Dudas)
+                                </span>
+                                <ChevronRight size={14} color="#64748B" />
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={() => onNavigate?.('manual')}
+                                style={{
+                                    display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                                    padding: '9px 12px', borderRadius: '10px', border: '1px solid #E2E8F0',
+                                    background: '#F8FAFC', cursor: 'pointer', textAlign: 'left',
+                                }}
+                            >
+                                <span style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.78rem', fontWeight: 700, color: '#1E293B' }}>
+                                    <BookOpen size={15} color="#0D9488" /> Manual de Procedimientos Paso a Paso
+                                </span>
+                                <ChevronRight size={14} color="#64748B" />
+                            </button>
+
+                            {canSeeModule('nomenclador') && (
+                                <button
+                                    type="button"
+                                    onClick={() => onNavigate?.('nomenclador')}
+                                    style={{
+                                        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                                        padding: '9px 12px', borderRadius: '10px', border: '1px solid #E2E8F0',
+                                        background: '#F8FAFC', cursor: 'pointer', textAlign: 'left',
+                                    }}
+                                >
+                                    <span style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.78rem', fontWeight: 700, color: '#1E293B' }}>
+                                        <Search size={15} color="#0284C7" /> Buscador de Códigos del Nomenclador
+                                    </span>
+                                    <ChevronRight size={14} color="#64748B" />
+                                </button>
+                            )}
+
+                            {onOpenProfile && (
+                                <button
+                                    type="button"
+                                    onClick={onOpenProfile}
+                                    style={{
+                                        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                                        padding: '9px 12px', borderRadius: '10px', border: '1px solid #E2E8F0',
+                                        background: '#F8FAFC', cursor: 'pointer', textAlign: 'left',
+                                    }}
+                                >
+                                    <span style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.78rem', fontWeight: 700, color: '#1E293B' }}>
+                                        <UserCheck size={15} color="#4F46E5" /> Mi Perfil, Contraseña y Seguridad 2FA
+                                    </span>
+                                    <ChevronRight size={14} color="#64748B" />
+                                </button>
+                            )}
+
+                            <button
+                                type="button"
+                                onClick={() => window.open(window.location.href, '_blank')}
+                                style={{
+                                    display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                                    padding: '9px 12px', borderRadius: '10px', border: '1px solid #D1FAE5',
+                                    background: '#ECFDF5', cursor: 'pointer', textAlign: 'left',
+                                }}
+                            >
+                                <span style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.78rem', fontWeight: 700, color: '#065F46' }}>
+                                    <ExternalLink size={15} color="#059669" /> Abrir otra ventana en esta misma PC
+                                </span>
+                                <ChevronRight size={14} color="#059669" />
+                            </button>
+                        </div>
+                    </div>
+
+                    <div style={{
+                        fontSize: '0.72rem', color: '#64748B', background: '#F8FAFC',
+                        padding: '8px 10px', borderRadius: '8px', border: '1px solid #F1F5F9',
+                    }}>
+                        💡 <strong>Tip:</strong> Presioná <kbd style={{ background: '#fff', padding: '1px 5px', borderRadius: '4px', border: '1px solid #CBD5E1', fontWeight: 700 }}>Ctrl</kbd> + <kbd style={{ background: '#fff', padding: '1px 5px', borderRadius: '4px', border: '1px solid #CBD5E1', fontWeight: 700 }}>K</kbd> en cualquier momento para saltar de un módulo a otro sin usar el mouse.
+                    </div>
+                </div>
+            </div>
+
+            {/* ═══════ 3. COPILOTO PERSONAL DE CONTINUIDAD Y PACIENTES / ACTIVIDAD DEL USUARIO ═══════ */}
             <div style={{
                 background: 'var(--neutral-0)',
                 borderRadius: '16px',
@@ -968,312 +1275,6 @@ export default function HomePanel({
                         })}
                     </div>
                 )}
-            </div>
-
-            {/* ═══════ 4. HERRAMIENTAS PERSONALES DEL USUARIO: CHECKLIST DEL DÍA + NOTAS RÁPIDAS + CENTRO DE AYUDA ═══════ */}
-            <div style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(330px, 1fr))',
-                gap: '16px',
-            }}>
-                {/* Mis Pendientes y Recordatorios Rápidos del Turno */}
-                <div style={{
-                    background: '#FFFFFF',
-                    borderRadius: '16px',
-                    border: '1px solid #E2E8F0',
-                    padding: '16px 18px',
-                    boxShadow: '0 2px 10px rgba(15, 23, 42, 0.04)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '10px',
-                }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <div style={{
-                                width: '32px', height: '32px', borderRadius: '8px',
-                                background: '#ECFDF5', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                            }}>
-                                <CheckCircle2 size={17} color="#059669" />
-                            </div>
-                            <div>
-                                <div style={{ fontSize: '0.88rem', fontWeight: 800, color: '#0F172A' }}>
-                                    Mis Pendientes Rápidos del Día
-                                </div>
-                                <div style={{ fontSize: '0.7rem', color: '#64748B' }}>
-                                    Anotá tareas cortas o NHC a revisar hoy (se guardan en tu PC)
-                                </div>
-                            </div>
-                        </div>
-                        <span style={{
-                            fontSize: '0.68rem', fontWeight: 800, padding: '2px 8px',
-                            borderRadius: '999px', background: '#F1F5F9', color: '#475569',
-                        }}>
-                            {quickTasks.filter(t => !t.done).length} pendientes
-                        </span>
-                    </div>
-
-                    <form onSubmit={handleAddTask} style={{ display: 'flex', gap: '6px' }}>
-                        <input
-                            type="text"
-                            value={newTaskText}
-                            onChange={e => setNewTaskText(e.target.value)}
-                            placeholder="Ej: Llamar a NHC 304130 / Controlar alta piso 2..."
-                            style={{
-                                flex: 1, padding: '7px 10px', borderRadius: '8px',
-                                border: '1px solid #CBD5E1', fontSize: '0.78rem', outline: 'none',
-                            }}
-                        />
-                        <button
-                            type="submit"
-                            style={{
-                                padding: '7px 12px', borderRadius: '8px', border: 'none',
-                                background: '#1E4078', color: '#FFFFFF', fontSize: '0.75rem',
-                                fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px',
-                            }}
-                        >
-                            <Plus size={14} /> Agregar
-                        </button>
-                    </form>
-
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '165px', overflowY: 'auto' }}>
-                        {quickTasks.length === 0 ? (
-                            <div style={{ fontSize: '0.75rem', color: '#94A3B8', textAlign: 'center', padding: '14px 0' }}>
-                                ¡No tenés pendientes anotados! Agregá uno arriba cuando lo necesites.
-                            </div>
-                        ) : (
-                            quickTasks.map(task => (
-                                <div
-                                    key={task.id}
-                                    style={{
-                                        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                                        gap: '8px', padding: '7px 10px', borderRadius: '8px',
-                                        background: task.done ? '#F8FAFC' : '#FFFFFF',
-                                        border: '1px solid #E2E8F0',
-                                    }}
-                                >
-                                    <button
-                                        type="button"
-                                        onClick={() => toggleTask(task.id)}
-                                        style={{
-                                            display: 'flex', alignItems: 'center', gap: '8px',
-                                            border: 'none', background: 'none', cursor: 'pointer',
-                                            textAlign: 'left', flex: 1, padding: 0,
-                                        }}
-                                    >
-                                        {task.done ? (
-                                            <CheckSquare size={16} color="#10B981" style={{ flexShrink: 0 }} />
-                                        ) : (
-                                            <Square size={16} color="#64748B" style={{ flexShrink: 0 }} />
-                                        )}
-                                        <span style={{
-                                            fontSize: '0.77rem',
-                                            fontWeight: 600,
-                                            color: task.done ? '#94A3B8' : '#1E293B',
-                                            textDecoration: task.done ? 'line-through' : 'none',
-                                        }}>
-                                            {task.text}
-                                        </span>
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => deleteTask(task.id)}
-                                        title="Eliminar pendiente"
-                                        style={{
-                                            border: 'none', background: 'none', color: '#94A3B8',
-                                            cursor: 'pointer', padding: '2px',
-                                        }}
-                                    >
-                                        <Trash2 size={13} />
-                                    </button>
-                                </div>
-                            ))
-                        )}
-                    </div>
-                </div>
-
-                {/* Bloc de Notas Rápidas del Usuario */}
-                <div style={{
-                    background: '#FFFFFF',
-                    borderRadius: '16px',
-                    border: '1px solid #E2E8F0',
-                    padding: '16px 18px',
-                    boxShadow: '0 2px 10px rgba(15, 23, 42, 0.04)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '10px',
-                }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <div style={{
-                                width: '32px', height: '32px', borderRadius: '8px',
-                                background: '#FFFBEB', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                            }}>
-                                <StickyNote size={17} color="#D97706" />
-                            </div>
-                            <div>
-                                <div style={{ fontSize: '0.88rem', fontWeight: 800, color: '#0F172A' }}>
-                                    Bloc de Notas Rápidas de tu Guardia / Turno
-                                </div>
-                                <div style={{ fontSize: '0.7rem', color: '#64748B' }}>
-                                    Apuntes libres (teléfonos, NHC, observaciones) con guardado automático
-                                </div>
-                            </div>
-                        </div>
-                        {quickNote && (
-                            <button
-                                type="button"
-                                onClick={() => setQuickNote('')}
-                                style={{
-                                    border: 'none', background: '#FEF3C7', color: '#B45309',
-                                    borderRadius: '6px', padding: '3px 8px', fontSize: '0.68rem',
-                                    fontWeight: 700, cursor: 'pointer',
-                                }}
-                            >
-                                Limpiar nota
-                            </button>
-                        )}
-                    </div>
-
-                    <textarea
-                        value={quickNote}
-                        onChange={e => setQuickNote(e.target.value)}
-                        placeholder="Escribí acá cualquier dato rápido que necesites tener a mano mientras cambiás de módulo o ventana..."
-                        style={{
-                            width: '100%',
-                            minHeight: '155px',
-                            resize: 'vertical',
-                            borderRadius: '10px',
-                            border: '1px solid #FDE68A',
-                            background: '#FFFDF5',
-                            padding: '10px 12px',
-                            fontSize: '0.79rem',
-                            color: '#1E293B',
-                            lineHeight: 1.5,
-                            outline: 'none',
-                            fontFamily: 'inherit',
-                        }}
-                    />
-                </div>
-
-                {/* Centro de Ayuda Rápida y Consejos Operativos */}
-                <div style={{
-                    background: '#FFFFFF',
-                    borderRadius: '16px',
-                    border: '1px solid #E2E8F0',
-                    padding: '16px 18px',
-                    boxShadow: '0 2px 10px rgba(15, 23, 42, 0.04)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    justifyContent: 'space-between',
-                    gap: '10px',
-                }}>
-                    <div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
-                            <div style={{
-                                width: '32px', height: '32px', borderRadius: '8px',
-                                background: '#EFF6FF', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                            }}>
-                                <HelpCircle size={17} color="#2563EB" />
-                            </div>
-                            <div>
-                                <div style={{ fontSize: '0.88rem', fontWeight: 800, color: '#0F172A' }}>
-                                    Centro de Ayuda y Recursos Rápidos
-                                </div>
-                                <div style={{ fontSize: '0.7rem', color: '#64748B' }}>
-                                    Asistencia inmediata, manuales y configuración de tu cuenta
-                                </div>
-                            </div>
-                        </div>
-
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
-                            <button
-                                type="button"
-                                onClick={() => onNavigate?.('beto')}
-                                style={{
-                                    display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                                    padding: '9px 12px', borderRadius: '10px', border: '1px solid #DBEAFE',
-                                    background: '#F8FAFC', cursor: 'pointer', textAlign: 'left',
-                                }}
-                            >
-                                <span style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.78rem', fontWeight: 700, color: '#1E3A8A' }}>
-                                    <Brain size={15} color="#2563EB" /> Consultar a Simon IA (Normas y Dudas)
-                                </span>
-                                <ChevronRight size={14} color="#64748B" />
-                            </button>
-
-                            <button
-                                type="button"
-                                onClick={() => onNavigate?.('manual')}
-                                style={{
-                                    display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                                    padding: '9px 12px', borderRadius: '10px', border: '1px solid #E2E8F0',
-                                    background: '#F8FAFC', cursor: 'pointer', textAlign: 'left',
-                                }}
-                            >
-                                <span style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.78rem', fontWeight: 700, color: '#1E293B' }}>
-                                    <BookOpen size={15} color="#0D9488" /> Manual de Procedimientos Paso a Paso
-                                </span>
-                                <ChevronRight size={14} color="#64748B" />
-                            </button>
-
-                            {canSeeModule('nomenclador') && (
-                                <button
-                                    type="button"
-                                    onClick={() => onNavigate?.('nomenclador')}
-                                    style={{
-                                        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                                        padding: '9px 12px', borderRadius: '10px', border: '1px solid #E2E8F0',
-                                        background: '#F8FAFC', cursor: 'pointer', textAlign: 'left',
-                                    }}
-                                >
-                                    <span style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.78rem', fontWeight: 700, color: '#1E293B' }}>
-                                        <Search size={15} color="#0284C7" /> Buscador de Códigos del Nomenclador
-                                    </span>
-                                    <ChevronRight size={14} color="#64748B" />
-                                </button>
-                            )}
-
-                            {onOpenProfile && (
-                                <button
-                                    type="button"
-                                    onClick={onOpenProfile}
-                                    style={{
-                                        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                                        padding: '9px 12px', borderRadius: '10px', border: '1px solid #E2E8F0',
-                                        background: '#F8FAFC', cursor: 'pointer', textAlign: 'left',
-                                    }}
-                                >
-                                    <span style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.78rem', fontWeight: 700, color: '#1E293B' }}>
-                                        <UserCheck size={15} color="#4F46E5" /> Mi Perfil, Contraseña y Seguridad 2FA
-                                    </span>
-                                    <ChevronRight size={14} color="#64748B" />
-                                </button>
-                            )}
-
-                            <button
-                                type="button"
-                                onClick={() => window.open(window.location.href, '_blank')}
-                                style={{
-                                    display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                                    padding: '9px 12px', borderRadius: '10px', border: '1px solid #D1FAE5',
-                                    background: '#ECFDF5', cursor: 'pointer', textAlign: 'left',
-                                }}
-                            >
-                                <span style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.78rem', fontWeight: 700, color: '#065F46' }}>
-                                    <ExternalLink size={15} color="#059669" /> Abrir otra ventana en esta misma PC
-                                </span>
-                                <ChevronRight size={14} color="#059669" />
-                            </button>
-                        </div>
-                    </div>
-
-                    <div style={{
-                        fontSize: '0.72rem', color: '#64748B', background: '#F8FAFC',
-                        padding: '8px 10px', borderRadius: '8px', border: '1px solid #F1F5F9',
-                    }}>
-                        💡 <strong>Tip:</strong> Presioná <kbd style={{ background: '#fff', padding: '1px 5px', borderRadius: '4px', border: '1px solid #CBD5E1', fontWeight: 700 }}>Ctrl</kbd> + <kbd style={{ background: '#fff', padding: '1px 5px', borderRadius: '4px', border: '1px solid #CBD5E1', fontWeight: 700 }}>K</kbd> en cualquier momento para saltar de un módulo a otro sin usar el mouse.
-                    </div>
-                </div>
             </div>
         </div>
     );
