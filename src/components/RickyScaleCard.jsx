@@ -1,7 +1,7 @@
 import { useState, useMemo } from 'react';
 import { Sparkles, RefreshCw, X, CheckCircle2, Quote } from 'lucide-react';
 
-export const RICKY_USERS = ['frojo', 'lmarinero'];
+export const RICKY_USERS = ['frojo'];
 
 export const isRickyEnabledUser = (user) =>
     RICKY_USERS.includes((user?.usuario || '').toLowerCase().trim());

@@ -34,7 +34,7 @@ import { getCurrentUser } from '../services/authService';
 const BETO_AVATAR = '/beto.jpg';
 const BETO_GIF = '/The_avatar_is_greetings.gif';
 const RICKY_AVATAR = '/ricardo-fort-asistente.webp';
-const RICKY_USERS = ['frojo', 'lmarinero'];
+const RICKY_USERS = ['frojo'];
 
 const SIMON_VOICES = [
     { id: 'XrExE9yKIg1WjnnlVkGX', name: 'Matilda (Femenina · Cálida y Ejecutiva — Acento Argentino)', short: 'Matilda (AR)' },

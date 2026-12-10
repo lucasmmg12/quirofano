@@ -17,7 +17,7 @@ export default function Sidebar({ collapsed, onToggle, activeView, onViewChange,
     const isGobernanzaStrictOnly = ['franciscoromano89', 'franciscoromano89@gmail.com', 'fromano'].includes(username);
     const isGobernanzaOnly = isGobernanzaStrictOnly || ['gobernanza', 'gobernanza@sanatorioargentino.com.ar', 'mjpavia', 'mjpavia@sanatorioargentino.com.ar'].includes(username) || currentUser?.rol === 'gobernanza';
     const isLMarinero = ['lmarinero', 'lucas marinero'].includes(username) || MASTER_ADMINS.includes(username);
-    const isRickyUser = ['frojo', 'lmarinero'].includes(username);
+    const isRickyUser = ['frojo'].includes(username);
     const isCustomRole = currentUser?.rol === 'personalizado' && Array.isArray(selectedModules);
 
     // Module visibility: null/empty = show all, array = only show listed + always-visible
