@@ -702,6 +702,172 @@ function extractTimePreference(text: string): 'morning' | 'afternoon' | null {
     return null;
 }
 
+// ─── CAPA 2 HÍBRIDA: INTÉRPRETE NLU (GEMINI 2.5 FLASH-LITE EN JSON ESTRICTO) ───
+// Solo se invoca para lenguaje humano libre (salta fast-path trivial). Nunca inventa turnos ni toca SALUS.
+interface BetinaNluResult {
+    intent:
+        | 'book_turn'
+        | 'select_option'
+        | 'confirm_yes'
+        | 'confirm_no'
+        | 'more_dates'
+        | 'change_insurance'
+        | 'change_doctor'
+        | 'switch_patient'
+        | 'check_visits'
+        | 'side_question'
+        | 'guardia'
+        | 'laboratorio'
+        | 'radiografia'
+        | 'autorizaciones'
+        | 'need_human'
+        | 'greeting'
+        | 'thanks'
+        | 'unknown';
+    optionIndex: number | null;
+    doctorOrSpeciality: string | null;
+    insurance: string | null;
+    timePref: 'morning' | 'afternoon' | null;
+    patientDni: string | null;
+    forSomeoneElse: boolean;
+    sideQuestionAnswer: string | null;
+}
+
+function isFastPathCommand(low: string): boolean {
+    if (!low) return true;
+    if (/^[1-9]$/.test(low)) return true;
+    if (/^\d{7,8}$/.test(low)) return true;
+    if (/^(reset|reiniciar|menu|menú|atras|atrás|volver|inicio|si|sí|no|dale|ok|confirmo|mas|más|m|hola|buenas)$/i.test(low)) return true;
+    if (/^\d{1,2}[:.]\d{2}$/.test(low)) return true;
+    return false;
+}
+
+async function interpretHumanMessageWithNlu(rawText: string, state: any): Promise<BetinaNluResult | null> {
+    const apiKey = Deno.env.get('GEMINI_API_KEY') || '';
+    if (!apiKey) return null;
+
+    const step = state.step || 'menu';
+    let optionsContext = 'Ninguna lista activa en pantalla.';
+    if (step === 'elegir_horario' && Array.isArray(state.candidateSlots) && state.candidateSlots.length > 0) {
+        optionsContext = 'Horarios mostrados:\n' + state.candidateSlots
+            .map((s: any, i: number) => `${i + 1}. ${s.labelEs} ${s.hour} hs (${s.centerName})`)
+            .join('\n');
+    } else if (step === 'elegir_medico' && Array.isArray(state.candidateVgs) && state.candidateVgs.length > 0) {
+        optionsContext = 'Médicos mostrados:\n' + state.candidateVgs
+            .map((vg: any, i: number) => `${i + 1}. ${vg.displayName} (${vg.specialityName} · ${vg.centerName})`)
+            .join('\n');
+    } else if (step === 'elegir_tipo_visita' && Array.isArray(state.chosenVg?.visittypes)) {
+        optionsContext = 'Tipos de turno mostrados:\n' + state.chosenVg.visittypes
+            .map((vt: any, i: number) => `${i + 1}. ${vt.name}`)
+            .join('\n');
+    } else if (step === 'seleccionar_mi_turno' && Array.isArray(state.myVisits) && state.myVisits.length > 0) {
+        optionsContext = 'Turnos vigentes del paciente:\n' + state.myVisits
+            .map((v: any, i: number) => `${i + 1}. ${v.fechaLabel} ${v.hora} hs - ${v.medico} (${v.sede || ''})`)
+            .join('\n');
+    } else if (step === 'confirmar_reserva' && state.chosenSlot) {
+        optionsContext = `Turno pendiente de confirmación: ${state.chosenVg?.displayName} el ${state.chosenSlot.labelEs} a las ${state.chosenSlot.hour} hs en Sede ${state.chosenSlot.centerName} por ${state.insurance?.name || 'Particular'} para ${state.patient?.fullName || ''}.`;
+    }
+
+    const systemPrompt = `Sos el intérprete NLU de Betina, secretaria virtual de Sanatorio Argentino (San Juan, Argentina).
+Analizá el mensaje del paciente en español argentino y devolvé ÚNICAMENTE un JSON válido (sin markdown ni texto extra).
+
+DATOS FACTUALES DEL SANATORIO (solo usá esto para sideQuestionAnswer):
+- Sede 01 Central / Guardia 24 hs: San Luis 432 Oeste, Capital, San Juan.
+- Sede Santa Fe: Santa Fe 263 Este, Capital, San Juan.
+- Sede 3 / San Luis Sur: San Luis 463 Oeste, Capital, San Juan.
+- Para consultas: llegar 15 min antes con DNI y credencial de obra social (algunas prácticas/estudios requieren orden médica).
+- Radiografías / Rayos X: sin turno previo, por orden de llegada.
+- Laboratorio: sin turno previo en Sede Central/Santa Fe según indicación de ayuno.
+- No inventes precios ni disponibilidad de médicos. Si preguntan precio particular, decí que el valor exacto se confirma en recepción al llegar o con una agente.
+
+NORMALIZACIÓN ARGENTINA:
+- "traumato" -> "TRAUMATOLOGIA", "gineco" -> "GINECOLOGIA", "cardio" -> "CARDIOLOGIA", "oftalmo" -> "OFTALMOLOGIA", "otorrino" -> "OTORRINOLARINGOLOGIA", "dermato" -> "DERMATOLOGIA", "uro" -> "UROLOGIA", "neuro" -> "NEUROLOGIA", "gastro" -> "GASTROENTEROLOGIA", "eco" -> "ECOGRAFIA", "pediatra" -> "PEDIATRIA", "clinico" -> "CLINICA MEDICA".
+- "osp" / "obra social provincia" / "provincia" -> "PROVINCIA", "sancor" -> "SANCOR", "osde" -> "OSDE", "parti" / "privado" / "sin obra social" -> "PARTICULAR", "swiss" -> "SWISS MEDICAL".
+- Si dice que es para otra persona ("para mi hijo", "para mi mamá", "es para mi marido", "para mi nena"), marcá forSomeoneElse=true.
+- Si elige una opción de la lista en pantalla en lenguaje natural ("el último", "cualquiera después de las 18", "el del martes a las 7 y media", "el que atienda en Santa Fe"), devolvé intent="select_option" y optionIndex (1-based).
+- Si pide otro horario más temprano/mañana -> timePref="morning"; si pide más tarde/tarde -> timePref="afternoon".
+- Si pide otra semana / más adelante / ninguno le sirve -> intent="more_dates".
+- Si hace una pregunta lateral ("¿dónde queda?", "¿necesito orden?", "¿atiende niños?") sin elegir ni cancelar -> intent="side_question" y completá sideQuestionAnswer (máx 1-2 oraciones breves y cálidas). Si además confirma o elige en el mismo mensaje, poné el intent principal Y completá sideQuestionAnswer.
+
+ESQUEMA JSON EXACTO:
+{
+  "intent": "book_turn|select_option|confirm_yes|confirm_no|more_dates|change_insurance|change_doctor|switch_patient|check_visits|side_question|guardia|laboratorio|radiografia|autorizaciones|need_human|greeting|thanks|unknown",
+  "optionIndex": number | null,
+  "doctorOrSpeciality": string | null,
+  "insurance": string | null,
+  "timePref": "morning" | "afternoon" | null,
+  "patientDni": string | null,
+  "forSomeoneElse": boolean,
+  "sideQuestionAnswer": string | null
+}`;
+
+    const userPrompt = `ESTADO ACTUAL: step="${step}" | médico="${state.chosenVg?.displayName || ''}" | obraSocial="${state.insurance?.name || ''}" | paciente="${state.patient?.fullName || ''}"
+${optionsContext}
+
+MENSAJE DEL PACIENTE:
+"${rawText}"`;
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4500);
+    try {
+        const res = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=${apiKey}`,
+            {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                signal: controller.signal,
+                body: JSON.stringify({
+                    contents: [{ role: 'user', parts: [{ text: `${systemPrompt}\n\n${userPrompt}` }] }],
+                    generationConfig: {
+                        temperature: 0.1,
+                        maxOutputTokens: 280,
+                        responseMimeType: 'application/json',
+                    },
+                }),
+            }
+        );
+        clearTimeout(timer);
+        if (!res.ok) return null;
+        const data = await res.json();
+        const rawJson = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        if (!rawJson) return null;
+        const parsed = JSON.parse(rawJson);
+        return {
+            intent: parsed.intent || 'unknown',
+            optionIndex: typeof parsed.optionIndex === 'number' ? parsed.optionIndex : null,
+            doctorOrSpeciality: typeof parsed.doctorOrSpeciality === 'string' && parsed.doctorOrSpeciality.trim() ? parsed.doctorOrSpeciality.trim() : null,
+            insurance: typeof parsed.insurance === 'string' && parsed.insurance.trim() ? parsed.insurance.trim() : null,
+            timePref: parsed.timePref === 'morning' || parsed.timePref === 'afternoon' ? parsed.timePref : null,
+            patientDni: typeof parsed.patientDni === 'string' ? parsed.patientDni.replace(/\D/g, '') || null : null,
+            forSomeoneElse: Boolean(parsed.forSomeoneElse),
+            sideQuestionAnswer: typeof parsed.sideQuestionAnswer === 'string' && parsed.sideQuestionAnswer.trim() ? parsed.sideQuestionAnswer.trim() : null,
+        };
+    } catch (e) {
+        clearTimeout(timer);
+        console.warn('[betina-v2 NLU] fallback determinístico:', (e as any)?.message || e);
+        return null;
+    }
+}
+
+function getStepReminderPrompt(state: any): string {
+    if (state.step === 'confirmar_reserva' && state.chosenSlot) {
+        return `¿Te confirmo entonces el turno con *${state.chosenVg?.displayName}* el *${state.chosenSlot.labelEs} a las ${state.chosenSlot.hour} hs*?`;
+    }
+    if (state.step === 'elegir_horario' && state.candidateSlots?.length) {
+        return `¿Cuál de esos horarios te queda cómodo (o escribí *más* para ver otras fechas)?`;
+    }
+    if (state.step === 'elegir_medico' && state.candidateVgs?.length) {
+        return `¿Con cuál de los profesionales preferís atenderte?`;
+    }
+    if (state.step === 'elegir_os') {
+        return `¿Con qué *obra social* te atendés (o particular)?`;
+    }
+    if (state.step === 'pedir_dni') {
+        return `¿Me pasás el *DNI* del paciente (sin puntos) para continuar?`;
+    }
+    return `¿Seguimos con tu turno? Decime qué necesitás.`;
+}
+
 // ─── TEXTOS INSTITUCIONALES OFICIALES DE BETINA V2 (CORTOS Y CLAROS) ───
 function buildWelcomeMenu(firstName: string): string {
     const saludo = firstName ? ` ${firstName}` : '';
@@ -929,6 +1095,101 @@ export async function handleBetinaV2({
             );
         }
 
+        // ─── CAPA 2 HÍBRIDA: INTERPRETAR LENGUAJE HUMANO LIBRE (SOLO SI NO ES FAST-PATH) ───
+        const nlu: BetinaNluResult | null = isFastPathCommand(low)
+            ? null
+            : await interpretHumanMessageWithNlu(rawText, state);
+
+        const sidePrefix = nlu?.sideQuestionAnswer ? `${nlu.sideQuestionAnswer}\n\n` : '';
+
+        // Si el paciente solo hizo una pregunta lateral en medio de un flujo, responder y retomar el paso actual sin perder nada
+        if (nlu?.intent === 'side_question' && nlu.sideQuestionAnswer && state.step && state.step !== 'menu') {
+            return await reply(`${nlu.sideQuestionAnswer}\n\n${getStepReminderPrompt(state)}`, state);
+        }
+
+        // Si pidió hablar con un humano/agente en cualquier momento
+        if (nlu?.intent === 'need_human') {
+            return await reply(
+                `${sidePrefix}${buildSimulatedAgentHandoff(state, rawText)}`,
+                { ...state, step: 'menu' }
+            );
+        }
+
+        // Si aclaró que el turno es para otra persona (hijo, mamá, etc.)
+        if (nlu?.forSomeoneElse) {
+            if (nlu.patientDni && nlu.patientDni.length >= 7) {
+                const otherPat = await lookupPatientByDni(supabase, nlu.patientDni);
+                state = {
+                    ...state,
+                    patient: otherPat || {
+                        dni: nlu.patientDni,
+                        nombre: 'Paciente',
+                        firstName: '',
+                        apellido: '',
+                        fullName: `DNI ${nlu.patientDni}`,
+                        patientId: null,
+                        email: '',
+                    },
+                };
+            } else if (!/\b\d{7,8}\b/.test(rawText)) {
+                // Guardar lo que ya mencionó (médico/OS/franja) y pedir el DNI del tercero
+                const ctxTmp = await getWsSalusContext();
+                const insTmp = nlu.insurance ? extractInsuranceFromText(nlu.insurance, ctxTmp.insurances) : extractInsuranceFromText(rawText, ctxTmp.insurances);
+                const vgTmp = nlu.doctorOrSpeciality
+                    ? findMatchingVirtualGroups(nlu.doctorOrSpeciality, ctxTmp.virtualGroups, insTmp?.matchedWord || '')
+                    : findMatchingVirtualGroups(rawText, ctxTmp.virtualGroups, insTmp?.matchedWord || '');
+                const mappedTmp = vgTmp.matches.slice(0, 8).map(mapVgLite);
+                return await reply(
+                    `${sidePrefix}¡Perfecto! Como el turno es para otra persona, ¿me pasás su *DNI* (sin puntos) así lo agendamos a su nombre?`,
+                    {
+                        ...state,
+                        patient: null,
+                        insurance: insTmp ? { id: insTmp.id, name: insTmp.name } : state.insurance || null,
+                        candidateVgs: mappedTmp.length > 0 ? mappedTmp : state.candidateVgs || [],
+                        chosenVg: mappedTmp.length === 1 ? mappedTmp[0] : (mappedTmp.length > 1 ? null : state.chosenVg || null),
+                        timePref: nlu.timePref || state.timePref || null,
+                        step: 'pedir_dni',
+                        pendingIntent: 'booking',
+                    }
+                );
+            }
+        }
+
+        // Cambio de obra social a mitad del flujo ("mejor particular", "tengo osde al final")
+        if (nlu?.intent === 'change_insurance' && nlu.insurance && state.chosenVg) {
+            const ctxTmp = await getWsSalusContext();
+            const newIns = extractInsuranceFromText(nlu.insurance, ctxTmp.insurances);
+            if (newIns) {
+                return await advanceBookingFlow(
+                    { ...state, insurance: { id: newIns.id, name: newIns.name }, chosenSlot: null, slotOffsetDays: 0 },
+                    ctxTmp,
+                    `${sidePrefix}¡Dale! Cambié la cobertura a *${formatInsuranceShort(newIns.name)}*. `
+                );
+            }
+        }
+
+        // Cambio de médico o especialidad a mitad del flujo ("mejor con otro cardiólogo")
+        if (nlu?.intent === 'change_doctor' && nlu.doctorOrSpeciality) {
+            const ctxTmp = await getWsSalusContext();
+            const vgNew = findMatchingVirtualGroups(nlu.doctorOrSpeciality, ctxTmp.virtualGroups, '');
+            if (vgNew.matches.length > 0) {
+                const mapped = vgNew.matches.slice(0, 8).map(mapVgLite);
+                return await advanceBookingFlow(
+                    {
+                        ...state,
+                        candidateVgs: mapped,
+                        chosenVg: mapped.length === 1 ? mapped[0] : null,
+                        chosenVt: null,
+                        chosenSlot: null,
+                        slotOffsetDays: 0,
+                        timePref: nlu.timePref || state.timePref || null,
+                    },
+                    ctxTmp,
+                    `${sidePrefix}¡Sin problema! `
+                );
+            }
+        }
+
         // ─── CIERRE DE INFO RESPONDIDA (Guardia / Lab / Rayos X) ───
         if (state.step === 'info_respondida') {
             if (/^(1|si|sí|todo claro|gracias|muchas gracias|ok|dale|genial|perfecto)/i.test(low)) {
@@ -1009,13 +1270,21 @@ export async function handleBetinaV2({
 
         // ─── OPCIÓN 1: CONFIRMACIÓN FINAL DE RESERVA EN WSSALUS ───
         if (state.step === 'confirmar_reserva') {
-            if (/^(2|no|cancelar|dejalo|dejálo|espera|esperá)/i.test(low)) {
+            if (/^(2|no|cancelar|dejalo|dejálo|espera|esperá)/i.test(low) || nlu?.intent === 'confirm_no') {
+                if (nlu?.timePref) {
+                    const ctxTmp = await getWsSalusContext();
+                    return await advanceBookingFlow(
+                        { ...state, chosenSlot: null, timePref: nlu.timePref, slotOffsetDays: 0 },
+                        ctxTmp,
+                        `${sidePrefix}Sin problema, busco horarios a la ${nlu.timePref === 'morning' ? 'mañana' : 'tarde'}: `
+                    );
+                }
                 return await reply(
-                    `Sin problema${saludoNombre}, no agendé nada. ¿Querés ver otros horarios o volver al *Menú*?`,
-                    { ...state, chosenSlot: null, step: 'menu' }
+                    `${sidePrefix}Sin problema${saludoNombre}, no agendé nada. ¿Querés ver *otros horarios* o preferís cambiar de médico?`,
+                    { ...state, chosenSlot: null, step: state.candidateSlots?.length ? 'elegir_horario' : 'menu' }
                 );
             }
-            if (/^(1|si|sí|dale|ok|confirmo|agendalo|agendálo|perfecto|listo|confirmar)/i.test(low)) {
+            if (/^(1|si|sí|dale|ok|confirmo|agendalo|agendálo|perfecto|listo|confirmar|joya|barbaro|bárbaro|de una|genial)/i.test(low) || nlu?.intent === 'confirm_yes') {
                 const ctx = await getWsSalusContext(false);
                 const res = await createReservationInWsSalus(ctx, {
                     selecteddate: state.chosenSlot.selecteddate,
@@ -1092,22 +1361,74 @@ export async function handleBetinaV2({
 
         // ─── OPCIÓN 1: SELECCIÓN DE HORARIO ───
         if (state.step === 'elegir_horario') {
-            if (/^(m|mas|más|otra semana|despues|después|siguiente)/i.test(low)) {
+            if (/\b(m|mas|más|otra semana|otras fechas|otro dia|otro día|despues|después|siguiente)\b/i.test(low) || nlu?.intent === 'more_dates') {
                 const ctx = await getWsSalusContext();
-                return await advanceBookingFlow({ ...state, slotOffsetDays: (state.slotOffsetDays || 0) + 14 }, ctx, 'Busqué más adelante: ');
+                return await advanceBookingFlow({ ...state, slotOffsetDays: (state.slotOffsetDays || 0) + 14 }, ctx, `${sidePrefix}Busqué más adelante: `);
+            }
+            const requestedTimePref = nlu?.timePref || (/\b(manana|mañana|temprano)\b/i.test(low) && !/\b\d{1,2}\b/.test(low) ? 'morning' : (/\b(tarde)\b/i.test(low) && !/\b\d{1,2}\b/.test(low) ? 'afternoon' : null));
+            if (requestedTimePref && nlu?.intent !== 'select_option') {
+                const ctx = await getWsSalusContext();
+                return await advanceBookingFlow({ ...state, timePref: requestedTimePref, slotOffsetDays: 0 }, ctx, `${sidePrefix}Busqué horarios a la ${requestedTimePref === 'morning' ? 'mañana' : 'tarde'}: `);
             }
             const slots = state.candidateSlots || [];
             let chosenSlot = null;
-            const numMatch = low.match(/\b(\d{1,2})\b/);
-            const hourMatch = low.match(/\b(\d{1,2}:\d{2})\b/);
-            if (hourMatch) chosenSlot = slots.find((s: any) => s.hour === hourMatch[1]);
-            if (!chosenSlot && numMatch) {
-                const idx = Number(numMatch[1]) - 1;
-                if (idx >= 0 && idx < slots.length) chosenSlot = slots[idx];
+
+            // 0) Si el NLU entendió en lenguaje humano qué opción de la lista eligió ("cualquiera después de las 18", "el del martes a las 7 y media")
+            if (nlu?.intent === 'select_option' && nlu.optionIndex && nlu.optionIndex >= 1 && nlu.optionIndex <= slots.length) {
+                chosenSlot = slots[nlu.optionIndex - 1];
             }
+
+            // 1) Hora explícita: 19:30, 19.30, 19,30, 19h30, 19 30, 9:45, 7.30 (con soporte 12h -> +12)
+            const timeRegex = /\b(\d{1,2})\s*[:.,h]\s*(\d{2})\b/i;
+            const timeMatch = low.match(timeRegex);
+            const halfMatch = !timeMatch ? low.match(/\b(\d{1,2})\s*y\s*(media|cuarto)\b/i) : null;
+            const plainHourMatch = !timeMatch && !halfMatch ? low.match(/(?:a\s+las?|de\s+las?|las?)\s+(\d{1,2})(?:\s*(?:hs?|horas?))?\b/i) : null;
+
+            const tryFindByHourMin = (hh: number, mm: number | null) => {
+                const candidates: string[] = [];
+                const pad = (n: number) => String(n).padStart(2, '0');
+                if (mm !== null) {
+                    candidates.push(`${pad(hh)}:${pad(mm)}`);
+                    if (hh >= 1 && hh <= 11) candidates.push(`${pad(hh + 12)}:${pad(mm)}`);
+                    return slots.find((s: any) => candidates.includes(String(s.hour || '').trim())) || null;
+                }
+                const hhCandidates = [pad(hh)];
+                if (hh >= 1 && hh <= 11) hhCandidates.push(pad(hh + 12));
+                return slots.find((s: any) => hhCandidates.includes(String(s.hour || '').slice(0, 2))) || null;
+            };
+
+            if (timeMatch) {
+                chosenSlot = tryFindByHourMin(Number(timeMatch[1]), Number(timeMatch[2]));
+            } else if (halfMatch) {
+                const mm = halfMatch[2].toLowerCase() === 'media' ? 30 : 15;
+                chosenSlot = tryFindByHourMin(Number(halfMatch[1]), mm);
+            } else if (plainHourMatch) {
+                chosenSlot = tryFindByHourMin(Number(plainHourMatch[1]), null);
+            }
+
+            // 2) Ordinales en español (primero, último, segundo, etc.)
+            if (!chosenSlot && slots.length > 0) {
+                if (/\b(primer[oa]?)\b/i.test(low)) chosenSlot = slots[0];
+                else if (/\b(segund[oa]?)\b/i.test(low) && slots[1]) chosenSlot = slots[1];
+                else if (/\b(tercer[oa]?)\b/i.test(low) && slots[2]) chosenSlot = slots[2];
+                else if (/\b(cuart[oa]?)\b/i.test(low) && slots[3]) chosenSlot = slots[3];
+                else if (/\b(quint[oa]?)\b/i.test(low) && slots[4]) chosenSlot = slots[4];
+                else if (/\b(sext[oa]?)\b/i.test(low) && slots[5]) chosenSlot = slots[5];
+                else if (/\b([uú]ltim[oa]?)\b/i.test(low)) chosenSlot = slots[slots.length - 1];
+            }
+
+            // 3) Número de opción (1..slots.length) — solo si no era una hora explícita
+            if (!chosenSlot && !timeMatch && !halfMatch && !plainHourMatch) {
+                const numMatch = low.match(/\b(\d{1,2})\b/);
+                if (numMatch) {
+                    const idx = Number(numMatch[1]) - 1;
+                    if (idx >= 0 && idx < slots.length) chosenSlot = slots[idx];
+                }
+            }
+
             if (chosenSlot) {
                 return await reply(
-                    `¿Te confirmo este turno?\n\n` +
+                    `${sidePrefix}¿Te confirmo este turno?\n\n` +
                     `• *${state.chosenVg.displayName}* (${state.chosenVt.name})\n` +
                     `• *${chosenSlot.labelEs} a las ${chosenSlot.hour} hs* · Sede ${chosenSlot.centerName}\n` +
                     `• *${formatInsuranceShort(state.insurance?.name)}* · ${state.patient.fullName} (DNI ${state.patient.dni})\n\n` +
@@ -1115,18 +1436,39 @@ export async function handleBetinaV2({
                     { ...state, chosenSlot, step: 'confirmar_reserva' }
                 );
             }
+
+            // Si escribió una hora o algo ambiguo en elegir_horario, NO resetear al menú
+            if (slots.length > 0 && !/\b(cancelar|menu|menú|volver|salir|otro medico|otro médico|otra especialidad)\b/i.test(low)) {
+                return await reply(
+                    `No ubiqué ese horario entre las opciones 😊 Decime el número (del *1 al ${slots.length}*) o la hora exacta (ej: *${slots[0].hour}*), o escribí *más* para ver otras fechas.`,
+                    state
+                );
+            }
         }
 
         // ─── OPCIÓN 1: SELECCIÓN DE TIPO DE VISITA / MÉDICO ───
         if (state.step === 'elegir_tipo_visita') {
             const vts = state.chosenVg?.visittypes || [];
-            const numMatch = low.match(/\b(\d{1,2})\b/);
-            if (numMatch) {
-                const idx = Number(numMatch[1]) - 1;
-                if (idx >= 0 && idx < vts.length) {
-                    const ctx = await getWsSalusContext();
-                    return await advanceBookingFlow({ ...state, chosenVt: vts[idx], slotOffsetDays: 0 }, ctx);
+            let pickedVt = null;
+            if (nlu?.intent === 'select_option' && nlu.optionIndex && nlu.optionIndex >= 1 && nlu.optionIndex <= vts.length) {
+                pickedVt = vts[nlu.optionIndex - 1];
+            }
+            if (!pickedVt) {
+                const numMatch = low.match(/\b(\d{1,2})\b/);
+                if (numMatch) {
+                    const idx = Number(numMatch[1]) - 1;
+                    if (idx >= 0 && idx < vts.length) pickedVt = vts[idx];
+                } else {
+                    const q = normStr(rawText);
+                    pickedVt = vts.find((vt: any) => normStr(vt.name).includes(q) || q.includes(normStr(vt.name)));
                 }
+            }
+            if (pickedVt) {
+                const ctx = await getWsSalusContext();
+                return await advanceBookingFlow({ ...state, chosenVt: pickedVt, slotOffsetDays: 0 }, ctx, sidePrefix);
+            }
+            if (vts.length > 0) {
+                return await reply(`${sidePrefix}Decime el número del tipo de turno (del *1 al ${vts.length}*) o su nombre para continuar.`, state);
             }
         }
 
@@ -1134,16 +1476,18 @@ export async function handleBetinaV2({
             const list = state.candidateVgs || [];
             const numMatch = low.match(/^\D*(\d{1,2})\D*$/);
             let picked = null;
-            if (numMatch) {
+            if (nlu?.intent === 'select_option' && nlu.optionIndex && nlu.optionIndex >= 1 && nlu.optionIndex <= list.length) {
+                picked = list[nlu.optionIndex - 1];
+            } else if (numMatch) {
                 const idx = Number(numMatch[1]) - 1;
                 if (idx >= 0 && idx < list.length) picked = list[idx];
             } else {
-                const q = normStr(rawText);
+                const q = normStr(nlu?.doctorOrSpeciality || rawText);
                 picked = list.find((vg: any) => normStr(vg.name).includes(q));
             }
             if (picked) {
                 const ctx = await getWsSalusContext();
-                return await advanceBookingFlow({ ...state, chosenVg: picked, chosenVt: null, slotOffsetDays: 0 }, ctx);
+                return await advanceBookingFlow({ ...state, chosenVg: picked, chosenVt: null, slotOffsetDays: 0 }, ctx, sidePrefix);
             }
         }
 
@@ -1289,8 +1633,8 @@ export async function handleBetinaV2({
             );
         }
 
-        // Extraer DNI, Obra Social, Preferencia Horaria y Médico/Especialidad de la ráfaga completa
-        const dniMatch = rawText.match(/\b(\d{7,8})\b/);
+        // Extraer DNI, Obra Social, Preferencia Horaria y Médico/Especialidad (combinando regex + NLU normalizado)
+        const dniMatch = rawText.match(/\b(\d{7,8})\b/) || (nlu?.patientDni ? [nlu.patientDni, nlu.patientDni] : null);
         let nextPatient = state.patient || null;
         if (dniMatch) {
             const found = await lookupPatientByDni(supabase, dniMatch[1]);
@@ -1305,9 +1649,13 @@ export async function handleBetinaV2({
             };
         }
 
-        const extractedIns = extractInsuranceFromText(rawText, ctx.insurances);
-        const extractedTimePref = extractTimePreference(rawText);
-        const vgSearch = findMatchingVirtualGroups(rawText, ctx.virtualGroups, extractedIns?.matchedWord || '');
+        const extractedIns = extractInsuranceFromText(rawText, ctx.insurances)
+            || (nlu?.insurance ? extractInsuranceFromText(nlu.insurance, ctx.insurances) : null);
+        const extractedTimePref = extractTimePreference(rawText) || nlu?.timePref || null;
+        let vgSearch = findMatchingVirtualGroups(rawText, ctx.virtualGroups, extractedIns?.matchedWord || '');
+        if (vgSearch.matches.length === 0 && nlu?.doctorOrSpeciality) {
+            vgSearch = findMatchingVirtualGroups(nlu.doctorOrSpeciality, ctx.virtualGroups, extractedIns?.matchedWord || '');
+        }
 
         // Pregunta directa sobre si aceptan una obra social ("¿atienden OSDE?", "¿reciben Provincia?")
         if (extractedIns && /\b(atienden|reciben|aceptan|trabajan\s*con|tienen\s*convenio)\b/i.test(rawText) && vgSearch.matches.length === 0) {
@@ -1318,7 +1666,7 @@ export async function handleBetinaV2({
         }
 
         // Intenciones explícitas de consultar / cancelar / reprogramar turnos existentes
-        const wantsMyVisits = /\b(mis\s*turnos|ver\s*(mis\s*)?turnos?|que\s*turnos?\s*tengo|tengo\s*algun\s*turno|consultar\s*(mi|el)?\s*turno)\b/i.test(rawText);
+        const wantsMyVisits = /\b(mis\s*turnos|ver\s*(mis\s*)?turnos?|que\s*turnos?\s*tengo|tengo\s*algun\s*turno|consultar\s*(mi|el)?\s*turno)\b/i.test(rawText) || nlu?.intent === 'check_visits';
         const wantsCancelOrReprog = /\b(cancelar|anular|dar\s*de\s*baja|reprogramar|cambiar\s*(mi|el)\s*turno)\b/i.test(rawText);
 
         if ((wantsMyVisits || wantsCancelOrReprog) && vgSearch.matches.length === 0) {
