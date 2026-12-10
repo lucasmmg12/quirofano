@@ -67,6 +67,24 @@ function titleCaseFirst(s: string): string {
     return clean.charAt(0).toUpperCase() + clean.slice(1).toLowerCase();
 }
 
+const KEEP_UPPER_WORDS = new Set(['OSDE', 'OSP', 'DAMSU', 'PAMI', 'IOMA', 'APOS', 'UPCN', 'S.A.', 'SA', 'SRL', 'RX', 'ECG', 'TC', 'RMN', 'DNI', 'ART']);
+const KEEP_LOWER_WORDS = new Set(['de', 'del', 'la', 'las', 'el', 'los', 'y', 'e', 'en', 'a', 'por', 'para', 'con', 'sin']);
+
+function toPrettyLabel(raw: string): string {
+    const clean = String(raw || '').replace(/\s+/g, ' ').trim();
+    if (!clean) return '';
+    return clean
+        .split(' ')
+        .map((word, idx) => {
+            const stripped = word.replace(/[.,()]/g, '').toUpperCase();
+            if (KEEP_UPPER_WORDS.has(stripped)) return word.toUpperCase();
+            const low = word.toLowerCase();
+            if (idx > 0 && KEEP_LOWER_WORDS.has(low)) return low;
+            return low.charAt(0).toUpperCase() + low.slice(1);
+        })
+        .join(' ');
+}
+
 function cleanDoctorDisplayName(raw: string): string {
     return String(raw || '')
         .replace(/\s*\([^)]*\)/g, '')
@@ -666,7 +684,8 @@ const STOPWORDS = new Set([
     'COMO', 'ESTAS', 'TODO', 'BIEN', 'PUEDE', 'SER', 'PASO', 'PERO', 'PEDI', 'SABER', 'CHE', 'DISCULPA', 'PERDON',
     'LUNES', 'MARTES', 'MIERCOLES', 'JUEVES', 'VIERNES', 'SABADO', 'DOMINGO', 'HOY', 'AYER', 'MES', 'ENERO', 'FEBRERO',
     'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE',
-    'HIJO', 'HIJA', 'MAMA', 'PAPA', 'MARIDO', 'ESPOSO', 'ESPOSA', 'NENA', 'NENE', 'FAMILIAR', 'ALGUIEN'
+    'HIJO', 'HIJA', 'MAMA', 'PAPA', 'MARIDO', 'ESPOSO', 'ESPOSA', 'NENA', 'NENE', 'FAMILIAR', 'ALGUIEN',
+    'ELLA', 'ELLOS', 'ELLAS', 'MEJOR', 'AH', 'NO', 'SI', 'SINO', 'OTRO', 'OTRA', 'CAMBIAR', 'PREFIERO', 'QUIERO', 'PUEDE', 'SERIA', 'VIENE'
 ]);
 
 const SPECIALITY_ALIASES: Array<[RegExp, string]> = [
@@ -959,24 +978,24 @@ function getStepReminderPrompt(state: any): string {
 function buildWelcomeMenu(firstName: string): string {
     const saludo = firstName ? ` ${firstName}` : '';
     return (
-        `¡Hola${saludo}! 😊 Soy *Betina*, asistente de turnos de *Sanatorio Argentino*.\n` +
-        `¿En qué te ayudo hoy?\n\n` +
-        `1. *Sacar un turno nuevo*\n` +
-        `2. *Ver, cambiar o cancelar mis turnos*\n` +
-        `3. *Autorizaciones y órdenes médicas*\n` +
-        `4. *Guardia 24 hs y urgencias*\n` +
-        `5. *Más info* _(Laboratorio, Rayos X, Obras Sociales o Agente)_\n\n` +
-        `Podés responder con el número o escribirme directo lo que necesitás.`
+        `¡Hola${saludo}! 😊 Soy *Betina*, asistente de *Sanatorio Argentino*.\n` +
+        `¿En qué te puedo ayudar hoy?\n\n` +
+        `1. 📅 *Sacar un turno nuevo*\n` +
+        `2. 📋 *Ver, cambiar o cancelar mis turnos*\n` +
+        `3. 📄 *Autorizaciones y órdenes médicas*\n` +
+        `4. 🚨 *Guardia 24 hs y urgencias*\n` +
+        `5. ℹ️ *Más info* _(Laboratorio, Rayos X, Obras Sociales o Agente)_\n\n` +
+        `Respondé con el número o escribime directo lo que necesitás.`
     );
 }
 
 function buildMasInfoMenu(): string {
     return (
-        `¿Sobre qué tema necesitás información?\n\n` +
-        `1. *Laboratorio* _(extracciones y resultados)_\n` +
-        `2. *Radiografías / Rayos X* _(sin turno previo)_\n` +
-        `3. *Obras Sociales habilitadas*\n` +
-        `4. *Hablar con una agente*\n\n` +
+        `ℹ️ *¿Sobre qué tema necesitás información?*\n\n` +
+        `1. 🧪 *Laboratorio* _(extracciones y resultados)_\n` +
+        `2. 🩻 *Radiografías / Rayos X* _(sin turno previo)_\n` +
+        `3. 🏥 *Obras Sociales habilitadas*\n` +
+        `4. 💬 *Hablar con una agente*\n\n` +
         `Decime el número o escribí *Menú* para volver.`
     );
 }
@@ -1125,10 +1144,10 @@ export async function handleBetinaV2({
                 }
                 const topSlots = merged.slice(0, 6);
                 const slotTxt = topSlots
-                    .map((s: any, i: number) => `${i + 1}. *${s.labelEs} · ${s.hour} hs* — *${s.vg.displayName}* _(${s.centerName})_`)
+                    .map((s: any, i: number) => `${i + 1}. *${s.labelEs} · ${s.hour} hs* — ${toPrettyLabel(s.vg.displayName)} _(${toPrettyLabel(s.centerName)})_`)
                     .join('\n');
                 return await reply(
-                    `${introPrefix}Estos son los turnos más próximos disponibles (${formatInsuranceShort(st.insurance.name)}):\n\n${slotTxt}\n\nDecime cuál te queda cómodo (o *más* para ver otras fechas).`,
+                    `${introPrefix}📅 *Turnos más próximos disponibles*\n🏥 Cobertura: *${toPrettyLabel(formatInsuranceShort(st.insurance.name))}*\n\n${slotTxt}\n\nDecime cuál te queda cómodo (o escribí *más* para ver otras fechas).`,
                     { ...st, candidateSlots: topSlots, step: 'elegir_horario' }
                 );
             }
@@ -1138,13 +1157,13 @@ export async function handleBetinaV2({
             const hasMore = st.candidateVgs.length > offset + 8;
             const listTxt = page
                 .map((vg: any, i: number) => {
-                    const specPart = vg.specialityName ? ` — ${vg.specialityName}` : '';
-                    return `${i + 1}. *${vg.displayName}*${specPart} _(${vg.centerName})_`;
+                    const specPart = vg.specialityName ? ` — ${toPrettyLabel(vg.specialityName)}` : '';
+                    return `${i + 1}. *${toPrettyLabel(vg.displayName)}*${specPart} _(${toPrettyLabel(vg.centerName)})_`;
                 })
                 .join('\n');
-            const extraHint = hasMore ? ` (escribí *más* para ver otros ${st.candidateVgs.length - (offset + 8)} profesionales)` : '';
+            const extraHint = hasMore ? ` · o *más* para ver otros ${st.candidateVgs.length - (offset + 8)}` : '';
             return await reply(
-                `${introPrefix}Tengo estos profesionales disponibles:\n\n${listTxt}\n\nDecime con cuál preferís (el número o el apellido), o escribí *cualquiera* si querés el primer turno libre más cercano${extraHint}.`,
+                `${introPrefix}🩺 *Profesionales disponibles:*\n\n${listTxt}\n\nDecime con cuál preferís (número o apellido), o escribí *cualquiera* para el turno más cercano${extraHint}.`,
                 { ...st, shownVgs: page, step: 'elegir_medico' }
             );
         }
@@ -1155,7 +1174,7 @@ export async function handleBetinaV2({
 
         if (!st.insurance) {
             return await reply(
-                `${introPrefix}Perfecto, con *${st.chosenVg.displayName}* 😊 ¿Con qué *obra social* te atendés (o particular)?`,
+                `${introPrefix}Perfecto, con *${toPrettyLabel(st.chosenVg.displayName)}* 😊\n🏥 ¿Con qué *obra social* te atendés (o particular)?`,
                 { ...st, step: 'elegir_os' }
             );
         }
@@ -1165,9 +1184,9 @@ export async function handleBetinaV2({
             if (vts.length === 1) {
                 st = { ...st, chosenVt: vts[0] };
             } else {
-                const vtTxt = vts.map((vt: any, i: number) => `${i + 1}. ${vt.name}`).join('\n');
+                const vtTxt = vts.map((vt: any, i: number) => `${i + 1}. ${toPrettyLabel(vt.name)}`).join('\n');
                 return await reply(
-                    `${introPrefix}¿Qué tipo de turno necesitás con *${st.chosenVg.displayName}*?\n\n${vtTxt}\n\nDecime el número.`,
+                    `${introPrefix}🩺 ¿Qué tipo de turno necesitás con *${toPrettyLabel(st.chosenVg.displayName)}*?\n\n${vtTxt}\n\nDecime el número o el nombre.`,
                     { ...st, step: 'elegir_tipo_visita' }
                 );
             }
@@ -1184,18 +1203,22 @@ export async function handleBetinaV2({
 
         if (slots.length === 0) {
             return await reply(
-                `${introPrefix}Por ahora *${st.chosenVg.displayName}* no tiene lugares libres en los próximos 14 días por *${formatInsuranceShort(st.insurance.name)}*.\n¿Querés que busque *más adelante* (respondé *más*) o probamos con otro profesional?`,
+                `${introPrefix}Por ahora *${toPrettyLabel(st.chosenVg.displayName)}* no tiene lugares libres en los próximos 14 días por *${toPrettyLabel(formatInsuranceShort(st.insurance.name))}*.\n¿Querés que busque *más adelante* (escribí *más*) o probamos con otro profesional?`,
                 { ...st, candidateSlots: [], step: 'elegir_horario' }
             );
         }
 
         const topSlots = slots.slice(0, 6);
         const slotTxt = topSlots
-            .map((s, i) => `${i + 1}. *${s.labelEs} · ${s.hour} hs* _(${s.centerName})_`)
+            .map((s, i) => `${i + 1}. *${s.labelEs} · ${s.hour} hs* _(${toPrettyLabel(s.centerName)})_`)
             .join('\n');
 
+        const headerLine = introPrefix ? `${introPrefix.trim()}\n` : '';
         return await reply(
-            `${introPrefix}Con *${st.chosenVg.displayName}* (${st.chosenVg.specialityName} · ${formatInsuranceShort(st.insurance.name)}) tengo estos horarios libres:\n\n${slotTxt}\n\nDecime cuál te queda cómodo (o *más* para ver otras fechas).`,
+            `${headerLine}🩺 *${toPrettyLabel(st.chosenVg.displayName)}* · ${toPrettyLabel(st.chosenVg.specialityName)}\n` +
+            `🏥 Cobertura: *${toPrettyLabel(formatInsuranceShort(st.insurance.name))}*\n\n` +
+            `📅 *Horarios disponibles:*\n${slotTxt}\n\n` +
+            `Decime cuál te queda cómodo (o escribí *más* para ver otras fechas).`,
             { ...st, candidateSlots: topSlots, step: 'elegir_horario' }
         );
     };
@@ -1310,15 +1333,21 @@ export async function handleBetinaV2({
         }
 
         // Cambio de médico o especialidad a mitad del flujo ("ah no mejor con frack", "mejor con otro cardiólogo")
+        // Funciona tanto vía NLU como por fallback determinístico (incluso si Gemini falla o devuelve null)
         const isMidBookingStep = ['elegir_horario', 'elegir_tipo_visita', 'confirmar_reserva', 'elegir_medico'].includes(state.step || '');
-        const candidateNewDocQuery = nlu?.doctorOrSpeciality || null;
-        const explicitlySwitchingDoc = nlu?.intent === 'change_doctor'
-            || (isMidBookingStep && Boolean(candidateNewDocQuery) && normStr(candidateNewDocQuery || '') !== normStr(state.chosenVg?.displayName || '') && !normStr(state.chosenVg?.name || '').includes(normStr(candidateNewDocQuery || '')));
-
-        if (explicitlySwitchingDoc && candidateNewDocQuery) {
+        if (isMidBookingStep) {
             const ctxTmp = await getWsSalusContext();
-            const vgNew = findMatchingVirtualGroups(candidateNewDocQuery, ctxTmp.virtualGroups, '');
-            if (vgNew.matches.length > 0) {
+            const nluDocQuery = nlu?.doctorOrSpeciality || null;
+            let vgNew = nluDocQuery
+                ? findMatchingVirtualGroups(nluDocQuery, ctxTmp.virtualGroups, '')
+                : { query: '', matches: [] as any[] };
+            // Fallback determinístico si el NLU no devolvió doctorOrSpeciality (ej. timeout o mensaje ambiguo)
+            if (vgNew.matches.length === 0 && !/^\d{1,2}([:.]\d{2})?$/.test(low)) {
+                vgNew = findMatchingVirtualGroups(rawText, ctxTmp.virtualGroups, '');
+            }
+            const currentVgId = state.chosenVg?.id ?? null;
+            const hasDifferentDoctor = vgNew.matches.length > 0 && !(vgNew.matches.length === 1 && vgNew.matches[0].id === currentVgId);
+            if (hasDifferentDoctor) {
                 const mapped = vgNew.matches.slice(0, 24).map(mapVgLite);
                 const wantsAny = /\b(cualquiera|el que tenga antes|primero disponible|mas cercano|más cercano|el que atienda primero)\b/i.test(low);
                 return await advanceBookingFlow(
@@ -1338,9 +1367,9 @@ export async function handleBetinaV2({
                     `${sidePrefix}¡Sin problema! `
                 );
             }
-            if (nlu?.intent === 'change_doctor') {
+            if (nlu?.intent === 'change_doctor' && nluDocQuery && vgNew.matches.length === 0) {
                 return await reply(
-                    `${sidePrefix}Busqué a *${candidateNewDocQuery}* y no figura con agenda online habilitada en este momento. ¿Querés que te muestre otros profesionales disponibles o preferís que te derive con recepción?`,
+                    `${sidePrefix}Busqué a *${nluDocQuery}* y no figura con agenda online habilitada en este momento. ¿Querés que te muestre otros profesionales disponibles o preferís que te derive con recepción?`,
                     state
                 );
             }
@@ -1498,12 +1527,12 @@ export async function handleBetinaV2({
                     : '';
 
                 return await reply(
-                    `¡Listo${saludoNombre}, ya quedó agendado! 😊\n\n` +
-                    `• *${state.chosenVg.displayName}* (${state.chosenVt.name})\n` +
-                    `• *${state.chosenSlot.labelEs} a las ${state.chosenSlot.hour} hs*\n` +
-                    `• *Sede ${state.chosenSlot.centerName}*${dirTxt}\n` +
-                    `• *Cobertura:* ${formatInsuranceShort(state.insurance?.name)}\n\n` +
-                    `Recordá llegar 15 minutos antes con DNI y credencial.${reprogNote}\n¿Te puedo ayudar con algo más?`,
+                    `✅ *¡Listo${saludoNombre}, ya quedó agendado!*\n\n` +
+                    `🩺 *${toPrettyLabel(state.chosenVg.displayName)}* _(${toPrettyLabel(state.chosenVt.name)})_\n` +
+                    `📅 *${state.chosenSlot.labelEs} · ${state.chosenSlot.hour} hs*\n` +
+                    `📍 *Sede ${toPrettyLabel(state.chosenSlot.centerName)}*${dirTxt}\n` +
+                    `🏥 *Cobertura:* ${toPrettyLabel(formatInsuranceShort(state.insurance?.name))}\n\n` +
+                    `⏰ Recordá llegar 15 minutos antes con DNI y credencial.${reprogNote}\n¿Te puedo ayudar con algo más?`,
                     {
                         patient: state.patient,
                         insurance: state.insurance,
@@ -1586,10 +1615,12 @@ export async function handleBetinaV2({
                 const slotVg = chosenSlot.vg || state.chosenVg;
                 const slotVt = chosenSlot.vt || state.chosenVt;
                 return await reply(
-                    `${sidePrefix}¿Te confirmo este turno?\n\n` +
-                    `• *${slotVg.displayName}* (${slotVt.name})\n` +
-                    `• *${chosenSlot.labelEs} a las ${chosenSlot.hour} hs* · Sede ${chosenSlot.centerName}\n` +
-                    `• *${formatInsuranceShort(state.insurance?.name)}* · ${state.patient.fullName} (DNI ${state.patient.dni})\n\n` +
+                    `${sidePrefix}📋 *¿Te confirmo este turno?*\n\n` +
+                    `🩺 *Profesional:* ${toPrettyLabel(slotVg.displayName)} _(${toPrettyLabel(slotVt.name)})_\n` +
+                    `📅 *Fecha y hora:* ${chosenSlot.labelEs} · ${chosenSlot.hour} hs\n` +
+                    `📍 *Sede:* ${toPrettyLabel(chosenSlot.centerName)}\n` +
+                    `🏥 *Cobertura:* ${toPrettyLabel(formatInsuranceShort(state.insurance?.name))}\n` +
+                    `👤 *Paciente:* ${toPrettyLabel(state.patient.fullName)} _(DNI ${state.patient.dni})_\n\n` +
                     `Respondeme *sí* para agendarlo.`,
                     { ...state, chosenVg: slotVg, chosenVt: slotVt, chosenSlot, step: 'confirmar_reserva' }
                 );
