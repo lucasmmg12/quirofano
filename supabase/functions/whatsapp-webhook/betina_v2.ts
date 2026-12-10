@@ -500,7 +500,7 @@ async function saveState(supabase: any, phone: string, state: any) {
         );
 }
 
-// ─── DEBOUNCE MULTI-MENSAJE (~2.5s) ───
+// ─── DEBOUNCE MULTI-MENSAJE ADAPTATIVO (0s / 2.5s / 4.5s · TTL 30s) ───
 async function collectBurstMessages(
     supabase: any,
     phone: string,
@@ -513,9 +513,18 @@ async function collectBurstMessages(
     const isInstantReply =
         /^(reset|reiniciar|menu|menú|atras|atrás|volver|si|sí|no|dale|ok|confirmo|mas|más|m)$/i.test(low) ||
         /^\d{1,2}$/.test(trimmed) ||
+        /^\d{1,2}[:.]\d{2}$/.test(trimmed) ||
         (/^\d{7,8}$/.test(trimmed.replace(/\D/g, '')) && currentStep === 'pedir_dni');
 
     if (isInstantReply) return { proceed: true, combinedText: trimmed };
+
+    // Saludos o frases de apertura incompletas: esperar 4.5s porque suelen venir 2–5 mensajes detrás
+    const wordCount = trimmed.split(/\s+/).filter(Boolean).length;
+    const isLikelyIncomplete =
+        /^(hola|holis|buen\s*d[ií]a|buenas|buenas\s*(tardes|noches)|disculp[aá]|perd[oó]n|una\s*consulta|consulta|hola\s+betina|quiero\s+(sacar\s+)?un\s+turno|necesito\s+(sacar\s+)?un\s+turno|te\s+consulto|queria\s+consultar|quer[ií]a\s+preguntar)[!.,?\s]*$/i.test(low) ||
+        (currentStep === 'menu' && wordCount <= 3 && !/\d/.test(trimmed));
+
+    const waitMs = isLikelyIncomplete ? 4500 : 2500;
 
     const bufKey = `cc_betina_v2_buf_${String(phone).replace(/\D/g, '')}`;
     const myId = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -540,7 +549,8 @@ async function collectBurstMessages(
     };
 
     const existing = await readBuf();
-    const recentMsgs = existing.messages.filter((m: any) => now - Number(m.ts || 0) < 12000);
+    // TTL 30s para unir hasta 5+ mensajes escritos pausadamente en una sola llamada al NLU
+    const recentMsgs = existing.messages.filter((m: any) => now - Number(m.ts || 0) < 30000);
     recentMsgs.push({ id: myId, text: trimmed, ts: now });
 
     await supabase.from('app_config').upsert(
@@ -552,7 +562,7 @@ async function collectBurstMessages(
         { onConflict: 'key' }
     );
 
-    await new Promise((r) => setTimeout(r, 2500));
+    await new Promise((r) => setTimeout(r, waitMs));
 
     const latest = await readBuf();
     if (latest.lastId !== myId) return { proceed: false, combinedText: '' };
@@ -572,6 +582,35 @@ async function collectBurstMessages(
         .join('. ');
 
     return { proceed: true, combinedText: combinedText || trimmed };
+}
+
+// ─── HISTORIAL RECIENTE (ÚLTIMOS 10 MENSAJES: PACIENTE + BETINA) ───
+async function fetchRecentChatHistory(supabase: any, phone: string, limit = 10): Promise<string> {
+    try {
+        const phone10 = normalizeLocalPhone10(phone);
+        if (!phone10) return '';
+        const sixHoursAgo = new Date(Date.now() - 6 * 60 * 60 * 1000).toISOString();
+        const { data } = await supabase
+            .from('whatsapp_messages')
+            .select('direction, content, created_at')
+            .ilike('phone', `%${phone10}`)
+            .gte('created_at', sixHoursAgo)
+            .order('created_at', { ascending: false })
+            .limit(limit);
+        if (!Array.isArray(data) || data.length === 0) return '';
+        return data
+            .reverse()
+            .map((m: any) => {
+                const who = m.direction === 'incoming' ? 'PACIENTE' : 'BETINA';
+                const clean = String(m.content || '').replace(/\s+/g, ' ').trim().slice(0, 280);
+                return clean ? `${who}: ${clean}` : '';
+            })
+            .filter(Boolean)
+            .join('\n');
+    } catch (e) {
+        console.warn('[betina-v2] Error leyendo historial reciente:', (e as any)?.message || e);
+        return '';
+    }
 }
 
 // ─── EXTRACTORES DE ENTIDADES (Obra Social, Médico/Especialidad, Horario) ───
@@ -742,7 +781,7 @@ function isFastPathCommand(low: string): boolean {
     return false;
 }
 
-async function interpretHumanMessageWithNlu(rawText: string, state: any): Promise<BetinaNluResult | null> {
+async function interpretHumanMessageWithNlu(rawText: string, state: any, recentHistory = ''): Promise<BetinaNluResult | null> {
     const apiKey = Deno.env.get('GEMINI_API_KEY') || '';
     if (!apiKey) return null;
 
@@ -801,10 +840,13 @@ ESQUEMA JSON EXACTO:
   "sideQuestionAnswer": string | null
 }`;
 
-    const userPrompt = `ESTADO ACTUAL: step="${step}" | médico="${state.chosenVg?.displayName || ''}" | obraSocial="${state.insurance?.name || ''}" | paciente="${state.patient?.fullName || ''}"
-${optionsContext}
+    const historyBlock = recentHistory
+        ? `\nHISTORIAL RECIENTE (últimos 10 mensajes, del más antiguo al más nuevo — usalo para entender referencias como "ese", "el de antes", "la otra sede" o datos dichos en mensajes previos):\n${recentHistory}\n`
+        : '';
 
-MENSAJE DEL PACIENTE:
+    const userPrompt = `ESTADO ACTUAL: step="${step}" | médico="${state.chosenVg?.displayName || ''}" | obraSocial="${state.insurance?.name || ''}" | paciente="${state.patient?.fullName || ''}"
+${optionsContext}${historyBlock}
+MENSAJE ACTUAL DEL PACIENTE (puede combinar varios mensajes enviados en ráfaga):
 "${rawText}"`;
 
     const controller = new AbortController();
@@ -1095,10 +1137,10 @@ export async function handleBetinaV2({
             );
         }
 
-        // ─── CAPA 2 HÍBRIDA: INTERPRETAR LENGUAJE HUMANO LIBRE (SOLO SI NO ES FAST-PATH) ───
+        // ─── CAPA 2 HÍBRIDA: INTERPRETAR LENGUAJE HUMANO LIBRE CON HISTORIAL DE 10 MENSAJES (PACIENTE + BETINA) ───
         const nlu: BetinaNluResult | null = isFastPathCommand(low)
             ? null
-            : await interpretHumanMessageWithNlu(rawText, state);
+            : await interpretHumanMessageWithNlu(rawText, state, await fetchRecentChatHistory(supabase, phone, 10));
 
         const sidePrefix = nlu?.sideQuestionAnswer ? `${nlu.sideQuestionAnswer}\n\n` : '';
 
