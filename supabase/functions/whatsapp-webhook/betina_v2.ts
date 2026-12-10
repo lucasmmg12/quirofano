@@ -662,7 +662,11 @@ const STOPWORDS = new Set([
     'OBRA', 'SOCIAL', 'TENGO', 'SOY', 'ATENDERME', 'ATIENDO', 'ATIENDEN', 'RECIBEN', 'GRACIAS', 'FAVOR', 'PORFAVOR', 'PORFA', 'SALUDOS',
     'MANANA', 'ESTA', 'SEMANA', 'PROXIMA', 'HORARIO', 'HORARIOS', 'LIBRE', 'LIBRES', 'DISPONIBLE', 'DISPONIBLES',
     'SANATORIO', 'ARGENTINO', 'SEDE', 'SANTA', 'FE', 'SAN', 'LUIS', 'DNI', 'NUMERO', 'NUM', 'PARTICULAR', 'PRIVADO',
-    'VER', 'MIS', 'CAMBIAR', 'REPROGRAMAR', 'CANCELAR', 'ANULAR', 'OTRO', 'OTRA', 'HACER', 'ESTUDIO', 'ESTUDIOS', 'BETINA'
+    'VER', 'MIS', 'CAMBIAR', 'REPROGRAMAR', 'CANCELAR', 'ANULAR', 'OTRO', 'OTRA', 'HACER', 'ESTUDIO', 'ESTUDIOS', 'BETINA',
+    'COMO', 'ESTAS', 'TODO', 'BIEN', 'PUEDE', 'SER', 'PASO', 'PERO', 'PEDI', 'SABER', 'CHE', 'DISCULPA', 'PERDON',
+    'LUNES', 'MARTES', 'MIERCOLES', 'JUEVES', 'VIERNES', 'SABADO', 'DOMINGO', 'HOY', 'AYER', 'MES', 'ENERO', 'FEBRERO',
+    'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE',
+    'HIJO', 'HIJA', 'MAMA', 'PAPA', 'MARIDO', 'ESPOSO', 'ESPOSA', 'NENA', 'NENE', 'FAMILIAR', 'ALGUIEN'
 ]);
 
 function findMatchingVirtualGroups(text: string, virtualGroups: any[], matchedInsuranceWord = ''): { query: string; matches: any[] } {
@@ -1479,10 +1483,29 @@ export async function handleBetinaV2({
                 );
             }
 
+            // Si mencionó un día/fecha (ej. "para el martes 15 si puede ser") sin decir hora exacta
+            if (!chosenSlot && slots.length > 0 && /\b(lunes|martes|miercoles|miércoles|jueves|viernes|sabado|sábado|\d{1,2}\/\d{1,2})\b/i.test(low) && !timeMatch && !halfMatch && !plainHourMatch) {
+                const dayWordMatch = low.match(/\b(lun|mar|mi[eé]|jue|vie|s[aá]b)/i);
+                const dayNumMatch = low.match(/\b(\d{1,2})\b/);
+                const matchingDateSlots = slots.filter((s: any) => {
+                    const lbl = normStr(s.labelEs || '');
+                    const okWord = !dayWordMatch || lbl.includes(normStr(dayWordMatch[1]).slice(0, 3));
+                    const okNum = !dayNumMatch || lbl.includes(String(dayNumMatch[1]).padStart(2, '0'));
+                    return okWord && okNum;
+                });
+                if (matchingDateSlots.length > 0) {
+                    const sampleHours = matchingDateSlots.slice(0, 4).map((s: any) => `*${s.hour}*`).join(', ');
+                    return await reply(
+                        `${sidePrefix}¡Sí! Justamente esos horarios son del *${matchingDateSlots[0].labelEs}* 😊 ¿A qué hora te queda mejor (por ej. ${sampleHours})?`,
+                        state
+                    );
+                }
+            }
+
             // Si escribió una hora o algo ambiguo en elegir_horario, NO resetear al menú
             if (slots.length > 0 && !/\b(cancelar|menu|menú|volver|salir|otro medico|otro médico|otra especialidad)\b/i.test(low)) {
                 return await reply(
-                    `No ubiqué ese horario entre las opciones 😊 Decime el número (del *1 al ${slots.length}*) o la hora exacta (ej: *${slots[0].hour}*), o escribí *más* para ver otras fechas.`,
+                    `${sidePrefix}No ubiqué ese horario entre las opciones 😊 Decime el número (del *1 al ${slots.length}*) o la hora exacta (ej: *${slots[0].hour}*), o escribí *más* para ver otras fechas.`,
                     state
                 );
             }
@@ -1694,9 +1717,13 @@ export async function handleBetinaV2({
         const extractedIns = extractInsuranceFromText(rawText, ctx.insurances)
             || (nlu?.insurance ? extractInsuranceFromText(nlu.insurance, ctx.insurances) : null);
         const extractedTimePref = extractTimePreference(rawText) || nlu?.timePref || null;
-        let vgSearch = findMatchingVirtualGroups(rawText, ctx.virtualGroups, extractedIns?.matchedWord || '');
-        if (vgSearch.matches.length === 0 && nlu?.doctorOrSpeciality) {
+
+        // Respetar el NLU: si es solo saludo/despedida o pedido genérico sin médico, NO buscar falsos positivos
+        let vgSearch: { query: string; matches: any[] } = { query: '', matches: [] };
+        if (nlu?.doctorOrSpeciality) {
             vgSearch = findMatchingVirtualGroups(nlu.doctorOrSpeciality, ctx.virtualGroups, extractedIns?.matchedWord || '');
+        } else if (nlu?.intent !== 'greeting' && nlu?.intent !== 'thanks') {
+            vgSearch = findMatchingVirtualGroups(rawText, ctx.virtualGroups, extractedIns?.matchedWord || '');
         }
 
         // Pregunta directa sobre si aceptan una obra social ("¿atienden OSDE?", "¿reciben Provincia?")
@@ -1825,10 +1852,14 @@ export async function handleBetinaV2({
             );
         }
 
-        // Saludo o entrada general -> Menú principal corto de Betina v2
+        // Saludo o entrada general -> Menú principal corto de Betina v2 (anti-repetición si ya se envió hace < 60s)
+        const lastMenuAgeMs = state.lastMenuAt ? Date.now() - Number(state.lastMenuAt) : Infinity;
+        if (lastMenuAgeMs < 60000 && (nlu?.intent === 'greeting' || /^(hola|buenas|buen\s*d[ií]a|como\s*va|c[oó]mo\s*est[aá]s?|todo\s*bien)[!.,?\s]*$/i.test(low))) {
+            return { betinaV2: true, skippedDuplicateGreeting: true, elapsedMs: Date.now() - tStart };
+        }
         return await reply(
             buildWelcomeMenu(firstName),
-            { ...state, patient: nextPatient || state.patient, step: 'menu' }
+            { ...state, patient: nextPatient || state.patient, lastMenuAt: Date.now(), step: 'menu' }
         );
     } catch (err: any) {
         console.error('[betina-v2] Error:', err);
