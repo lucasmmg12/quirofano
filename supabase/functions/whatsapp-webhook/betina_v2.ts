@@ -20,7 +20,10 @@ const WSSALUS_BASE = 'https://ws.itsanarg.com.ar/WSSalus';
 const WSSALUS_CLIENT_ID = '7F7FD8D85A5A545447475C5C6D0C768B0D9B2C2CD9E54BBA61A05831';
 const WSSALUS_MYURL = `https://video.itsanarg.com.ar/citanueva/home/${WSSALUS_CLIENT_ID}/es`;
 const WSSALUS_AUTH2 = 'Basic Q2l0YVdlYlNhbHVzOlBBU0RGSmFrc2RsZjk4LmxsLmFzZGZqYXNrZGY4';
-const BETINA_V2_TEST_PHONES = ['2645438114'];
+const BETINA_V2_TEST_PHONES = [
+    '2645438114', // Lucas Marinero (Innovación)
+    '2645810404', // Pamela Araya (Jefa de Sistemas)
+];
 
 export function isBetinaV2TestPhone(phone: string | null | undefined): boolean {
     const digits = String(phone || '').replace(/\D/g, '');
