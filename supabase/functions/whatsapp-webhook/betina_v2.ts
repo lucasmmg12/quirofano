@@ -88,6 +88,7 @@ function toPrettyLabel(raw: string): string {
 function cleanDoctorDisplayName(raw: string): string {
     return String(raw || '')
         .replace(/\s*\([^)]*\)/g, '')
+        .replace(/\s*\([^)]*$/g, '') // también limpia paréntesis sin cerrar (ej. Montiveros Micaela)
         .replace(/\s+/g, ' ')
         .trim();
 }
@@ -685,7 +686,9 @@ const STOPWORDS = new Set([
     'LUNES', 'MARTES', 'MIERCOLES', 'JUEVES', 'VIERNES', 'SABADO', 'DOMINGO', 'HOY', 'AYER', 'MES', 'ENERO', 'FEBRERO',
     'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE',
     'HIJO', 'HIJA', 'MAMA', 'PAPA', 'MARIDO', 'ESPOSO', 'ESPOSA', 'NENA', 'NENE', 'FAMILIAR', 'ALGUIEN',
-    'ELLA', 'ELLOS', 'ELLAS', 'MEJOR', 'AH', 'NO', 'SI', 'SINO', 'OTRO', 'OTRA', 'CAMBIAR', 'PREFIERO', 'QUIERO', 'PUEDE', 'SERIA', 'VIENE'
+    'ELLA', 'ELLOS', 'ELLAS', 'MEJOR', 'AH', 'NO', 'SI', 'SINO', 'OTRO', 'OTRA', 'OTROS', 'OTRAS',
+    'CAMBIAR', 'PREFIERO', 'QUIERO', 'PUEDE', 'SERIA', 'VIENE', 'FIN', 'PRINCIPIO', 'MEDIADOS',
+    'TENES', 'TIENES', 'TIENE', 'HAY', 'MAS', 'ALGO', 'CERCA', 'CREO', 'LLAMA', 'LLAMABA', 'CUAL', 'CUALES', 'VER'
 ]);
 
 const SPECIALITY_ALIASES: Array<[RegExp, string]> = [
@@ -746,20 +749,33 @@ function findMatchingVirtualGroups(text: string, virtualGroups: any[], matchedIn
     const scored: Array<{ vg: any; score: number }> = [];
 
     for (const vg of validVgs) {
-        const nameNorm = normStr(vg.name);
+        const nameNorm = normStr(cleanDoctorDisplayName(vg.name));
         const specsNorm = (vg.specialties || []).map((s: any) => normStr(s.name)).join(' ');
         const vtsNorm = (vg.visittypes || []).map((v: any) => normStr(v.name)).join(' ');
+
+        const nameWords = nameNorm.split(/[^A-Z0-9]+/).filter(Boolean);
+        const specWords = specsNorm.split(/[^A-Z0-9]+/).filter(Boolean);
+        const vtWords = vtsNorm.split(/[^A-Z0-9]+/).filter(Boolean);
 
         let score = 0;
         let matchedTokens = 0;
         for (const tok of tokens) {
-            if (nameNorm.includes(tok)) {
-                score += 10;
+            // Match por palabra completa o prefijo de palabra (>=4 chars): evita que "FIN" matchee "DELFINA"/"JOSEFINA"
+            const matchNameExact = nameWords.some((w) => w === tok);
+            const matchNamePrefix = tok.length >= 4 && nameWords.some((w) => w.startsWith(tok));
+            const matchSpec = specWords.some((w) => w === tok || (tok.length >= 4 && w.startsWith(tok)));
+            const matchVt = tok.length >= 4 && vtWords.some((w) => w === tok || w.startsWith(tok));
+
+            if (matchNameExact) {
+                score += 12;
                 matchedTokens++;
-            } else if (specsNorm.includes(tok)) {
+            } else if (matchNamePrefix) {
+                score += 9;
+                matchedTokens++;
+            } else if (matchSpec) {
                 score += 6;
                 matchedTokens++;
-            } else if (vtsNorm.includes(tok)) {
+            } else if (matchVt) {
                 score += 4;
                 matchedTokens++;
             }
@@ -1155,10 +1171,20 @@ export async function handleBetinaV2({
             const offset = Number(st.vgPageOffset || 0);
             const page = st.candidateVgs.slice(offset, offset + 8);
             const hasMore = st.candidateVgs.length > offset + 8;
+            // Si hay agendas repetidas del mismo médico + misma sede, agregar el tipo de visita para diferenciarlas
+            const dupKeyCount = new Map<string, number>();
+            for (const vg of page) {
+                const k = `${normStr(vg.displayName)}|${normStr(vg.centerName)}`;
+                dupKeyCount.set(k, (dupKeyCount.get(k) || 0) + 1);
+            }
             const listTxt = page
                 .map((vg: any, i: number) => {
+                    const k = `${normStr(vg.displayName)}|${normStr(vg.centerName)}`;
                     const specPart = vg.specialityName ? ` — ${toPrettyLabel(vg.specialityName)}` : '';
-                    return `${i + 1}. *${toPrettyLabel(vg.displayName)}*${specPart} _(${toPrettyLabel(vg.centerName)})_`;
+                    const vtHint = (dupKeyCount.get(k) || 0) > 1 && vg.visittypes?.[0]?.name
+                        ? ` · ${toPrettyLabel(vg.visittypes[0].name)}`
+                        : '';
+                    return `${i + 1}. *${toPrettyLabel(vg.displayName)}*${specPart}${vtHint} _(${toPrettyLabel(vg.centerName)})_`;
                 })
                 .join('\n');
             const extraHint = hasMore ? ` · o *más* para ver otros ${st.candidateVgs.length - (offset + 8)}` : '';
@@ -1333,9 +1359,14 @@ export async function handleBetinaV2({
         }
 
         // Cambio de médico o especialidad a mitad del flujo ("ah no mejor con frack", "mejor con otro cardiólogo")
-        // Funciona tanto vía NLU como por fallback determinístico (incluso si Gemini falla o devuelve null)
+        // IMPORTANTE: NO disparar cambio de médico si el paciente está pidiendo más fechas ("fin de mes", "otros días") o paginando más médicos ("no hay más ginecólogos?")
+        const isAskingMoreDates = nlu?.intent === 'more_dates'
+            || /\b(otros?\s+d[ií]as?|otras?\s+fechas?|fin\s+de\s+mes|otra\s+semana|m[aá]s\s+adelante|pr[oó]ximo\s+mes|mes\s+que\s+viene)\b/i.test(low);
+        const isAskingMoreDoctors = state.step === 'elegir_medico'
+            && /\b(m[aá]s|otros?|no\s+hay\s+m[aá]s|siguiente)\b/i.test(low);
+
         const isMidBookingStep = ['elegir_horario', 'elegir_tipo_visita', 'confirmar_reserva', 'elegir_medico'].includes(state.step || '');
-        if (isMidBookingStep) {
+        if (isMidBookingStep && !isAskingMoreDates && !isAskingMoreDoctors) {
             const ctxTmp = await getWsSalusContext();
             const nluDocQuery = nlu?.doctorOrSpeciality || null;
             let vgNew = nluDocQuery
@@ -1346,7 +1377,12 @@ export async function handleBetinaV2({
                 vgNew = findMatchingVirtualGroups(rawText, ctxTmp.virtualGroups, '');
             }
             const currentVgId = state.chosenVg?.id ?? null;
-            const hasDifferentDoctor = vgNew.matches.length > 0 && !(vgNew.matches.length === 1 && vgNew.matches[0].id === currentVgId);
+            const currentVgNorm = normStr(state.chosenVg?.displayName || '');
+            // Si ya tenemos médico elegido y todos los matches son el MISMO médico en otras sedes, no cambiar si no pidió otra sede
+            const sameDoctorAsCurrent = currentVgId !== null && vgNew.matches.length > 0 && vgNew.matches.every((m: any) =>
+                m.id === currentVgId || (currentVgNorm && normStr(cleanDoctorDisplayName(m.name)).split(/[\s,]+/)[0] === currentVgNorm.split(/[\s,]+/)[0])
+            );
+            const hasDifferentDoctor = vgNew.matches.length > 0 && !sameDoctorAsCurrent;
             if (hasDifferentDoctor) {
                 const mapped = vgNew.matches.slice(0, 24).map(mapVgLite);
                 const wantsAny = /\b(cualquiera|el que tenga antes|primero disponible|mas cercano|más cercano|el que atienda primero)\b/i.test(low);
@@ -1546,7 +1582,7 @@ export async function handleBetinaV2({
 
         // ─── OPCIÓN 1: SELECCIÓN DE HORARIO ───
         if (state.step === 'elegir_horario') {
-            if (/\b(m|mas|más|otra semana|otras fechas|otro dia|otro día|despues|después|siguiente)\b/i.test(low) || nlu?.intent === 'more_dates') {
+            if (/\b(m|mas|más|otra semana|otras? fechas?|otros?\s+d[ií]as?|fin\s+de\s+mes|pr[oó]ximo\s+mes|mes\s+que\s+viene|despues|después|siguiente)\b/i.test(low) || nlu?.intent === 'more_dates') {
                 const ctx = await getWsSalusContext();
                 return await advanceBookingFlow({ ...state, slotOffsetDays: (state.slotOffsetDays || 0) + 14 }, ctx, `${sidePrefix}Busqué más adelante: `);
             }
@@ -1687,10 +1723,17 @@ export async function handleBetinaV2({
                 const ctx = await getWsSalusContext();
                 return await advanceBookingFlow({ ...state, anyDoctor: true, chosenVg: null, slotOffsetDays: 0 }, ctx, sidePrefix);
             }
-            // "más" -> paginar los siguientes 8 profesionales
-            if (/^(m|mas|más|ver mas|ver más|otros|siguiente)$/i.test(low) && (state.candidateVgs || []).length > (Number(state.vgPageOffset || 0) + 8)) {
-                const ctx = await getWsSalusContext();
-                return await advanceBookingFlow({ ...state, vgPageOffset: Number(state.vgPageOffset || 0) + 8 }, ctx, sidePrefix);
+            // "más" / "no hay más ginecólogos?" -> paginar los siguientes 8 profesionales
+            if (/\b(m|mas|más|ver mas|ver más|no hay m[aá]s|otros?|siguiente)\b/i.test(low)) {
+                const nextOffset = Number(state.vgPageOffset || 0) + 8;
+                if ((state.candidateVgs || []).length > nextOffset) {
+                    const ctx = await getWsSalusContext();
+                    return await advanceBookingFlow({ ...state, vgPageOffset: nextOffset }, ctx, sidePrefix);
+                }
+                return await reply(
+                    `${sidePrefix}Esos son todos los profesionales disponibles por Cita Online para esa búsqueda 😊 Si buscás a alguien en particular, escribime su *apellido* y te lo chequeo.`,
+                    state
+                );
             }
             const numMatch = low.match(/^\D*(\d{1,2})\D*$/);
             let picked = null;
