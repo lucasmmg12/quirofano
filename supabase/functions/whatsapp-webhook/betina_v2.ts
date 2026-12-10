@@ -669,8 +669,49 @@ const STOPWORDS = new Set([
     'HIJO', 'HIJA', 'MAMA', 'PAPA', 'MARIDO', 'ESPOSO', 'ESPOSA', 'NENA', 'NENE', 'FAMILIAR', 'ALGUIEN'
 ]);
 
+const SPECIALITY_ALIASES: Array<[RegExp, string]> = [
+    [/\bGINEC[OÓ]LOG[OA]S?\b/gi, 'GINECOLOGIA'],
+    [/\bCARDI[OÓ]LOG[OA]S?\b/gi, 'CARDIOLOGIA'],
+    [/\bTRAUMAT[OÓ]LOG[OA]S?\b/gi, 'TRAUMATOLOGIA'],
+    [/\bTRAUMATO\b/gi, 'TRAUMATOLOGIA'],
+    [/\bGINECO\b/gi, 'GINECOLOGIA'],
+    [/\bCARDIO\b/gi, 'CARDIOLOGIA'],
+    [/\bPEDIATRAS?\b/gi, 'PEDIATRIA'],
+    [/\bOFTALM[OÓ]LOG[OA]S?\b/gi, 'OFTALMOLOGIA'],
+    [/\bOFTALMO\b/gi, 'OFTALMOLOGIA'],
+    [/\bDERMAT[OÓ]LOG[OA]S?\b/gi, 'DERMATOLOGIA'],
+    [/\bDERMATO\b/gi, 'DERMATOLOGIA'],
+    [/\bNEUR[OÓ]LOG[OA]S?\b/gi, 'NEUROLOGIA'],
+    [/\bUR[OÓ]LOG[OA]S?\b/gi, 'UROLOGIA'],
+    [/\bOTORRINOS?\b/gi, 'OTORRINOLARINGOLOGIA'],
+    [/\bOTORRINOLARING[OÓ]LOG[OA]S?\b/gi, 'OTORRINOLARINGOLOGIA'],
+    [/\bCL[IÍ]NIC[OA]S?\b/gi, 'CLINICA MEDICA'],
+    [/\bGASTROENTER[OÓ]LOG[OA]S?\b/gi, 'GASTROENTEROLOGIA'],
+    [/\bGASTRO\b/gi, 'GASTROENTEROLOGIA'],
+    [/\bENDOCRIN[OÓ]LOG[OA]S?\b/gi, 'ENDOCRINOLOGIA'],
+    [/\bNEUMON[OÓ]LOG[OA]S?\b/gi, 'NEUMONOLOGIA'],
+    [/\bNUTRICIONISTAS?\b/gi, 'NUTRICION'],
+    [/\bPSIC[OÓ]LOG[OA]S?\b/gi, 'PSICOLOGIA'],
+    [/\bKINESI[OÓ]LOG[OA]S?\b/gi, 'KINESIOLOGIA'],
+    [/\bOBSTETRAS?\b/gi, 'OBSTETRICIA'],
+    [/\bDIABET[OÓ]LOG[OA]S?\b/gi, 'DIABETOLOGIA'],
+    [/\bFLEB[OÓ]LOG[OA]S?\b/gi, 'FLEBOLOGIA'],
+    [/\bALERGISTAS?\b/gi, 'ALERGIA'],
+    [/\bREUMAT[OÓ]LOG[OA]S?\b/gi, 'REUMATOLOGIA'],
+    [/\bNEFR[OÓ]LOG[OA]S?\b/gi, 'NEFROLOGIA'],
+    [/\bHEMAT[OÓ]LOG[OA]S?\b/gi, 'HEMATOLOGIA'],
+];
+
+function normalizeSpecialityAliases(text: string): string {
+    let out = String(text || '');
+    for (const [rx, repl] of SPECIALITY_ALIASES) {
+        out = out.replace(rx, repl);
+    }
+    return out;
+}
+
 function findMatchingVirtualGroups(text: string, virtualGroups: any[], matchedInsuranceWord = ''): { query: string; matches: any[] } {
-    let cleaned = normStr(text)
+    let cleaned = normStr(normalizeSpecialityAliases(text))
         .replace(/\b\d{6,9}\b/g, ' ')
         .replace(/[^A-Z0-9\s]/g, ' ');
     if (matchedInsuranceWord) {
@@ -1044,13 +1085,67 @@ export async function handleBetinaV2({
         }
 
         if (!st.chosenVg && st.candidateVgs && st.candidateVgs.length > 1) {
-            const top = st.candidateVgs.slice(0, 8);
-            const listTxt = top
-                .map((vg: any, i: number) => `${i + 1}. *${vg.displayName}* _(${vg.centerName})_`)
+            // Modo "cualquiera / el que tenga turno antes": buscar en paralelo los horarios más próximos entre los candidatos
+            if (st.anyDoctor) {
+                if (!st.insurance) {
+                    const specLabel = st.candidateVgs[0]?.specialityName || 'esa especialidad';
+                    return await reply(
+                        `${introPrefix}¡Dale! Busco el primer turno disponible en *${specLabel}* 😊 ¿Con qué *obra social* te atendés (o particular)?`,
+                        { ...st, step: 'elegir_os' }
+                    );
+                }
+                const subset = st.candidateVgs.slice(0, 8);
+                const results = await Promise.all(
+                    subset.map(async (vg: any) => {
+                        const vt = (vg.visittypes || [])[0];
+                        if (!vt) return [];
+                        try {
+                            const sList = await fetchAvailableSlots(ctx, {
+                                virtualGroupId: vg.id,
+                                visitTypeId: vt.visittypeid,
+                                insuranceId: st.insurance.id ?? null,
+                                startDateOffsetDays: st.slotOffsetDays || 0,
+                                numberDaysSearch: 14,
+                                timePref: st.timePref || null,
+                            });
+                            return sList.slice(0, 2).map((s: any) => ({ ...s, vg, vt }));
+                        } catch (_) {
+                            return [];
+                        }
+                    })
+                );
+                const merged = results
+                    .flat()
+                    .sort((a: any, b: any) => `${a.iso} ${a.hour}`.localeCompare(`${b.iso} ${b.hour}`));
+                if (merged.length === 0) {
+                    return await reply(
+                        `${introPrefix}No encontré lugares libres en los próximos 14 días para esa especialidad por *${formatInsuranceShort(st.insurance.name)}*. ¿Querés que busque *más adelante* (escribí *más*)?`,
+                        { ...st, candidateSlots: [], step: 'elegir_horario' }
+                    );
+                }
+                const topSlots = merged.slice(0, 6);
+                const slotTxt = topSlots
+                    .map((s: any, i: number) => `${i + 1}. *${s.labelEs} · ${s.hour} hs* — *${s.vg.displayName}* _(${s.centerName})_`)
+                    .join('\n');
+                return await reply(
+                    `${introPrefix}Estos son los turnos más próximos disponibles (${formatInsuranceShort(st.insurance.name)}):\n\n${slotTxt}\n\nDecime cuál te queda cómodo (o *más* para ver otras fechas).`,
+                    { ...st, candidateSlots: topSlots, step: 'elegir_horario' }
+                );
+            }
+
+            const offset = Number(st.vgPageOffset || 0);
+            const page = st.candidateVgs.slice(offset, offset + 8);
+            const hasMore = st.candidateVgs.length > offset + 8;
+            const listTxt = page
+                .map((vg: any, i: number) => {
+                    const specPart = vg.specialityName ? ` — ${vg.specialityName}` : '';
+                    return `${i + 1}. *${vg.displayName}*${specPart} _(${vg.centerName})_`;
+                })
                 .join('\n');
+            const extraHint = hasMore ? ` (escribí *más* para ver otros ${st.candidateVgs.length - (offset + 8)} profesionales)` : '';
             return await reply(
-                `${introPrefix}Tengo estos profesionales disponibles:\n\n${listTxt}\n\nDecime con cuál preferís (el número o el apellido).`,
-                { ...st, candidateVgs: top, step: 'elegir_medico' }
+                `${introPrefix}Tengo estos profesionales disponibles:\n\n${listTxt}\n\nDecime con cuál preferís (el número o el apellido), o escribí *cualquiera* si querés el primer turno libre más cercano${extraHint}.`,
+                { ...st, shownVgs: page, step: 'elegir_medico' }
             );
         }
 
@@ -1214,24 +1309,39 @@ export async function handleBetinaV2({
             }
         }
 
-        // Cambio de médico o especialidad a mitad del flujo ("mejor con otro cardiólogo")
-        if (nlu?.intent === 'change_doctor' && nlu.doctorOrSpeciality) {
+        // Cambio de médico o especialidad a mitad del flujo ("ah no mejor con frack", "mejor con otro cardiólogo")
+        const isMidBookingStep = ['elegir_horario', 'elegir_tipo_visita', 'confirmar_reserva', 'elegir_medico'].includes(state.step || '');
+        const candidateNewDocQuery = nlu?.doctorOrSpeciality || null;
+        const explicitlySwitchingDoc = nlu?.intent === 'change_doctor'
+            || (isMidBookingStep && Boolean(candidateNewDocQuery) && normStr(candidateNewDocQuery || '') !== normStr(state.chosenVg?.displayName || '') && !normStr(state.chosenVg?.name || '').includes(normStr(candidateNewDocQuery || '')));
+
+        if (explicitlySwitchingDoc && candidateNewDocQuery) {
             const ctxTmp = await getWsSalusContext();
-            const vgNew = findMatchingVirtualGroups(nlu.doctorOrSpeciality, ctxTmp.virtualGroups, '');
+            const vgNew = findMatchingVirtualGroups(candidateNewDocQuery, ctxTmp.virtualGroups, '');
             if (vgNew.matches.length > 0) {
-                const mapped = vgNew.matches.slice(0, 8).map(mapVgLite);
+                const mapped = vgNew.matches.slice(0, 24).map(mapVgLite);
+                const wantsAny = /\b(cualquiera|el que tenga antes|primero disponible|mas cercano|más cercano|el que atienda primero)\b/i.test(low);
                 return await advanceBookingFlow(
                     {
                         ...state,
                         candidateVgs: mapped,
+                        shownVgs: [],
+                        vgPageOffset: 0,
+                        anyDoctor: wantsAny,
                         chosenVg: mapped.length === 1 ? mapped[0] : null,
                         chosenVt: null,
                         chosenSlot: null,
                         slotOffsetDays: 0,
-                        timePref: nlu.timePref || state.timePref || null,
+                        timePref: nlu?.timePref || state.timePref || null,
                     },
                     ctxTmp,
                     `${sidePrefix}¡Sin problema! `
+                );
+            }
+            if (nlu?.intent === 'change_doctor') {
+                return await reply(
+                    `${sidePrefix}Busqué a *${candidateNewDocQuery}* y no figura con agenda online habilitada en este momento. ¿Querés que te muestre otros profesionales disponibles o preferís que te derive con recepción?`,
+                    state
                 );
             }
         }
@@ -1473,13 +1583,15 @@ export async function handleBetinaV2({
             }
 
             if (chosenSlot) {
+                const slotVg = chosenSlot.vg || state.chosenVg;
+                const slotVt = chosenSlot.vt || state.chosenVt;
                 return await reply(
                     `${sidePrefix}¿Te confirmo este turno?\n\n` +
-                    `• *${state.chosenVg.displayName}* (${state.chosenVt.name})\n` +
+                    `• *${slotVg.displayName}* (${slotVt.name})\n` +
                     `• *${chosenSlot.labelEs} a las ${chosenSlot.hour} hs* · Sede ${chosenSlot.centerName}\n` +
                     `• *${formatInsuranceShort(state.insurance?.name)}* · ${state.patient.fullName} (DNI ${state.patient.dni})\n\n` +
                     `Respondeme *sí* para agendarlo.`,
-                    { ...state, chosenSlot, step: 'confirmar_reserva' }
+                    { ...state, chosenVg: slotVg, chosenVt: slotVt, chosenSlot, step: 'confirmar_reserva' }
                 );
             }
 
@@ -1538,7 +1650,17 @@ export async function handleBetinaV2({
         }
 
         if (state.step === 'elegir_medico') {
-            const list = state.candidateVgs || [];
+            const list = (state.shownVgs && state.shownVgs.length > 0) ? state.shownVgs : (state.candidateVgs || []);
+            // "cualquiera" / "el que tenga turno antes" -> buscar el primer turno libre entre todos los candidatos
+            if (/\b(cualquiera|el que tenga|primero|antes|mas cercano|más cercano|indistinto|da igual|no conozco)\b/i.test(low)) {
+                const ctx = await getWsSalusContext();
+                return await advanceBookingFlow({ ...state, anyDoctor: true, chosenVg: null, slotOffsetDays: 0 }, ctx, sidePrefix);
+            }
+            // "más" -> paginar los siguientes 8 profesionales
+            if (/^(m|mas|más|ver mas|ver más|otros|siguiente)$/i.test(low) && (state.candidateVgs || []).length > (Number(state.vgPageOffset || 0) + 8)) {
+                const ctx = await getWsSalusContext();
+                return await advanceBookingFlow({ ...state, vgPageOffset: Number(state.vgPageOffset || 0) + 8 }, ctx, sidePrefix);
+            }
             const numMatch = low.match(/^\D*(\d{1,2})\D*$/);
             let picked = null;
             if (nlu?.intent === 'select_option' && nlu.optionIndex && nlu.optionIndex >= 1 && nlu.optionIndex <= list.length) {
@@ -1548,11 +1670,12 @@ export async function handleBetinaV2({
                 if (idx >= 0 && idx < list.length) picked = list[idx];
             } else {
                 const q = normStr(nlu?.doctorOrSpeciality || rawText);
-                picked = list.find((vg: any) => normStr(vg.name).includes(q));
+                picked = list.find((vg: any) => normStr(vg.name).includes(q) || normStr(vg.specialityName || '').includes(q))
+                    || (state.candidateVgs || []).find((vg: any) => normStr(vg.name).includes(q));
             }
             if (picked) {
                 const ctx = await getWsSalusContext();
-                return await advanceBookingFlow({ ...state, chosenVg: picked, chosenVt: null, slotOffsetDays: 0 }, ctx, sidePrefix);
+                return await advanceBookingFlow({ ...state, anyDoctor: false, chosenVg: picked, chosenVt: null, slotOffsetDays: 0 }, ctx, sidePrefix);
             }
         }
 
@@ -1791,12 +1914,16 @@ export async function handleBetinaV2({
 
         // Si mencionó un médico o especialidad (en 1 mensaje o combinado en 3 mensajes!)
         if (vgSearch.matches.length > 0) {
-            const mapped = vgSearch.matches.slice(0, 8).map(mapVgLite);
+            const mapped = vgSearch.matches.slice(0, 24).map(mapVgLite);
+            const wantsAny = /\b(cualquiera|el que tenga antes|primero disponible|mas cercano|más cercano|el que atienda primero|el primero)\b/i.test(low);
             const nextSt = {
                 ...state,
                 patient: nextPatient || state.patient,
                 insurance: extractedIns ? { id: extractedIns.id, name: extractedIns.name } : state.insurance || null,
                 candidateVgs: mapped,
+                shownVgs: [],
+                vgPageOffset: 0,
+                anyDoctor: wantsAny,
                 chosenVg: mapped.length === 1 ? mapped[0] : null,
                 chosenVt: null,
                 chosenSlot: null,
