@@ -4977,7 +4977,7 @@ async function querySalusPatientLive(dniRaw) {
     const idPac = pat.id;
     const nhc = String(pat.NHC || '').trim();
 
-    const [visRes, hospRes, docsRes, recRes, evoRes] = await Promise.all([
+    const [visRes, hospRes, docsRes, recRes, evoRes, factRes, deudRes] = await Promise.all([
         pool.request()
             .input('nhc', sql.NVarChar(40), nhc)
             .input('dni', sql.NVarChar(30), dni)
@@ -5008,6 +5008,34 @@ async function querySalusPatientLive(dniRaw) {
                 LEFT JOIN [VLISE_Visitas] v ON r.idVisita = v.idVisita
                 WHERE r.idPaciente = @idPac
                 ORDER BY r.fecha DESC, r.id DESC
+            `).catch(() => ({ recordset: [] })),
+        pool.request()
+            .input('idPac', sql.Int, idPac)
+            .input('nhc', sql.VarChar(50), nhc)
+            .query(`
+                SELECT TOP 120
+                    id, fecha, NombreSerie, descripcion, Centro_Alias,
+                    CAST(ImporteTotal AS FLOAT) AS ImporteTotal
+                FROM [SALUS].[dbo].[PR_FACTURAS_QRY]
+                WHERE idPaciente = @idPac OR Paciente_NHC = @nhc
+                ORDER BY fecha DESC, id DESC
+            `).catch(() => ({ recordset: [] })),
+        pool.request()
+            .input('nhc', sql.VarChar(50), nhc)
+            .input('dni', sql.VarChar(50), cleanDni)
+            .query(`
+                SELECT TOP 120
+                    [Fecha albaran] AS fecha,
+                    Tarifa AS tarifa,
+                    Concepto AS concepto,
+                    [Numero folio] AS folio,
+                    CAST(ISNULL([Cobrado linea], 0) AS FLOAT) AS cobrado,
+                    CAST(ISNULL([Deuda linea], 0) AS FLOAT) AS deuda,
+                    [Núm.Admisión] AS admision
+                FROM [TABLEAU_Detalle de ventas Facturadas con Gastos y Honorarios]
+                WHERE (Paciente_NHC = @nhc OR Paciente_NIF = @dni)
+                  AND (Tarifa LIKE '042%' OR [Numero folio] LIKE 'B 00028%' OR ISNULL([Deuda linea], 0) > 0)
+                ORDER BY [Fecha albaran] DESC
             `).catch(() => ({ recordset: [] })),
     ]);
 
@@ -5042,6 +5070,60 @@ async function querySalusPatientLive(dniRaw) {
         })
         .filter((e) => Boolean(e.valor));
 
+    // Agrupar facturas de PR_FACTURAS_QRY por id de comprobante
+    const factMap = new Map();
+    for (const f of (factRes.recordset || [])) {
+        const fid = String(f.id);
+        if (!factMap.has(fid)) {
+            factMap.set(fid, {
+                id: f.id,
+                fecha: f.fecha ? new Date(f.fecha).toISOString().slice(0, 10) : null,
+                serie: String(f.NombreSerie || 'Factura').trim(),
+                sede: String(f.Centro_Alias || 'Sanatorio Argentino').trim(),
+                importeTotal: Number(f.ImporteTotal || 0),
+                esNotaCredito: /nota\s*cr[eé]dito/i.test(String(f.NombreSerie || '')),
+                conceptos: [],
+            });
+        }
+        const desc = String(f.descripcion || '').trim();
+        const entry = factMap.get(fid);
+        if (desc && !entry.conceptos.includes(desc)) entry.conceptos.push(desc);
+    }
+    const facturas = Array.from(factMap.values()).slice(0, 40);
+
+    // Agrupar historial de deudas/movimientos particulares por folio+fecha
+    const deudMap = new Map();
+    for (const d of (deudRes.recordset || [])) {
+        const fecha = d.fecha ? new Date(d.fecha).toISOString().slice(0, 10) : '';
+        const folio = String(d.folio || '').trim();
+        const tarifa = String(d.tarifa || '').trim();
+        const key = `${folio || 'SIN-FOLIO'}|${fecha}|${tarifa}`;
+        if (!deudMap.has(key)) {
+            deudMap.set(key, {
+                id: key,
+                fecha,
+                folio: folio || 'Sin folio',
+                tarifa,
+                admision: String(d.admision || '').trim(),
+                cobrado: 0,
+                deuda: 0,
+                conceptos: [],
+            });
+        }
+        const entry = deudMap.get(key);
+        entry.cobrado += Number(d.cobrado || 0);
+        entry.deuda += Number(d.deuda || 0);
+        const c = String(d.concepto || '').trim();
+        if (c && !entry.conceptos.includes(c)) entry.conceptos.push(c);
+    }
+    const deudasSalus = Array.from(deudMap.values())
+        .map((d) => ({
+            ...d,
+            esParticular: d.tarifa.startsWith('042') || d.folio.startsWith('B 00028'),
+            estado: d.deuda > 0.5 ? 'pendiente' : 'saldada',
+        }))
+        .slice(0, 40);
+
     return {
         found: true,
         source: 'SALUS_LIVE_2450',
@@ -5059,6 +5141,8 @@ async function querySalusPatientLive(dniRaw) {
         turnosProximos: allVisits.filter((v) => v.fecha >= todayIso && !/cancel|anul|ausen/i.test(v.asistencia)).reverse(),
         historialVisitas: allVisits,
         evoluciones,
+        facturas,
+        deudasSalus,
         internaciones: (hospRes.recordset || []).map((h) => ({
             id: h.id,
             fecha_ingreso: h.FechaHoraIngreso ? new Date(h.FechaHoraIngreso).toISOString().slice(0, 10) : null,
@@ -5104,16 +5188,17 @@ async function processPortalPatientLiveQueue() {
                 }, { onConflict: 'dni' });
 
                 // También mantener actualizado el padrón maestro hospital_pacientes con los datos vivos de SALUS
-                if (payload.patient?.idSalus) {
+                const patLive = payload.paciente || payload.patient;
+                if (patLive?.idSalus) {
                     await supabase.from('hospital_pacientes').upsert({
-                        id_paciente: payload.patient.idSalus,
-                        nombre: payload.patient.nombre || '',
-                        dni: String(payload.patient.dni || dni).trim(),
-                        nhc: payload.patient.nhc ? String(payload.patient.nhc).trim() : null,
-                        edad: payload.patient.edad != null ? String(payload.patient.edad) : null,
-                        coseguro: payload.patient.obraSocial || null,
-                        telefono: payload.patient.telefono || null,
-                        fecha_nacimiento: payload.patient.fechaNacimiento || null,
+                        id_paciente: patLive.idSalus,
+                        nombre: patLive.nombre || '',
+                        dni: String(patLive.dni || dni).trim(),
+                        nhc: patLive.nhc ? String(patLive.nhc).trim() : null,
+                        edad: patLive.edad != null ? String(patLive.edad) : null,
+                        coseguro: patLive.obraSocial || null,
+                        telefono: patLive.telefono || null,
+                        fecha_nacimiento: patLive.fechaNacimiento || null,
                         updated_at: new Date().toISOString(),
                     }, { onConflict: 'id_paciente' }).catch(() => {});
                 }

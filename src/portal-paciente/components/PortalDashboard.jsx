@@ -1152,53 +1152,162 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
                                 </div>
                             )}
 
-                            {/* ═══ TAB 4: BILLETERA ═══ */}
-                            {activeTab === 'billetera' && (
-                                <div className="portal-two-col">
-                                    <div className="portal-card">
-                                        <h3 style={{ margin: '0 0 12px', fontSize: '0.95rem', fontWeight: 800, color: '#0D3B66' }}>Mis Órdenes y Autorizaciones</h3>
-                                        <form onSubmit={handleAddOrder} style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '14px' }}>
-                                            <input value={newOrderTitle} onChange={(e) => setNewOrderTitle(e.target.value)} placeholder="Práctica / Estudio (ej: Ecografía Abdominal)" required style={{ padding: '9px 11px', borderRadius: '9px', border: '1px solid #CBD5E1', fontSize: '0.82rem' }} />
-                                            <div style={{ display: 'flex', gap: '8px' }}>
-                                                <input value={newOrderDoc} onChange={(e) => setNewOrderDoc(e.target.value)} placeholder="Médico solicitante (opcional)" style={{ flex: 1, padding: '9px 11px', borderRadius: '9px', border: '1px solid #CBD5E1', fontSize: '0.82rem', minWidth: 0 }} />
-                                                <button type="submit" style={{ padding: '9px 14px', borderRadius: '9px', border: 'none', background: '#0D3B66', color: '#FFFFFF', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                                                    <Plus size={14} /> Agregar
-                                                </button>
+                            {/* ═══ TAB 4: BILLETERA, DEUDAS Y FACTURAS (SALUS EN VIVO) ═══ */}
+                            {activeTab === 'billetera' && (() => {
+                                const deudasSalus = clinical.deudasSalus || [];
+                                const facturas = clinical.facturas || [];
+                                const deudasParticulares = deudasSalus.filter((d) => d.esParticular);
+                                const saldoPendiente = deudasParticulares.reduce((acc, d) => acc + Number(d.deuda || 0), 0);
+                                const fmtMoney = (n) => Number(n || 0).toLocaleString('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 2 });
+
+                                return (
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                                        <div className="portal-two-col">
+                                            {/* Estado de Cuenta e Historial Completo de Deudas */}
+                                            <div className="portal-card">
+                                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '12px', flexWrap: 'wrap' }}>
+                                                    <h3 style={{ margin: 0, fontSize: '0.96rem', fontWeight: 800, color: '#0D3B66' }}>
+                                                        Estado de Cuenta y Deudas ({deudasSalus.length})
+                                                    </h3>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => loadOverview(activeDni, true)}
+                                                        disabled={refreshingLive}
+                                                        style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '5px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#0D3B66', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}
+                                                    >
+                                                        <RefreshCw size={12} /> {refreshingLive ? 'Consultando...' : 'Actualizar SALUS'}
+                                                    </button>
+                                                </div>
+
+                                                {saldoPendiente <= 0.5 && (clinical.deudas || []).length === 0 ? (
+                                                    <div style={{ padding: '12px 14px', borderRadius: '11px', background: '#ECFDF5', border: '1px solid #A7F3D0', color: '#065F46', fontSize: '0.82rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
+                                                        <CheckCircle2 size={18} style={{ flexShrink: 0 }} /> Sin saldos particulares pendientes registrados en Sanatorio Argentino.
+                                                    </div>
+                                                ) : (
+                                                    <div style={{ padding: '12px 14px', borderRadius: '11px', background: '#FFFBEB', border: '1px solid #FDE68A', color: '#92400E', fontSize: '0.82rem', fontWeight: 700, marginBottom: '12px' }}>
+                                                        Saldo particular pendiente: <strong style={{ fontSize: '0.92rem' }}>{fmtMoney(saldoPendiente)}</strong>
+                                                    </div>
+                                                )}
+
+                                                {deudasSalus.length === 0 ? (
+                                                    <div style={{ fontSize: '0.79rem', color: '#64748B' }}>
+                                                        Sin movimientos de deuda registrados en SALUS para este perfil.
+                                                    </div>
+                                                ) : (
+                                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '340px', overflowY: 'auto' }}>
+                                                        {deudasSalus.map((d) => {
+                                                            const isPend = d.estado === 'pendiente' && Number(d.deuda || 0) > 0.5;
+                                                            return (
+                                                                <div key={d.id} style={{
+                                                                    padding: '10px 12px', borderRadius: '10px',
+                                                                    background: isPend ? '#FEF2F2' : '#F8FAFC',
+                                                                    border: isPend ? '1px solid #FECACA' : '1px solid #E2E8F0',
+                                                                }}>
+                                                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                                                        <span style={{ fontSize: '0.78rem', fontWeight: 800, color: '#0F172A' }}>
+                                                                            {d.folio} · {fmtDateAr(d.fecha)}
+                                                                        </span>
+                                                                        <span style={{
+                                                                            fontSize: '0.67rem', fontWeight: 800, padding: '2px 8px', borderRadius: '999px',
+                                                                            background: isPend ? '#FEE2E2' : '#DCFCE7',
+                                                                            color: isPend ? '#B91C1C' : '#166534',
+                                                                            textTransform: 'uppercase',
+                                                                        }}>
+                                                                            {isPend ? `Pendiente ${fmtMoney(d.deuda)}` : 'Saldada'}
+                                                                        </span>
+                                                                    </div>
+                                                                    <div style={{ fontSize: '0.73rem', color: '#475569', marginTop: '3px' }}>
+                                                                        {prettyFull(d.tarifa)} {d.cobrado > 0 ? `· Cobrado: ${fmtMoney(d.cobrado)}` : ''}
+                                                                    </div>
+                                                                    {d.conceptos?.length > 0 && (
+                                                                        <div style={{ fontSize: '0.72rem', color: '#64748B', marginTop: '4px', lineHeight: 1.4 }}>
+                                                                            {d.conceptos.slice(0, 3).join(' · ')}
+                                                                        </div>
+                                                                    )}
+                                                                </div>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                )}
                                             </div>
-                                        </form>
-                                        {(clinical.billetera || []).length === 0 ? <div style={{ fontSize: '0.8rem', color: '#94A3B8' }}>Todavía no cargaste órdenes en tu billetera.</div> : (
-                                            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                                                {clinical.billetera.map((o) => (
-                                                    <div key={o.id} style={{ padding: '10px 12px', borderRadius: '10px', background: '#F8FAFC', border: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                                        <div>
-                                                            <div style={{ fontSize: '0.82rem', fontWeight: 800 }}>{o.titulo}</div>
-                                                            <div style={{ fontSize: '0.71rem', color: '#64748B' }}>{o.profesional_solicitante || 'Sin médico'} · Estado: <strong>{o.estado}</strong></div>
-                                                        </div>
-                                                        <button type="button" onClick={async () => { await portalDataApi.deleteOrderWallet(o.id); loadOverview(activeDni, false); }} style={{ border: 'none', background: 'none', color: '#DC2626', cursor: 'pointer' }}>
-                                                            <Trash2 size={14} />
+
+                                            {/* Mis Órdenes y Autorizaciones */}
+                                            <div className="portal-card">
+                                                <h3 style={{ margin: '0 0 12px', fontSize: '0.95rem', fontWeight: 800, color: '#0D3B66' }}>Mis Órdenes y Autorizaciones</h3>
+                                                <form onSubmit={handleAddOrder} style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '14px' }}>
+                                                    <input value={newOrderTitle} onChange={(e) => setNewOrderTitle(e.target.value)} placeholder="Práctica / Estudio (ej: Ecografía Abdominal)" required style={{ padding: '9px 11px', borderRadius: '9px', border: '1px solid #CBD5E1', fontSize: '0.82rem' }} />
+                                                    <div style={{ display: 'flex', gap: '8px' }}>
+                                                        <input value={newOrderDoc} onChange={(e) => setNewOrderDoc(e.target.value)} placeholder="Médico solicitante (opcional)" style={{ flex: 1, padding: '9px 11px', borderRadius: '9px', border: '1px solid #CBD5E1', fontSize: '0.82rem', minWidth: 0 }} />
+                                                        <button type="submit" style={{ padding: '9px 14px', borderRadius: '9px', border: 'none', background: '#0D3B66', color: '#FFFFFF', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                                                            <Plus size={14} /> Agregar
                                                         </button>
                                                     </div>
-                                                ))}
+                                                </form>
+                                                {(clinical.billetera || []).length === 0 ? <div style={{ fontSize: '0.8rem', color: '#94A3B8' }}>Todavía no cargaste órdenes en tu billetera.</div> : (
+                                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                                        {clinical.billetera.map((o) => (
+                                                            <div key={o.id} style={{ padding: '10px 12px', borderRadius: '10px', background: '#F8FAFC', border: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                                                <div>
+                                                                    <div style={{ fontSize: '0.82rem', fontWeight: 800 }}>{o.titulo}</div>
+                                                                    <div style={{ fontSize: '0.71rem', color: '#64748B' }}>{o.profesional_solicitante || 'Sin médico'} · Estado: <strong>{o.estado}</strong></div>
+                                                                </div>
+                                                                <button type="button" onClick={async () => { await portalDataApi.deleteOrderWallet(o.id); loadOverview(activeDni, false); }} style={{ border: 'none', background: 'none', color: '#DC2626', cursor: 'pointer' }}>
+                                                                    <Trash2 size={14} />
+                                                                </button>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                )}
                                             </div>
-                                        )}
-                                    </div>
+                                        </div>
 
-                                    <div className="portal-card">
-                                        <h3 style={{ margin: '0 0 10px', fontSize: '0.95rem', fontWeight: 800, color: '#0D3B66' }}>Estado de Cuenta y Libre de Deuda</h3>
-                                        {(clinical.deudas || []).length === 0 ? (
-                                            <div style={{ padding: '14px', borderRadius: '12px', background: '#ECFDF5', border: '1px solid #A7F3D0', color: '#065F46', fontSize: '0.83rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                                <CheckCircle2 size={18} /> Sin saldos pendientes registrados en Sanatorio Argentino.
+                                        {/* Todas las Facturas Asociadas al Paciente en SALUS */}
+                                        <div className="portal-card">
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
+                                                <h3 style={{ margin: 0, fontSize: '0.96rem', fontWeight: 800, color: '#0D3B66', display: 'flex', alignItems: 'center', gap: '7px' }}>
+                                                    <FileText size={17} color="#2563EB" /> Facturas Asociadas en SALUS ({facturas.length})
+                                                </h3>
+                                                <span style={{ fontSize: '0.72rem', color: '#64748B', fontWeight: 600 }}>
+                                                    Comprobantes emitidos (particulares y por cobertura)
+                                                </span>
                                             </div>
-                                        ) : (
-                                            clinical.deudas.map((d) => (
-                                                <div key={d.id} style={{ padding: '12px', borderRadius: '11px', background: '#FFFBEB', border: '1px solid #FDE68A', fontSize: '0.82rem' }}>
-                                                    <strong>Estado:</strong> {d.estado} · <strong>Facturas:</strong> {d.cantidad_facturas || 0}
+                                            {facturas.length === 0 ? (
+                                                <div style={{ fontSize: '0.81rem', color: '#64748B' }}>
+                                                    Sin facturas emitidas registradas en SALUS para este perfil (tocá <strong>Actualizar SALUS</strong> si acabás de sincronizar).
                                                 </div>
-                                            ))
-                                        )}
+                                            ) : (
+                                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: '10px' }}>
+                                                    {facturas.map((f) => (
+                                                        <div key={f.id} style={{
+                                                            padding: '12px 14px', borderRadius: '12px',
+                                                            background: f.esNotaCredito ? '#FFF7ED' : '#F8FAFC',
+                                                            border: f.esNotaCredito ? '1px solid #FED7AA' : '1px solid #E2E8F0',
+                                                        }}>
+                                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                                                                <span style={{ fontSize: '0.78rem', fontWeight: 800, color: '#0D3B66' }}>
+                                                                    {f.serie} · #{f.id}
+                                                                </span>
+                                                                <span style={{ fontSize: '0.84rem', fontWeight: 800, color: f.esNotaCredito ? '#C2410C' : '#0F172A' }}>
+                                                                    {fmtMoney(f.importeTotal)}
+                                                                </span>
+                                                            </div>
+                                                            <div style={{ fontSize: '0.71rem', color: '#64748B', marginTop: '3px' }}>
+                                                                {fmtDateAr(f.fecha)} · {prettyFull(f.sede)}
+                                                            </div>
+                                                            {f.conceptos?.length > 0 && (
+                                                                <div style={{ fontSize: '0.73rem', color: '#334155', marginTop: '6px', lineHeight: 1.45 }}>
+                                                                    {f.conceptos.slice(0, 4).join(' · ')}
+                                                                    {f.conceptos.length > 4 ? ` (+${f.conceptos.length - 4} más)` : ''}
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </div>
                                     </div>
-                                </div>
-                            )}
+                                );
+                            })()}
 
                             {/* ═══ TAB 5: FAMILIA ═══ */}
                             {activeTab === 'familia' && (

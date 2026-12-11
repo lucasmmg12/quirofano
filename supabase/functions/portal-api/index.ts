@@ -229,9 +229,9 @@ async function collectClinicalBundle(supabase: any, profile: any, forceLive = fa
         nhc
             ? supabase
                 .from('deudas_pacientes')
-                .select('id, nhc, nombre, obra_social, monto_pendiente, estado, cantidad_facturas, updated_at')
+                .select('id, nhc, nombre, obra_social, deuda_total, monto_cobrado, estado, cantidad_facturas, updated_at')
                 .eq('nhc', nhc)
-                .limit(5)
+                .limit(10)
             : Promise.resolve({ data: [] }),
         supabase
             .from('guardia_dxi_estudios')
@@ -282,6 +282,8 @@ async function collectClinicalBundle(supabase: any, profile: any, forceLive = fa
         cirugias: surgeriesRes.data || [],
         internaciones: mergedInt,
         deudas: deudasRes.data || [],
+        deudasSalus: Array.isArray(salusLive?.deudasSalus) ? salusLive.deudasSalus : [],
+        facturas: Array.isArray(salusLive?.facturas) ? salusLive.facturas : [],
         estudiosDxi: dxiRes.data || [],
         kinesiologiaUci: kineRes.data || [],
         checkins: checkinsRes.data || [],
