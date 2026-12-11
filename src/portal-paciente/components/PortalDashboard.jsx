@@ -570,27 +570,6 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
 
                         <div className="portal-topbar__right">
                             {/* Controles Desktop */}
-                            <button
-                                type="button"
-                                className="portal-topbar__desktop-only"
-                                onClick={() => loadOverview(activeDni, true)}
-                                disabled={refreshingLive}
-                                title="Consultar datos en vivo desde SALUS"
-                                style={{
-                                    alignItems: 'center', gap: '6px',
-                                    padding: '6px 11px', borderRadius: '9px',
-                                    border: '1px solid #CBD5E1', background: '#FFFFFF',
-                                    color: '#0D3B66', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer',
-                                }}
-                            >
-                                <span style={{
-                                    width: '7px', height: '7px', borderRadius: '50%',
-                                    background: salusStatus.connected ? '#10B981' : '#F59E0B',
-                                }} />
-                                <RefreshCw size={12} />
-                                <span>{refreshingLive ? 'Sincronizando...' : 'SALUS en vivo'}</span>
-                            </button>
-
                             <select
                                 className="portal-topbar__desktop-only"
                                 value={activeDni}
