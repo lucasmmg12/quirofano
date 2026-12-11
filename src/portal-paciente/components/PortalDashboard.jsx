@@ -3,6 +3,7 @@ import {
     HeartPulse, Calendar, FileText, Users, QrCode, Wallet,
     LogOut, Sparkles, CheckCircle2, ShieldCheck, Download, Code2,
     Plus, Trash2, Copy, RefreshCw, ShieldAlert, Search, Stethoscope, Lock, Activity, Clock,
+    PanelLeft, PanelLeftClose,
 } from 'lucide-react';
 import {
     portalAuthApi,
@@ -41,7 +42,17 @@ function fmtDateAr(iso) {
 }
 
 export default function PortalDashboard({ account, familyLinks, onAccountChange, onFamilyChange, onLoggedOut }) {
-    const [activeTab, setActiveTab] = useState('inicio'); // inicio | turnos | hc | billetera | familia | medico
+    const [activeTab, setActiveTab] = useState('inicio');
+    const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+        try { return localStorage.getItem('portal_sidebar_collapsed') === 'true'; } catch { return false; }
+    });
+    const toggleSidebar = () => {
+        setSidebarCollapsed((prev) => {
+            const next = !prev;
+            try { localStorage.setItem('portal_sidebar_collapsed', String(next)); } catch { /* ignore */ }
+            return next;
+        });
+    }; // inicio | turnos | hc | billetera | familia | medico
     const [activeDni, setActiveDni] = useState(account.dni);
     const [overview, setOverview] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -378,147 +389,256 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
         ).slice(0, 15);
     }, [catalog, docSearch]);
 
+    const currentTabLabel = navItems.find((n) => n.id === activeTab)?.label || 'Inicio';
+
     return (
-        <div className="portal-shell">
-            {/* ═══ SIDEBAR DESKTOP (CALIDAD-QOAG) ═══ */}
-            <aside className="portal-sidebar">
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '0 4px 18px', borderBottom: '1px solid #F1F5F9' }}>
-                    <div style={{
-                        width: '38px', height: '38px', borderRadius: '11px',
-                        background: 'linear-gradient(135deg, #0D3B66 0%, #2563EB 100%)',
-                        display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-                    }}>
-                        <HeartPulse size={20} color="#FFFFFF" />
-                    </div>
-                    <div>
-                        <div style={{ fontSize: '0.66rem', fontWeight: 800, color: '#2563EB', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-                            Sanatorio Argentino
+        <>
+            <div className="portal-accent-line" />
+            <div className="portal-shell">
+                {/* ═══ SIDEBAR DESKTOP INSTITUCIONAL (ESTÉTICA ADM-QUI) ═══ */}
+                <aside className={`portal-sidebar ${sidebarCollapsed ? 'portal-sidebar--collapsed' : ''}`}>
+                    <div className="portal-sidebar__brand">
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                            <img
+                                src="/logosanatorio.png"
+                                alt="Sanatorio Argentino"
+                                style={{
+                                    width: sidebarCollapsed ? '34px' : '38px',
+                                    height: sidebarCollapsed ? '34px' : '38px',
+                                    borderRadius: '8px',
+                                    objectFit: 'contain',
+                                    background: 'rgba(255,255,255,0.95)',
+                                    padding: '3px',
+                                    flexShrink: 0,
+                                }}
+                            />
+                            {!sidebarCollapsed && (
+                                <div style={{ minWidth: 0 }}>
+                                    <div style={{ fontSize: '0.86rem', fontWeight: 800, color: '#FFFFFF', lineHeight: 1.1, letterSpacing: '-0.01em' }}>
+                                        Sanatorio Argentino
+                                    </div>
+                                    <div style={{ fontSize: '0.67rem', fontWeight: 600, color: '#93C5FD', marginTop: '2px' }}>
+                                        Portal del Paciente
+                                    </div>
+                                </div>
+                            )}
                         </div>
-                        <div style={{ fontSize: '0.95rem', fontWeight: 800, color: '#0F172A' }}>
-                            Portal del Paciente
-                        </div>
+                        <button
+                            type="button"
+                            className="portal-sidebar__toggle"
+                            onClick={toggleSidebar}
+                            title={sidebarCollapsed ? 'Expandir menú' : 'Colapsar menú'}
+                            aria-label={sidebarCollapsed ? 'Expandir menú' : 'Colapsar menú'}
+                        >
+                            {sidebarCollapsed ? <PanelLeft size={16} /> : <PanelLeftClose size={16} />}
+                        </button>
                     </div>
-                </div>
 
-                {/* Selector de perfil familiar */}
-                <div style={{ margin: '16px 0 14px' }}>
-                    <div style={{ fontSize: '0.66rem', fontWeight: 800, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '6px', paddingLeft: '4px' }}>
-                        Perfil activo
-                    </div>
-                    <select
-                        value={activeDni}
-                        onChange={(e) => setActiveDni(e.target.value)}
-                        style={{
-                            width: '100%', padding: '9px 10px', borderRadius: '10px',
-                            border: '1.5px solid #BFDBFE', background: '#EFF6FF',
-                            color: '#0D3B66', fontSize: '0.78rem', fontWeight: 800, cursor: 'pointer',
-                        }}
-                    >
-                        <option value={account.dni}>👤 {prettyFull(account.nombre_completo)} (Titular)</option>
-                        {verifiedFamily.map((f) => (
-                            <option key={f.id} value={f.familiar_dni}>
-                                👨‍👩‍👧 {prettyFull(f.familiar_nombre)} ({f.parentesco})
-                            </option>
-                        ))}
-                    </select>
-                </div>
+                    {/* Navegación lateral */}
+                    <nav className="portal-sidebar__nav">
+                        {navItems.map((item) => {
+                            const Icon = item.icon;
+                            const active = activeTab === item.id;
+                            return (
+                                <button
+                                    key={item.id}
+                                    type="button"
+                                    onClick={() => setActiveTab(item.id)}
+                                    title={sidebarCollapsed ? item.label : undefined}
+                                    className={`portal-nav-btn ${active ? 'is-active' : ''}`}
+                                >
+                                    <Icon size={18} color={active ? '#38BDF8' : 'rgba(255,255,255,0.72)'} style={{ flexShrink: 0 }} />
+                                    {!sidebarCollapsed && <span>{item.label}</span>}
+                                    {active && <div className="portal-nav-indicator" />}
+                                </button>
+                            );
+                        })}
+                    </nav>
 
-                {/* Navegación lateral */}
-                <nav style={{ display: 'flex', flexDirection: 'column', gap: '4px', flex: 1 }}>
-                    {navItems.map((item) => {
-                        const Icon = item.icon;
-                        const active = activeTab === item.id;
-                        return (
-                            <button
-                                key={item.id}
-                                type="button"
-                                onClick={() => setActiveTab(item.id)}
-                                className={`portal-nav-btn ${active ? 'is-active' : ''}`}
-                            >
-                                <Icon size={17} color={active ? '#2563EB' : '#64748B'} />
-                                <span>{item.label}</span>
-                            </button>
-                        );
-                    })}
-                </nav>
-
-                {/* Tarjeta Beto IA en Sidebar */}
-                <div style={{
-                    background: 'linear-gradient(135deg, #0D3B66 0%, #1E40AF 100%)',
-                    borderRadius: '14px', padding: '14px', color: '#FFFFFF', marginBottom: '12px',
-                }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '9px', marginBottom: '8px' }}>
-                        <img src="/beto.jpg" alt="Beto" style={{ width: '32px', height: '32px', borderRadius: '50%', objectFit: 'cover', border: '2px solid #93C5FD' }} />
-                        <div>
-                            <div style={{ fontSize: '0.82rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                Beto IA <Sparkles size={12} color="#FDE047" />
-                            </div>
-                            <div style={{ fontSize: '0.67rem', color: '#BFDBFE' }}>Asistente de tu salud</div>
-                        </div>
-                    </div>
-                    <button
-                        type="button"
-                        onClick={() => setBetoOpen(true)}
-                        style={{
-                            width: '100%', padding: '8px', borderRadius: '9px', border: 'none',
-                            background: '#FFFFFF', color: '#0D3B66', fontSize: '0.76rem', fontWeight: 800, cursor: 'pointer',
-                        }}
-                    >
-                        Consultar ahora
-                    </button>
-                </div>
-
-                <button
-                    type="button"
-                    onClick={() => handleLogout(false)}
-                    style={{
-                        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px',
-                        padding: '9px', borderRadius: '10px', border: '1px solid #E2E8F0',
-                        background: '#FFFFFF', color: '#64748B', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer',
-                    }}
-                >
-                    <LogOut size={14} /> Cerrar sesión
-                </button>
-            </aside>
-
-            {/* ═══ ÁREA PRINCIPAL ═══ */}
-            <div className="portal-main">
-                {/* Header compacto solo en Mobile */}
-                <header className="portal-mobile-header">
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
-                        <div style={{
-                            width: '32px', height: '32px', borderRadius: '9px',
-                            background: '#0D3B66', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-                        }}>
-                            <HeartPulse size={17} color="#FFFFFF" />
-                        </div>
-                        <select
-                            value={activeDni}
-                            onChange={(e) => setActiveDni(e.target.value)}
+                    {/* Footer Sidebar: Beto IA animado (igual al sistema ADM-QUI) + Salir */}
+                    <div className="portal-sidebar__footer">
+                        <button
+                            type="button"
+                            onClick={() => setBetoOpen(true)}
+                            title="Consultar a Beto IA"
                             style={{
-                                border: '1px solid #BFDBFE', background: '#EFF6FF', color: '#0D3B66',
-                                borderRadius: '8px', padding: '5px 8px', fontSize: '0.74rem', fontWeight: 800,
-                                maxWidth: '175px',
+                                background: 'none', border: 'none', cursor: 'pointer', padding: 0,
+                                display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '7px',
                             }}
                         >
-                            <option value={account.dni}>{prettyName(account.nombre_completo)} (Yo)</option>
-                            {verifiedFamily.map((f) => (
-                                <option key={f.id} value={f.familiar_dni}>{prettyName(f.familiar_nombre)} ({f.parentesco})</option>
-                            ))}
-                        </select>
+                            <div style={{
+                                position: 'relative',
+                                width: sidebarCollapsed ? '42px' : '56px',
+                                height: sidebarCollapsed ? '42px' : '56px',
+                                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                            }}>
+                                <div style={{
+                                    position: 'absolute', inset: -3, borderRadius: '50%',
+                                    border: '1.5px solid rgba(56, 189, 248, 0.45)',
+                                    animation: 'portal-beto-orbit 8s linear infinite',
+                                }} />
+                                <img
+                                    src="/beto.jpg"
+                                    alt="Beto IA"
+                                    style={{
+                                        width: sidebarCollapsed ? '36px' : '48px',
+                                        height: sidebarCollapsed ? '36px' : '48px',
+                                        borderRadius: '50%',
+                                        objectFit: 'cover',
+                                        border: '2px solid rgba(255,255,255,0.35)',
+                                        boxShadow: '0 0 18px rgba(56, 189, 248, 0.35)',
+                                        animation: 'portal-beto-float 4s ease-in-out infinite',
+                                    }}
+                                />
+                            </div>
+                            {!sidebarCollapsed && (
+                                <div style={{ textAlign: 'center' }}>
+                                    <div style={{ fontSize: '0.77rem', fontWeight: 800, color: '#FFFFFF', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                        Beto IA <Sparkles size={11} color="#FDE047" />
+                                    </div>
+                                    <div style={{ fontSize: '0.65rem', color: '#93C5FD' }}>Asistente de tu salud</div>
+                                </div>
+                            )}
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={() => handleLogout(false)}
+                            title="Cerrar sesión"
+                            style={{
+                                width: '100%',
+                                display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px',
+                                padding: sidebarCollapsed ? '8px 0' : '8px 10px',
+                                borderRadius: '9px',
+                                border: '1px solid rgba(255, 255, 255, 0.14)',
+                                background: 'rgba(255, 255, 255, 0.06)',
+                                color: 'rgba(255, 255, 255, 0.8)',
+                                fontSize: '0.75rem', fontWeight: 700, cursor: 'pointer',
+                            }}
+                        >
+                            <LogOut size={14} />
+                            {!sidebarCollapsed && <span>Cerrar sesión</span>}
+                        </button>
                     </div>
-                    <div style={{ display: 'flex', gap: '6px' }}>
-                        <button type="button" onClick={() => setActiveTab('familia')} style={{ padding: '6px 8px', borderRadius: '8px', border: '1px solid #E2E8F0', background: '#FFFFFF', color: '#334155' }} title="Mi Familia">
-                            <Users size={15} />
-                        </button>
-                        <button type="button" onClick={() => setActiveTab('billetera')} style={{ padding: '6px 8px', borderRadius: '8px', border: '1px solid #E2E8F0', background: '#FFFFFF', color: '#334155' }} title="Billetera">
-                            <Wallet size={15} />
-                        </button>
-                        <button type="button" onClick={() => handleLogout(false)} style={{ padding: '6px 8px', borderRadius: '8px', border: '1px solid #E2E8F0', background: '#FFFFFF', color: '#64748B' }} title="Salir">
-                            <LogOut size={15} />
-                        </button>
-                    </div>
-                </header>
+                </aside>
+
+                {/* ═══ ÁREA PRINCIPAL ═══ */}
+                <div className="portal-main">
+                    {/* ═══ TOP BAR INSTITUCIONAL (DESKTOP + MOBILE) CON LOGO ═══ */}
+                    <header className="portal-topbar">
+                        <div className="portal-topbar__left">
+                            <img
+                                src="/logosanatorio.png"
+                                alt="Sanatorio Argentino"
+                                style={{
+                                    width: '32px', height: '32px', borderRadius: '8px',
+                                    objectFit: 'contain', background: '#F8FAFC',
+                                    border: '1px solid #E2E8F0', padding: '2px', flexShrink: 0,
+                                }}
+                            />
+                            <div className="portal-topbar__desktop-only" style={{ alignItems: 'center', gap: '8px', minWidth: 0 }}>
+                                <span style={{ fontSize: '0.92rem', fontWeight: 800, color: '#0D3B66', letterSpacing: '-0.01em', whiteSpace: 'nowrap' }}>
+                                    Sanatorio Argentino
+                                </span>
+                                <span style={{ color: '#CBD5E1', fontWeight: 700 }}>/</span>
+                                <span style={{
+                                    fontSize: '0.76rem', fontWeight: 800, color: '#2563EB',
+                                    background: '#EFF6FF', border: '1px solid #BFDBFE',
+                                    padding: '3px 10px', borderRadius: '999px', whiteSpace: 'nowrap',
+                                }}>
+                                    Portal del Paciente · {currentTabLabel}
+                                </span>
+                            </div>
+
+                            {/* Selector compacto solo en Mobile */}
+                            <select
+                                className="portal-topbar__mobile-only"
+                                value={activeDni}
+                                onChange={(e) => setActiveDni(e.target.value)}
+                                style={{
+                                    border: '1px solid #BFDBFE', background: '#EFF6FF', color: '#0D3B66',
+                                    borderRadius: '8px', padding: '5px 8px', fontSize: '0.74rem', fontWeight: 800,
+                                    maxWidth: '170px',
+                                }}
+                            >
+                                <option value={account.dni}>{prettyName(account.nombre_completo)} (Yo)</option>
+                                {verifiedFamily.map((f) => (
+                                    <option key={f.id} value={f.familiar_dni}>{prettyName(f.familiar_nombre)} ({f.parentesco})</option>
+                                ))}
+                            </select>
+                        </div>
+
+                        <div className="portal-topbar__right">
+                            {/* Controles Desktop */}
+                            <button
+                                type="button"
+                                className="portal-topbar__desktop-only"
+                                onClick={() => loadOverview(activeDni, true)}
+                                disabled={refreshingLive}
+                                title="Consultar datos en vivo desde SALUS"
+                                style={{
+                                    alignItems: 'center', gap: '6px',
+                                    padding: '6px 11px', borderRadius: '9px',
+                                    border: '1px solid #CBD5E1', background: '#FFFFFF',
+                                    color: '#0D3B66', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer',
+                                }}
+                            >
+                                <span style={{
+                                    width: '7px', height: '7px', borderRadius: '50%',
+                                    background: salusStatus.connected ? '#10B981' : '#F59E0B',
+                                }} />
+                                <RefreshCw size={12} />
+                                <span>{refreshingLive ? 'Sincronizando...' : 'SALUS en vivo'}</span>
+                            </button>
+
+                            <select
+                                className="portal-topbar__desktop-only"
+                                value={activeDni}
+                                onChange={(e) => setActiveDni(e.target.value)}
+                                style={{
+                                    padding: '6px 10px', borderRadius: '9px',
+                                    border: '1px solid #BFDBFE', background: '#EFF6FF',
+                                    color: '#0D3B66', fontSize: '0.76rem', fontWeight: 800, cursor: 'pointer',
+                                    maxWidth: '230px',
+                                }}
+                            >
+                                <option value={account.dni}>👤 {prettyFull(account.nombre_completo)} (Titular)</option>
+                                {verifiedFamily.map((f) => (
+                                    <option key={f.id} value={f.familiar_dni}>
+                                        👨‍👩‍👧 {prettyFull(f.familiar_nombre)} ({f.parentesco})
+                                    </option>
+                                ))}
+                            </select>
+
+                            <button
+                                type="button"
+                                className="portal-topbar__desktop-only"
+                                onClick={() => setBetoOpen(true)}
+                                style={{
+                                    alignItems: 'center', gap: '7px',
+                                    padding: '5px 12px 5px 6px', borderRadius: '999px',
+                                    border: 'none',
+                                    background: 'linear-gradient(135deg, #0D3B66 0%, #1E40AF 100%)',
+                                    color: '#FFFFFF', fontSize: '0.75rem', fontWeight: 800, cursor: 'pointer',
+                                    boxShadow: '0 2px 8px rgba(13, 59, 102, 0.22)',
+                                }}
+                            >
+                                <img src="/beto.jpg" alt="Beto" style={{ width: '22px', height: '22px', borderRadius: '50%', objectFit: 'cover', border: '1.5px solid #93C5FD' }} />
+                                <span>Consultar a Beto</span>
+                            </button>
+
+                            {/* Botones rápidos Mobile */}
+                            <button type="button" className="portal-topbar__mobile-only" onClick={() => setActiveTab('familia')} style={{ padding: '6px 8px', borderRadius: '8px', border: '1px solid #E2E8F0', background: '#FFFFFF', color: '#334155' }} title="Mi Familia">
+                                <Users size={15} />
+                            </button>
+                            <button type="button" className="portal-topbar__mobile-only" onClick={() => setActiveTab('billetera')} style={{ padding: '6px 8px', borderRadius: '8px', border: '1px solid #E2E8F0', background: '#FFFFFF', color: '#334155' }} title="Billetera">
+                                <Wallet size={15} />
+                            </button>
+                            <button type="button" className="portal-topbar__mobile-only" onClick={() => handleLogout(false)} style={{ padding: '6px 8px', borderRadius: '8px', border: '1px solid #E2E8F0', background: '#FFFFFF', color: '#64748B' }} title="Salir">
+                                <LogOut size={15} />
+                            </button>
+                        </div>
+                    </header>
 
                 {toast && (
                     <div style={{
@@ -1251,5 +1371,6 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
                 onAction={handleBetoAction}
             />
         </div>
+        </>
     );
 }

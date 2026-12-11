@@ -74,13 +74,15 @@ export default function PortalLoginView({ onAuthenticated }) {
                 <div style={{ padding: '28px 26px 24px' }}>
                     {/* Logo + Título */}
                     <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '20px' }}>
-                        <div style={{
-                            width: '46px', height: '46px', borderRadius: '13px',
-                            background: '#EFF6FF', border: '1px solid #BFDBFE',
-                            display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-                        }}>
-                            <HeartPulse size={24} color="#0D3B66" />
-                        </div>
+                        <img
+                            src="/logosanatorio.png"
+                            alt="Sanatorio Argentino"
+                            style={{
+                                width: '48px', height: '48px', borderRadius: '12px',
+                                objectFit: 'contain', background: '#F8FAFC',
+                                border: '1px solid #E2E8F0', padding: '4px', flexShrink: 0,
+                            }}
+                        />
                         <div>
                             <div style={{ fontSize: '0.7rem', fontWeight: 800, color: '#2563EB', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
                                 Sanatorio Argentino
