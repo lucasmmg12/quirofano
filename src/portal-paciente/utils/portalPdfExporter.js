@@ -135,16 +135,36 @@ export function downloadClinicalSummaryPdf(profile, clinical) {
         (clinical?.turnos || []).map((t) => `${t.fecha || '—'} ${t.hora || ''} hs — ${t.medico || 'Profesional'} (${t.especialidad || 'Consulta'})`)
     );
 
-    // Pie institucional en todas las páginas
+    addSection(
+        'Laboratorios y Estudios (SALUS)',
+        (clinical?.peticionesPruebas || []).map((p) => `${p.fecha || '—'} · ${p.titulo || p.tipo} ${(p.determinaciones || []).length ? `— ${p.determinaciones.slice(0, 6).join(', ')}` : ''}`)
+    );
+
+    // Huella de integridad documental (Art. 13 Ley 26.529 & Ley 25.506)
+    const emittedAt = new Date().toISOString();
+    let integrityHash = '';
+    try {
+        const raw = `${profile?.dni || ''}|${profile?.nhc || ''}|${emittedAt}|${(clinical?.evoluciones || []).length}|${(clinical?.historialVisitas || []).length}`;
+        const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw));
+        integrityHash = Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 16).toUpperCase();
+    } catch { /* ignore */ }
+
+    // Pie institucional + sello legal en todas las páginas
     const totalPages = doc.getNumberOfPages();
     for (let i = 1; i <= totalPages; i++) {
         doc.setPage(i);
         doc.setDrawColor(226, 232, 240);
-        doc.line(M, 283, W - M, 283);
-        doc.setFontSize(8);
+        doc.line(M, 281, W - M, 281);
+        doc.setFontSize(7.5);
         doc.setTextColor(100, 116, 139);
-        doc.text('Innovación y Transformación Digital · Sanatorio Argentino — Documento confidencial (Ley 26.529)', M, 288);
-        doc.text(`Pág. ${i}/${totalPages}`, W - M, 288, { align: 'right' });
+        doc.text(
+            `Innovación y Transformación Digital · Sanatorio Argentino — Confidencial (Ley 26.529 / Ley 25.326)${integrityHash ? ` · SHA-256: ${integrityHash}` : ''}`,
+            M,
+            286
+        );
+        doc.text(`Pág. ${i}/${totalPages}`, W - M, 286, { align: 'right' });
+        doc.setFontSize(6.5);
+        doc.text('Órgano de Control Ley 25.326: Agencia de Acceso a la Información Pública (AAIP). Copia digital generada a requerimiento del titular.', M, 290);
     }
 
     doc.save(`Resumen_HC_SanatorioArgentino_DNI_${profile?.dni || 'paciente'}.pdf`);

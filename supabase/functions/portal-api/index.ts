@@ -891,6 +891,66 @@ Deno.serve(async (req) => {
             return json({ ok: true, logs: logs || [] });
         }
 
+        // 8. SOLICITUDES LEGALES FORMALES (LEY 26.529 ART. 14 - 48 HS / LEY 25.326 DERECHOS ARCO)
+        if (action === 'list_legal_requests') {
+            const { data: requests } = await supabase
+                .from('portal_legal_requests')
+                .select('id, patient_dni, request_type, ticket_code, detalle, status, due_at, resolved_at, created_at')
+                .eq('account_id', account.id)
+                .eq('patient_dni', profile.dni)
+                .order('created_at', { ascending: false })
+                .limit(20);
+            return json({ ok: true, requests: requests || [] });
+        }
+
+        if (action === 'create_legal_request') {
+            const allowedTypes = ['copia_hc_48h', 'rectificacion_arco', 'actualizacion_datos', 'consulta_privacidad'];
+            const reqType = String(body.requestType || '').trim();
+            const detalle = String(body.detalle || '').trim().slice(0, 800);
+            if (!allowedTypes.includes(reqType)) {
+                return json({ error: 'Tipo de solicitud legal no válido.' }, 400);
+            }
+            if (detalle.length < 5) {
+                return json({ error: 'Indicá brevemente el motivo o detalle de tu solicitud.' }, 400);
+            }
+
+            const now = new Date();
+            const ymd = now.toISOString().slice(0, 10).replace(/-/g, '');
+            const rand = generateSecureHex(2).toUpperCase();
+            const ticketCode = `LEG-${ymd}-${rand}`;
+            // Ley 26.529 Art. 14: 48 hs para entrega de copia autenticada; Ley 25.326 Art. 16: 5 días hábiles rectificación
+            const dueHours = reqType === 'copia_hc_48h' ? 48 : 120;
+            const dueAt = new Date(now.getTime() + dueHours * 3600 * 1000).toISOString();
+
+            const { data: created, error: insErr } = await supabase
+                .from('portal_legal_requests')
+                .insert({
+                    account_id: account.id,
+                    patient_dni: profile.dni,
+                    request_type: reqType,
+                    ticket_code: ticketCode,
+                    detalle,
+                    status: 'pendiente',
+                    due_at: dueAt,
+                })
+                .select('id, patient_dni, request_type, ticket_code, detalle, status, due_at, created_at')
+                .single();
+
+            if (insErr) return json({ error: insErr.message }, 500);
+
+            await auditLog(supabase, {
+                actorType: 'patient',
+                actorRef: account.id,
+                patientDni: profile.dni,
+                action: 'legal_request_created',
+                metadata: { reqType, ticketCode, dueAt },
+                ipHash,
+                userAgent,
+            });
+
+            return json({ ok: true, request: created });
+        }
+
         return json({ error: 'Acción no reconocida.' }, 400);
     } catch (err: any) {
         console.error('[portal-api] Error:', err);

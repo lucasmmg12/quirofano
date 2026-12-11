@@ -403,6 +403,35 @@ Deno.serve(async (req) => {
             return json({ ok: true, account: updated });
         }
 
+        // ── CONSENTIMIENTO INFORMADO DIGITAL (LEY 25.326 ART. 5, 6 Y 7 + RES. AAIP 240/2022) ──
+        if (action === 'accept_privacy_consent') {
+            const version = String(body.version || 'v1.0-2026').slice(0, 32);
+            const acceptedAt = new Date().toISOString();
+            const { data: updated, error: updErr } = await supabase
+                .from('portal_accounts')
+                .update({
+                    privacy_consent_version: version,
+                    privacy_consent_accepted_at: acceptedAt,
+                    privacy_consent_ip_hash: ipHash,
+                })
+                .eq('id', account.id)
+                .select('*')
+                .single();
+
+            if (updErr) return json({ error: updErr.message }, 500);
+
+            await auditLog(supabase, {
+                actorType: 'patient',
+                actorRef: account.id,
+                patientDni: account.dni,
+                action: 'privacy_consent_accepted',
+                metadata: { version, acceptedAt },
+                ipHash,
+                userAgent,
+            });
+            return json({ ok: true, account: updated });
+        }
+
         // ── NÚCLEO FAMILIAR: ASOCIAR FAMILIAR (MENOR DIRECTO O ADULTO CON OTP CONSENTIMIENTO) ──
         if (action === 'add_family_request') {
             const famDni = String(body.familiar_dni || '').replace(/\D/g, '');

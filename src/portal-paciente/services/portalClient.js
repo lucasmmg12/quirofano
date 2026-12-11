@@ -73,6 +73,7 @@ export const portalAuthApi = {
     logout: () => callPortalFunction('portal-auth', { action: 'logout' }),
     logoutAll: () => callPortalFunction('portal-auth', { action: 'logout_all' }),
     updateProfile: (patch) => callPortalFunction('portal-auth', { action: 'update_profile', ...patch }),
+    acceptPrivacyConsent: (version = 'v1.0-2026') => callPortalFunction('portal-auth', { action: 'accept_privacy_consent', version }),
     addFamilyRequest: (payload) => callPortalFunction('portal-auth', { action: 'add_family_request', ...payload }),
     verifyFamilyOtp: (familiar_dni, code) => callPortalFunction('portal-auth', { action: 'verify_family_otp', familiar_dni, code }),
     revokeFamily: (link_id) => callPortalFunction('portal-auth', { action: 'revoke_family', link_id }),
@@ -92,6 +93,8 @@ export const portalDataApi = {
     getTurnosSlots: (params) => callPortalFunction('portal-api', { action: 'turnos_slots', ...params }),
     bookTurno: (targetDni, params) => callPortalFunction('portal-api', { action: 'turnos_book', targetDni, ...params }),
     getMyAuditLogs: (targetDni) => callPortalFunction('portal-api', { action: 'my_audit_logs', targetDni }),
+    listLegalRequests: (targetDni) => callPortalFunction('portal-api', { action: 'list_legal_requests', targetDni }),
+    createLegalRequest: (targetDni, requestType, detalle) => callPortalFunction('portal-api', { action: 'create_legal_request', targetDni, requestType, detalle }),
 };
 
 export const portalBetoApi = {

@@ -13,6 +13,8 @@ import {
 } from '../services/portalClient';
 import { downloadClinicalSummaryPdf, downloadFhirIpsJson } from '../utils/portalPdfExporter';
 import PortalBetoDrawer from './PortalBetoDrawer';
+import PortalConsentModal from './PortalConsentModal';
+import PortalPrivacyPanel from './PortalPrivacyPanel';
 import '../styles/portal.css';
 
 function prettyName(raw) {
@@ -383,6 +385,7 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
         { id: 'billetera', label: 'Billetera', icon: Wallet },
         { id: 'familia', label: 'Mi Familia', icon: Users },
         { id: 'medico', label: 'Modo Médico QR', icon: QrCode },
+        { id: 'privacidad', label: 'Privacidad y Derechos', icon: ShieldCheck },
     ];
 
     const clinical = overview?.clinical || {};
@@ -664,6 +667,9 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
                             </button>
 
                             {/* Botones rápidos Mobile */}
+                            <button type="button" className="portal-topbar__mobile-only" onClick={() => setActiveTab('privacidad')} style={{ padding: '6px 8px', borderRadius: '8px', border: '1px solid #E2E8F0', background: '#FFFFFF', color: '#0071E3' }} title="Privacidad y Derechos">
+                                <ShieldCheck size={15} />
+                            </button>
                             <button type="button" className="portal-topbar__mobile-only" onClick={() => setActiveTab('familia')} style={{ padding: '6px 8px', borderRadius: '8px', border: '1px solid #E2E8F0', background: '#FFFFFF', color: '#334155' }} title="Mi Familia">
                                 <Users size={15} />
                             </button>
@@ -1908,10 +1914,29 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
                                     </div>
                                 </div>
                             )}
+                            {/* ═══ TAB 7: PRIVACIDAD Y DERECHOS DEL PACIENTE (LEY 26.529 / 25.326 / 27.706) ═══ */}
+                            {activeTab === 'privacidad' && (
+                                <PortalPrivacyPanel
+                                    account={account}
+                                    activeDni={activeDni}
+                                    onLogoutAll={() => handleLogout(true)}
+                                    onToast={showToast}
+                                />
+                            )}
                         </>
                     )}
                 </main>
             </div>
+
+            {/* Consentimiento Informado Digital Obligatorio (1er ingreso — Ley 25.326 & Res. AAIP 240/2022) */}
+            <PortalConsentModal
+                account={account}
+                onAccepted={(updatedAcc) => {
+                    onAccountChange(updatedAcc);
+                    showToast('Consentimiento registrado. ¡Bienvenido al Portal del Paciente!');
+                }}
+                onLogout={() => handleLogout(false)}
+            />
 
             {/* ═══ BARRA INFERIOR MOBILE APP NATIVA ═══ */}
             <nav className="portal-bottom-nav" aria-label="Navegación móvil">
