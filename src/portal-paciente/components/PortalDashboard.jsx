@@ -43,6 +43,7 @@ function fmtDateAr(iso) {
 
 export default function PortalDashboard({ account, familyLinks, onAccountChange, onFamilyChange, onLoggedOut }) {
     const [activeTab, setActiveTab] = useState('inicio');
+    const [hcSection, setHcSection] = useState('evoluciones');
     const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
         try { return localStorage.getItem('portal_sidebar_collapsed') === 'true'; } catch { return false; }
     });
@@ -1016,173 +1017,319 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
                                 </div>
                             )}
 
-                            {/* ═══ TAB 3: HISTORIA CLÍNICA REAL (SALUS) Y ESTUDIOS ═══ */}
-                            {activeTab === 'hc' && (
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
-                                        <div>
-                                            <h2 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800, color: '#0D3B66' }}>
-                                                Historia Clínica y Estudios
-                                            </h2>
-                                            <div style={{ fontSize: '0.76rem', color: '#64748B' }}>
-                                                {prettyFull(profile.nombre)} · {evoluciones.length} evoluciones · {historialVisitas.length} consultas en SALUS
-                                            </div>
-                                        </div>
-                                        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                                            <button type="button" onClick={() => downloadClinicalSummaryPdf(profile, clinical)} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 14px', borderRadius: '9px', border: 'none', background: '#0D3B66', color: '#FFFFFF', fontSize: '0.77rem', fontWeight: 700, cursor: 'pointer' }}>
-                                                <Download size={14} /> Resumen PDF
-                                            </button>
-                                            <button type="button" onClick={handleExportFhir} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 14px', borderRadius: '9px', border: '1.5px solid #2563EB', background: '#EFF6FF', color: '#1E40AF', fontSize: '0.77rem', fontWeight: 700, cursor: 'pointer' }}>
-                                                <Code2 size={14} /> HL7 FHIR R4 (IPS)
-                                            </button>
-                                        </div>
-                                    </div>
+                            {/* ═══ TAB 3: HISTORIA CLÍNICA Y ESTUDIOS (ESTILO APPLE HEALTH / iOS 18) ═══ */}
+                            {activeTab === 'hc' && (() => {
+                                // Agrupar evoluciones por fecha (YYYY-MM-DD) + profesional + protocolo
+                                const groupedEvs = [];
+                                const groupMap = new Map();
+                                for (const ev of evoluciones) {
+                                    const dayKey = ev.fecha ? String(ev.fecha).slice(0, 10) : 'sin-fecha';
+                                    const profKey = String(ev.profesional || '').trim();
+                                    const protoKey = String(ev.protocolo || 'Evolución clínica').trim();
+                                    const k = `${dayKey}|${profKey}|${protoKey}`;
+                                    if (!groupMap.has(k)) {
+                                        const g = { key: k, fecha: ev.fecha, profesional: profKey, protocolo: protoKey, items: [] };
+                                        groupMap.set(k, g);
+                                        groupedEvs.push(g);
+                                    }
+                                    groupMap.get(k).items.push(ev);
+                                }
 
-                                    {/* Evoluciones Clínicas Reales desde SALUS */}
-                                    <div className="portal-card">
-                                        <h3 style={{ margin: '0 0 14px', fontSize: '0.96rem', fontWeight: 800, color: '#0D3B66', display: 'flex', alignItems: 'center', gap: '7px' }}>
-                                            <Stethoscope size={17} color="#0D9488" /> Evoluciones Clínicas Registradas en SALUS ({evoluciones.length})
-                                        </h3>
-                                        {evoluciones.length === 0 ? (
-                                            <div style={{ fontSize: '0.82rem', color: '#64748B' }}>Sin evoluciones registradas en SALUS para este perfil.</div>
-                                        ) : (
-                                            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                                                {evoluciones.map((ev) => (
-                                                    <div key={ev.id} style={{ padding: '13px 15px', borderRadius: '12px', background: '#F8FAFC', border: '1px solid #E2E8F0', borderLeft: '3px solid #2563EB' }}>
-                                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '6px' }}>
-                                                            <span style={{ fontSize: '0.78rem', fontWeight: 800, color: '#0D3B66' }}>
-                                                                {ev.protocolo} · {ev.parametro}
-                                                            </span>
-                                                            <span style={{ fontSize: '0.7rem', color: '#64748B', fontWeight: 600 }}>
-                                                                {fmtDateAr(ev.fecha)} {ev.profesional ? `· ${prettyFull(ev.profesional)}` : ''}
-                                                            </span>
-                                                        </div>
-                                                        <div style={{ fontSize: '0.83rem', color: '#1E293B', lineHeight: 1.55, whiteSpace: 'pre-line' }}>
-                                                            {ev.valor}
-                                                        </div>
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        )}
-                                    </div>
+                                const cleanDet = (raw) => prettyFull(String(raw || '').replace(/^\s*<\d+>\s*/, '').replace(/^\s*\d+\s*-\s*/, '').trim());
+                                const cleanDocTitle = (raw) => String(raw || '').replace(/\s*\(\d{2}-\d{2}-\d{4}[^)]*\)/g, '').replace(/^\([^)]+\)\s*/, '').trim() || raw;
+                                const totalEstudios = (clinical.peticionesPruebas?.length || 0) + (clinical.estudiosDxi?.length || 0) + (clinical.cirugias?.length || 0);
+                                const totalDocs = (clinical.documentos || []).length;
 
-                                    {/* Datos autodeclarados del titular */}
-                                    {activeDni === account.dni && (
-                                        <form onSubmit={handleSaveClinicalProfile} className="portal-card" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
-                                            <div style={{ gridColumn: '1 / -1', fontWeight: 800, fontSize: '0.9rem', color: '#0D3B66' }}>
-                                                Mis Datos de Emergencia y Antecedentes Personales
-                                            </div>
+                                const hcTabs = [
+                                    { id: 'evoluciones', label: 'Evoluciones', count: groupedEvs.length },
+                                    { id: 'consultas', label: 'Consultas', count: historialVisitas.length },
+                                    { id: 'estudios', label: 'Estudios y Labs', count: totalEstudios },
+                                    ...(totalDocs > 0 ? [{ id: 'documentos', label: 'Documentos', count: totalDocs }] : []),
+                                    ...(activeDni === account.dni ? [{ id: 'emergencia', label: 'Ficha Emergencia', count: null }] : []),
+                                ];
+
+                                return (
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+                                        {/* Cabecera limpia Apple Health */}
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: '14px' }}>
                                             <div>
-                                                <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: '#334155', marginBottom: '4px' }}>Grupo Sanguíneo</label>
-                                                <input value={profileForm.grupo_sanguineo} onChange={(e) => setProfileForm(f => ({ ...f, grupo_sanguineo: e.target.value }))} placeholder="Ej: O+, A-" style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', boxSizing: 'border-box' }} />
-                                            </div>
-                                            <div>
-                                                <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: '#B91C1C', marginBottom: '4px' }}>Alergias Críticas</label>
-                                                <input value={profileForm.alergias_declaradas} onChange={(e) => setProfileForm(f => ({ ...f, alergias_declaradas: e.target.value }))} placeholder="Ej: Penicilina, Yodo..." style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #FCA5A5', boxSizing: 'border-box' }} />
-                                            </div>
-                                            <div>
-                                                <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: '#334155', marginBottom: '4px' }}>Medicación Habitual</label>
-                                                <input value={profileForm.medicacion_habitual} onChange={(e) => setProfileForm(f => ({ ...f, medicacion_habitual: e.target.value }))} placeholder="Ej: Levotiroxina 100mcg..." style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', boxSizing: 'border-box' }} />
-                                            </div>
-                                            <div>
-                                                <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: '#334155', marginBottom: '4px' }}>Contacto de Emergencia</label>
-                                                <div style={{ display: 'flex', gap: '6px' }}>
-                                                    <input value={profileForm.contacto_emergencia_nombre} onChange={(e) => setProfileForm(f => ({ ...f, contacto_emergencia_nombre: e.target.value }))} placeholder="Nombre" style={{ flex: 1, padding: '8px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', minWidth: 0 }} />
-                                                    <input value={profileForm.contacto_emergencia_tel} onChange={(e) => setProfileForm(f => ({ ...f, contacto_emergencia_tel: e.target.value }))} placeholder="Tel." style={{ width: '110px', padding: '8px 10px', borderRadius: '8px', border: '1px solid #CBD5E1' }} />
+                                                <div style={{ fontSize: '0.73rem', fontWeight: 600, color: '#86868B', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '3px' }}>
+                                                    Registro Clínico Personal
+                                                </div>
+                                                <h2 style={{ margin: 0, fontSize: '1.6rem', fontWeight: 700, color: '#1D1D1F', letterSpacing: '-0.03em', lineHeight: 1.15 }}>
+                                                    Historia Clínica
+                                                </h2>
+                                                <div style={{ fontSize: '0.82rem', color: '#6E6E73', marginTop: '4px' }}>
+                                                    {prettyFull(profile.nombre)} · <span className="portal-num">{historialVisitas.length}</span> consultas · <span className="portal-num">{totalEstudios}</span> estudios
                                                 </div>
                                             </div>
-                                            <div style={{ gridColumn: '1 / -1', display: 'flex', justifyContent: 'flex-end' }}>
-                                                <button type="submit" disabled={savingProfile} style={{ padding: '8px 16px', borderRadius: '9px', border: 'none', background: '#2563EB', color: '#FFFFFF', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer' }}>
-                                                    {savingProfile ? 'Guardando...' : 'Guardar mis datos'}
+                                            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                                                <button type="button" onClick={() => downloadClinicalSummaryPdf(profile, clinical)} className="portal-btn-primary">
+                                                    <Download size={14} /> Resumen PDF
+                                                </button>
+                                                <button type="button" onClick={handleExportFhir} className="portal-btn-secondary" style={{ color: '#0071E3', borderColor: 'rgba(0, 113, 227, 0.22)', background: 'rgba(0, 113, 227, 0.06)' }}>
+                                                    <Code2 size={14} /> HL7 FHIR R4
                                                 </button>
                                             </div>
-                                        </form>
-                                    )}
-
-                                    <div className="portal-two-col">
-                                        <div className="portal-card">
-                                            <h3 style={{ margin: '0 0 10px', fontSize: '0.92rem', fontWeight: 800, color: '#0D3B66' }}>Historial de Consultas ({historialVisitas.length})</h3>
-                                            {historialVisitas.length === 0 ? <div style={{ fontSize: '0.8rem', color: '#94A3B8' }}>Sin consultas registradas.</div> : (
-                                                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                                                    {historialVisitas.map((v, i) => (
-                                                        <div key={i} style={{ padding: '10px', borderRadius: '10px', background: '#F8FAFC', border: '1px solid #E2E8F0' }}>
-                                                            <div style={{ fontSize: '0.81rem', fontWeight: 800 }}>{prettyFull(v.medico)}</div>
-                                                            <div style={{ fontSize: '0.72rem', color: '#64748B' }}>{fmtDateAr(v.fecha)} · {v.hora} hs · {prettyFull(v.especialidad)} ({prettyFull(v.sede)})</div>
-                                                        </div>
-                                                    ))}
-                                                </div>
-                                            )}
                                         </div>
 
-                                        <div className="portal-card">
-                                            <h3 style={{ margin: '0 0 10px', fontSize: '0.92rem', fontWeight: 800, color: '#0D3B66' }}>
-                                                Laboratorios, Imágenes y Cirugías ({(clinical.peticionesPruebas?.length || 0) + (clinical.estudiosDxi?.length || 0) + (clinical.cirugias?.length || 0)})
-                                            </h3>
-                                            {(clinical.peticionesPruebas?.length || 0) === 0 && (clinical.cirugias?.length || 0) === 0 && (clinical.estudiosDxi?.length || 0) === 0 ? (
-                                                <div style={{ fontSize: '0.8rem', color: '#94A3B8' }}>Sin estudios, laboratorios ni cirugías registradas en SALUS.</div>
+                                        {/* iOS 18 Segmented Control */}
+                                        <div>
+                                            <div className="portal-segmented">
+                                                {hcTabs.map((t) => (
+                                                    <button
+                                                        key={t.id}
+                                                        type="button"
+                                                        onClick={() => setHcSection(t.id)}
+                                                        className={`portal-segmented-btn ${hcSection === t.id ? 'is-active' : ''}`}
+                                                    >
+                                                        <span>{t.label}</span>
+                                                        {t.count !== null && (
+                                                            <span className="portal-num" style={{
+                                                                fontSize: '0.68rem', fontWeight: 700, padding: '1px 7px', borderRadius: '999px',
+                                                                background: hcSection === t.id ? 'rgba(0, 113, 227, 0.12)' : 'rgba(0, 0, 0, 0.06)',
+                                                                color: hcSection === t.id ? '#0071E3' : '#6E6E73',
+                                                            }}>
+                                                                {t.count}
+                                                            </span>
+                                                        )}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </div>
+
+                                        {/* SUB-VISTA 1: EVOLUCIONES AGRUPADAS POR CONSULTA (TIMELINE APPLE HEALTH) */}
+                                        {hcSection === 'evoluciones' && (
+                                            groupedEvs.length === 0 ? (
+                                                <div className="portal-card" style={{ textAlign: 'center', padding: '40px 20px', color: '#86868B', fontSize: '0.86rem' }}>
+                                                    No hay evoluciones clínicas registradas para este perfil.
+                                                </div>
                                             ) : (
-                                                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '360px', overflowY: 'auto' }}>
+                                                <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                                                    {groupedEvs.map((grp) => (
+                                                        <article key={grp.key} className="portal-card" style={{ padding: '22px 24px' }}>
+                                                            {/* Encabezado limpio de la consulta */}
+                                                            <div style={{
+                                                                display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                                                                flexWrap: 'wrap', gap: '10px', paddingBottom: '14px',
+                                                                borderBottom: '1px solid rgba(0, 0, 0, 0.06)', marginBottom: '14px',
+                                                            }}>
+                                                                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                                                                    <span className="portal-squircle" style={{ background: 'rgba(13, 148, 136, 0.1)' }}>
+                                                                        <Stethoscope size={17} color="#0D9488" />
+                                                                    </span>
+                                                                    <div>
+                                                                        <div style={{ fontSize: '0.94rem', fontWeight: 700, color: '#1D1D1F', letterSpacing: '-0.015em' }}>
+                                                                            {grp.profesional ? prettyFull(grp.profesional) : prettyFull(grp.protocolo)}
+                                                                        </div>
+                                                                        <div style={{ fontSize: '0.75rem', color: '#6E6E73', marginTop: '1px' }}>
+                                                                            {prettyFull(grp.protocolo)}
+                                                                        </div>
+                                                                    </div>
+                                                                </div>
+                                                                <span className="portal-num" style={{
+                                                                    fontSize: '0.74rem', fontWeight: 600, color: '#0071E3',
+                                                                    background: 'rgba(0, 113, 227, 0.08)', padding: '5px 11px', borderRadius: '999px',
+                                                                }}>
+                                                                    {fmtDateAr(grp.fecha)}
+                                                                </span>
+                                                            </div>
+
+                                                            {/* Campos clínicos agrupados con tipografía prolija */}
+                                                            <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                                                                {grp.items.map((ev) => (
+                                                                    <div key={ev.id}>
+                                                                        <div style={{
+                                                                            fontSize: '0.71rem', fontWeight: 700, color: '#86868B',
+                                                                            textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '4px',
+                                                                        }}>
+                                                                            {ev.parametro || 'Nota clínica'}
+                                                                        </div>
+                                                                        <div style={{
+                                                                            fontSize: '0.88rem', color: '#1D1D1F', lineHeight: 1.6,
+                                                                            whiteSpace: 'pre-line', fontWeight: 400,
+                                                                        }}>
+                                                                            {ev.valor}
+                                                                        </div>
+                                                                    </div>
+                                                                ))}
+                                                            </div>
+                                                        </article>
+                                                    ))}
+                                                </div>
+                                            )
+                                        )}
+
+                                        {/* SUB-VISTA 2: HISTORIAL DE CONSULTAS (iOS GROUPED INSET LIST) */}
+                                        {hcSection === 'consultas' && (
+                                            <div className="portal-card">
+                                                {historialVisitas.length === 0 ? (
+                                                    <div style={{ textAlign: 'center', padding: '32px 16px', color: '#86868B', fontSize: '0.85rem' }}>
+                                                        Sin consultas registradas para este perfil.
+                                                    </div>
+                                                ) : (
+                                                    <div className="portal-list">
+                                                        {historialVisitas.map((v, i) => (
+                                                            <div key={i} className="portal-list-row" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '14px', flexWrap: 'wrap' }}>
+                                                                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+                                                                    <span className="portal-squircle" style={{ width: '34px', height: '34px', background: 'rgba(0, 113, 227, 0.08)' }}>
+                                                                        <Calendar size={15} color="#0071E3" />
+                                                                    </span>
+                                                                    <div style={{ minWidth: 0 }}>
+                                                                        <div style={{ fontSize: '0.88rem', fontWeight: 600, color: '#1D1D1F', letterSpacing: '-0.01em' }}>
+                                                                            {prettyFull(v.medico || 'Profesional')}
+                                                                        </div>
+                                                                        <div style={{ fontSize: '0.77rem', color: '#6E6E73', marginTop: '2px' }}>
+                                                                            {prettyFull(v.especialidad || v.tipoVisita)} · {prettyFull(v.sede || 'Sanatorio Argentino')}
+                                                                        </div>
+                                                                    </div>
+                                                                </div>
+                                                                <div style={{ textAlign: 'right' }}>
+                                                                    <div className="portal-num" style={{ fontSize: '0.8rem', fontWeight: 600, color: '#1D1D1F' }}>{fmtDateAr(v.fecha)}</div>
+                                                                    {v.hora && <div className="portal-num" style={{ fontSize: '0.72rem', color: '#86868B' }}>{v.hora} hs</div>}
+                                                                </div>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )}
+
+                                        {/* SUB-VISTA 3: ESTUDIOS, LABORATORIOS Y CIRUGÍAS */}
+                                        {hcSection === 'estudios' && (
+                                            totalEstudios === 0 ? (
+                                                <div className="portal-card" style={{ textAlign: 'center', padding: '40px 20px', color: '#86868B', fontSize: '0.86rem' }}>
+                                                    Sin estudios, laboratorios ni cirugías registradas para este perfil.
+                                                </div>
+                                            ) : (
+                                                <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
                                                     {(clinical.peticionesPruebas || []).map((p) => {
                                                         const isLab = p.categoria === 'laboratorio';
                                                         const isImg = p.categoria === 'imagenes';
-                                                        const badgeBg = isLab ? '#F3E8FF' : (isImg ? '#DBEAFE' : '#CCFBF1');
-                                                        const badgeColor = isLab ? '#7E22CE' : (isImg ? '#1D4ED8' : '#0F766E');
-                                                        const badgeLabel = isLab ? 'Laboratorio' : (isImg ? 'Imágenes / DxI' : 'Práctica');
+                                                        const accent = isLab ? '#AF52DE' : (isImg ? '#0071E3' : '#0D9488');
+                                                        const accentBg = isLab ? 'rgba(175, 82, 222, 0.1)' : (isImg ? 'rgba(0, 113, 227, 0.1)' : 'rgba(13, 148, 136, 0.1)');
+                                                        const badgeLabel = isLab ? 'Laboratorio' : (isImg ? 'Imágenes' : 'Práctica');
                                                         return (
-                                                            <div key={p.id} style={{ padding: '10px 12px', borderRadius: '10px', background: '#F8FAFC', border: '1px solid #E2E8F0' }}>
-                                                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                                                                    <span style={{ fontSize: '0.8rem', fontWeight: 800, color: '#0F172A' }}>{prettyFull(p.titulo)}</span>
-                                                                    <span style={{ fontSize: '0.65rem', fontWeight: 800, padding: '2px 8px', borderRadius: '999px', background: badgeBg, color: badgeColor, textTransform: 'uppercase' }}>
+                                                            <div key={p.id} className="portal-card" style={{ padding: '18px 22px' }}>
+                                                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '11px' }}>
+                                                                        <span className="portal-squircle" style={{ width: '34px', height: '34px', background: accentBg }}>
+                                                                            <FileText size={16} color={accent} />
+                                                                        </span>
+                                                                        <div>
+                                                                            <div style={{ fontSize: '0.9rem', fontWeight: 700, color: '#1D1D1F', letterSpacing: '-0.01em' }}>
+                                                                                {prettyFull(p.titulo)}
+                                                                            </div>
+                                                                            <div className="portal-num" style={{ fontSize: '0.75rem', color: '#6E6E73', marginTop: '2px' }}>
+                                                                                {fmtDateAr(p.fecha)} {p.origen ? `· ${p.origen}` : ''} {p.solicitante ? `· ${prettyFull(p.solicitante)}` : ''}
+                                                                            </div>
+                                                                        </div>
+                                                                    </div>
+                                                                    <span style={{ fontSize: '0.7rem', fontWeight: 600, padding: '4px 10px', borderRadius: '999px', background: accentBg, color: accent }}>
                                                                         {badgeLabel}
                                                                     </span>
                                                                 </div>
-                                                                <div style={{ fontSize: '0.71rem', color: '#64748B', marginTop: '2px' }}>
-                                                                    {fmtDateAr(p.fecha)} {p.origen ? `· ${p.origen}` : ''} {p.solicitante ? `· Solicitó: ${prettyFull(p.solicitante)}` : ''}
-                                                                </div>
                                                                 {p.determinaciones?.length > 0 && (
-                                                                    <div style={{ fontSize: '0.73rem', color: '#334155', marginTop: '5px', lineHeight: 1.45 }}>
-                                                                        {p.determinaciones.slice(0, 8).join(' · ')}
-                                                                        {p.determinaciones.length > 8 ? ` (+${p.determinaciones.length - 8} determinaciones)` : ''}
+                                                                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '12px', paddingTop: '12px', borderTop: '1px solid rgba(0,0,0,0.05)' }}>
+                                                                        {p.determinaciones.slice(0, 12).map((d, idx) => (
+                                                                            <span key={idx} className="portal-chip">{cleanDet(d)}</span>
+                                                                        ))}
+                                                                        {p.determinaciones.length > 12 && (
+                                                                            <span className="portal-chip" style={{ color: '#6E6E73' }}>+{p.determinaciones.length - 12} más</span>
+                                                                        )}
                                                                     </div>
                                                                 )}
                                                             </div>
                                                         );
                                                     })}
+
                                                     {(clinical.cirugias || []).map((c) => (
-                                                        <div key={c.id} style={{ padding: '10px', borderRadius: '10px', background: '#EFF6FF', border: '1px solid #BFDBFE' }}>
-                                                            <div style={{ fontSize: '0.81rem', fontWeight: 800 }}>Cirugía: {c.descripcion || c.modulo}</div>
-                                                            <div style={{ fontSize: '0.72rem', color: '#475569' }}>{fmtDateAr(c.fecha_cirugia)} · Dr/a. {prettyFull(c.medico)}</div>
+                                                        <div key={c.id} className="portal-card" style={{ padding: '18px 22px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                                                            <div>
+                                                                <div style={{ fontSize: '0.9rem', fontWeight: 700, color: '#1D1D1F' }}>{prettyFull(c.descripcion || c.modulo)}</div>
+                                                                <div className="portal-num" style={{ fontSize: '0.76rem', color: '#6E6E73', marginTop: '2px' }}>{fmtDateAr(c.fecha_cirugia)} · Dr/a. {prettyFull(c.medico)}</div>
+                                                            </div>
+                                                            <span style={{ fontSize: '0.7rem', fontWeight: 600, padding: '4px 10px', borderRadius: '999px', background: 'rgba(13, 59, 102, 0.09)', color: '#0D3B66' }}>Cirugía</span>
                                                         </div>
                                                     ))}
+
                                                     {(clinical.estudiosDxi || []).map((e) => (
-                                                        <div key={e.id} style={{ padding: '10px', borderRadius: '10px', background: '#F8FAFC', border: '1px solid #E2E8F0' }}>
-                                                            <div style={{ fontSize: '0.81rem', fontWeight: 800 }}>{e.modalidad} — {e.estudio}</div>
-                                                            <div style={{ fontSize: '0.72rem', color: '#64748B' }}>{fmtDateAr(e.fecha_estudio)} · {e.sede || 'Sanatorio'}</div>
+                                                        <div key={e.id} className="portal-card" style={{ padding: '18px 22px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                                                            <div>
+                                                                <div style={{ fontSize: '0.9rem', fontWeight: 700, color: '#1D1D1F' }}>{e.modalidad} — {prettyFull(e.estudio)}</div>
+                                                                <div className="portal-num" style={{ fontSize: '0.76rem', color: '#6E6E73', marginTop: '2px' }}>{fmtDateAr(e.fecha_estudio)} · {prettyFull(e.sede || 'Sanatorio')}</div>
+                                                            </div>
+                                                            <span style={{ fontSize: '0.7rem', fontWeight: 600, padding: '4px 10px', borderRadius: '999px', background: 'rgba(0, 113, 227, 0.1)', color: '#0071E3' }}>Imágenes</span>
                                                         </div>
                                                     ))}
                                                 </div>
-                                            )}
-                                        </div>
-                                    </div>
+                                            )
+                                        )}
 
-                                    {/* Documentos Clínicos Emitidos en SALUS */}
-                                    {(clinical.documentos || []).length > 0 && (
-                                        <div className="portal-card">
-                                            <h3 style={{ margin: '0 0 10px', fontSize: '0.92rem', fontWeight: 800, color: '#0D3B66' }}>
-                                                Documentos Clínicos y Comprobantes SALUS ({clinical.documentos.length})
-                                            </h3>
-                                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '8px' }}>
-                                                {clinical.documentos.map((doc) => (
-                                                    <div key={doc.id} style={{ padding: '10px 12px', borderRadius: '10px', background: '#F8FAFC', border: '1px solid #E2E8F0' }}>
-                                                        <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#0F172A', lineHeight: 1.35 }}>{doc.documento}</div>
-                                                        <div style={{ fontSize: '0.7rem', color: '#64748B', marginTop: '3px' }}>{fmtDateAr(doc.fecha)}</div>
-                                                    </div>
-                                                ))}
+                                        {/* SUB-VISTA 4: DOCUMENTOS CLÍNICOS */}
+                                        {hcSection === 'documentos' && (
+                                            <div className="portal-card">
+                                                <div className="portal-list">
+                                                    {(clinical.documentos || []).map((doc) => (
+                                                        <div key={doc.id} className="portal-list-row" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+                                                            <div style={{ display: 'flex', alignItems: 'center', gap: '11px', minWidth: 0 }}>
+                                                                <span className="portal-squircle" style={{ width: '32px', height: '32px', background: '#F5F5F7' }}>
+                                                                    <FileText size={15} color="#6E6E73" />
+                                                                </span>
+                                                                <div style={{ fontSize: '0.84rem', fontWeight: 600, color: '#1D1D1F', lineHeight: 1.35 }}>
+                                                                    {cleanDocTitle(doc.documento)}
+                                                                </div>
+                                                            </div>
+                                                            <span className="portal-num" style={{ fontSize: '0.75rem', color: '#86868B', whiteSpace: 'nowrap' }}>
+                                                                {fmtDateAr(doc.fecha)}
+                                                            </span>
+                                                        </div>
+                                                    ))}
+                                                </div>
                                             </div>
-                                        </div>
-                                    )}
-                                </div>
-                            )}
+                                        )}
+
+                                        {/* SUB-VISTA 5: FICHA DE EMERGENCIA (MEDICAL ID) */}
+                                        {hcSection === 'emergencia' && activeDni === account.dni && (
+                                            <form onSubmit={handleSaveClinicalProfile} className="portal-card" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: '16px' }}>
+                                                <div style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                                    <span className="portal-squircle" style={{ background: 'rgba(255, 59, 48, 0.12)' }}>
+                                                        <ShieldAlert size={17} color="#FF3B30" />
+                                                    </span>
+                                                    <div>
+                                                        <div style={{ fontWeight: 700, fontSize: '0.96rem', color: '#1D1D1F' }}>Ficha Médica de Emergencia</div>
+                                                        <div style={{ fontSize: '0.75rem', color: '#6E6E73' }}>Estos datos se muestran en Modo Médico y se guardan offline en tu dispositivo.</div>
+                                                    </div>
+                                                </div>
+                                                <div>
+                                                    <label style={{ display: 'block', fontSize: '0.73rem', fontWeight: 600, color: '#6E6E73', marginBottom: '6px' }}>Grupo Sanguíneo</label>
+                                                    <input className="portal-input" value={profileForm.grupo_sanguineo} onChange={(e) => setProfileForm(f => ({ ...f, grupo_sanguineo: e.target.value }))} placeholder="Ej: O+, A-" />
+                                                </div>
+                                                <div>
+                                                    <label style={{ display: 'block', fontSize: '0.73rem', fontWeight: 600, color: '#FF3B30', marginBottom: '6px' }}>Alergias Críticas</label>
+                                                    <input className="portal-input" value={profileForm.alergias_declaradas} onChange={(e) => setProfileForm(f => ({ ...f, alergias_declaradas: e.target.value }))} placeholder="Ej: Penicilina, Yodo..." />
+                                                </div>
+                                                <div>
+                                                    <label style={{ display: 'block', fontSize: '0.73rem', fontWeight: 600, color: '#6E6E73', marginBottom: '6px' }}>Medicación Habitual</label>
+                                                    <input className="portal-input" value={profileForm.medicacion_habitual} onChange={(e) => setProfileForm(f => ({ ...f, medicacion_habitual: e.target.value }))} placeholder="Ej: Levotiroxina 100mcg..." />
+                                                </div>
+                                                <div>
+                                                    <label style={{ display: 'block', fontSize: '0.73rem', fontWeight: 600, color: '#6E6E73', marginBottom: '6px' }}>Contacto de Emergencia</label>
+                                                    <div style={{ display: 'flex', gap: '8px' }}>
+                                                        <input className="portal-input" value={profileForm.contacto_emergencia_nombre} onChange={(e) => setProfileForm(f => ({ ...f, contacto_emergencia_nombre: e.target.value }))} placeholder="Nombre" style={{ flex: 1 }} />
+                                                        <input className="portal-input" value={profileForm.contacto_emergencia_tel} onChange={(e) => setProfileForm(f => ({ ...f, contacto_emergencia_tel: e.target.value }))} placeholder="Tel." style={{ width: '125px' }} />
+                                                    </div>
+                                                </div>
+                                                <div style={{ gridColumn: '1 / -1', display: 'flex', justifyContent: 'flex-end', paddingTop: '4px' }}>
+                                                    <button type="submit" disabled={savingProfile} className="portal-btn-primary">
+                                                        {savingProfile ? 'Guardando...' : 'Guardar Ficha Médica'}
+                                                    </button>
+                                                </div>
+                                            </form>
+                                        )}
+                                    </div>
+                                );
+                            })()}
 
                             {/* ═══ TAB 4: BILLETERA, DEUDAS Y FACTURAS (SALUS EN VIVO) ═══ */}
                             {activeTab === 'billetera' && (() => {

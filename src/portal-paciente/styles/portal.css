@@ -407,6 +407,63 @@
     font-variant-numeric: tabular-nums;
 }
 
+/* iOS 18 Segmented Control */
+.portal-segmented {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 14px;
+    background: rgba(118, 118, 128, 0.12);
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.portal-segmented::-webkit-scrollbar {
+    display: none;
+}
+
+.portal-segmented-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 15px;
+    border-radius: 10px;
+    border: none;
+    background: transparent;
+    color: #3A3A3C;
+    font-size: 0.8rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.portal-segmented-btn:hover {
+    color: #1D1D1F;
+}
+
+.portal-segmented-btn.is-active {
+    background: #FFFFFF;
+    color: #1D1D1F;
+    font-weight: 700;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08), 0 3px 8px rgba(0, 0, 0, 0.04);
+}
+
+.portal-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: #F5F5F7;
+    color: #1D1D1F;
+    font-size: 0.74rem;
+    font-weight: 500;
+    border: 1px solid rgba(0, 0, 0, 0.05);
+}
+
 /* Tablet */
 @media (max-width: 1024px) {
     .portal-sidebar {
