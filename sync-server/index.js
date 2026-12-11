@@ -18,7 +18,7 @@ import cors from 'cors';
 import sql from 'mssql';
 import { createClient } from '@supabase/supabase-js';
 import { config } from 'dotenv';
-import { resolve, dirname } from 'path';
+import path, { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { execFile } from 'child_process';
 import fs from 'fs';
