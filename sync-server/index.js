@@ -4885,6 +4885,7 @@ async function processSyncRequestsQueue() {
             .select('*')
             .eq('status', 'pending')
             .not('mode', 'like', 'guardia_operativa%')
+            .not('mode', 'like', 'portal_live:%')
             .order('requested_at', { ascending: true })
             .limit(1);
 
@@ -4961,8 +4962,169 @@ async function processSyncRequestsQueue() {
     }
 }
 
+// ── Worker en Tiempo Real para Portal del Paciente (SALUS :2450 -> portal_clinical_cache) ──
+let portalLiveBusy = false;
+async function querySalusPatientLive(dniRaw) {
+    const dni = String(dniRaw || '').replace(/\D/g, '');
+    const pool = await getPool();
+
+    const rPat = await pool.request()
+        .input('dni', sql.NVarChar(30), dni)
+        .query(`SELECT TOP 1 id, nombre, NIF, NHC, fechaNacimiento, edad, sexo, mutua, telefono1, email FROM PR_FICHA_PACIENTE_QRY WHERE NIF = @dni`);
+    const pat = rPat.recordset?.[0] || null;
+    if (!pat) return { found: false, dni, fetchedAt: new Date().toISOString() };
+
+    const idPac = pat.id;
+    const nhc = String(pat.NHC || '').trim();
+
+    const [visRes, hospRes, docsRes, recRes, evoRes] = await Promise.all([
+        pool.request()
+            .input('nhc', sql.NVarChar(40), nhc)
+            .input('dni', sql.NVarChar(30), dni)
+            .query(`SELECT TOP 30 [FECHA], [HORA], [ESPECIALIDAD], [MEDICO], [TIPO VISITA] AS tipoVisita, [CLIENTE], [ASISTENCIA], [CentroVisita] FROM [TABLEAU_Visitas ordenadas por agenda] WHERE [NHC] = @nhc OR [NIF] = @dni ORDER BY [FECHA] DESC, [HORA] DESC`),
+        pool.request()
+            .input('idPac', sql.Int, idPac)
+            .query(`SELECT TOP 15 h.id, h.FechaHoraIngreso, h.FechaHoraAlta, c.nombre AS Cliente FROM HP_Hospitalizacion h LEFT JOIN FE_Entidades c ON c.id = h.IdCliente WHERE h.IdPaciente = @idPac ORDER BY h.FechaHoraIngreso DESC`),
+        pool.request()
+            .input('idPac', sql.Int, idPac)
+            .query(`SELECT TOP 20 id, fechaEmision, documento, nombreFichero FROM DOC_DocumentosPaciente WHERE idPaciente = @idPac ORDER BY fechaEmision DESC`),
+        pool.request()
+            .input('idPac', sql.Int, idPac)
+            .query(`SELECT TOP 15 id, fecha FROM ME_Recetas WHERE idPaciente = @idPac ORDER BY fecha DESC`).catch(() => ({ recordset: [] })),
+        pool.request()
+            .input('idPac', sql.Int, idPac)
+            .query(`
+                SELECT TOP 50
+                    r.id, r.fecha, pr.Descripcion AS protocolo, pq.Descripcion AS parametro,
+                    CAST(r.valorM AS NVARCHAR(MAX)) AS texto, r.valorN, rt.Descripcion AS combo,
+                    v.Responsable AS profesional
+                FROM [PR InstRespVisitaPaciente] r
+                JOIN [PR PreguntasProtocolo] pp ON r.idPreguntaPr = pp.id
+                JOIN [PR Preguntas] pq ON pp.idPregunta = pq.id
+                JOIN [PR GruposProtocolo] g ON pp.idGrupoProtocolo = g.id
+                JOIN [PR Protocolos] pr ON g.idProtocolo = pr.id
+                LEFT JOIN [PR RespuestasProtocolo] rp ON r.idRT = rp.id
+                LEFT JOIN [PR Respuestas] rt ON rp.idRespuesta = rt.id
+                LEFT JOIN [VLISE_Visitas] v ON r.idVisita = v.idVisita
+                WHERE r.idPaciente = @idPac
+                ORDER BY r.fecha DESC, r.id DESC
+            `).catch(() => ({ recordset: [] })),
+    ]);
+
+    const todayIso = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
+    const allVisits = (visRes.recordset || []).map((v) => {
+        const iso = v.FECHA ? new Date(v.FECHA).toISOString().slice(0, 10) : '';
+        return {
+            fecha: iso,
+            hora: String(v.HORA || '').slice(0, 5),
+            especialidad: String(v.ESPECIALIDAD || '').trim(),
+            medico: String(v.MEDICO || '').trim(),
+            tipoVisita: String(v.tipoVisita || '').trim(),
+            cobertura: String(v.CLIENTE || '').trim(),
+            asistencia: String(v.ASISTENCIA || '').trim(),
+            sede: String(v.CentroVisita || '').trim(),
+        };
+    });
+
+    const evoluciones = (evoRes.recordset || [])
+        .map((e) => {
+            const valor = (e.texto && String(e.texto).trim())
+                || (e.combo && String(e.combo).trim())
+                || (e.valorN !== null && e.valorN !== undefined && Number(e.valorN) !== 0 ? String(e.valorN) : '');
+            return {
+                id: e.id,
+                fecha: e.fecha ? new Date(e.fecha).toISOString() : null,
+                protocolo: String(e.protocolo || 'Evolución').trim(),
+                parametro: String(e.parametro || '').trim(),
+                valor,
+                profesional: String(e.profesional || '').trim(),
+            };
+        })
+        .filter((e) => Boolean(e.valor));
+
+    return {
+        found: true,
+        source: 'SALUS_LIVE_2450',
+        fetchedAt: new Date().toISOString(),
+        paciente: {
+            idSalus: pat.id,
+            dni: pat.NIF,
+            nhc,
+            nombre: pat.nombre,
+            fechaNacimiento: pat.fechaNacimiento ? new Date(pat.fechaNacimiento).toISOString().slice(0, 10) : null,
+            edad: pat.edad,
+            obraSocial: pat.mutua,
+            telefono: pat.telefono1,
+        },
+        turnosProximos: allVisits.filter((v) => v.fecha >= todayIso && !/cancel|anul|ausen/i.test(v.asistencia)).reverse(),
+        historialVisitas: allVisits,
+        evoluciones,
+        internaciones: (hospRes.recordset || []).map((h) => ({
+            id: h.id,
+            fecha_ingreso: h.FechaHoraIngreso ? new Date(h.FechaHoraIngreso).toISOString().slice(0, 10) : null,
+            fecha_alta: h.FechaHoraAlta ? new Date(h.FechaHoraAlta).toISOString().slice(0, 10) : null,
+            cliente: h.Cliente || '',
+        })),
+        documentos: (docsRes.recordset || []).map((d) => ({
+            id: d.id,
+            fecha: d.fechaEmision ? new Date(d.fechaEmision).toISOString().slice(0, 10) : null,
+            documento: d.documento || d.nombreFichero || 'Documento clínico',
+            archivo: d.nombreFichero || '',
+        })),
+        recetas: recRes.recordset || [],
+    };
+}
+
+async function processPortalPatientLiveQueue() {
+    if (portalLiveBusy) return;
+    portalLiveBusy = true;
+    try {
+        const { data: pending } = await supabase
+            .from('salus_sync_requests')
+            .select('*')
+            .eq('status', 'pending')
+            .like('mode', 'portal_live:%')
+            .order('requested_at', { ascending: true })
+            .limit(1);
+
+        if (!pending || pending.length === 0) return;
+        const item = pending[0];
+        const dni = String(item.mode || '').replace('portal_live:', '').replace(/\D/g, '');
+        const t0 = Date.now();
+
+        await supabase.from('salus_sync_requests').update({ status: 'running', started_at: new Date().toISOString() }).eq('id', item.id);
+
+        try {
+            const payload = await querySalusPatientLive(dni);
+            if (payload.found) {
+                await supabase.from('portal_clinical_cache').upsert({
+                    dni,
+                    payload,
+                    fetched_at: payload.fetchedAt,
+                }, { onConflict: 'dni' });
+            }
+            await supabase.from('salus_sync_requests').update({
+                status: 'completed',
+                completed_at: new Date().toISOString(),
+                elapsed: `${((Date.now() - t0) / 1000).toFixed(2)}s`,
+                results: payload,
+            }).eq('id', item.id);
+            console.log(`⚡ [PORTAL-LIVE] SALUS (:2450) consultado para DNI ${dni} en ${Date.now() - t0}ms`);
+        } catch (err) {
+            await supabase.from('salus_sync_requests').update({
+                status: 'error',
+                completed_at: new Date().toISOString(),
+                error: err.message,
+            }).eq('id', item.id);
+        }
+    } catch (_) { /* ignore */ } finally {
+        portalLiveBusy = false;
+    }
+}
+
 setInterval(sendHeartbeat, 15000);
 setInterval(processGuardiaOperativaQueue, 2500);
+setInterval(processPortalPatientLiveQueue, 1500);
 setInterval(processSyncRequestsQueue, 4000);
 setTimeout(sendHeartbeat, 2000);
 setTimeout(processGuardiaOperativaQueue, 2200);

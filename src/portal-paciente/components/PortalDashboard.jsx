@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
     HeartPulse, Calendar, FileText, Users, QrCode, Wallet,
     LogOut, Sparkles, CheckCircle2, ShieldCheck, Download, Code2,
-    Plus, Trash2, Copy, RefreshCw, ShieldAlert, Clock, Search, Stethoscope, Lock,
+    Plus, Trash2, Copy, RefreshCw, ShieldAlert, Search, Stethoscope, Lock, Activity, Clock,
 } from 'lucide-react';
 import {
     portalAuthApi,
@@ -12,12 +12,40 @@ import {
 } from '../services/portalClient';
 import { downloadClinicalSummaryPdf, downloadFhirIpsJson } from '../utils/portalPdfExporter';
 import PortalBetoDrawer from './PortalBetoDrawer';
+import '../styles/portal.css';
+
+function prettyName(raw) {
+    const clean = String(raw || '').trim();
+    if (!clean) return 'Paciente';
+    if (clean.includes(',')) {
+        const [ap, nom] = clean.split(',').map((s) => s.trim());
+        const first = (nom || '').split(' ')[0] || ap;
+        return first.charAt(0).toUpperCase() + first.slice(1).toLowerCase();
+    }
+    return clean.split(' ')[0].charAt(0).toUpperCase() + clean.split(' ')[0].slice(1).toLowerCase();
+}
+
+function prettyFull(raw) {
+    return String(raw || '')
+        .toLowerCase()
+        .replace(/(^|[\s,/-])([a-záéíóúñ])/g, (_, sep, ch) => sep + ch.toUpperCase())
+        .trim();
+}
+
+function fmtDateAr(iso) {
+    if (!iso) return '—';
+    const part = String(iso).slice(0, 10);
+    const [y, m, d] = part.split('-');
+    if (!y || !m || !d) return part;
+    return `${d}/${m}/${y}`;
+}
 
 export default function PortalDashboard({ account, familyLinks, onAccountChange, onFamilyChange, onLoggedOut }) {
     const [activeTab, setActiveTab] = useState('inicio'); // inicio | turnos | hc | billetera | familia | medico
     const [activeDni, setActiveDni] = useState(account.dni);
     const [overview, setOverview] = useState(null);
     const [loading, setLoading] = useState(true);
+    const [refreshingLive, setRefreshingLive] = useState(false);
     const [betoOpen, setBetoOpen] = useState(false);
     const [toast, setToast] = useState('');
 
@@ -44,7 +72,7 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
 
     // Núcleo familiar
     const [famForm, setFamForm] = useState({ familiar_dni: '', parentesco: 'Hijo/a', es_menor: true });
-    const [pendingFamOtp, setPendingFamOtp] = useState(null); // { dni, maskedPhone }
+    const [pendingFamOtp, setPendingFamOtp] = useState(null);
     const [famOtpCode, setFamOtpCode] = useState('');
 
     // Modo Médico QR
@@ -71,10 +99,11 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
             : { dni: account.dni, nombre: account.nombre_completo, tag: 'Titular' };
     }, [activeDni, account, verifiedFamily]);
 
-    const loadOverview = useCallback(async (dniToLoad) => {
-        setLoading(true);
+    const loadOverview = useCallback(async (dniToLoad, forceLive = false) => {
+        if (forceLive) setRefreshingLive(true);
+        else setLoading(true);
         try {
-            const res = await portalDataApi.getOverview(dniToLoad);
+            const res = await portalDataApi.getOverview(dniToLoad, forceLive);
             setOverview(res);
             if (dniToLoad === account.dni && res?.profile) {
                 saveOfflinePassport({
@@ -87,15 +116,17 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
                     contactoEmergenciaTel: res.profile.contactoEmergenciaTel,
                 });
             }
+            if (forceLive) showToast('Datos actualizados desde SALUS.');
         } catch (err) {
             showToast(err.message || 'No pudimos cargar tu información.');
         } finally {
             setLoading(false);
+            setRefreshingLive(false);
         }
     }, [account.dni]);
 
     useEffect(() => {
-        loadOverview(activeDni);
+        loadOverview(activeDni, false);
     }, [activeDni, loadOverview]);
 
     useEffect(() => {
@@ -122,7 +153,7 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
         try {
             const res = await portalAuthApi.updateProfile(profileForm);
             if (res.account) onAccountChange(res.account);
-            await loadOverview(activeDni);
+            await loadOverview(activeDni, false);
             showToast('Datos de salud y Pasaporte de Emergencia actualizados.');
         } catch (err) {
             showToast(err.message);
@@ -148,7 +179,7 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
             const res = await portalDataApi.createDoctorShare(activeDni, 30);
             const url = `${window.location.origin}/portal/medico/${res.shareToken}`;
             setGeneratedShare({ url, pin: res.share.pin_code, expiresAt: res.share.expires_at, id: res.share.id });
-            await loadOverview(activeDni);
+            await loadOverview(activeDni, false);
             showToast('Acceso temporal Modo Médico generado (válido 30 min).');
         } catch (err) {
             showToast(err.message);
@@ -159,7 +190,7 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
         try {
             await portalDataApi.revokeDoctorShare(shareId);
             if (generatedShare?.id === shareId) setGeneratedShare(null);
-            await loadOverview(activeDni);
+            await loadOverview(activeDni, false);
             showToast('Acceso revocado de inmediato.');
         } catch (err) {
             showToast(err.message);
@@ -175,8 +206,8 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
                 fecha: t.fecha,
                 hora: t.hora,
             });
-            await loadOverview(activeDni);
-            showToast('¡Check-in digital confirmado! Recepción ya fue notificada.');
+            await loadOverview(activeDni, false);
+            showToast('¡Check-in digital confirmado!');
         } catch (err) {
             showToast(err.message);
         }
@@ -192,7 +223,7 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
             });
             setNewOrderTitle('');
             setNewOrderDoc('');
-            await loadOverview(activeDni);
+            await loadOverview(activeDni, false);
             showToast('Orden guardada en tu Billetera.');
         } catch (err) {
             showToast(err.message);
@@ -275,6 +306,9 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
 
     const clinical = overview?.clinical || {};
     const profile = overview?.profile || { nombre: activeProfileSummary.nombre, dni: activeDni };
+    const salusStatus = clinical.salusLiveStatus || {};
+    const historialVisitas = clinical.historialVisitas || [];
+    const evoluciones = clinical.evoluciones || [];
 
     const filteredVgs = useMemo(() => {
         const list = catalog?.virtualGroups || [];
@@ -287,94 +321,52 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
     }, [catalog, docSearch]);
 
     return (
-        <div style={{
-            minHeight: '100vh',
-            background: '#F8FAFC',
-            fontFamily: "'Inter', system-ui, -apple-system, sans-serif",
-            color: '#0F172A',
-            paddingBottom: '72px',
-        }}>
-            {/* Topbar institucional Calidad-QOAG */}
-            <header style={{
-                background: '#FFFFFF',
-                borderBottom: '1px solid #E2E8F0',
-                position: 'sticky',
-                top: 0,
-                zIndex: 50,
-            }}>
-                <div style={{
-                    maxWidth: '1180px', margin: '0 auto', padding: '12px 18px',
-                    display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap',
-                }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <div style={{
-                            width: '38px', height: '38px', borderRadius: '10px',
-                            background: 'linear-gradient(135deg, #0D3B66 0%, #2563EB 100%)',
-                            display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        }}>
-                            <HeartPulse size={20} color="#FFFFFF" />
-                        </div>
-                        <div>
-                            <div style={{ fontSize: '0.68rem', fontWeight: 800, color: '#2563EB', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                                Sanatorio Argentino
-                            </div>
-                            <div style={{ fontSize: '0.96rem', fontWeight: 800, color: '#0F172A' }}>
-                                Portal del Paciente
-                            </div>
-                        </div>
+        <div className="portal-shell">
+            {/* ═══ SIDEBAR DESKTOP (CALIDAD-QOAG) ═══ */}
+            <aside className="portal-sidebar">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '0 4px 18px', borderBottom: '1px solid #F1F5F9' }}>
+                    <div style={{
+                        width: '38px', height: '38px', borderRadius: '11px',
+                        background: 'linear-gradient(135deg, #0D3B66 0%, #2563EB 100%)',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+                    }}>
+                        <HeartPulse size={20} color="#FFFFFF" />
                     </div>
-
-                    {/* Selector de Núcleo Familiar */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                        <select
-                            value={activeDni}
-                            onChange={(e) => setActiveDni(e.target.value)}
-                            aria-label="Seleccionar perfil familiar"
-                            style={{
-                                padding: '7px 12px', borderRadius: '9px',
-                                border: '1.5px solid #BFDBFE', background: '#EFF6FF',
-                                color: '#0D3B66', fontSize: '0.78rem', fontWeight: 800, cursor: 'pointer',
-                            }}
-                        >
-                            <option value={account.dni}>👤 {account.nombre_completo} (Titular)</option>
-                            {verifiedFamily.map((f) => (
-                                <option key={f.id} value={f.familiar_dni}>
-                                    👨‍👩‍👧 {f.familiar_nombre} ({f.parentesco})
-                                </option>
-                            ))}
-                        </select>
-
-                        <button
-                            type="button"
-                            onClick={() => setBetoOpen(true)}
-                            style={{
-                                display: 'inline-flex', alignItems: 'center', gap: '6px',
-                                padding: '7px 13px', borderRadius: '9px', border: 'none',
-                                background: 'linear-gradient(135deg, #0D3B66 0%, #2563EB 100%)',
-                                color: '#FFFFFF', fontSize: '0.78rem', fontWeight: 800, cursor: 'pointer',
-                            }}
-                        >
-                            <Sparkles size={14} color="#FDE047" /> Consultar a Beto
-                        </button>
-
-                        <button
-                            type="button"
-                            onClick={() => handleLogout(false)}
-                            title="Cerrar sesión"
-                            style={{
-                                padding: '7px 10px', borderRadius: '9px',
-                                border: '1px solid #E2E8F0', background: '#FFFFFF',
-                                color: '#64748B', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px',
-                                fontSize: '0.75rem', fontWeight: 700,
-                            }}
-                        >
-                            <LogOut size={14} /> Salir
-                        </button>
+                    <div>
+                        <div style={{ fontSize: '0.66rem', fontWeight: 800, color: '#2563EB', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                            Sanatorio Argentino
+                        </div>
+                        <div style={{ fontSize: '0.95rem', fontWeight: 800, color: '#0F172A' }}>
+                            Portal del Paciente
+                        </div>
                     </div>
                 </div>
 
-                {/* Tabs de navegación limpia */}
-                <div style={{ maxWidth: '1180px', margin: '0 auto', padding: '0 18px 10px', display: 'flex', gap: '6px', overflowX: 'auto' }}>
+                {/* Selector de perfil familiar */}
+                <div style={{ margin: '16px 0 14px' }}>
+                    <div style={{ fontSize: '0.66rem', fontWeight: 800, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '6px', paddingLeft: '4px' }}>
+                        Perfil activo
+                    </div>
+                    <select
+                        value={activeDni}
+                        onChange={(e) => setActiveDni(e.target.value)}
+                        style={{
+                            width: '100%', padding: '9px 10px', borderRadius: '10px',
+                            border: '1.5px solid #BFDBFE', background: '#EFF6FF',
+                            color: '#0D3B66', fontSize: '0.78rem', fontWeight: 800, cursor: 'pointer',
+                        }}
+                    >
+                        <option value={account.dni}>👤 {prettyFull(account.nombre_completo)} (Titular)</option>
+                        {verifiedFamily.map((f) => (
+                            <option key={f.id} value={f.familiar_dni}>
+                                👨‍👩‍👧 {prettyFull(f.familiar_nombre)} ({f.parentesco})
+                            </option>
+                        ))}
+                    </select>
+                </div>
+
+                {/* Navegación lateral */}
+                <nav style={{ display: 'flex', flexDirection: 'column', gap: '4px', flex: 1 }}>
                     {navItems.map((item) => {
                         const Icon = item.icon;
                         const active = activeTab === item.id;
@@ -383,514 +375,701 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
                                 key={item.id}
                                 type="button"
                                 onClick={() => setActiveTab(item.id)}
-                                style={{
-                                    display: 'inline-flex', alignItems: 'center', gap: '6px',
-                                    padding: '7px 13px', borderRadius: '9px', border: active ? '1px solid #BFDBFE' : '1px solid transparent',
-                                    background: active ? '#EFF6FF' : 'transparent',
-                                    color: active ? '#0D3B66' : '#475569',
-                                    fontSize: '0.79rem', fontWeight: active ? 800 : 600,
-                                    cursor: 'pointer', whiteSpace: 'nowrap',
-                                }}
+                                className={`portal-nav-btn ${active ? 'is-active' : ''}`}
                             >
-                                <Icon size={15} /> {item.label}
+                                <Icon size={17} color={active ? '#2563EB' : '#64748B'} />
+                                <span>{item.label}</span>
                             </button>
                         );
                     })}
-                </div>
-            </header>
+                </nav>
 
-            {toast && (
+                {/* Tarjeta Beto IA en Sidebar */}
                 <div style={{
-                    position: 'fixed', bottom: '24px', left: '50%', transform: 'translateX(-50%)',
-                    zIndex: 10099, background: '#0D3B66', color: '#FFFFFF',
-                    padding: '10px 18px', borderRadius: '999px', fontSize: '0.8rem', fontWeight: 700,
-                    boxShadow: '0 10px 28px rgba(13, 59, 102, 0.28)',
+                    background: 'linear-gradient(135deg, #0D3B66 0%, #1E40AF 100%)',
+                    borderRadius: '14px', padding: '14px', color: '#FFFFFF', marginBottom: '12px',
                 }}>
-                    {toast}
-                </div>
-            )}
-
-            {/* Contenido principal */}
-            <main style={{ maxWidth: '1180px', margin: '0 auto', padding: '20px 18px' }}>
-                {loading && !overview ? (
-                    <div style={{ padding: '48px', textAlign: 'center', color: '#64748B' }}>Cargando tu Portal de Salud...</div>
-                ) : (
-                    <>
-                        {/* ═══ TAB 1: INICIO ═══ */}
-                        {activeTab === 'inicio' && (
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                                <div style={{
-                                    background: 'linear-gradient(135deg, #0D3B66 0%, #1E40AF 100%)',
-                                    borderRadius: '18px', padding: '22px 24px', color: '#FFFFFF',
-                                    display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '14px',
-                                }}>
-                                    <div>
-                                        <div style={{ fontSize: '0.72rem', color: '#BFDBFE', fontWeight: 700, textTransform: 'uppercase' }}>
-                                            Perfil activo · {activeProfileSummary.tag}
-                                        </div>
-                                        <h2 style={{ margin: '4px 0 2px', fontSize: '1.35rem', fontWeight: 800 }}>
-                                            Hola, {profile.nombre}
-                                        </h2>
-                                        <div style={{ fontSize: '0.8rem', color: '#DBEAFE' }}>
-                                            DNI {profile.dni} · NHC {profile.nhc || '—'} · Cobertura: <strong>{profile.obraSocial || 'A confirmar'}</strong>
-                                        </div>
-                                    </div>
-                                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                                        <button
-                                            type="button"
-                                            onClick={() => downloadClinicalSummaryPdf(profile, clinical)}
-                                            style={{
-                                                display: 'inline-flex', alignItems: 'center', gap: '6px',
-                                                padding: '9px 14px', borderRadius: '10px', border: 'none',
-                                                background: '#FFFFFF', color: '#0D3B66', fontSize: '0.78rem', fontWeight: 800, cursor: 'pointer',
-                                            }}
-                                        >
-                                            <Download size={14} /> Resumen HC (PDF)
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => setActiveTab('medico')}
-                                            style={{
-                                                display: 'inline-flex', alignItems: 'center', gap: '6px',
-                                                padding: '9px 14px', borderRadius: '10px',
-                                                border: '1px solid rgba(255,255,255,0.35)', background: 'rgba(255,255,255,0.14)',
-                                                color: '#FFFFFF', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer',
-                                            }}
-                                        >
-                                            <QrCode size={14} /> Modo Médico QR
-                                        </button>
-                                    </div>
-                                </div>
-
-                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(310px, 1fr))', gap: '16px' }}>
-                                    {/* Próximo Turno + Check-in Digital */}
-                                    <div style={{ background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', padding: '18px' }}>
-                                        <div style={{ fontWeight: 800, color: '#0D3B66', fontSize: '0.92rem', marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '7px' }}>
-                                            <Calendar size={17} color="#2563EB" /> Próximos Turnos y Check-in Digital
-                                        </div>
-                                        {(clinical.turnos || []).length === 0 ? (
-                                            <div style={{ fontSize: '0.82rem', color: '#64748B' }}>
-                                                No tenés turnos próximos agendados. Podés consultar horarios en vivo en la pestaña <strong>Turnos</strong>.
-                                            </div>
-                                        ) : (
-                                            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                                                {clinical.turnos.slice(0, 3).map((t, i) => {
-                                                    const checked = (clinical.checkins || []).some((c) => c.fecha_turno === t.fecha && c.hora_turno === t.hora);
-                                                    return (
-                                                        <div key={i} style={{ padding: '11px 13px', borderRadius: '11px', background: '#F8FAFC', border: '1px solid #E2E8F0' }}>
-                                                            <div style={{ fontSize: '0.84rem', fontWeight: 800, color: '#0F172A' }}>{t.medico || 'Profesional'}</div>
-                                                            <div style={{ fontSize: '0.75rem', color: '#475569', marginTop: '2px' }}>
-                                                                {t.fecha} · {t.hora} hs · {t.especialidad || 'Consulta'} {t.sede ? `(${t.sede})` : ''}
-                                                            </div>
-                                                            <div style={{ marginTop: '8px' }}>
-                                                                {checked ? (
-                                                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.72rem', fontWeight: 700, color: '#059669' }}>
-                                                                        <CheckCircle2 size={14} /> Check-in digital confirmado
-                                                                    </span>
-                                                                ) : (
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() => handleCheckin(t)}
-                                                                        style={{
-                                                                            padding: '5px 11px', borderRadius: '8px', border: 'none',
-                                                                            background: '#059669', color: '#FFFFFF', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer',
-                                                                        }}
-                                                                    >
-                                                                        Confirmar llegada (Check-in)
-                                                                    </button>
-                                                                )}
-                                                            </div>
-                                                        </div>
-                                                    );
-                                                })}
-                                            </div>
-                                        )}
-                                    </div>
-
-                                    {/* Pasaporte de Emergencia Offline */}
-                                    <div style={{ background: '#FFFFFF', borderRadius: '16px', border: '1.5px solid #FECACA', padding: '18px' }}>
-                                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
-                                            <div style={{ fontWeight: 800, color: '#991B1B', fontSize: '0.92rem', display: 'flex', alignItems: 'center', gap: '7px' }}>
-                                                <ShieldAlert size={17} color="#DC2626" /> Pasaporte de Emergencia
-                                            </div>
-                                            <span style={{ fontSize: '0.67rem', fontWeight: 700, padding: '2px 8px', borderRadius: '999px', background: '#ECFDF5', color: '#047857' }}>
-                                                Guardado offline
-                                            </span>
-                                        </div>
-                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '0.8rem', color: '#334155' }}>
-                                            <div><strong>Grupo sanguíneo:</strong> {profile.grupoSanguineo || 'Sin cargar'}</div>
-                                            <div><strong>Alergias críticas:</strong> <span style={{ color: profile.alergias ? '#B91C1C' : '#64748B', fontWeight: 700 }}>{profile.alergias || 'Ninguna declarada'}</span></div>
-                                            <div><strong>Medicación habitual:</strong> {profile.medicacion || 'Sin cargar'}</div>
-                                            <div><strong>Contacto de emergencia:</strong> {profile.contactoEmergenciaNombre ? `${profile.contactoEmergenciaNombre} (${profile.contactoEmergenciaTel || ''})` : 'Sin cargar'}</div>
-                                        </div>
-                                        <button
-                                            type="button"
-                                            onClick={() => setActiveTab('hc')}
-                                            style={{
-                                                marginTop: '12px', padding: '6px 11px', borderRadius: '8px',
-                                                border: '1px solid #CBD5E1', background: '#F8FAFC',
-                                                color: '#0D3B66', fontSize: '0.73rem', fontWeight: 700, cursor: 'pointer',
-                                            }}
-                                        >
-                                            Actualizar mis datos de emergencia →
-                                        </button>
-                                    </div>
-                                </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '9px', marginBottom: '8px' }}>
+                        <img src="/beto.jpg" alt="Beto" style={{ width: '32px', height: '32px', borderRadius: '50%', objectFit: 'cover', border: '2px solid #93C5FD' }} />
+                        <div>
+                            <div style={{ fontSize: '0.82rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                Beto IA <Sparkles size={12} color="#FDE047" />
                             </div>
-                        )}
+                            <div style={{ fontSize: '0.67rem', color: '#BFDBFE' }}>Asistente de tu salud</div>
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => setBetoOpen(true)}
+                        style={{
+                            width: '100%', padding: '8px', borderRadius: '9px', border: 'none',
+                            background: '#FFFFFF', color: '#0D3B66', fontSize: '0.76rem', fontWeight: 800, cursor: 'pointer',
+                        }}
+                    >
+                        Consultar ahora
+                    </button>
+                </div>
 
-                        {/* ═══ TAB 2: TURNOS EN VIVO (WSSALUS) ═══ */}
-                        {activeTab === 'turnos' && (
-                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '16px' }}>
-                                <div style={{ background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', padding: '18px' }}>
-                                    <h3 style={{ margin: '0 0 12px', fontSize: '0.98rem', fontWeight: 800, color: '#0D3B66' }}>
-                                        Buscar horarios libres en vivo (SALUS)
-                                    </h3>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 11px', borderRadius: '10px', border: '1.5px solid #CBD5E1', marginBottom: '12px' }}>
-                                        <Search size={15} color="#64748B" />
-                                        <input
-                                            type="text"
-                                            value={docSearch}
-                                            onChange={(e) => setDocSearch(e.target.value)}
-                                            placeholder="Buscá por especialidad o apellido (ej: Cardiología, Albacar)..."
-                                            style={{ border: 'none', outline: 'none', width: '100%', fontSize: '0.82rem' }}
-                                        />
-                                    </div>
-                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '360px', overflowY: 'auto' }}>
-                                        {filteredVgs.map((vg) => (
+                <button
+                    type="button"
+                    onClick={() => handleLogout(false)}
+                    style={{
+                        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px',
+                        padding: '9px', borderRadius: '10px', border: '1px solid #E2E8F0',
+                        background: '#FFFFFF', color: '#64748B', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer',
+                    }}
+                >
+                    <LogOut size={14} /> Cerrar sesión
+                </button>
+            </aside>
+
+            {/* ═══ ÁREA PRINCIPAL ═══ */}
+            <div className="portal-main">
+                {/* Header compacto solo en Mobile */}
+                <header className="portal-mobile-header">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+                        <div style={{
+                            width: '32px', height: '32px', borderRadius: '9px',
+                            background: '#0D3B66', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+                        }}>
+                            <HeartPulse size={17} color="#FFFFFF" />
+                        </div>
+                        <select
+                            value={activeDni}
+                            onChange={(e) => setActiveDni(e.target.value)}
+                            style={{
+                                border: '1px solid #BFDBFE', background: '#EFF6FF', color: '#0D3B66',
+                                borderRadius: '8px', padding: '5px 8px', fontSize: '0.74rem', fontWeight: 800,
+                                maxWidth: '175px',
+                            }}
+                        >
+                            <option value={account.dni}>{prettyName(account.nombre_completo)} (Yo)</option>
+                            {verifiedFamily.map((f) => (
+                                <option key={f.id} value={f.familiar_dni}>{prettyName(f.familiar_nombre)} ({f.parentesco})</option>
+                            ))}
+                        </select>
+                    </div>
+                    <div style={{ display: 'flex', gap: '6px' }}>
+                        <button type="button" onClick={() => setActiveTab('familia')} style={{ padding: '6px 8px', borderRadius: '8px', border: '1px solid #E2E8F0', background: '#FFFFFF', color: '#334155' }} title="Mi Familia">
+                            <Users size={15} />
+                        </button>
+                        <button type="button" onClick={() => setActiveTab('billetera')} style={{ padding: '6px 8px', borderRadius: '8px', border: '1px solid #E2E8F0', background: '#FFFFFF', color: '#334155' }} title="Billetera">
+                            <Wallet size={15} />
+                        </button>
+                        <button type="button" onClick={() => handleLogout(false)} style={{ padding: '6px 8px', borderRadius: '8px', border: '1px solid #E2E8F0', background: '#FFFFFF', color: '#64748B' }} title="Salir">
+                            <LogOut size={15} />
+                        </button>
+                    </div>
+                </header>
+
+                {toast && (
+                    <div style={{
+                        position: 'fixed', bottom: '84px', left: '50%', transform: 'translateX(-50%)',
+                        zIndex: 10099, background: '#0D3B66', color: '#FFFFFF',
+                        padding: '10px 18px', borderRadius: '999px', fontSize: '0.8rem', fontWeight: 700,
+                        boxShadow: '0 10px 28px rgba(13, 59, 102, 0.28)', whiteSpace: 'nowrap', maxWidth: '90vw', overflow: 'hidden', textOverflow: 'ellipsis',
+                    }}>
+                        {toast}
+                    </div>
+                )}
+
+                <main className="portal-content">
+                    {loading && !overview ? (
+                        <div style={{ padding: '56px 20px', textAlign: 'center', color: '#64748B', fontWeight: 600 }}>
+                            Conectando con tu historia clínica en SALUS...
+                        </div>
+                    ) : (
+                        <>
+                            {/* ═══ TAB 1: INICIO ═══ */}
+                            {activeTab === 'inicio' && (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+                                    {/* Cabecera moderna blanca + acento institucional */}
+                                    <div className="portal-card" style={{
+                                        background: 'linear-gradient(135deg, #FFFFFF 0%, #F0F7FF 100%)',
+                                        border: '1px solid #DBEAFE',
+                                        display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '14px',
+                                    }}>
+                                        <div>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '6px' }}>
+                                                <span style={{
+                                                    display: 'inline-flex', alignItems: 'center', gap: '5px',
+                                                    padding: '3px 9px', borderRadius: '999px',
+                                                    background: salusStatus.connected ? '#ECFDF5' : '#FFFBEB',
+                                                    color: salusStatus.connected ? '#047857' : '#B45309',
+                                                    fontSize: '0.68rem', fontWeight: 800,
+                                                }}>
+                                                    <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: salusStatus.connected ? '#10B981' : '#F59E0B' }} />
+                                                    {salusStatus.connected ? 'SALUS conectado en vivo' : 'Sincronizando con SALUS'}
+                                                </span>
+                                                <span style={{ fontSize: '0.7rem', color: '#64748B', fontWeight: 600 }}>
+                                                    NHC {profile.nhc || '—'} · DNI {profile.dni}
+                                                </span>
+                                            </div>
+                                            <h1 style={{ margin: 0, fontSize: '1.5rem', fontWeight: 800, color: '#0F172A', letterSpacing: '-0.02em' }}>
+                                                Hola, {prettyName(profile.nombre)} 👋
+                                            </h1>
+                                            <div style={{ fontSize: '0.82rem', color: '#475569', marginTop: '4px' }}>
+                                                Cobertura activa: <strong style={{ color: '#0D3B66' }}>{prettyFull(profile.obraSocial || 'Particular / A confirmar')}</strong>
+                                            </div>
+                                        </div>
+
+                                        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                                             <button
-                                                key={vg.id}
                                                 type="button"
-                                                onClick={() => handleSearchSlots(vg)}
+                                                disabled={refreshingLive}
+                                                onClick={() => loadOverview(activeDni, true)}
                                                 style={{
-                                                    textAlign: 'left', padding: '9px 11px', borderRadius: '10px',
-                                                    border: selectedVg?.id === vg.id ? '1.5px solid #2563EB' : '1px solid #E2E8F0',
-                                                    background: selectedVg?.id === vg.id ? '#EFF6FF' : '#F8FAFC',
-                                                    cursor: 'pointer',
+                                                    display: 'inline-flex', alignItems: 'center', gap: '6px',
+                                                    padding: '9px 13px', borderRadius: '10px',
+                                                    border: '1px solid #CBD5E1', background: '#FFFFFF',
+                                                    color: '#0D3B66', fontSize: '0.77rem', fontWeight: 700, cursor: 'pointer',
                                                 }}
                                             >
-                                                <div style={{ fontSize: '0.81rem', fontWeight: 800, color: '#0F172A' }}>{vg.name}</div>
-                                                <div style={{ fontSize: '0.71rem', color: '#64748B' }}>{vg.specialityName} · {vg.centerName}</div>
+                                                <RefreshCw size={14} style={{ animation: refreshingLive ? 'spin 1s linear infinite' : 'none' }} />
+                                                {refreshingLive ? 'Actualizando...' : 'Actualizar SALUS'}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => downloadClinicalSummaryPdf(profile, clinical)}
+                                                style={{
+                                                    display: 'inline-flex', alignItems: 'center', gap: '6px',
+                                                    padding: '9px 14px', borderRadius: '10px', border: 'none',
+                                                    background: '#0D3B66', color: '#FFFFFF', fontSize: '0.77rem', fontWeight: 800, cursor: 'pointer',
+                                                }}
+                                            >
+                                                <Download size={14} /> Resumen PDF
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setActiveTab('medico')}
+                                                style={{
+                                                    display: 'inline-flex', alignItems: 'center', gap: '6px',
+                                                    padding: '9px 14px', borderRadius: '10px',
+                                                    border: '1.5px solid #2563EB', background: '#EFF6FF',
+                                                    color: '#1E40AF', fontSize: '0.77rem', fontWeight: 800, cursor: 'pointer',
+                                                }}
+                                            >
+                                                <QrCode size={14} /> Modo Médico
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    {/* 4 KPIs Clínicos Reales */}
+                                    <div className="portal-kpi-grid">
+                                        {[
+                                            { label: 'Próximos Turnos', val: (clinical.turnos || []).length, color: '#2563EB', bg: '#EFF6FF', tab: 'turnos' },
+                                            { label: 'Consultas en SALUS', val: historialVisitas.length, color: '#0D3B66', bg: '#F1F5F9', tab: 'hc' },
+                                            { label: 'Evoluciones Clínicas', val: evoluciones.length, color: '#0D9488', bg: '#F0FDFA', tab: 'hc' },
+                                            { label: 'Estudios / Cirugías', val: (clinical.estudiosDxi?.length || 0) + (clinical.cirugias?.length || 0) + (clinical.documentos?.length || 0), color: '#7C3AED', bg: '#F5F3FF', tab: 'hc' },
+                                        ].map((k) => (
+                                            <button
+                                                key={k.label}
+                                                type="button"
+                                                onClick={() => setActiveTab(k.tab)}
+                                                className="portal-card"
+                                                style={{ textAlign: 'left', cursor: 'pointer', padding: '16px', display: 'flex', flexDirection: 'column', gap: '4px' }}
+                                            >
+                                                <span style={{ fontSize: '0.7rem', fontWeight: 700, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                                                    {k.label}
+                                                </span>
+                                                <span style={{ fontSize: '1.65rem', fontWeight: 800, color: k.color, lineHeight: 1.1 }}>
+                                                    {k.val}
+                                                </span>
                                             </button>
                                         ))}
                                     </div>
-                                </div>
 
-                                <div style={{ background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', padding: '18px' }}>
-                                    <h3 style={{ margin: '0 0 12px', fontSize: '0.98rem', fontWeight: 800, color: '#0D3B66' }}>
-                                        {selectedVg ? `Horarios libres · ${selectedVg.name}` : 'Seleccioná un profesional'}
-                                    </h3>
-                                    {loadingSlots ? (
-                                        <div style={{ fontSize: '0.82rem', color: '#64748B' }}>Consultando SALUS en tiempo real...</div>
-                                    ) : slots.length === 0 ? (
-                                        <div style={{ fontSize: '0.82rem', color: '#64748B' }}>
-                                            {selectedVg ? 'Sin lugares libres en los próximos 14 días.' : 'Tocá un profesional a la izquierda para consultar sus horarios reales disponibles.'}
-                                        </div>
-                                    ) : (
-                                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(135px, 1fr))', gap: '8px' }}>
-                                            {slots.map((s, idx) => (
-                                                <div key={idx} style={{ padding: '10px', borderRadius: '10px', background: '#EFF6FF', border: '1px solid #BFDBFE', textAlign: 'center' }}>
-                                                    <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#0D3B66' }}>{s.ddmmyyyy}</div>
-                                                    <div style={{ fontSize: '0.92rem', fontWeight: 800, color: '#2563EB' }}>{s.hour} hs</div>
-                                                    <div style={{ fontSize: '0.67rem', color: '#475569' }}>{s.centerName}</div>
+                                    {/* 2 Columnas: Consultas/Evoluciones Reales + Próximos Turnos & Pasaporte */}
+                                    <div className="portal-two-col">
+                                        {/* Últimas Consultas y Evoluciones de SALUS */}
+                                        <div className="portal-card">
+                                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
+                                                <div style={{ fontWeight: 800, color: '#0D3B66', fontSize: '0.94rem', display: 'flex', alignItems: 'center', gap: '7px' }}>
+                                                    <Activity size={17} color="#0D9488" /> Tu Actividad Clínica en SALUS
                                                 </div>
-                                            ))}
-                                        </div>
-                                    )}
-                                </div>
-                            </div>
-                        )}
-
-                        {/* ═══ TAB 3: HISTORIA CLÍNICA, ESTUDIOS Y HL7 FHIR ═══ */}
-                        {activeTab === 'hc' && (
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
-                                    <h2 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800, color: '#0D3B66' }}>
-                                        Historia Clínica y Estudios · {profile.nombre}
-                                    </h2>
-                                    <div style={{ display: 'flex', gap: '8px' }}>
-                                        <button
-                                            type="button"
-                                            onClick={() => downloadClinicalSummaryPdf(profile, clinical)}
-                                            style={{
-                                                display: 'inline-flex', alignItems: 'center', gap: '6px',
-                                                padding: '8px 14px', borderRadius: '9px', border: 'none',
-                                                background: '#0D3B66', color: '#FFFFFF', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer',
-                                            }}
-                                        >
-                                            <Download size={14} /> Descargar Resumen PDF
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={handleExportFhir}
-                                            style={{
-                                                display: 'inline-flex', alignItems: 'center', gap: '6px',
-                                                padding: '8px 14px', borderRadius: '9px',
-                                                border: '1.5px solid #2563EB', background: '#EFF6FF',
-                                                color: '#1E40AF', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer',
-                                            }}
-                                        >
-                                            <Code2 size={14} /> Exportar HL7 FHIR R4 (IPS)
-                                        </button>
-                                    </div>
-                                </div>
-
-                                {activeDni === account.dni && (
-                                    <form onSubmit={handleSaveClinicalProfile} style={{ background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', padding: '18px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
-                                        <div>
-                                            <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: '#334155', marginBottom: '4px' }}>Grupo Sanguíneo</label>
-                                            <input value={profileForm.grupo_sanguineo} onChange={(e) => setProfileForm(f => ({ ...f, grupo_sanguineo: e.target.value }))} placeholder="Ej: O+, A-" style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', boxSizing: 'border-box' }} />
-                                        </div>
-                                        <div>
-                                            <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: '#B91C1C', marginBottom: '4px' }}>Alergias Críticas</label>
-                                            <input value={profileForm.alergias_declaradas} onChange={(e) => setProfileForm(f => ({ ...f, alergias_declaradas: e.target.value }))} placeholder="Ej: Penicilina, Yodo, Látex..." style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #FCA5A5', boxSizing: 'border-box' }} />
-                                        </div>
-                                        <div>
-                                            <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: '#334155', marginBottom: '4px' }}>Medicación Habitual</label>
-                                            <input value={profileForm.medicacion_habitual} onChange={(e) => setProfileForm(f => ({ ...f, medicacion_habitual: e.target.value }))} placeholder="Ej: Levotiroxina 50mcg, Losartán..." style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', boxSizing: 'border-box' }} />
-                                        </div>
-                                        <div>
-                                            <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: '#334155', marginBottom: '4px' }}>Contacto de Emergencia</label>
-                                            <div style={{ display: 'flex', gap: '6px' }}>
-                                                <input value={profileForm.contacto_emergencia_nombre} onChange={(e) => setProfileForm(f => ({ ...f, contacto_emergencia_nombre: e.target.value }))} placeholder="Nombre" style={{ flex: 1, padding: '8px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', minWidth: 0 }} />
-                                                <input value={profileForm.contacto_emergencia_tel} onChange={(e) => setProfileForm(f => ({ ...f, contacto_emergencia_tel: e.target.value }))} placeholder="Teléfono" style={{ width: '115px', padding: '8px 10px', borderRadius: '8px', border: '1px solid #CBD5E1' }} />
+                                                <button type="button" onClick={() => setActiveTab('hc')} style={{ border: 'none', background: 'none', color: '#2563EB', fontSize: '0.75rem', fontWeight: 700, cursor: 'pointer' }}>
+                                                    Ver todo →
+                                                </button>
                                             </div>
+                                            {historialVisitas.length === 0 && evoluciones.length === 0 ? (
+                                                <div style={{ fontSize: '0.82rem', color: '#64748B' }}>
+                                                    Tocá <strong>Actualizar SALUS</strong> arriba para consultar tu historial en tiempo real.
+                                                </div>
+                                            ) : (
+                                                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                                                    {historialVisitas.slice(0, 4).map((v, idx) => (
+                                                        <div key={idx} style={{ padding: '11px 13px', borderRadius: '11px', background: '#F8FAFC', border: '1px solid #E2E8F0' }}>
+                                                            <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', alignItems: 'center' }}>
+                                                                <span style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0F172A' }}>{prettyFull(v.medico || 'Profesional')}</span>
+                                                                <span style={{ fontSize: '0.7rem', fontWeight: 700, color: '#2563EB', whiteSpace: 'nowrap' }}>{fmtDateAr(v.fecha)}</span>
+                                                            </div>
+                                                            <div style={{ fontSize: '0.74rem', color: '#64748B', marginTop: '2px' }}>
+                                                                {prettyFull(v.especialidad || v.tipoVisita)} · {prettyFull(v.sede || 'Sanatorio Argentino')}
+                                                            </div>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            )}
                                         </div>
-                                        <div style={{ gridColumn: '1 / -1', display: 'flex', justifyContent: 'flex-end' }}>
-                                            <button type="submit" disabled={savingProfile} style={{ padding: '8px 16px', borderRadius: '9px', border: 'none', background: '#2563EB', color: '#FFFFFF', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer' }}>
-                                                {savingProfile ? 'Guardando...' : 'Guardar mis datos clínicos'}
-                                            </button>
-                                        </div>
-                                    </form>
-                                )}
 
-                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '16px' }}>
-                                    <div style={{ background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', padding: '18px' }}>
-                                        <h3 style={{ margin: '0 0 10px', fontSize: '0.92rem', fontWeight: 800, color: '#0D3B66' }}>Cirugías Registradas ({clinical.cirugias?.length || 0})</h3>
-                                        {(clinical.cirugias || []).length === 0 ? <div style={{ fontSize: '0.8rem', color: '#94A3B8' }}>Sin registros.</div> : (
-                                            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                                                {clinical.cirugias.map((c) => (
-                                                    <div key={c.id} style={{ padding: '10px', borderRadius: '10px', background: '#F8FAFC', border: '1px solid #E2E8F0' }}>
-                                                        <div style={{ fontSize: '0.81rem', fontWeight: 800 }}>{c.descripcion || c.modulo}</div>
-                                                        <div style={{ fontSize: '0.72rem', color: '#64748B' }}>{c.fecha_cirugia} · Dr/a. {c.medico}</div>
+                                        {/* Derecha: Próximos Turnos + Pasaporte de Emergencia */}
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                                            <div className="portal-card">
+                                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
+                                                    <div style={{ fontWeight: 800, color: '#0D3B66', fontSize: '0.94rem', display: 'flex', alignItems: 'center', gap: '7px' }}>
+                                                        <Calendar size={17} color="#2563EB" /> Próximos Turnos
                                                     </div>
-                                                ))}
-                                            </div>
-                                        )}
-                                    </div>
-
-                                    <div style={{ background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', padding: '18px' }}>
-                                        <h3 style={{ margin: '0 0 10px', fontSize: '0.92rem', fontWeight: 800, color: '#0D3B66' }}>Diagnóstico por Imágenes ({clinical.estudiosDxi?.length || 0})</h3>
-                                        {(clinical.estudiosDxi || []).length === 0 ? <div style={{ fontSize: '0.8rem', color: '#94A3B8' }}>Sin estudios registrados.</div> : (
-                                            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                                                {clinical.estudiosDxi.map((e) => (
-                                                    <div key={e.id} style={{ padding: '10px', borderRadius: '10px', background: '#F8FAFC', border: '1px solid #E2E8F0' }}>
-                                                        <div style={{ fontSize: '0.81rem', fontWeight: 800 }}>{e.modalidad} — {e.estudio}</div>
-                                                        <div style={{ fontSize: '0.72rem', color: '#64748B' }}>{e.fecha_estudio} · {e.sede || 'Sanatorio Argentino'}</div>
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        )}
-                                    </div>
-                                </div>
-                            </div>
-                        )}
-
-                        {/* ═══ TAB 4: BILLETERA DE ÓRDENES Y ESTADO DE CUENTA ═══ */}
-                        {activeTab === 'billetera' && (
-                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '16px' }}>
-                                <div style={{ background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', padding: '18px' }}>
-                                    <h3 style={{ margin: '0 0 12px', fontSize: '0.95rem', fontWeight: 800, color: '#0D3B66' }}>Mis Órdenes y Autorizaciones</h3>
-                                    <form onSubmit={handleAddOrder} style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '14px' }}>
-                                        <input value={newOrderTitle} onChange={(e) => setNewOrderTitle(e.target.value)} placeholder="Práctica / Estudio (ej: Ecografía Abdominal)" required style={{ padding: '8px 11px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.82rem' }} />
-                                        <div style={{ display: 'flex', gap: '8px' }}>
-                                            <input value={newOrderDoc} onChange={(e) => setNewOrderDoc(e.target.value)} placeholder="Médico solicitante (opcional)" style={{ flex: 1, padding: '8px 11px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.82rem' }} />
-                                            <button type="submit" style={{ padding: '8px 14px', borderRadius: '8px', border: 'none', background: '#0D3B66', color: '#FFFFFF', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                                                <Plus size={14} /> Agregar
-                                            </button>
-                                        </div>
-                                    </form>
-                                    {(clinical.billetera || []).length === 0 ? <div style={{ fontSize: '0.8rem', color: '#94A3B8' }}>Todavía no cargaste órdenes en tu billetera.</div> : (
-                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                                            {clinical.billetera.map((o) => (
-                                                <div key={o.id} style={{ padding: '10px 12px', borderRadius: '10px', background: '#F8FAFC', border: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                                    <div>
-                                                        <div style={{ fontSize: '0.82rem', fontWeight: 800 }}>{o.titulo}</div>
-                                                        <div style={{ fontSize: '0.71rem', color: '#64748B' }}>{o.profesional_solicitante || 'Sin médico'} · Estado: <strong>{o.estado}</strong></div>
-                                                    </div>
-                                                    <button type="button" onClick={async () => { await portalDataApi.deleteOrderWallet(o.id); loadOverview(activeDni); }} style={{ border: 'none', background: 'none', color: '#DC2626', cursor: 'pointer' }}>
-                                                        <Trash2 size={14} />
+                                                    <button type="button" onClick={() => setActiveTab('turnos')} style={{ border: 'none', background: 'none', color: '#2563EB', fontSize: '0.75rem', fontWeight: 700, cursor: 'pointer' }}>
+                                                        Sacar turno →
                                                     </button>
                                                 </div>
+                                                {(clinical.turnos || []).length === 0 ? (
+                                                    <div style={{ fontSize: '0.82rem', color: '#64748B' }}>
+                                                        No tenés turnos futuros agendados en este momento.
+                                                    </div>
+                                                ) : (
+                                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                                        {clinical.turnos.slice(0, 2).map((t, i) => {
+                                                            const checked = (clinical.checkins || []).some((c) => c.fecha_turno === t.fecha && c.hora_turno === t.hora);
+                                                            return (
+                                                                <div key={i} style={{ padding: '11px 13px', borderRadius: '11px', background: '#EFF6FF', border: '1px solid #BFDBFE' }}>
+                                                                    <div style={{ fontSize: '0.84rem', fontWeight: 800, color: '#0D3B66' }}>{prettyFull(t.medico)}</div>
+                                                                    <div style={{ fontSize: '0.75rem', color: '#334155', marginTop: '2px' }}>
+                                                                        {fmtDateAr(t.fecha)} · {t.hora} hs · {prettyFull(t.sede || 'Sanatorio')}
+                                                                    </div>
+                                                                    <div style={{ marginTop: '8px' }}>
+                                                                        {checked ? (
+                                                                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.72rem', fontWeight: 700, color: '#059669' }}>
+                                                                                <CheckCircle2 size={14} /> Check-in confirmado
+                                                                            </span>
+                                                                        ) : (
+                                                                            <button type="button" onClick={() => handleCheckin(t)} style={{ padding: '5px 11px', borderRadius: '8px', border: 'none', background: '#059669', color: '#FFFFFF', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}>
+                                                                                Confirmar llegada (Check-in)
+                                                                            </button>
+                                                                        )}
+                                                                    </div>
+                                                                </div>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                )}
+                                            </div>
+
+                                            <div className="portal-card" style={{ borderLeft: '4px solid #DC2626' }}>
+                                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
+                                                    <div style={{ fontWeight: 800, color: '#991B1B', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '7px' }}>
+                                                        <ShieldAlert size={16} color="#DC2626" /> Pasaporte de Emergencia
+                                                    </div>
+                                                    <span style={{ fontSize: '0.65rem', fontWeight: 700, padding: '2px 8px', borderRadius: '999px', background: '#ECFDF5', color: '#047857' }}>
+                                                        Offline
+                                                    </span>
+                                                </div>
+                                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '6px', fontSize: '0.78rem', color: '#334155' }}>
+                                                    <div><strong>Grupo:</strong> {profile.grupoSanguineo || '—'}</div>
+                                                    <div><strong>Alergias:</strong> <span style={{ color: profile.alergias ? '#B91C1C' : '#64748B', fontWeight: 700 }}>{profile.alergias || 'Ninguna'}</span></div>
+                                                    <div style={{ gridColumn: '1 / -1' }}><strong>Medicación:</strong> {profile.medicacion || 'Sin cargar'}</div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* ═══ TAB 2: TURNOS EN VIVO (WSSALUS) ═══ */}
+                            {activeTab === 'turnos' && (
+                                <div className="portal-two-col">
+                                    <div className="portal-card">
+                                        <h3 style={{ margin: '0 0 12px', fontSize: '0.98rem', fontWeight: 800, color: '#0D3B66' }}>
+                                            Buscar horarios libres en vivo (SALUS)
+                                        </h3>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '9px 12px', borderRadius: '10px', border: '1.5px solid #CBD5E1', marginBottom: '12px' }}>
+                                            <Search size={15} color="#64748B" />
+                                            <input
+                                                type="text"
+                                                value={docSearch}
+                                                onChange={(e) => setDocSearch(e.target.value)}
+                                                placeholder="Especialidad o apellido (ej: Cardiología, Albacar)..."
+                                                style={{ border: 'none', outline: 'none', width: '100%', fontSize: '0.83rem' }}
+                                            />
+                                        </div>
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '380px', overflowY: 'auto' }}>
+                                            {filteredVgs.map((vg) => (
+                                                <button
+                                                    key={vg.id}
+                                                    type="button"
+                                                    onClick={() => handleSearchSlots(vg)}
+                                                    style={{
+                                                        textAlign: 'left', padding: '10px 12px', borderRadius: '10px',
+                                                        border: selectedVg?.id === vg.id ? '1.5px solid #2563EB' : '1px solid #E2E8F0',
+                                                        background: selectedVg?.id === vg.id ? '#EFF6FF' : '#F8FAFC',
+                                                        cursor: 'pointer',
+                                                    }}
+                                                >
+                                                    <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0F172A' }}>{prettyFull(vg.name)}</div>
+                                                    <div style={{ fontSize: '0.72rem', color: '#64748B' }}>{prettyFull(vg.specialityName)} · {prettyFull(vg.centerName)}</div>
+                                                </button>
                                             ))}
                                         </div>
-                                    )}
-                                </div>
+                                    </div>
 
-                                <div style={{ background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', padding: '18px' }}>
-                                    <h3 style={{ margin: '0 0 10px', fontSize: '0.95rem', fontWeight: 800, color: '#0D3B66' }}>Estado de Cuenta y Libre de Deuda</h3>
-                                    {(clinical.deudas || []).length === 0 ? (
-                                        <div style={{ padding: '14px', borderRadius: '12px', background: '#ECFDF5', border: '1px solid #A7F3D0', color: '#065F46', fontSize: '0.83rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                            <CheckCircle2 size={18} /> Sin saldos pendientes registrados en Sanatorio Argentino.
+                                    <div className="portal-card">
+                                        <h3 style={{ margin: '0 0 12px', fontSize: '0.98rem', fontWeight: 800, color: '#0D3B66' }}>
+                                            {selectedVg ? `Horarios libres · ${prettyFull(selectedVg.name)}` : 'Seleccioná un profesional'}
+                                        </h3>
+                                        {loadingSlots ? (
+                                            <div style={{ fontSize: '0.83rem', color: '#64748B' }}>Consultando SALUS en tiempo real...</div>
+                                        ) : slots.length === 0 ? (
+                                            <div style={{ fontSize: '0.83rem', color: '#64748B' }}>
+                                                {selectedVg ? 'Sin lugares libres en los próximos 14 días.' : 'Tocá un profesional para consultar sus horarios reales disponibles.'}
+                                            </div>
+                                        ) : (
+                                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(125px, 1fr))', gap: '8px' }}>
+                                                {slots.map((s, idx) => (
+                                                    <div key={idx} style={{ padding: '10px', borderRadius: '10px', background: '#EFF6FF', border: '1px solid #BFDBFE', textAlign: 'center' }}>
+                                                        <div style={{ fontSize: '0.76rem', fontWeight: 800, color: '#0D3B66' }}>{s.ddmmyyyy}</div>
+                                                        <div style={{ fontSize: '0.94rem', fontWeight: 800, color: '#2563EB' }}>{s.hour} hs</div>
+                                                        <div style={{ fontSize: '0.66rem', color: '#475569' }}>{prettyFull(s.centerName)}</div>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* ═══ TAB 3: HISTORIA CLÍNICA REAL (SALUS) Y ESTUDIOS ═══ */}
+                            {activeTab === 'hc' && (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+                                        <div>
+                                            <h2 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800, color: '#0D3B66' }}>
+                                                Historia Clínica y Estudios
+                                            </h2>
+                                            <div style={{ fontSize: '0.76rem', color: '#64748B' }}>
+                                                {prettyFull(profile.nombre)} · {evoluciones.length} evoluciones · {historialVisitas.length} consultas en SALUS
+                                            </div>
                                         </div>
-                                    ) : (
-                                        clinical.deudas.map((d) => (
-                                            <div key={d.id} style={{ padding: '12px', borderRadius: '11px', background: '#FFFBEB', border: '1px solid #FDE68A', fontSize: '0.82rem' }}>
-                                                <strong>Estado:</strong> {d.estado} · <strong>Facturas:</strong> {d.cantidad_facturas || 0}
-                                            </div>
-                                        ))
-                                    )}
-                                </div>
-                            </div>
-                        )}
+                                        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                                            <button type="button" onClick={() => downloadClinicalSummaryPdf(profile, clinical)} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 14px', borderRadius: '9px', border: 'none', background: '#0D3B66', color: '#FFFFFF', fontSize: '0.77rem', fontWeight: 700, cursor: 'pointer' }}>
+                                                <Download size={14} /> Resumen PDF
+                                            </button>
+                                            <button type="button" onClick={handleExportFhir} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 14px', borderRadius: '9px', border: '1.5px solid #2563EB', background: '#EFF6FF', color: '#1E40AF', fontSize: '0.77rem', fontWeight: 700, cursor: 'pointer' }}>
+                                                <Code2 size={14} /> HL7 FHIR R4 (IPS)
+                                            </button>
+                                        </div>
+                                    </div>
 
-                        {/* ═══ TAB 5: NÚCLEO FAMILIAR ═══ */}
-                        {activeTab === 'familia' && (
-                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '16px' }}>
-                                <div style={{ background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', padding: '18px' }}>
-                                    <h3 style={{ margin: '0 0 10px', fontSize: '0.95rem', fontWeight: 800, color: '#0D3B66' }}>Asociar un Familiar</h3>
-                                    <p style={{ margin: '0 0 12px', fontSize: '0.77rem', color: '#64748B' }}>
-                                        Los menores de 18 años se vinculan directo. Los mayores requieren código de consentimiento enviado a su WhatsApp (Ley 26.529).
-                                    </p>
-                                    <form onSubmit={handleAddFamily} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                                        <input value={famForm.familiar_dni} onChange={(e) => setFamForm(f => ({ ...f, familiar_dni: e.target.value.replace(/\D/g, '').slice(0, 9) }))} placeholder="DNI del familiar (sin puntos)" required style={{ padding: '9px 11px', borderRadius: '9px', border: '1px solid #CBD5E1', fontSize: '0.83rem' }} />
-                                        <select value={famForm.parentesco} onChange={(e) => setFamForm(f => ({ ...f, parentesco: e.target.value }))} style={{ padding: '9px 11px', borderRadius: '9px', border: '1px solid #CBD5E1', fontSize: '0.83rem' }}>
-                                            <option value="Hijo/a">Hijo / Hija</option>
-                                            <option value="Esposo/a">Esposo / Esposa / Pareja</option>
-                                            <option value="Madre / Padre">Madre / Padre</option>
-                                            <option value="Otro familiar">Otro familiar a cargo</option>
-                                        </select>
-                                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: '7px', fontSize: '0.78rem', fontWeight: 600 }}>
-                                            <input type="checkbox" checked={famForm.es_menor} onChange={(e) => setFamForm(f => ({ ...f, es_menor: e.target.checked }))} />
-                                            Es menor de 18 años a mi cargo
-                                        </label>
-                                        <button type="submit" style={{ padding: '9px 16px', borderRadius: '9px', border: 'none', background: '#0D3B66', color: '#FFFFFF', fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer' }}>
-                                            Asociar familiar
-                                        </button>
-                                    </form>
-
-                                    {pendingFamOtp && (
-                                        <form onSubmit={handleVerifyFamOtp} style={{ marginTop: '14px', padding: '12px', borderRadius: '11px', background: '#EFF6FF', border: '1px solid #BFDBFE', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                                            <div style={{ fontSize: '0.76rem', color: '#1E40AF', fontWeight: 700 }}>
-                                                Ingresá el código de 6 dígitos enviado al WhatsApp {pendingFamOtp.maskedPhone} de tu familiar:
+                                    {/* Evoluciones Clínicas Reales desde SALUS */}
+                                    <div className="portal-card">
+                                        <h3 style={{ margin: '0 0 14px', fontSize: '0.96rem', fontWeight: 800, color: '#0D3B66', display: 'flex', alignItems: 'center', gap: '7px' }}>
+                                            <Stethoscope size={17} color="#0D9488" /> Evoluciones Clínicas Registradas en SALUS ({evoluciones.length})
+                                        </h3>
+                                        {evoluciones.length === 0 ? (
+                                            <div style={{ fontSize: '0.82rem', color: '#64748B' }}>Sin evoluciones registradas en SALUS para este perfil.</div>
+                                        ) : (
+                                            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                                                {evoluciones.map((ev) => (
+                                                    <div key={ev.id} style={{ padding: '13px 15px', borderRadius: '12px', background: '#F8FAFC', border: '1px solid #E2E8F0', borderLeft: '3px solid #2563EB' }}>
+                                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '6px' }}>
+                                                            <span style={{ fontSize: '0.78rem', fontWeight: 800, color: '#0D3B66' }}>
+                                                                {ev.protocolo} · {ev.parametro}
+                                                            </span>
+                                                            <span style={{ fontSize: '0.7rem', color: '#64748B', fontWeight: 600 }}>
+                                                                {fmtDateAr(ev.fecha)} {ev.profesional ? `· ${prettyFull(ev.profesional)}` : ''}
+                                                            </span>
+                                                        </div>
+                                                        <div style={{ fontSize: '0.83rem', color: '#1E293B', lineHeight: 1.55, whiteSpace: 'pre-line' }}>
+                                                            {ev.valor}
+                                                        </div>
+                                                    </div>
+                                                ))}
                                             </div>
-                                            <div style={{ display: 'flex', gap: '8px' }}>
-                                                <input value={famOtpCode} onChange={(e) => setFamOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="000000" required style={{ flex: 1, padding: '8px', borderRadius: '8px', border: '1px solid #2563EB', textAlign: 'center', fontWeight: 800, letterSpacing: '0.2em' }} />
-                                                <button type="submit" style={{ padding: '8px 14px', borderRadius: '8px', border: 'none', background: '#2563EB', color: '#FFFFFF', fontWeight: 700, cursor: 'pointer' }}>Confirmar</button>
+                                        )}
+                                    </div>
+
+                                    {/* Datos autodeclarados del titular */}
+                                    {activeDni === account.dni && (
+                                        <form onSubmit={handleSaveClinicalProfile} className="portal-card" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
+                                            <div style={{ gridColumn: '1 / -1', fontWeight: 800, fontSize: '0.9rem', color: '#0D3B66' }}>
+                                                Mis Datos de Emergencia y Antecedentes Personales
+                                            </div>
+                                            <div>
+                                                <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: '#334155', marginBottom: '4px' }}>Grupo Sanguíneo</label>
+                                                <input value={profileForm.grupo_sanguineo} onChange={(e) => setProfileForm(f => ({ ...f, grupo_sanguineo: e.target.value }))} placeholder="Ej: O+, A-" style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', boxSizing: 'border-box' }} />
+                                            </div>
+                                            <div>
+                                                <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: '#B91C1C', marginBottom: '4px' }}>Alergias Críticas</label>
+                                                <input value={profileForm.alergias_declaradas} onChange={(e) => setProfileForm(f => ({ ...f, alergias_declaradas: e.target.value }))} placeholder="Ej: Penicilina, Yodo..." style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #FCA5A5', boxSizing: 'border-box' }} />
+                                            </div>
+                                            <div>
+                                                <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: '#334155', marginBottom: '4px' }}>Medicación Habitual</label>
+                                                <input value={profileForm.medicacion_habitual} onChange={(e) => setProfileForm(f => ({ ...f, medicacion_habitual: e.target.value }))} placeholder="Ej: Levotiroxina 100mcg..." style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', boxSizing: 'border-box' }} />
+                                            </div>
+                                            <div>
+                                                <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: '#334155', marginBottom: '4px' }}>Contacto de Emergencia</label>
+                                                <div style={{ display: 'flex', gap: '6px' }}>
+                                                    <input value={profileForm.contacto_emergencia_nombre} onChange={(e) => setProfileForm(f => ({ ...f, contacto_emergencia_nombre: e.target.value }))} placeholder="Nombre" style={{ flex: 1, padding: '8px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', minWidth: 0 }} />
+                                                    <input value={profileForm.contacto_emergencia_tel} onChange={(e) => setProfileForm(f => ({ ...f, contacto_emergencia_tel: e.target.value }))} placeholder="Tel." style={{ width: '110px', padding: '8px 10px', borderRadius: '8px', border: '1px solid #CBD5E1' }} />
+                                                </div>
+                                            </div>
+                                            <div style={{ gridColumn: '1 / -1', display: 'flex', justifyContent: 'flex-end' }}>
+                                                <button type="submit" disabled={savingProfile} style={{ padding: '8px 16px', borderRadius: '9px', border: 'none', background: '#2563EB', color: '#FFFFFF', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer' }}>
+                                                    {savingProfile ? 'Guardando...' : 'Guardar mis datos'}
+                                                </button>
                                             </div>
                                         </form>
                                     )}
-                                </div>
 
-                                <div style={{ background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', padding: '18px' }}>
-                                    <h3 style={{ margin: '0 0 12px', fontSize: '0.95rem', fontWeight: 800, color: '#0D3B66' }}>Mi Grupo Familiar ({(familyLinks || []).length})</h3>
-                                    {(familyLinks || []).length === 0 ? (
-                                        <div style={{ fontSize: '0.8rem', color: '#94A3B8' }}>Aún no asociaste familiares.</div>
-                                    ) : (
-                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                                            {familyLinks.map((f) => (
-                                                <div key={f.id} style={{ padding: '11px 13px', borderRadius: '11px', background: '#F8FAFC', border: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-                                                    <div>
-                                                        <div style={{ fontSize: '0.84rem', fontWeight: 800 }}>{f.familiar_nombre}</div>
-                                                        <div style={{ fontSize: '0.72rem', color: '#64748B' }}>{f.parentesco} · DNI {f.familiar_dni} · <strong>{f.status === 'verified' ? 'Verificado' : 'Pendiente OTP'}</strong></div>
-                                                    </div>
-                                                    <div style={{ display: 'flex', gap: '6px' }}>
-                                                        {f.status === 'verified' && (
-                                                            <button type="button" onClick={() => { setActiveDni(f.familiar_dni); setActiveTab('inicio'); }} style={{ padding: '5px 9px', borderRadius: '7px', border: '1px solid #BFDBFE', background: '#EFF6FF', color: '#1E40AF', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}>
-                                                                Ver perfil
-                                                            </button>
-                                                        )}
-                                                        <button type="button" onClick={async () => { await portalAuthApi.revokeFamily(f.id); const r = await portalAuthApi.me(); onFamilyChange(r.familyLinks || []); if (activeDni === f.familiar_dni) setActiveDni(account.dni); }} style={{ padding: '5px 8px', borderRadius: '7px', border: '1px solid #FECACA', background: '#FEF2F2', color: '#DC2626', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}>
-                                                            Quitar
+                                    <div className="portal-two-col">
+                                        <div className="portal-card">
+                                            <h3 style={{ margin: '0 0 10px', fontSize: '0.92rem', fontWeight: 800, color: '#0D3B66' }}>Historial de Consultas ({historialVisitas.length})</h3>
+                                            {historialVisitas.length === 0 ? <div style={{ fontSize: '0.8rem', color: '#94A3B8' }}>Sin consultas registradas.</div> : (
+                                                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                                    {historialVisitas.map((v, i) => (
+                                                        <div key={i} style={{ padding: '10px', borderRadius: '10px', background: '#F8FAFC', border: '1px solid #E2E8F0' }}>
+                                                            <div style={{ fontSize: '0.81rem', fontWeight: 800 }}>{prettyFull(v.medico)}</div>
+                                                            <div style={{ fontSize: '0.72rem', color: '#64748B' }}>{fmtDateAr(v.fecha)} · {v.hora} hs · {prettyFull(v.especialidad)} ({prettyFull(v.sede)})</div>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        <div className="portal-card">
+                                            <h3 style={{ margin: '0 0 10px', fontSize: '0.92rem', fontWeight: 800, color: '#0D3B66' }}>Cirugías y Estudios DxI</h3>
+                                            {(clinical.cirugias?.length || 0) === 0 && (clinical.estudiosDxi?.length || 0) === 0 ? (
+                                                <div style={{ fontSize: '0.8rem', color: '#94A3B8' }}>Sin cirugías ni estudios DxI registrados.</div>
+                                            ) : (
+                                                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                                    {(clinical.cirugias || []).map((c) => (
+                                                        <div key={c.id} style={{ padding: '10px', borderRadius: '10px', background: '#EFF6FF', border: '1px solid #BFDBFE' }}>
+                                                            <div style={{ fontSize: '0.81rem', fontWeight: 800 }}>Cirugía: {c.descripcion || c.modulo}</div>
+                                                            <div style={{ fontSize: '0.72rem', color: '#475569' }}>{fmtDateAr(c.fecha_cirugia)} · Dr/a. {prettyFull(c.medico)}</div>
+                                                        </div>
+                                                    ))}
+                                                    {(clinical.estudiosDxi || []).map((e) => (
+                                                        <div key={e.id} style={{ padding: '10px', borderRadius: '10px', background: '#F8FAFC', border: '1px solid #E2E8F0' }}>
+                                                            <div style={{ fontSize: '0.81rem', fontWeight: 800 }}>{e.modalidad} — {e.estudio}</div>
+                                                            <div style={{ fontSize: '0.72rem', color: '#64748B' }}>{fmtDateAr(e.fecha_estudio)} · {e.sede || 'Sanatorio'}</div>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* ═══ TAB 4: BILLETERA ═══ */}
+                            {activeTab === 'billetera' && (
+                                <div className="portal-two-col">
+                                    <div className="portal-card">
+                                        <h3 style={{ margin: '0 0 12px', fontSize: '0.95rem', fontWeight: 800, color: '#0D3B66' }}>Mis Órdenes y Autorizaciones</h3>
+                                        <form onSubmit={handleAddOrder} style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '14px' }}>
+                                            <input value={newOrderTitle} onChange={(e) => setNewOrderTitle(e.target.value)} placeholder="Práctica / Estudio (ej: Ecografía Abdominal)" required style={{ padding: '9px 11px', borderRadius: '9px', border: '1px solid #CBD5E1', fontSize: '0.82rem' }} />
+                                            <div style={{ display: 'flex', gap: '8px' }}>
+                                                <input value={newOrderDoc} onChange={(e) => setNewOrderDoc(e.target.value)} placeholder="Médico solicitante (opcional)" style={{ flex: 1, padding: '9px 11px', borderRadius: '9px', border: '1px solid #CBD5E1', fontSize: '0.82rem', minWidth: 0 }} />
+                                                <button type="submit" style={{ padding: '9px 14px', borderRadius: '9px', border: 'none', background: '#0D3B66', color: '#FFFFFF', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                                                    <Plus size={14} /> Agregar
+                                                </button>
+                                            </div>
+                                        </form>
+                                        {(clinical.billetera || []).length === 0 ? <div style={{ fontSize: '0.8rem', color: '#94A3B8' }}>Todavía no cargaste órdenes en tu billetera.</div> : (
+                                            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                                {clinical.billetera.map((o) => (
+                                                    <div key={o.id} style={{ padding: '10px 12px', borderRadius: '10px', background: '#F8FAFC', border: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                                        <div>
+                                                            <div style={{ fontSize: '0.82rem', fontWeight: 800 }}>{o.titulo}</div>
+                                                            <div style={{ fontSize: '0.71rem', color: '#64748B' }}>{o.profesional_solicitante || 'Sin médico'} · Estado: <strong>{o.estado}</strong></div>
+                                                        </div>
+                                                        <button type="button" onClick={async () => { await portalDataApi.deleteOrderWallet(o.id); loadOverview(activeDni, false); }} style={{ border: 'none', background: 'none', color: '#DC2626', cursor: 'pointer' }}>
+                                                            <Trash2 size={14} />
                                                         </button>
                                                     </div>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    )}
-                                </div>
-                            </div>
-                        )}
-
-                        {/* ═══ TAB 6: MODO MÉDICO QR (30 MIN) + AUDITORÍA ZERO TRUST ═══ */}
-                        {activeTab === 'medico' && (
-                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '16px' }}>
-                                <div style={{ background: '#FFFFFF', borderRadius: '16px', border: '1.5px solid #BFDBFE', padding: '20px' }}>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 800, color: '#0D3B66', fontSize: '1rem', marginBottom: '6px' }}>
-                                        <QrCode size={20} color="#2563EB" /> Compartir Ficha Clínica (Modo Médico)
+                                                ))}
+                                            </div>
+                                        )}
                                     </div>
-                                    <p style={{ margin: '0 0 14px', fontSize: '0.8rem', color: '#475569', lineHeight: 1.5 }}>
-                                        Generá un enlace/QR temporal válido por <strong>30 minutos</strong> para que tu médico vea en 10 segundos tus alergias, tratamientos, cirugías previas y pueda exportar tu resumen en <strong>HL7 FHIR R4 (IPS)</strong>.
-                                    </p>
-                                    <button
-                                        type="button"
-                                        onClick={handleGenerateDoctorQr}
-                                        style={{
-                                            display: 'inline-flex', alignItems: 'center', gap: '7px',
-                                            padding: '10px 18px', borderRadius: '10px', border: 'none',
-                                            background: 'linear-gradient(135deg, #0D3B66 0%, #2563EB 100%)',
-                                            color: '#FFFFFF', fontSize: '0.82rem', fontWeight: 800, cursor: 'pointer',
-                                        }}
-                                    >
-                                        <QrCode size={16} /> Generar QR / Enlace Temporal (30 min)
-                                    </button>
 
-                                    {generatedShare && (
-                                        <div style={{ marginTop: '16px', padding: '16px', borderRadius: '14px', background: '#F8FAFC', border: '1.5px solid #93C5FD', textAlign: 'center' }}>
-                                            <img
-                                                src={`https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(generatedShare.url)}`}
-                                                alt="QR Modo Médico"
-                                                style={{ width: '170px', height: '170px', borderRadius: '10px', background: '#FFFFFF', padding: '6px', border: '1px solid #E2E8F0' }}
-                                            />
-                                            <div style={{ marginTop: '8px', fontSize: '0.78rem', fontWeight: 800, color: '#0D3B66' }}>
-                                                PIN de respaldo: {generatedShare.pin}
+                                    <div className="portal-card">
+                                        <h3 style={{ margin: '0 0 10px', fontSize: '0.95rem', fontWeight: 800, color: '#0D3B66' }}>Estado de Cuenta y Libre de Deuda</h3>
+                                        {(clinical.deudas || []).length === 0 ? (
+                                            <div style={{ padding: '14px', borderRadius: '12px', background: '#ECFDF5', border: '1px solid #A7F3D0', color: '#065F46', fontSize: '0.83rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                                <CheckCircle2 size={18} /> Sin saldos pendientes registrados en Sanatorio Argentino.
                                             </div>
-                                            <div style={{ fontSize: '0.7rem', color: '#64748B', marginTop: '2px' }}>
-                                                Vence a las {new Date(generatedShare.expiresAt).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}
-                                            </div>
-                                            <div style={{ display: 'flex', justifyContent: 'center', gap: '8px', marginTop: '10px', flexWrap: 'wrap' }}>
-                                                <button type="button" onClick={() => { navigator.clipboard?.writeText(generatedShare.url); showToast('Enlace clínico copiado.'); }} style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                                                    <Copy size={13} /> Copiar enlace
-                                                </button>
-                                                <a href={generatedShare.url} target="_blank" rel="noreferrer" style={{ padding: '6px 12px', borderRadius: '8px', background: '#0D3B66', color: '#FFFFFF', fontSize: '0.74rem', fontWeight: 700, textDecoration: 'none' }}>
-                                                    Abrir vista médico →
-                                                </a>
-                                                <button type="button" onClick={() => handleRevokeShare(generatedShare.id)} style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid #FECACA', background: '#FEF2F2', color: '#DC2626', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer' }}>
-                                                    Revocar ya
-                                                </button>
-                                            </div>
-                                        </div>
-                                    )}
-                                </div>
-
-                                {/* Auditoría de Accesos (Transparencia Ley 26.529) */}
-                                <div style={{ background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', padding: '20px' }}>
-                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: '7px', fontWeight: 800, color: '#0D3B66', fontSize: '0.94rem' }}>
-                                            <ShieldCheck size={18} color="#059669" /> Auditoría de Accesos (Ley 26.529)
-                                        </div>
-                                        <button type="button" onClick={() => handleLogout(true)} style={{ padding: '5px 10px', borderRadius: '7px', border: '1px solid #FECACA', background: '#FEF2F2', color: '#B91C1C', fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                                            <Lock size={12} /> Cerrar todas las sesiones
-                                        </button>
-                                    </div>
-                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '340px', overflowY: 'auto' }}>
-                                        {auditLogs.length === 0 ? (
-                                            <div style={{ fontSize: '0.78rem', color: '#94A3B8' }}>Sin eventos recientes.</div>
                                         ) : (
-                                            auditLogs.map((l) => (
-                                                <div key={l.id} style={{ padding: '8px 10px', borderRadius: '8px', background: '#F8FAFC', border: '1px solid #F1F5F9', fontSize: '0.74rem', display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
-                                                    <span><strong>{l.action}</strong> ({l.actor_type})</span>
-                                                    <span style={{ color: '#64748B', whiteSpace: 'nowrap' }}>{new Date(l.created_at).toLocaleString('es-AR')}</span>
+                                            clinical.deudas.map((d) => (
+                                                <div key={d.id} style={{ padding: '12px', borderRadius: '11px', background: '#FFFBEB', border: '1px solid #FDE68A', fontSize: '0.82rem' }}>
+                                                    <strong>Estado:</strong> {d.estado} · <strong>Facturas:</strong> {d.cantidad_facturas || 0}
                                                 </div>
                                             ))
                                         )}
                                     </div>
                                 </div>
-                            </div>
-                        )}
-                    </>
-                )}
-            </main>
+                            )}
+
+                            {/* ═══ TAB 5: FAMILIA ═══ */}
+                            {activeTab === 'familia' && (
+                                <div className="portal-two-col">
+                                    <div className="portal-card">
+                                        <h3 style={{ margin: '0 0 10px', fontSize: '0.95rem', fontWeight: 800, color: '#0D3B66' }}>Asociar un Familiar</h3>
+                                        <p style={{ margin: '0 0 12px', fontSize: '0.77rem', color: '#64748B' }}>
+                                            Menores de 18 años se vinculan directo. Mayores requieren código de consentimiento enviado a su WhatsApp (Ley 26.529).
+                                        </p>
+                                        <form onSubmit={handleAddFamily} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                                            <input value={famForm.familiar_dni} onChange={(e) => setFamForm(f => ({ ...f, familiar_dni: e.target.value.replace(/\D/g, '').slice(0, 9) }))} placeholder="DNI del familiar (sin puntos)" required style={{ padding: '9px 11px', borderRadius: '9px', border: '1px solid #CBD5E1', fontSize: '0.83rem' }} />
+                                            <select value={famForm.parentesco} onChange={(e) => setFamForm(f => ({ ...f, parentesco: e.target.value }))} style={{ padding: '9px 11px', borderRadius: '9px', border: '1px solid #CBD5E1', fontSize: '0.83rem' }}>
+                                                <option value="Hijo/a">Hijo / Hija</option>
+                                                <option value="Esposo/a">Esposo / Esposa / Pareja</option>
+                                                <option value="Madre / Padre">Madre / Padre</option>
+                                                <option value="Otro familiar">Otro familiar a cargo</option>
+                                            </select>
+                                            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '7px', fontSize: '0.78rem', fontWeight: 600 }}>
+                                                <input type="checkbox" checked={famForm.es_menor} onChange={(e) => setFamForm(f => ({ ...f, es_menor: e.target.checked }))} />
+                                                Es menor de 18 años a mi cargo
+                                            </label>
+                                            <button type="submit" style={{ padding: '10px 16px', borderRadius: '9px', border: 'none', background: '#0D3B66', color: '#FFFFFF', fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer' }}>
+                                                Asociar familiar
+                                            </button>
+                                        </form>
+
+                                        {pendingFamOtp && (
+                                            <form onSubmit={handleVerifyFamOtp} style={{ marginTop: '14px', padding: '12px', borderRadius: '11px', background: '#EFF6FF', border: '1px solid #BFDBFE', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                                <div style={{ fontSize: '0.76rem', color: '#1E40AF', fontWeight: 700 }}>
+                                                    Código de 6 dígitos enviado al WhatsApp {pendingFamOtp.maskedPhone}:
+                                                </div>
+                                                <div style={{ display: 'flex', gap: '8px' }}>
+                                                    <input value={famOtpCode} onChange={(e) => setFamOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="000000" required style={{ flex: 1, padding: '8px', borderRadius: '8px', border: '1px solid #2563EB', textAlign: 'center', fontWeight: 800, letterSpacing: '0.2em' }} />
+                                                    <button type="submit" style={{ padding: '8px 14px', borderRadius: '8px', border: 'none', background: '#2563EB', color: '#FFFFFF', fontWeight: 700, cursor: 'pointer' }}>Confirmar</button>
+                                                </div>
+                                            </form>
+                                        )}
+                                    </div>
+
+                                    <div className="portal-card">
+                                        <h3 style={{ margin: '0 0 12px', fontSize: '0.95rem', fontWeight: 800, color: '#0D3B66' }}>Mi Grupo Familiar ({(familyLinks || []).length})</h3>
+                                        {(familyLinks || []).length === 0 ? (
+                                            <div style={{ fontSize: '0.8rem', color: '#94A3B8' }}>Aún no asociaste familiares.</div>
+                                        ) : (
+                                            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                                {familyLinks.map((f) => (
+                                                    <div key={f.id} style={{ padding: '11px 13px', borderRadius: '11px', background: '#F8FAFC', border: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                                        <div>
+                                                            <div style={{ fontSize: '0.84rem', fontWeight: 800 }}>{prettyFull(f.familiar_nombre)}</div>
+                                                            <div style={{ fontSize: '0.72rem', color: '#64748B' }}>{f.parentesco} · DNI {f.familiar_dni} · <strong>{f.status === 'verified' ? 'Verificado' : 'Pendiente OTP'}</strong></div>
+                                                        </div>
+                                                        <div style={{ display: 'flex', gap: '6px' }}>
+                                                            {f.status === 'verified' && (
+                                                                <button type="button" onClick={() => { setActiveDni(f.familiar_dni); setActiveTab('inicio'); }} style={{ padding: '5px 9px', borderRadius: '7px', border: '1px solid #BFDBFE', background: '#EFF6FF', color: '#1E40AF', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}>
+                                                                    Ver perfil
+                                                                </button>
+                                                            )}
+                                                            <button type="button" onClick={async () => { await portalAuthApi.revokeFamily(f.id); const r = await portalAuthApi.me(); onFamilyChange(r.familyLinks || []); if (activeDni === f.familiar_dni) setActiveDni(account.dni); }} style={{ padding: '5px 8px', borderRadius: '7px', border: '1px solid #FECACA', background: '#FEF2F2', color: '#DC2626', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}>
+                                                                Quitar
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* ═══ TAB 6: MODO MÉDICO QR + AUDITORÍA ═══ */}
+                            {activeTab === 'medico' && (
+                                <div className="portal-two-col">
+                                    <div className="portal-card" style={{ borderColor: '#BFDBFE' }}>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 800, color: '#0D3B66', fontSize: '1rem', marginBottom: '6px' }}>
+                                            <QrCode size={20} color="#2563EB" /> Compartir Ficha Clínica (Modo Médico)
+                                        </div>
+                                        <p style={{ margin: '0 0 14px', fontSize: '0.8rem', color: '#475569', lineHeight: 1.5 }}>
+                                            Generá un QR temporal válido por <strong>30 minutos</strong> para que tu médico vea en 10 segundos tus alergias, evoluciones, tratamientos y pueda exportar tu resumen en <strong>HL7 FHIR R4 (IPS)</strong>.
+                                        </p>
+                                        <button type="button" onClick={handleGenerateDoctorQr} style={{ display: 'inline-flex', alignItems: 'center', gap: '7px', padding: '10px 18px', borderRadius: '10px', border: 'none', background: 'linear-gradient(135deg, #0D3B66 0%, #2563EB 100%)', color: '#FFFFFF', fontSize: '0.82rem', fontWeight: 800, cursor: 'pointer' }}>
+                                            <QrCode size={16} /> Generar QR / Enlace Temporal (30 min)
+                                        </button>
+
+                                        {generatedShare && (
+                                            <div style={{ marginTop: '16px', padding: '16px', borderRadius: '14px', background: '#F8FAFC', border: '1.5px solid #93C5FD', textAlign: 'center' }}>
+                                                <img
+                                                    src={`https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(generatedShare.url)}`}
+                                                    alt="QR Modo Médico"
+                                                    style={{ width: '170px', height: '170px', borderRadius: '10px', background: '#FFFFFF', padding: '6px', border: '1px solid #E2E8F0' }}
+                                                />
+                                                <div style={{ marginTop: '8px', fontSize: '0.8rem', fontWeight: 800, color: '#0D3B66' }}>
+                                                    PIN de respaldo: {generatedShare.pin}
+                                                </div>
+                                                <div style={{ fontSize: '0.7rem', color: '#64748B', marginTop: '2px' }}>
+                                                    Vence a las {new Date(generatedShare.expiresAt).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}
+                                                </div>
+                                                <div style={{ display: 'flex', justifyContent: 'center', gap: '8px', marginTop: '10px', flexWrap: 'wrap' }}>
+                                                    <button type="button" onClick={() => { navigator.clipboard?.writeText(generatedShare.url); showToast('Enlace clínico copiado.'); }} style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                                                        <Copy size={13} /> Copiar
+                                                    </button>
+                                                    <a href={generatedShare.url} target="_blank" rel="noreferrer" style={{ padding: '6px 12px', borderRadius: '8px', background: '#0D3B66', color: '#FFFFFF', fontSize: '0.74rem', fontWeight: 700, textDecoration: 'none' }}>
+                                                        Abrir vista médico →
+                                                    </a>
+                                                    <button type="button" onClick={() => handleRevokeShare(generatedShare.id)} style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid #FECACA', background: '#FEF2F2', color: '#DC2626', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer' }}>
+                                                        Revocar ya
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    <div className="portal-card">
+                                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px', gap: '8px', flexWrap: 'wrap' }}>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '7px', fontWeight: 800, color: '#0D3B66', fontSize: '0.94rem' }}>
+                                                <ShieldCheck size={18} color="#059669" /> Auditoría de Accesos (Ley 26.529)
+                                            </div>
+                                            <button type="button" onClick={() => handleLogout(true)} style={{ padding: '5px 10px', borderRadius: '7px', border: '1px solid #FECACA', background: '#FEF2F2', color: '#B91C1C', fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                                <Lock size={12} /> Cerrar sesiones
+                                            </button>
+                                        </div>
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '340px', overflowY: 'auto' }}>
+                                            {auditLogs.length === 0 ? (
+                                                <div style={{ fontSize: '0.78rem', color: '#94A3B8' }}>Sin eventos recientes.</div>
+                                            ) : (
+                                                auditLogs.map((l) => (
+                                                    <div key={l.id} style={{ padding: '8px 10px', borderRadius: '8px', background: '#F8FAFC', border: '1px solid #F1F5F9', fontSize: '0.74rem', display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
+                                                        <span><strong>{l.action}</strong> ({l.actor_type})</span>
+                                                        <span style={{ color: '#64748B', whiteSpace: 'nowrap' }}>{new Date(l.created_at).toLocaleString('es-AR')}</span>
+                                                    </div>
+                                                ))
+                                            )}
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+                        </>
+                    )}
+                </main>
+            </div>
+
+            {/* ═══ BARRA INFERIOR MOBILE APP NATIVA ═══ */}
+            <nav className="portal-bottom-nav" aria-label="Navegación móvil">
+                <button type="button" onClick={() => setActiveTab('inicio')} className={`portal-bottom-btn ${activeTab === 'inicio' ? 'is-active' : ''}`}>
+                    <HeartPulse size={20} />
+                    <span>Inicio</span>
+                </button>
+                <button type="button" onClick={() => setActiveTab('turnos')} className={`portal-bottom-btn ${activeTab === 'turnos' ? 'is-active' : ''}`}>
+                    <Calendar size={20} />
+                    <span>Turnos</span>
+                </button>
+                <button type="button" onClick={() => setActiveTab('hc')} className={`portal-bottom-btn ${activeTab === 'hc' ? 'is-active' : ''}`}>
+                    <FileText size={20} />
+                    <span>Historia</span>
+                </button>
+                <button type="button" onClick={() => setBetoOpen(true)} className="portal-bottom-btn" style={{ color: '#2563EB' }}>
+                    <Sparkles size={20} />
+                    <span>Beto IA</span>
+                </button>
+                <button type="button" onClick={() => setActiveTab('medico')} className={`portal-bottom-btn ${activeTab === 'medico' ? 'is-active' : ''}`}>
+                    <QrCode size={20} />
+                    <span>Médico QR</span>
+                </button>
+            </nav>
 
             {/* Drawer Beto del Paciente */}
             <PortalBetoDrawer

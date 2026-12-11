@@ -145,13 +145,67 @@ async function resolveAuthorizedProfile(supabase: any, account: any, requestedDn
 }
 
 /**
- * Recolecta datos clínicos reales del paciente desde las tablas sincronizadas de SALUS/Supabase.
+ * Consulta en tiempo real a SALUS (:2450) vía puente `salus_sync_requests` + `portal_clinical_cache` (Zero Trust).
  */
-async function collectClinicalBundle(supabase: any, profile: any) {
+async function fetchSalusLiveSnapshot(supabase: any, dni: string, forceLive = false) {
+    const cleanDni = String(dni || '').replace(/\D/g, '');
+    if (!cleanDni) return null;
+
+    // 1. Verificar caché fresca (TTL 3 min)
+    const { data: cached } = await supabase
+        .from('portal_clinical_cache')
+        .select('payload, fetched_at')
+        .eq('dni', cleanDni)
+        .maybeSingle();
+
+    const cacheAgeMs = cached?.fetched_at ? Date.now() - new Date(cached.fetched_at).getTime() : Infinity;
+    if (!forceLive && cached?.payload && cacheAgeMs < 3 * 60 * 1000) {
+        return { ...cached.payload, fromCache: true };
+    }
+
+    // 2. Disparar solicitud en vivo al sync-server conectado a SALUS (:2450)
+    try {
+        const { data: reqRow } = await supabase
+            .from('salus_sync_requests')
+            .insert({
+                mode: `portal_live:${cleanDni}`,
+                status: 'pending',
+                requested_by: `portal_dni_${cleanDni}`,
+                requested_at: new Date().toISOString(),
+            })
+            .select('id')
+            .single();
+
+        if (reqRow?.id) {
+            const deadline = Date.now() + 5500;
+            while (Date.now() < deadline) {
+                await new Promise((r) => setTimeout(r, 400));
+                const { data: chk } = await supabase
+                    .from('salus_sync_requests')
+                    .select('status, results')
+                    .eq('id', reqRow.id)
+                    .maybeSingle();
+                if (chk?.status === 'completed' && chk?.results) {
+                    return { ...chk.results, fromCache: false };
+                }
+                if (chk?.status === 'error') break;
+            }
+        }
+    } catch (_) { /* fallback to cache */ }
+
+    // 3. Fallback seguro al último snapshot cacheado si el sync-server está reiniciando
+    return cached?.payload ? { ...cached.payload, fromCache: true, stale: true } : null;
+}
+
+/**
+ * Recolecta datos clínicos reales del paciente combinando SALUS en vivo (:2450) + Supabase.
+ */
+async function collectClinicalBundle(supabase: any, profile: any, forceLive = false) {
     const dni = profile.dni;
     const nhc = profile.nhc || '';
 
-    const [turnosRes, surgeriesRes, altasRes, deudasRes, dxiRes, kineRes, checkinsRes, walletRes] = await Promise.all([
+    const [salusLive, turnosRes, surgeriesRes, altasRes, deudasRes, dxiRes, kineRes, checkinsRes, walletRes] = await Promise.all([
+        fetchSalusLiveSnapshot(supabase, dni, forceLive),
         supabase
             .from('turnos_activos_pacientes')
             .select('*')
@@ -207,10 +261,26 @@ async function collectClinicalBundle(supabase: any, profile: any) {
             .limit(20),
     ]);
 
+    const liveTurnos = Array.isArray(salusLive?.turnosProximos) ? salusLive.turnosProximos : [];
+    const supaTurnos = turnosRes.data || [];
+    const mergedTurnos = liveTurnos.length > 0 ? liveTurnos : supaTurnos;
+
+    const liveInt = Array.isArray(salusLive?.internaciones) ? salusLive.internaciones : [];
+    const mergedInt = (altasRes.data || []).length > 0 ? altasRes.data : liveInt;
+
     return {
-        turnos: turnosRes.data || [],
+        salusLiveStatus: {
+            connected: Boolean(salusLive?.found),
+            fromCache: Boolean(salusLive?.fromCache),
+            fetchedAt: salusLive?.fetchedAt || null,
+        },
+        turnos: mergedTurnos,
+        historialVisitas: Array.isArray(salusLive?.historialVisitas) ? salusLive.historialVisitas : [],
+        evoluciones: Array.isArray(salusLive?.evoluciones) ? salusLive.evoluciones : [],
+        documentos: Array.isArray(salusLive?.documentos) ? salusLive.documentos : [],
+        recetas: Array.isArray(salusLive?.recetas) ? salusLive.recetas : [],
         cirugias: surgeriesRes.data || [],
-        internaciones: altasRes.data || [],
+        internaciones: mergedInt,
         deudas: deudasRes.data || [],
         estudiosDxi: dxiRes.data || [],
         kinesiologiaUci: kineRes.data || [],
@@ -505,9 +575,9 @@ Deno.serve(async (req) => {
             return json({ error: 'No tenés permiso verificado para acceder a este perfil.' }, 403);
         }
 
-        // 1. OVERVIEW CLÍNICO COMPLETO
+        // 1. OVERVIEW CLÍNICO COMPLETO (con soporte forceLive para refrescar SALUS :2450 en el acto)
         if (action === 'clinical_overview') {
-            const clinical = await collectClinicalBundle(supabase, profile);
+            const clinical = await collectClinicalBundle(supabase, profile, Boolean(body.forceLive));
             const { data: activeShares } = await supabase
                 .from('portal_clinical_shares')
                 .select('id, patient_dni, pin_code, expires_at, view_count, last_viewed_at, created_at')

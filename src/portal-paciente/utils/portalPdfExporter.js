@@ -106,6 +106,16 @@ export function downloadClinicalSummaryPdf(profile, clinical) {
     addSection('Medicación y Tratamientos Habituales', profile?.medicacion ? [profile.medicacion] : []);
 
     addSection(
+        'Evoluciones Clínicas (SALUS)',
+        (clinical?.evoluciones || []).slice(0, 12).map((e) => `${e.fecha ? e.fecha.slice(0, 10) : '—'} · ${e.parametro || e.protocolo}: ${e.valor}${e.profesional ? ` (${e.profesional})` : ''}`)
+    );
+
+    addSection(
+        'Historial de Consultas Recientes (SALUS)',
+        (clinical?.historialVisitas || []).slice(0, 10).map((v) => `${v.fecha || '—'} ${v.hora || ''} hs — ${v.medico || 'Profesional'} (${v.especialidad || 'Consulta'} · ${v.sede || 'Sanatorio'})`)
+    );
+
+    addSection(
         'Cirugías y Procedimientos Registrados',
         (clinical?.cirugias || []).map((c) => `${c.fecha_cirugia || 'Sin fecha'} — ${c.descripcion || c.modulo || 'Cirugía'} (${c.medico || 'Profesional'})`)
     );

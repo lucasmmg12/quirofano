@@ -96,16 +96,20 @@ Deno.serve(async (req) => {
             };
         }
 
-        // Cargar datos reales exclusivamente del perfil autorizado
-        const [turnosRes, cxRes, dxiRes] = await Promise.all([
+        // Cargar datos reales exclusivamente del perfil autorizado (SALUS live cache + Supabase)
+        const [salusCacheRes, turnosRes, cxRes, dxiRes] = await Promise.all([
+            supabase.from('portal_clinical_cache').select('payload').eq('dni', activeProfile.dni).maybeSingle(),
             supabase.from('turnos_activos_pacientes').select('fecha, hora, medico, especialidad, sede').eq('dni', activeProfile.dni).limit(10),
             supabase.from('surgeries').select('fecha_cirugia, modulo, descripcion, medico, obra_social').eq('dni', activeProfile.dni).order('fecha_cirugia', { ascending: false }).limit(10),
             supabase.from('guardia_dxi_estudios').select('fecha_estudio, modalidad, estudio, estado').eq('dni', activeProfile.dni).order('fecha_estudio', { ascending: false }).limit(10),
         ]);
 
+        const salusLive = salusCacheRes.data?.payload || null;
         const clinicalContext = JSON.stringify({
             paciente: activeProfile,
-            turnosProximos: turnosRes.data || [],
+            turnosProximos: salusLive?.turnosProximos?.length ? salusLive.turnosProximos : (turnosRes.data || []),
+            historialConsultasSalus: (salusLive?.historialVisitas || []).slice(0, 12),
+            evolucionesClinicasSalus: (salusLive?.evoluciones || []).slice(0, 15),
             cirugias: cxRes.data || [],
             estudiosImagenes: dxiRes.data || [],
         });

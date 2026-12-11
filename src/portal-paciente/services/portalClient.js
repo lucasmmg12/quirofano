@@ -79,7 +79,7 @@ export const portalAuthApi = {
 };
 
 export const portalDataApi = {
-    getOverview: (targetDni) => callPortalFunction('portal-api', { action: 'clinical_overview', targetDni }),
+    getOverview: (targetDni, forceLive = false) => callPortalFunction('portal-api', { action: 'clinical_overview', targetDni, forceLive }),
     getFhirSummary: (targetDni) => callPortalFunction('portal-api', { action: 'fhir_summary', targetDni }),
     createDoctorShare: (targetDni, ttlMinutes = 30) => callPortalFunction('portal-api', { action: 'create_doctor_share', targetDni, ttlMinutes }),
     revokeDoctorShare: (shareId) => callPortalFunction('portal-api', { action: 'revoke_doctor_share', shareId }),
