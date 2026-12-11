@@ -5102,6 +5102,21 @@ async function processPortalPatientLiveQueue() {
                     payload,
                     fetched_at: payload.fetchedAt,
                 }, { onConflict: 'dni' });
+
+                // También mantener actualizado el padrón maestro hospital_pacientes con los datos vivos de SALUS
+                if (payload.patient?.idSalus) {
+                    await supabase.from('hospital_pacientes').upsert({
+                        id_paciente: payload.patient.idSalus,
+                        nombre: payload.patient.nombre || '',
+                        dni: String(payload.patient.dni || dni).trim(),
+                        nhc: payload.patient.nhc ? String(payload.patient.nhc).trim() : null,
+                        edad: payload.patient.edad != null ? String(payload.patient.edad) : null,
+                        coseguro: payload.patient.obraSocial || null,
+                        telefono: payload.patient.telefono || null,
+                        fecha_nacimiento: payload.patient.fechaNacimiento || null,
+                        updated_at: new Date().toISOString(),
+                    }, { onConflict: 'id_paciente' }).catch(() => {});
+                }
             }
             await supabase.from('salus_sync_requests').update({
                 status: 'completed',
@@ -5508,6 +5523,23 @@ app.listen(PORT, '0.0.0.0', () => {
         }
         setTimeout(() => runGobernanzaAutoCycle('Sincronización inicial de Gobernanza'), 90000);
         setInterval(() => runGobernanzaAutoCycle('Sincronización periódica de Gobernanza (cada 45 min)'), 45 * 60 * 1000);
+
+        // 8. PADRÓN MAESTRO DE PACIENTES (hospital_pacientes — últimos 7 días cada 60 min)
+        let pacAutoRunning = false;
+        async function runPacientesAutoCycle() {
+            if (pacAutoRunning) return;
+            pacAutoRunning = true;
+            try {
+                const res = await syncPacientes({ days: 7 });
+                console.log(`👥 [Padrón Auto] ✅ ${res?.upserted || 0} pacientes actualizados desde SALUS.`);
+            } catch (e) {
+                console.warn('⚠️ [Padrón Auto] Error en ciclo:', e.message);
+            } finally {
+                pacAutoRunning = false;
+            }
+        }
+        setTimeout(runPacientesAutoCycle, 20000);
+        setInterval(runPacientesAutoCycle, 60 * 60 * 1000);
     }
 });
 

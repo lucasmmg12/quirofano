@@ -88,6 +88,57 @@ async function auditLog(supabase: any, { actorType, actorRef, patientDni, action
     } catch (_) { /* non-blocking */ }
 }
 
+async function findPatientWithSalusLiveFallback(supabase: any, dni: string) {
+    const cleanDni = String(dni || '').replace(/\D/g, '');
+    const { data: localPat } = await supabase
+        .from('hospital_pacientes')
+        .select('id_paciente, nhc, nombre, dni, telefono, email, coseguro, fecha_nacimiento, edad')
+        .eq('dni', cleanDni)
+        .maybeSingle();
+
+    if (localPat) return localPat;
+
+    // Si no está en hospital_pacientes, consultarlo en vivo en SALUS (:2450) vía puente salus_sync_requests
+    const { data: reqRow } = await supabase
+        .from('salus_sync_requests')
+        .insert({
+            mode: `portal_live:${cleanDni}`,
+            status: 'pending',
+            requested_at: new Date().toISOString(),
+        })
+        .select('id')
+        .single();
+
+    if (reqRow?.id) {
+        const deadline = Date.now() + 7000;
+        while (Date.now() < deadline) {
+            await new Promise((r) => setTimeout(r, 450));
+            const { data: check } = await supabase
+                .from('salus_sync_requests')
+                .select('status, results')
+                .eq('id', reqRow.id)
+                .maybeSingle();
+
+            if (check?.status === 'completed' && check?.results?.found && check?.results?.patient) {
+                const p = check.results.patient;
+                return {
+                    id_paciente: p.idSalus,
+                    nhc: p.nhc || null,
+                    nombre: p.nombre || '',
+                    dni: String(p.dni || cleanDni).trim(),
+                    telefono: p.telefono || null,
+                    email: null,
+                    coseguro: p.obraSocial || null,
+                    fecha_nacimiento: p.fechaNacimiento || null,
+                    edad: p.edad ?? null,
+                };
+            }
+            if (check?.status === 'completed' || check?.status === 'error') break;
+        }
+    }
+    return null;
+}
+
 async function getSessionAccount(supabase: any, req: Request) {
     const rawToken = req.headers.get('x-portal-token') || '';
     if (!rawToken || rawToken.length < 32) return null;
@@ -151,11 +202,7 @@ Deno.serve(async (req) => {
                 return json({ error: 'Alcanzaste el límite de códigos por hora. Intentá nuevamente en unos minutos.' }, 429);
             }
 
-            const { data: pat } = await supabase
-                .from('hospital_pacientes')
-                .select('id_paciente, nhc, nombre, dni, telefono, email, coseguro, fecha_nacimiento')
-                .eq('dni', dni)
-                .maybeSingle();
+            const pat = await findPatientWithSalusLiveFallback(supabase, dni);
 
             if (!pat) {
                 return json({ error: 'No encontramos ese DNI en el padrón de Sanatorio Argentino. Verificá el número o acercate a recepción.' }, 404);
@@ -369,11 +416,7 @@ Deno.serve(async (req) => {
                 return json({ error: 'Ese DNI ya corresponde a tu cuenta titular.' }, 400);
             }
 
-            const { data: famPat } = await supabase
-                .from('hospital_pacientes')
-                .select('id_paciente, nhc, nombre, dni, telefono, coseguro, fecha_nacimiento, edad')
-                .eq('dni', famDni)
-                .maybeSingle();
+            const famPat = await findPatientWithSalusLiveFallback(supabase, famDni);
 
             if (!famPat) {
                 return json({ error: 'No encontramos ese DNI en el padrón del Sanatorio.' }, 404);
