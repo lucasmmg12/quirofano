@@ -48,6 +48,151 @@ const EMPTY_FORM = {
     activa: true,
 };
 
+function normSearch(s) {
+    return String(s || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .trim();
+}
+
+function SearchableCombobox({
+    value,
+    onChange,
+    options = [],
+    placeholder,
+    required = false,
+    emptyLabel = 'Sin coincidencias (podés dejar el texto escrito)',
+}) {
+    const [open, setOpen] = useState(false);
+
+    const filtered = useMemo(() => {
+        const q = normSearch(value);
+        if (!q) return options.slice(0, 60);
+        const terms = q.split(/\s+/).filter(Boolean);
+        return options
+            .filter((opt) => {
+                const n = normSearch(opt);
+                return terms.every((t) => n.includes(t));
+            })
+            .slice(0, 60);
+    }, [options, value]);
+
+    return (
+        <div style={{ position: 'relative', width: '100%' }}>
+            <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                padding: '0 10px',
+                borderRadius: '9px',
+                border: open ? '1.5px solid #2563EB' : '1.5px solid #CBD5E1',
+                boxShadow: open ? '0 0 0 3px rgba(37, 99, 235, 0.12)' : 'none',
+                background: '#FFFFFF',
+                transition: 'all 0.15s',
+            }}>
+                <Search size={15} color={open ? '#2563EB' : '#64748B'} style={{ flexShrink: 0 }} />
+                <input
+                    type="text"
+                    required={required}
+                    value={value}
+                    onFocus={() => setOpen(true)}
+                    onBlur={() => setTimeout(() => setOpen(false), 160)}
+                    onChange={(e) => {
+                        onChange(e.target.value);
+                        if (!open) setOpen(true);
+                    }}
+                    placeholder={placeholder}
+                    autoComplete="off"
+                    style={{
+                        width: '100%',
+                        padding: '9px 0',
+                        border: 'none',
+                        outline: 'none',
+                        fontSize: '0.84rem',
+                        color: '#0F172A',
+                        background: 'transparent',
+                    }}
+                />
+                {value && (
+                    <button
+                        type="button"
+                        onMouseDown={(e) => {
+                            e.preventDefault();
+                            onChange('');
+                            setOpen(true);
+                        }}
+                        title="Limpiar"
+                        style={{
+                            border: 'none', background: '#F1F5F9', color: '#475569',
+                            borderRadius: '6px', width: '22px', height: '22px',
+                            display: 'flex', alignItems: 'center', justifyContent: 'center',
+                            cursor: 'pointer', flexShrink: 0,
+                        }}
+                    >
+                        <X size={13} />
+                    </button>
+                )}
+            </div>
+
+            {open && (
+                <div style={{
+                    position: 'absolute',
+                    top: 'calc(100% + 5px)',
+                    left: 0,
+                    right: 0,
+                    zIndex: 10080,
+                    background: '#FFFFFF',
+                    border: '1.5px solid #BFDBFE',
+                    borderRadius: '11px',
+                    boxShadow: '0 14px 32px rgba(15, 23, 42, 0.16)',
+                    maxHeight: '220px',
+                    overflowY: 'auto',
+                    padding: '4px',
+                }}>
+                    {filtered.length === 0 ? (
+                        <div style={{ padding: '10px 12px', fontSize: '0.76rem', color: '#64748B' }}>
+                            {emptyLabel}
+                        </div>
+                    ) : (
+                        filtered.map((opt) => {
+                            const isExact = normSearch(opt) === normSearch(value);
+                            return (
+                                <button
+                                    key={opt}
+                                    type="button"
+                                    onMouseDown={(e) => {
+                                        e.preventDefault();
+                                        onChange(opt);
+                                        setOpen(false);
+                                    }}
+                                    style={{
+                                        width: '100%',
+                                        textAlign: 'left',
+                                        padding: '8px 10px',
+                                        borderRadius: '7px',
+                                        border: 'none',
+                                        background: isExact ? '#EFF6FF' : 'transparent',
+                                        color: isExact ? '#1E40AF' : '#0F172A',
+                                        fontSize: '0.8rem',
+                                        fontWeight: isExact ? 700 : 500,
+                                        cursor: 'pointer',
+                                        display: 'block',
+                                    }}
+                                    onMouseEnter={(e) => { e.currentTarget.style.background = '#EFF6FF'; }}
+                                    onMouseLeave={(e) => { e.currentTarget.style.background = isExact ? '#EFF6FF' : 'transparent'; }}
+                                >
+                                    {opt}
+                                </button>
+                            );
+                        })
+                    )}
+                </div>
+            )}
+        </div>
+    );
+}
+
 export default function CirugiasOsParticularidadesPanel({ addToast, currentUser }) {
     const [rules, setRules] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -558,12 +703,13 @@ export default function CirugiasOsParticularidadesPanel({ addToast, currentUser 
                             width: '100%', maxWidth: '580px',
                             background: '#FFFFFF', borderRadius: '16px',
                             boxShadow: '0 24px 60px rgba(15, 23, 42, 0.25)',
-                            border: '1px solid #BFDBFE', overflow: 'hidden',
+                            border: '1px solid #BFDBFE', overflow: 'visible',
                         }}
                     >
                         <div style={{
                             background: 'linear-gradient(135deg, #0D3B66 0%, #1E40AF 100%)',
                             padding: '16px 20px', color: '#FFFFFF',
+                            borderTopLeftRadius: '15px', borderTopRightRadius: '15px',
                             display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                         }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -591,29 +737,22 @@ export default function CirugiasOsParticularidadesPanel({ addToast, currentUser 
                         </div>
 
                         <form onSubmit={handleSave} style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                            {/* Obra Social (obligatoria) */}
+                            {/* Obra Social (obligatoria) — Buscador interactivo */}
                             <div>
                                 <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.76rem', fontWeight: 800, color: '#1E293B', marginBottom: '5px' }}>
                                     <Building2 size={14} color="#1E40AF" /> Obra Social *
                                 </label>
-                                <input
-                                    type="text"
-                                    list="catalogo-obras-sociales-cirugias"
+                                <SearchableCombobox
                                     required
                                     value={form.obra_social}
-                                    onChange={(e) => setForm(f => ({ ...f, obra_social: e.target.value }))}
-                                    placeholder="Ej: 005 - OSDE BINARIO, 200 - ASOCIACION MUTUAL SANCOR SALUD..."
-                                    style={{
-                                        width: '100%', padding: '9px 12px', borderRadius: '9px',
-                                        border: '1.5px solid #CBD5E1', fontSize: '0.84rem', outline: 'none',
-                                    }}
+                                    onChange={(val) => setForm(f => ({ ...f, obra_social: val }))}
+                                    options={catalogos.obrasSociales}
+                                    placeholder="Escribí para buscar (ej: OSDE, Sancor, DAMSU, 005...)"
+                                    emptyLabel="No figura en cirugías recientes — podés dejar el nombre escrito igual"
                                 />
-                                <datalist id="catalogo-obras-sociales-cirugias">
-                                    {catalogos.obrasSociales.map(os => <option key={os} value={os} />)}
-                                </datalist>
                             </div>
 
-                            {/* Cirugía específica (OPCIONAL) */}
+                            {/* Cirugía específica (OPCIONAL) — Buscador interactivo */}
                             <div>
                                 <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.76rem', fontWeight: 800, color: '#1E293B', marginBottom: '5px' }}>
                                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
@@ -623,20 +762,13 @@ export default function CirugiasOsParticularidadesPanel({ addToast, currentUser 
                                         Opcional
                                     </span>
                                 </label>
-                                <input
-                                    type="text"
-                                    list="catalogo-cirugias-modulos"
+                                <SearchableCombobox
                                     value={form.cirugia_patron}
-                                    onChange={(e) => setForm(f => ({ ...f, cirugia_patron: e.target.value }))}
-                                    placeholder="Dejar vacío para aplicar a TODAS las cirugías de esta OS (o escribir ej: MASTOPLASTIA, CESAREA...)"
-                                    style={{
-                                        width: '100%', padding: '9px 12px', borderRadius: '9px',
-                                        border: '1.5px solid #CBD5E1', fontSize: '0.84rem', outline: 'none',
-                                    }}
+                                    onChange={(val) => setForm(f => ({ ...f, cirugia_patron: val }))}
+                                    options={catalogos.cirugias}
+                                    placeholder="Buscá una cirugía o dejalo vacío para TODAS (ej: MASTOPLASTIA, CESAREA...)"
+                                    emptyLabel="Sin coincidencia exacta — se usará como palabra clave de búsqueda"
                                 />
-                                <datalist id="catalogo-cirugias-modulos">
-                                    {catalogos.cirugias.map(c => <option key={c} value={c} />)}
-                                </datalist>
                                 <div style={{ fontSize: '0.69rem', color: '#64748B', marginTop: '4px' }}>
                                     💡 Si escribís una palabra clave (ej. <strong>MASTOPLASTIA</strong>), el globito aparecerá solo en cirugías de esta Obra Social cuyo módulo o descripción incluya ese texto.
                                 </div>
