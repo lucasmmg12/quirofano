@@ -5190,17 +5190,19 @@ async function processPortalPatientLiveQueue() {
                 // También mantener actualizado el padrón maestro hospital_pacientes con los datos vivos de SALUS
                 const patLive = payload.paciente || payload.patient;
                 if (patLive?.idSalus) {
-                    await supabase.from('hospital_pacientes').upsert({
-                        id_paciente: patLive.idSalus,
-                        nombre: patLive.nombre || '',
-                        dni: String(patLive.dni || dni).trim(),
-                        nhc: patLive.nhc ? String(patLive.nhc).trim() : null,
-                        edad: patLive.edad != null ? String(patLive.edad) : null,
-                        coseguro: patLive.obraSocial || null,
-                        telefono: patLive.telefono || null,
-                        fecha_nacimiento: patLive.fechaNacimiento || null,
-                        updated_at: new Date().toISOString(),
-                    }, { onConflict: 'id_paciente' }).catch(() => {});
+                    try {
+                        await supabase.from('hospital_pacientes').upsert({
+                            id_paciente: patLive.idSalus,
+                            nombre: patLive.nombre || '',
+                            dni: String(patLive.dni || dni).trim(),
+                            nhc: patLive.nhc ? String(patLive.nhc).trim() : null,
+                            edad: patLive.edad != null ? String(patLive.edad) : null,
+                            coseguro: patLive.obraSocial || null,
+                            telefono: patLive.telefono || null,
+                            fecha_nacimiento: patLive.fechaNacimiento || null,
+                            updated_at: new Date().toISOString(),
+                        }, { onConflict: 'id_paciente' });
+                    } catch (_) { /* ignore */ }
                 }
             }
             await supabase.from('salus_sync_requests').update({
