@@ -2,6 +2,20 @@ import { useState, useRef, useEffect } from 'react';
 import { X, Send, Sparkles, Download, QrCode, Calendar, Loader2 } from 'lucide-react';
 import { portalBetoApi } from '../services/portalClient';
 
+function renderFormattedText(text) {
+    const str = String(text || '');
+    const parts = str.split(/(\*\*[^*]+\*\*|\*[^*\n]+\*)/g);
+    return parts.map((part, i) => {
+        if (part.startsWith('**') && part.endsWith('**')) {
+            return <strong key={i}>{part.slice(2, -2)}</strong>;
+        }
+        if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+            return <strong key={i}>{part.slice(1, -1)}</strong>;
+        }
+        return part;
+    });
+}
+
 export default function PortalBetoDrawer({ open, onClose, activeProfile, onAction }) {
     const [messages, setMessages] = useState([]);
     const [input, setInput] = useState('');
@@ -30,6 +44,7 @@ export default function PortalBetoDrawer({ open, onClose, activeProfile, onActio
     const handleSend = async (customText) => {
         const text = String(customText ?? input).trim();
         if (!text || loading) return;
+        const prevHistory = messages.slice(-8).map((m) => ({ role: m.role, content: m.content }));
         const nextHistory = [...messages, { role: 'user', content: text }];
         setMessages(nextHistory);
         setInput('');
@@ -38,7 +53,7 @@ export default function PortalBetoDrawer({ open, onClose, activeProfile, onActio
             const res = await portalBetoApi.sendMessage(
                 activeProfile?.dni,
                 text,
-                nextHistory.slice(-8).map((m) => ({ role: m.role, content: m.content }))
+                prevHistory
             );
             setMessages((prev) => [...prev, {
                 role: 'assistant',
@@ -129,7 +144,7 @@ export default function PortalBetoDrawer({ open, onClose, activeProfile, onActio
                                 whiteSpace: 'pre-line',
                                 boxShadow: '0 2px 6px rgba(15, 23, 42, 0.05)',
                             }}>
-                                {m.content}
+                                {renderFormattedText(m.content)}
                             </div>
                             {m.role === 'assistant' && Array.isArray(m.suggestedActions) && m.suggestedActions.length > 0 && (
                                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>

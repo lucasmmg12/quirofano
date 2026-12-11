@@ -108,8 +108,12 @@ Deno.serve(async (req) => {
         const clinicalContext = JSON.stringify({
             paciente: activeProfile,
             turnosProximos: salusLive?.turnosProximos?.length ? salusLive.turnosProximos : (turnosRes.data || []),
-            historialConsultasSalus: (salusLive?.historialVisitas || []).slice(0, 12),
+            historialConsultasSalus: (salusLive?.historialVisitas || []).slice(0, 15),
             evolucionesClinicasSalus: (salusLive?.evoluciones || []).slice(0, 15),
+            laboratoriosYEstudiosSalus: (salusLive?.peticionesPruebas || []).slice(0, 15),
+            documentosSalus: (salusLive?.documentos || []).slice(0, 10),
+            facturasSalus: (salusLive?.facturas || []).slice(0, 10),
+            deudasSalus: (salusLive?.deudasSalus || []).slice(0, 10),
             cirugias: cxRes.data || [],
             estudiosImagenes: dxiRes.data || [],
         });
@@ -138,29 +142,60 @@ REGLAS ESTRICTAS DE SEGURIDAD Y ÉTICA CLÍNICA:
 CONTEXTO_AUTORIZADO:
 ${clinicalContext}`;
 
-        const contents = [
-            ...history.map((h: any) => ({
+        // Normalizar historial para Gemini: siempre debe empezar con 'user' y alternar user/model sin duplicar el último mensaje
+        const rawTurns = history
+            .map((h: any) => ({
                 role: h.role === 'assistant' ? 'model' : 'user',
-                parts: [{ text: String(h.content || '').slice(0, 600) }],
-            })),
-            { role: 'user', parts: [{ text: message }] },
-        ];
+                text: String(h.content || '').trim().slice(0, 600),
+            }))
+            .filter((t) => Boolean(t.text));
 
-        const gRes = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=${GEMINI_API_KEY}`,
-            {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    systemInstruction: { parts: [{ text: systemPrompt }] },
-                    contents,
-                    generationConfig: { temperature: 0.25, maxOutputTokens: 500 },
-                }),
+        // Quitar el último turno si ya coincide con el mensaje actual
+        if (rawTurns.length > 0 && rawTurns[rawTurns.length - 1].role === 'user' && rawTurns[rawTurns.length - 1].text === message) {
+            rawTurns.pop();
+        }
+        // Quitar saludos iniciales de 'model' antes del primer mensaje del 'user'
+        while (rawTurns.length > 0 && rawTurns[0].role === 'model') {
+            rawTurns.shift();
+        }
+        const contents: Array<{ role: string; parts: Array<{ text: string }> }> = [];
+        for (const t of rawTurns) {
+            if (contents.length > 0 && contents[contents.length - 1].role === t.role) {
+                contents[contents.length - 1].parts[0].text += `\n${t.text}`;
+            } else {
+                contents.push({ role: t.role, parts: [{ text: t.text }] });
             }
-        );
+        }
+        if (contents.length > 0 && contents[contents.length - 1].role === 'user') {
+            contents[contents.length - 1].parts[0].text += `\n${message}`;
+        } else {
+            contents.push({ role: 'user', parts: [{ text: message }] });
+        }
 
-        const gData = await gRes.json();
-        const reply = gData?.candidates?.[0]?.content?.parts?.[0]?.text
+        const callGemini = async (model: string) => {
+            const res = await fetch(
+                `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${GEMINI_API_KEY}`,
+                {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        systemInstruction: { parts: [{ text: systemPrompt }] },
+                        contents,
+                        generationConfig: { temperature: 0.25, maxOutputTokens: 700 },
+                    }),
+                }
+            );
+            const data = await res.json().catch(() => ({}));
+            return { ok: res.ok, status: res.status, data };
+        };
+
+        let gRes = await callGemini('gemini-2.5-flash-lite');
+        if (!gRes.ok || !gRes.data?.candidates?.[0]?.content?.parts?.[0]?.text) {
+            console.warn('[portal-beto-chat] flash-lite fallback:', gRes.status, JSON.stringify(gRes.data?.error || gRes.data).slice(0, 300));
+            gRes = await callGemini('gemini-2.5-flash');
+        }
+
+        const reply = gRes.data?.candidates?.[0]?.content?.parts?.[0]?.text
             || 'Disculpame, tuve un inconveniente momentáneo para procesar tu consulta. ¿Me repetís qué necesitabas?';
 
         await supabase.from('portal_audit_logs').insert({
