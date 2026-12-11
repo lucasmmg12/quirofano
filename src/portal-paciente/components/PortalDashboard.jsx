@@ -717,7 +717,7 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
                                             { label: 'Próximos Turnos', val: (clinical.turnos || []).length, color: '#2563EB', bg: '#EFF6FF', tab: 'turnos' },
                                             { label: 'Consultas en SALUS', val: historialVisitas.length, color: '#0D3B66', bg: '#F1F5F9', tab: 'hc' },
                                             { label: 'Evoluciones Clínicas', val: evoluciones.length, color: '#0D9488', bg: '#F0FDFA', tab: 'hc' },
-                                            { label: 'Estudios / Cirugías', val: (clinical.estudiosDxi?.length || 0) + (clinical.cirugias?.length || 0) + (clinical.documentos?.length || 0), color: '#7C3AED', bg: '#F5F3FF', tab: 'hc' },
+                                            { label: 'Estudios / Cirugías', val: (clinical.peticionesPruebas?.length || 0) + (clinical.estudiosDxi?.length || 0) + (clinical.cirugias?.length || 0) + (clinical.documentos?.length || 0), color: '#7C3AED', bg: '#F5F3FF', tab: 'hc' },
                                         ].map((k) => (
                                             <button
                                                 key={k.label}
