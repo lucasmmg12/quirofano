@@ -60,6 +60,7 @@ const AuditoriaPDFPanel = lazy(() => import('./components/AuditoriaPDFPanel.jsx'
 const BetoPanel = lazy(() => import('./components/BetoPanel.jsx'));
 const PublicSimonChat = lazy(() => import('./components/simon/PublicSimonChat.jsx'));
 const AsociacionesEntregaPanel = lazy(() => import('./components/AsociacionesEntregaPanel.jsx'));
+const CirugiasOsParticularidadesPanel = lazy(() => import('./components/CirugiasOsParticularidadesPanel.jsx'));
 const LaboratoriosPanel = lazy(() => import('./components/LaboratoriosPanel.jsx'));
 const LabPortal = lazy(() => import('./components/LabPortal.jsx'));
 const ManualProcedimientos = lazy(() => import('./components/ManualProcedimientos.jsx'));
@@ -526,6 +527,7 @@ const VIEW_LABELS = {
     simon: 'Simon IA',
     beto_rules: 'Gestión de Reglas',
     asociaciones_entrega: 'Asociaciones Entrega',
+    cirugias_particularidades_os: 'Particularidades OS',
     entrega_fichas: '1. Entrega de Fichas',
     laboratorios: 'Laboratorios',
     pedidos_marcela: 'Pedidos Especiales',
@@ -1976,6 +1978,10 @@ function App({ currentUser, onLogout, onUserUpdated }) {
 
                 {activeView === 'asociaciones_entrega' && (
                     <AsociacionesEntregaPanel addToast={addToast} currentUser={currentUser} />
+                )}
+
+                {activeView === 'cirugias_particularidades_os' && (
+                    <CirugiasOsParticularidadesPanel addToast={addToast} currentUser={currentUser} />
                 )}
 
                 {(activeView === 'entrega_fichas' || activeView === 'fichas_admisiones') && (

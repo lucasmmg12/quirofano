@@ -4,7 +4,7 @@ import {
     Stethoscope, ChevronDown, FileText, Home, MessageSquareText, MessageCircle,
     ClipboardPlus, BarChart3, Ticket, DollarSign, ClipboardCheck, Brain, Users, PackageCheck, Microscope,
     Activity, FileSpreadsheet, BookMarked, FolderOpen, Receipt, FileCheck, Shield, Wrench, ShieldCheck,
-    Headphones, AlertTriangle, MessageSquare, CalendarCheck, PlusCircle, Award, CalendarX
+    Headphones, AlertTriangle, MessageSquare, CalendarCheck, PlusCircle, Award, CalendarX, BellRing
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { canUserAccessContactCenter, isContactCenterExclusiveAgent, MASTER_ADMINS } from '../services/contactCenterService';
@@ -34,6 +34,9 @@ export default function Sidebar({ collapsed, onToggle, activeView, onViewChange,
             }
             if (id === 'guardia_operativa') {
                 return GUARDIA_OP_IDS.some(gid => selectedModules.includes(gid));
+            }
+            if (id === 'cirugias_particularidades_os') {
+                return selectedModules.includes('cirugias_particularidades_os') || selectedModules.includes('cirugias');
             }
             return selectedModules.includes(id);
         }
@@ -186,6 +189,7 @@ export default function Sidebar({ collapsed, onToggle, activeView, onViewChange,
     // Sub-items dentro de "Control de Cirugías"
     const cirugiasSubItems = [
         { id: 'cirugias', label: 'Control de Cirugías', icon: Stethoscope },
+        { id: 'cirugias_particularidades_os', label: 'Particularidades OS', icon: BellRing },
         { id: 'pacientes', label: 'Pacientes', icon: Users },
         { id: 'metricas', label: 'Métricas', icon: BarChart3 },
         { id: 'asociaciones_entrega', label: 'Entrega Asociaciones', icon: PackageCheck },

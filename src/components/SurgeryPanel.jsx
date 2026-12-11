@@ -16,8 +16,9 @@ import {
     FileText, Eye, ArrowRight, RefreshCw, User, Calendar, Building2, Phone,
     X, FileSpreadsheet, CheckCircle2, AlertCircle, Loader2, Clock,
     ChevronDown, ChevronUp, Timer, Activity, Zap, Pencil, Trash2,
-    MessageSquare, ChevronRight, DollarSign, Shield
+    MessageSquare, ChevronRight, DollarSign, Shield, BellRing, ShieldAlert, Info
 } from 'lucide-react';
+import { fetchParticularidadesOS, getMatchingParticularidades } from '../services/cirugiasOsParticularidadesService';
 import {
     fetchSurgeries, createSurgery, updateSurgery, deleteSurgery, getSurgeryStats,
     sendInitialNotification, markDocumentReceived,
@@ -243,6 +244,8 @@ export default function SurgeryPanel({ addToast, currentUser }) {
     const [surgeries, setSurgeries] = useState([]);
     const [stats, setStats] = useState({});
     const [patientDataMap, setPatientDataMap] = useState({});
+    const [osParticularidades, setOsParticularidades] = useState([]);
+    const [osAlertModal, setOsAlertModal] = useState(null); // { surgery, rules }
     const [loading, setLoading] = useState(true);
     const [initialLoadDone, setInitialLoadDone] = useState(false);
     const [filter, setFilter] = useState('all');
@@ -266,6 +269,15 @@ export default function SurgeryPanel({ addToast, currentUser }) {
     const [budgetFile, setBudgetFile] = useState(null);
     const [budgetPreview, setBudgetPreview] = useState(null);
     const [budgetUploading, setBudgetUploading] = useState(false);
+
+    // Cargar particularidades activas de Obras Sociales para mostrar globito de alarma
+    useEffect(() => {
+        let mounted = true;
+        fetchParticularidadesOS({ onlyActive: true })
+            .then(data => { if (mounted) setOsParticularidades(data || []); })
+            .catch(err => console.warn('[SurgeryPanel] Error cargando particularidades OS:', err));
+        return () => { mounted = false; };
+    }, []);
 
     // New surgery form
     const [newSurgery, setNewSurgery] = useState({
@@ -1338,9 +1350,54 @@ export default function SurgeryPanel({ addToast, currentUser }) {
                 <td className="cart__td" style={{ fontSize: '0.75rem', fontFamily: 'monospace', color: 'var(--neutral-600)' }}>
                     {patientDataMap[surgery.id_paciente]?.dni || surgery.dni || '—'}
                 </td>
-                {/* Obra Social */}
+                {/* Obra Social + Globito de Alarma por Particularidades */}
                 <td className="cart__td" style={{ fontSize: '0.78rem', color: 'var(--neutral-500)' }}>
-                    {surgery.obra_social || '—'}
+                    {(() => {
+                        const matchedOsRules = getMatchingParticularidades(surgery, osParticularidades);
+                        const hasAlert = matchedOsRules.length > 0;
+                        const topSev = matchedOsRules[0]?.severidad || 'alta';
+                        const badgeColors = topSev === 'alta'
+                            ? { bg: '#FEE2E2', border: '#FCA5A5', color: '#B91C1C', dot: '#DC2626' }
+                            : topSev === 'media'
+                                ? { bg: '#FEF3C7', border: '#FCD34D', color: '#B45309', dot: '#D97706' }
+                                : { bg: '#DBEAFE', border: '#93C5FD', color: '#1D4ED8', dot: '#2563EB' };
+                        return (
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                                <span>{surgery.obra_social || '—'}</span>
+                                {hasAlert && (
+                                    <button
+                                        type="button"
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            setOsAlertModal({ surgery, rules: matchedOsRules });
+                                        }}
+                                        title={`Particularidad de Obra Social: ${matchedOsRules[0].titulo} (clic para ver detalle)`}
+                                        style={{
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            gap: '4px',
+                                            padding: '2px 7px',
+                                            borderRadius: '999px',
+                                            background: badgeColors.bg,
+                                            border: `1px solid ${badgeColors.border}`,
+                                            color: badgeColors.color,
+                                            fontSize: '0.67rem',
+                                            fontWeight: 800,
+                                            cursor: 'pointer',
+                                            boxShadow: '0 2px 6px rgba(15, 23, 42, 0.08)',
+                                            transition: 'transform 0.15s ease',
+                                            flexShrink: 0,
+                                        }}
+                                        onMouseEnter={(e) => { e.currentTarget.style.transform = 'scale(1.07)'; }}
+                                        onMouseLeave={(e) => { e.currentTarget.style.transform = 'scale(1)'; }}
+                                    >
+                                        <BellRing size={11} />
+                                        <span>{matchedOsRules.length > 1 ? `${matchedOsRules.length} alertas` : 'Alerta'}</span>
+                                    </button>
+                                )}
+                            </div>
+                        );
+                    })()}
                 </td>
                 {/* Fecha */}
                 <td className="cart__td" style={{ fontWeight: 500, fontSize: '0.82rem', whiteSpace: 'nowrap' }}>
@@ -3377,6 +3434,167 @@ export default function SurgeryPanel({ addToast, currentUser }) {
                 addToast={addToast}
                 currentUser={currentUser}
             />
+
+            {/* ==================== MODAL CENTRADO: PARTICULARIDADES DE OBRA SOCIAL ==================== */}
+            {osAlertModal && createPortal(
+                <div
+                    onClick={() => setOsAlertModal(null)}
+                    style={{
+                        position: 'fixed',
+                        inset: 0,
+                        zIndex: 10090,
+                        background: 'rgba(15, 23, 42, 0.56)',
+                        backdropFilter: 'blur(3px)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        padding: '16px',
+                    }}
+                >
+                    <div
+                        onClick={(e) => e.stopPropagation()}
+                        style={{
+                            width: '100%',
+                            maxWidth: '580px',
+                            maxHeight: '85vh',
+                            background: '#FFFFFF',
+                            borderRadius: '16px',
+                            boxShadow: '0 24px 64px rgba(15, 23, 42, 0.30)',
+                            border: '1.5px solid #BFDBFE',
+                            overflow: 'hidden',
+                            display: 'flex',
+                            flexDirection: 'column',
+                        }}
+                    >
+                        {/* Cabecera institucional */}
+                        <div style={{
+                            background: 'linear-gradient(135deg, #0D3B66 0%, #1E40AF 100%)',
+                            padding: '16px 20px',
+                            color: '#FFFFFF',
+                            display: 'flex',
+                            alignItems: 'flex-start',
+                            justifyContent: 'space-between',
+                            gap: '12px',
+                        }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                                <div style={{
+                                    width: '40px', height: '40px', borderRadius: '10px',
+                                    background: 'rgba(255,255,255,0.16)', border: '1px solid rgba(255,255,255,0.28)',
+                                    display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+                                }}>
+                                    <BellRing size={20} color="#FDE047" />
+                                </div>
+                                <div>
+                                    <div style={{ fontSize: '0.68rem', fontWeight: 800, color: '#BFDBFE', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                                        Particularidad de Obra Social · Tener en cuenta
+                                    </div>
+                                    <div style={{ fontSize: '1.02rem', fontWeight: 800, color: '#FFFFFF', marginTop: '2px' }}>
+                                        {osAlertModal.surgery.obra_social}
+                                    </div>
+                                    <div style={{ fontSize: '0.74rem', color: '#DBEAFE', marginTop: '2px' }}>
+                                        Paciente: <strong>{osAlertModal.surgery.nombre}</strong>
+                                        {(osAlertModal.surgery.modulo || osAlertModal.surgery.descripcion) && (
+                                            <> · {osAlertModal.surgery.modulo || osAlertModal.surgery.descripcion}</>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setOsAlertModal(null)}
+                                aria-label="Cerrar"
+                                style={{
+                                    width: '32px', height: '32px', borderRadius: '8px',
+                                    border: '1px solid rgba(255,255,255,0.22)',
+                                    background: 'rgba(255,255,255,0.12)',
+                                    color: '#FFFFFF', cursor: 'pointer',
+                                    display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+                                }}
+                            >
+                                <X size={16} />
+                            </button>
+                        </div>
+
+                        {/* Listado de particularidades aplicables */}
+                        <div style={{ padding: '18px 20px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                            {osAlertModal.rules.map((r) => {
+                                const sevStyle = r.severidad === 'alta'
+                                    ? { bg: '#FEF2F2', border: '#FECACA', accent: '#DC2626', text: '#991B1B', Icon: ShieldAlert }
+                                    : r.severidad === 'media'
+                                        ? { bg: '#FFFBEB', border: '#FDE68A', accent: '#D97706', text: '#92400E', Icon: AlertTriangle }
+                                        : { bg: '#EFF6FF', border: '#BFDBFE', accent: '#2563EB', text: '#1E40AF', Icon: Info };
+                                const IconComp = sevStyle.Icon;
+                                return (
+                                    <div
+                                        key={r.id}
+                                        style={{
+                                            background: sevStyle.bg,
+                                            border: `1.5px solid ${sevStyle.border}`,
+                                            borderLeft: `4px solid ${sevStyle.accent}`,
+                                            borderRadius: '12px',
+                                            padding: '14px 16px',
+                                        }}
+                                    >
+                                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', marginBottom: '6px' }}>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '7px', fontSize: '0.9rem', fontWeight: 800, color: sevStyle.text }}>
+                                                <IconComp size={16} color={sevStyle.accent} />
+                                                <span>{r.titulo}</span>
+                                            </div>
+                                            <span style={{
+                                                fontSize: '0.67rem', fontWeight: 800, padding: '2px 8px',
+                                                borderRadius: '999px',
+                                                background: r._isSpecific ? '#1E40AF' : '#FFFFFF',
+                                                color: r._isSpecific ? '#FFFFFF' : '#475569',
+                                                border: r._isSpecific ? 'none' : '1px solid #CBD5E1',
+                                            }}>
+                                                {r._isSpecific ? `Específica: ${r.cirugia_patron}` : 'General de la Obra Social'}
+                                            </span>
+                                        </div>
+                                        <div style={{
+                                            fontSize: '0.84rem',
+                                            color: '#1E293B',
+                                            lineHeight: 1.55,
+                                            whiteSpace: 'pre-line',
+                                            fontWeight: 500,
+                                        }}>
+                                            {r.detalle}
+                                        </div>
+                                        {r.updated_by && (
+                                            <div style={{ fontSize: '0.68rem', color: '#64748B', marginTop: '8px' }}>
+                                                Cargado/actualizado por <strong>{r.updated_by}</strong>
+                                            </div>
+                                        )}
+                                    </div>
+                                );
+                            })}
+                        </div>
+
+                        {/* Pie */}
+                        <div style={{
+                            padding: '12px 20px',
+                            borderTop: '1px solid #E2E8F0',
+                            background: '#F8FAFC',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'flex-end',
+                            gap: '8px',
+                        }}>
+                            <button
+                                type="button"
+                                onClick={() => setOsAlertModal(null)}
+                                style={{
+                                    padding: '8px 18px', borderRadius: '9px', border: 'none',
+                                    background: 'linear-gradient(135deg, #0D3B66 0%, #2563EB 100%)',
+                                    color: '#FFFFFF', fontSize: '0.8rem', fontWeight: 800, cursor: 'pointer',
+                                }}
+                            >
+                                Entendido
+                            </button>
+                        </div>
+                    </div>
+                </div>,
+                document.body
+            )}
 
         </div>
     );
