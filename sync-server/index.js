@@ -5327,7 +5327,7 @@ async function processPortalPatientLiveQueue() {
             .from('salus_sync_requests')
             .select('*')
             .eq('status', 'pending')
-            .or('mode.like.portal_live:%,mode.like.portal_pdf:%')
+            .like('mode', 'portal_%')
             .order('requested_at', { ascending: true })
             .limit(1);
 
