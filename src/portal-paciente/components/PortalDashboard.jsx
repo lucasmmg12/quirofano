@@ -1128,11 +1128,39 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
                                         </div>
 
                                         <div className="portal-card">
-                                            <h3 style={{ margin: '0 0 10px', fontSize: '0.92rem', fontWeight: 800, color: '#0D3B66' }}>Cirugías y Estudios DxI</h3>
-                                            {(clinical.cirugias?.length || 0) === 0 && (clinical.estudiosDxi?.length || 0) === 0 ? (
-                                                <div style={{ fontSize: '0.8rem', color: '#94A3B8' }}>Sin cirugías ni estudios DxI registrados.</div>
+                                            <h3 style={{ margin: '0 0 10px', fontSize: '0.92rem', fontWeight: 800, color: '#0D3B66' }}>
+                                                Laboratorios, Imágenes y Cirugías ({(clinical.peticionesPruebas?.length || 0) + (clinical.estudiosDxi?.length || 0) + (clinical.cirugias?.length || 0)})
+                                            </h3>
+                                            {(clinical.peticionesPruebas?.length || 0) === 0 && (clinical.cirugias?.length || 0) === 0 && (clinical.estudiosDxi?.length || 0) === 0 ? (
+                                                <div style={{ fontSize: '0.8rem', color: '#94A3B8' }}>Sin estudios, laboratorios ni cirugías registradas en SALUS.</div>
                                             ) : (
-                                                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '360px', overflowY: 'auto' }}>
+                                                    {(clinical.peticionesPruebas || []).map((p) => {
+                                                        const isLab = p.categoria === 'laboratorio';
+                                                        const isImg = p.categoria === 'imagenes';
+                                                        const badgeBg = isLab ? '#F3E8FF' : (isImg ? '#DBEAFE' : '#CCFBF1');
+                                                        const badgeColor = isLab ? '#7E22CE' : (isImg ? '#1D4ED8' : '#0F766E');
+                                                        const badgeLabel = isLab ? 'Laboratorio' : (isImg ? 'Imágenes / DxI' : 'Práctica');
+                                                        return (
+                                                            <div key={p.id} style={{ padding: '10px 12px', borderRadius: '10px', background: '#F8FAFC', border: '1px solid #E2E8F0' }}>
+                                                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                                                    <span style={{ fontSize: '0.8rem', fontWeight: 800, color: '#0F172A' }}>{prettyFull(p.titulo)}</span>
+                                                                    <span style={{ fontSize: '0.65rem', fontWeight: 800, padding: '2px 8px', borderRadius: '999px', background: badgeBg, color: badgeColor, textTransform: 'uppercase' }}>
+                                                                        {badgeLabel}
+                                                                    </span>
+                                                                </div>
+                                                                <div style={{ fontSize: '0.71rem', color: '#64748B', marginTop: '2px' }}>
+                                                                    {fmtDateAr(p.fecha)} {p.origen ? `· ${p.origen}` : ''} {p.solicitante ? `· Solicitó: ${prettyFull(p.solicitante)}` : ''}
+                                                                </div>
+                                                                {p.determinaciones?.length > 0 && (
+                                                                    <div style={{ fontSize: '0.73rem', color: '#334155', marginTop: '5px', lineHeight: 1.45 }}>
+                                                                        {p.determinaciones.slice(0, 8).join(' · ')}
+                                                                        {p.determinaciones.length > 8 ? ` (+${p.determinaciones.length - 8} determinaciones)` : ''}
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                        );
+                                                    })}
                                                     {(clinical.cirugias || []).map((c) => (
                                                         <div key={c.id} style={{ padding: '10px', borderRadius: '10px', background: '#EFF6FF', border: '1px solid #BFDBFE' }}>
                                                             <div style={{ fontSize: '0.81rem', fontWeight: 800 }}>Cirugía: {c.descripcion || c.modulo}</div>
@@ -1149,6 +1177,23 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
                                             )}
                                         </div>
                                     </div>
+
+                                    {/* Documentos Clínicos Emitidos en SALUS */}
+                                    {(clinical.documentos || []).length > 0 && (
+                                        <div className="portal-card">
+                                            <h3 style={{ margin: '0 0 10px', fontSize: '0.92rem', fontWeight: 800, color: '#0D3B66' }}>
+                                                Documentos Clínicos y Comprobantes SALUS ({clinical.documentos.length})
+                                            </h3>
+                                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '8px' }}>
+                                                {clinical.documentos.map((doc) => (
+                                                    <div key={doc.id} style={{ padding: '10px 12px', borderRadius: '10px', background: '#F8FAFC', border: '1px solid #E2E8F0' }}>
+                                                        <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#0F172A', lineHeight: 1.35 }}>{doc.documento}</div>
+                                                        <div style={{ fontSize: '0.7rem', color: '#64748B', marginTop: '3px' }}>{fmtDateAr(doc.fecha)}</div>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
                                 </div>
                             )}
 

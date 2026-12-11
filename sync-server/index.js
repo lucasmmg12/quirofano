@@ -4977,7 +4977,7 @@ async function querySalusPatientLive(dniRaw) {
     const idPac = pat.id;
     const nhc = String(pat.NHC || '').trim();
 
-    const [visRes, hospRes, docsRes, recRes, evoRes, factRes, deudRes] = await Promise.all([
+    const [visRes, hospRes, docsRes, recRes, evoRes, factRes, deudRes, petRes] = await Promise.all([
         pool.request()
             .input('nhc', sql.NVarChar(40), nhc)
             .input('dni', sql.NVarChar(30), dni)
@@ -5036,6 +5036,23 @@ async function querySalusPatientLive(dniRaw) {
                 WHERE (Paciente_NHC = @nhc OR Paciente_NIF = @dni)
                   AND (Tarifa LIKE '042%' OR [Numero folio] LIKE 'B 00028%' OR ISNULL([Deuda linea], 0) > 0)
                 ORDER BY [Fecha albaran] DESC
+            `).catch(() => ({ recordset: [] })),
+        pool.request()
+            .input('idPac', sql.Int, idPac)
+            .query(`
+                SELECT TOP 150
+                    IdPeticionDePrueba AS idPeticion,
+                    [Fecha Solicitud] AS fecha,
+                    Solicitante AS solicitante,
+                    Origen AS origen,
+                    [Tipo Visita] AS tipoVisita,
+                    [Tipo Articulo] AS tipoArticulo,
+                    ISNULL(NULLIF(LTRIM(RTRIM(Descripcion1)), ''), NULLIF(LTRIM(RTRIM(Prueba)), '')) AS estudio,
+                    Articulo_Sección AS seccion,
+                    Validado AS validado
+                FROM [SALUS].[dbo].[VLISE_PeticionesPruebas]
+                WHERE IdPaciente = @idPac
+                ORDER BY [Fecha Solicitud] DESC, IdPeticionDePrueba DESC
             `).catch(() => ({ recordset: [] })),
     ]);
 
@@ -5124,6 +5141,40 @@ async function querySalusPatientLive(dniRaw) {
         }))
         .slice(0, 40);
 
+    // Agrupar peticiones de pruebas (Laboratorios + Diagnóstico por Imágenes + Prácticas) por IdPeticionDePrueba
+    const petMap = new Map();
+    for (const p of (petRes.recordset || [])) {
+        const pid = String(p.idPeticion || `${p.fecha}_${p.tipoArticulo}`);
+        const tipoArt = String(p.tipoArticulo || '').trim();
+        const seccion = String(p.seccion || '').trim();
+        const tipoVis = String(p.tipoVisita || '').trim();
+        const est = String(p.estudio || '').trim();
+        const isLab = /lab|analit/i.test(`${tipoArt} ${seccion} ${tipoVis}`);
+        const isImg = /radio|imagen|eco|tomo|reson|rx|mamo|densi/i.test(`${tipoArt} ${seccion} ${tipoVis} ${est}`);
+        const categoria = isLab ? 'laboratorio' : (isImg ? 'imagenes' : 'practica');
+
+        if (!petMap.has(pid)) {
+            petMap.set(pid, {
+                id: pid,
+                fecha: p.fecha ? new Date(p.fecha).toISOString().slice(0, 10) : null,
+                categoria,
+                tipo: tipoArt || seccion || (isLab ? 'Laboratorio' : 'Estudio'),
+                titulo: tipoVis || tipoArt || seccion || 'Estudio clínico',
+                solicitante: String(p.solicitante || '').trim(),
+                origen: String(p.origen || '').trim(),
+                determinaciones: [],
+            });
+        }
+        const entry = petMap.get(pid);
+        if (est && !entry.determinaciones.includes(est)) {
+            entry.determinaciones.push(est);
+        }
+        if (tipoVis && (!entry.titulo || entry.titulo === entry.tipo)) {
+            entry.titulo = tipoVis;
+        }
+    }
+    const peticionesPruebas = Array.from(petMap.values()).slice(0, 50);
+
     return {
         found: true,
         source: 'SALUS_LIVE_2450',
@@ -5143,6 +5194,7 @@ async function querySalusPatientLive(dniRaw) {
         evoluciones,
         facturas,
         deudasSalus,
+        peticionesPruebas,
         internaciones: (hospRes.recordset || []).map((h) => ({
             id: h.id,
             fecha_ingreso: h.FechaHoraIngreso ? new Date(h.FechaHoraIngreso).toISOString().slice(0, 10) : null,

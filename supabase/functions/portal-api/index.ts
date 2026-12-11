@@ -284,6 +284,7 @@ async function collectClinicalBundle(supabase: any, profile: any, forceLive = fa
         deudas: deudasRes.data || [],
         deudasSalus: Array.isArray(salusLive?.deudasSalus) ? salusLive.deudasSalus : [],
         facturas: Array.isArray(salusLive?.facturas) ? salusLive.facturas : [],
+        peticionesPruebas: Array.isArray(salusLive?.peticionesPruebas) ? salusLive.peticionesPruebas : [],
         estudiosDxi: dxiRes.data || [],
         kinesiologiaUci: kineRes.data || [],
         checkins: checkinsRes.data || [],
