@@ -17,7 +17,7 @@ export function downloadFhirIpsJson(fhirBundle, dni) {
     URL.revokeObjectURL(url);
 }
 
-export function downloadClinicalSummaryPdf(profile, clinical) {
+export async function downloadClinicalSummaryPdf(profile, clinical) {
     const doc = new jsPDF({ unit: 'mm', format: 'a4' });
     const W = doc.internal.pageSize.getWidth();
     const M = 16;
