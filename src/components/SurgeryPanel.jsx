@@ -3437,162 +3437,264 @@ export default function SurgeryPanel({ addToast, currentUser }) {
 
             {/* ==================== MODAL CENTRADO: PARTICULARIDADES DE OBRA SOCIAL ==================== */}
             {osAlertModal && createPortal(
-                <div
-                    onClick={() => setOsAlertModal(null)}
-                    style={{
-                        position: 'fixed',
-                        inset: 0,
-                        zIndex: 10090,
-                        background: 'rgba(15, 23, 42, 0.56)',
-                        backdropFilter: 'blur(3px)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        padding: '16px',
-                    }}
-                >
-                    <div
-                        onClick={(e) => e.stopPropagation()}
-                        style={{
-                            width: '100%',
-                            maxWidth: '580px',
-                            maxHeight: '85vh',
-                            background: '#FFFFFF',
-                            borderRadius: '16px',
-                            boxShadow: '0 24px 64px rgba(15, 23, 42, 0.30)',
-                            border: '1.5px solid #BFDBFE',
-                            overflow: 'hidden',
-                            display: 'flex',
-                            flexDirection: 'column',
-                        }}
-                    >
-                        {/* Cabecera institucional */}
-                        <div style={{
-                            background: 'linear-gradient(135deg, #0D3B66 0%, #1E40AF 100%)',
-                            padding: '16px 20px',
-                            color: '#FFFFFF',
-                            display: 'flex',
-                            alignItems: 'flex-start',
-                            justifyContent: 'space-between',
-                            gap: '12px',
-                        }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                (() => {
+                    const topSev = osAlertModal.rules[0]?.severidad || 'alta';
+                    const topAccent = topSev === 'alta' ? '#DC2626' : topSev === 'media' ? '#D97706' : '#2563EB';
+                    const topIconBg = topSev === 'alta' ? '#FEF2F2' : topSev === 'media' ? '#FFFBEB' : '#EFF6FF';
+                    return (
+                        <div
+                            onClick={() => setOsAlertModal(null)}
+                            style={{
+                                position: 'fixed',
+                                inset: 0,
+                                zIndex: 10090,
+                                background: 'rgba(15, 23, 42, 0.48)',
+                                backdropFilter: 'blur(6px)',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                padding: '20px',
+                            }}
+                        >
+                            <div
+                                onClick={(e) => e.stopPropagation()}
+                                style={{
+                                    width: '100%',
+                                    maxWidth: '540px',
+                                    maxHeight: '86vh',
+                                    background: '#FFFFFF',
+                                    borderRadius: '20px',
+                                    boxShadow: '0 25px 70px -12px rgba(15, 23, 42, 0.28), 0 0 0 1px rgba(15, 23, 42, 0.06)',
+                                    overflow: 'hidden',
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                }}
+                            >
+                                {/* Línea superior sutil de acento */}
+                                <div style={{ height: '4px', width: '100%', background: topAccent, flexShrink: 0 }} />
+
+                                {/* Cabecera blanca limpia y moderna */}
                                 <div style={{
-                                    width: '40px', height: '40px', borderRadius: '10px',
-                                    background: 'rgba(255,255,255,0.16)', border: '1px solid rgba(255,255,255,0.28)',
-                                    display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+                                    padding: '20px 24px 16px',
+                                    display: 'flex',
+                                    alignItems: 'flex-start',
+                                    justifyContent: 'space-between',
+                                    gap: '14px',
                                 }}>
-                                    <BellRing size={20} color="#FDE047" />
+                                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: '14px', minWidth: 0 }}>
+                                        <div style={{
+                                            width: '44px',
+                                            height: '44px',
+                                            borderRadius: '12px',
+                                            background: topIconBg,
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            flexShrink: 0,
+                                        }}>
+                                            <BellRing size={21} color={topAccent} />
+                                        </div>
+                                        <div style={{ minWidth: 0 }}>
+                                            <div style={{
+                                                fontSize: '0.68rem',
+                                                fontWeight: 700,
+                                                color: '#64748B',
+                                                textTransform: 'uppercase',
+                                                letterSpacing: '0.06em',
+                                            }}>
+                                                Particularidad de Obra Social
+                                            </div>
+                                            <h3 style={{
+                                                margin: '3px 0 0',
+                                                fontSize: '1.12rem',
+                                                fontWeight: 800,
+                                                color: '#0F172A',
+                                                letterSpacing: '-0.02em',
+                                                lineHeight: 1.25,
+                                            }}>
+                                                {osAlertModal.surgery.obra_social}
+                                            </h3>
+                                        </div>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => setOsAlertModal(null)}
+                                        aria-label="Cerrar"
+                                        style={{
+                                            width: '32px',
+                                            height: '32px',
+                                            borderRadius: '10px',
+                                            border: '1px solid #E2E8F0',
+                                            background: '#F8FAFC',
+                                            color: '#64748B',
+                                            cursor: 'pointer',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            flexShrink: 0,
+                                            transition: 'all 0.15s',
+                                        }}
+                                        onMouseEnter={(e) => { e.currentTarget.style.background = '#F1F5F9'; e.currentTarget.style.color = '#0F172A'; }}
+                                        onMouseLeave={(e) => { e.currentTarget.style.background = '#F8FAFC'; e.currentTarget.style.color = '#64748B'; }}
+                                    >
+                                        <X size={16} />
+                                    </button>
                                 </div>
-                                <div>
-                                    <div style={{ fontSize: '0.68rem', fontWeight: 800, color: '#BFDBFE', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                                        Particularidad de Obra Social · Tener en cuenta
-                                    </div>
-                                    <div style={{ fontSize: '1.02rem', fontWeight: 800, color: '#FFFFFF', marginTop: '2px' }}>
-                                        {osAlertModal.surgery.obra_social}
-                                    </div>
-                                    <div style={{ fontSize: '0.74rem', color: '#DBEAFE', marginTop: '2px' }}>
-                                        Paciente: <strong>{osAlertModal.surgery.nombre}</strong>
+
+                                {/* Contexto del paciente / procedimiento en chip limpio */}
+                                <div style={{ padding: '0 24px 16px' }}>
+                                    <div style={{
+                                        background: '#F8FAFC',
+                                        border: '1px solid #E2E8F0',
+                                        borderRadius: '12px',
+                                        padding: '10px 14px',
+                                        display: 'flex',
+                                        flexDirection: 'column',
+                                        gap: '3px',
+                                    }}>
+                                        <div style={{ fontSize: '0.78rem', color: '#334155', fontWeight: 700 }}>
+                                            {osAlertModal.surgery.nombre}
+                                        </div>
                                         {(osAlertModal.surgery.modulo || osAlertModal.surgery.descripcion) && (
-                                            <> · {osAlertModal.surgery.modulo || osAlertModal.surgery.descripcion}</>
+                                            <div style={{ fontSize: '0.73rem', color: '#64748B', fontWeight: 500, lineHeight: 1.35 }}>
+                                                {osAlertModal.surgery.modulo || osAlertModal.surgery.descripcion}
+                                            </div>
                                         )}
                                     </div>
+                                </div>
+
+                                {/* Listado de particularidades aplicables */}
+                                <div style={{
+                                    padding: '0 24px 20px',
+                                    overflowY: 'auto',
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    gap: '12px',
+                                }}>
+                                    {osAlertModal.rules.map((r) => {
+                                        const sevStyle = r.severidad === 'alta'
+                                            ? { pillBg: '#FEF2F2', pillColor: '#B91C1C', dot: '#DC2626', label: 'Crítica' }
+                                            : r.severidad === 'media'
+                                                ? { pillBg: '#FFFBEB', pillColor: '#B45309', dot: '#D97706', label: 'Atención' }
+                                                : { pillBg: '#EFF6FF', pillColor: '#1D4ED8', dot: '#2563EB', label: 'Informativa' };
+                                        return (
+                                            <div
+                                                key={r.id}
+                                                style={{
+                                                    background: '#FFFFFF',
+                                                    border: '1px solid #E2E8F0',
+                                                    borderRadius: '14px',
+                                                    padding: '16px 18px',
+                                                    boxShadow: '0 2px 8px rgba(15, 23, 42, 0.04)',
+                                                }}
+                                            >
+                                                <div style={{
+                                                    display: 'flex',
+                                                    alignItems: 'center',
+                                                    justifyContent: 'space-between',
+                                                    gap: '8px',
+                                                    flexWrap: 'wrap',
+                                                    marginBottom: '10px',
+                                                }}>
+                                                    <span style={{
+                                                        display: 'inline-flex',
+                                                        alignItems: 'center',
+                                                        gap: '6px',
+                                                        padding: '3px 9px',
+                                                        borderRadius: '999px',
+                                                        background: sevStyle.pillBg,
+                                                        color: sevStyle.pillColor,
+                                                        fontSize: '0.7rem',
+                                                        fontWeight: 700,
+                                                    }}>
+                                                        <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: sevStyle.dot }} />
+                                                        {sevStyle.label}
+                                                    </span>
+
+                                                    <span style={{
+                                                        fontSize: '0.69rem',
+                                                        fontWeight: 700,
+                                                        padding: '3px 9px',
+                                                        borderRadius: '999px',
+                                                        background: r._isSpecific ? '#EFF6FF' : '#F1F5F9',
+                                                        color: r._isSpecific ? '#1E40AF' : '#475569',
+                                                    }}>
+                                                        {r._isSpecific ? `Cirugía: ${r.cirugia_patron}` : 'Aplica a toda la Obra Social'}
+                                                    </span>
+                                                </div>
+
+                                                <div style={{
+                                                    fontSize: '0.96rem',
+                                                    fontWeight: 800,
+                                                    color: '#0F172A',
+                                                    marginBottom: '6px',
+                                                    letterSpacing: '-0.01em',
+                                                }}>
+                                                    {r.titulo}
+                                                </div>
+
+                                                <div style={{
+                                                    fontSize: '0.86rem',
+                                                    color: '#334155',
+                                                    lineHeight: 1.6,
+                                                    whiteSpace: 'pre-line',
+                                                }}>
+                                                    {r.detalle}
+                                                </div>
+
+                                                {r.updated_by && (
+                                                    <div style={{
+                                                        marginTop: '12px',
+                                                        paddingTop: '10px',
+                                                        borderTop: '1px solid #F1F5F9',
+                                                        fontSize: '0.7rem',
+                                                        color: '#94A3B8',
+                                                        display: 'flex',
+                                                        justifyContent: 'space-between',
+                                                    }}>
+                                                        <span>Actualizado por <strong style={{ color: '#64748B' }}>{r.updated_by}</strong></span>
+                                                        {r.updated_at && <span>{new Date(r.updated_at).toLocaleDateString('es-AR')}</span>}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+
+                                {/* Footer limpio */}
+                                <div style={{
+                                    padding: '14px 24px',
+                                    borderTop: '1px solid #F1F5F9',
+                                    background: '#FAFCFF',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'flex-end',
+                                }}>
+                                    <button
+                                        type="button"
+                                        onClick={() => setOsAlertModal(null)}
+                                        style={{
+                                            padding: '9px 22px',
+                                            borderRadius: '10px',
+                                            border: 'none',
+                                            background: '#0D3B66',
+                                            color: '#FFFFFF',
+                                            fontSize: '0.82rem',
+                                            fontWeight: 700,
+                                            cursor: 'pointer',
+                                            boxShadow: '0 4px 12px rgba(13, 59, 102, 0.22)',
+                                            transition: 'background 0.15s',
+                                        }}
+                                        onMouseEnter={(e) => { e.currentTarget.style.background = '#1E40AF'; }}
+                                        onMouseLeave={(e) => { e.currentTarget.style.background = '#0D3B66'; }}
+                                    >
+                                        Entendido
+                                    </button>
                                 </div>
                             </div>
-                            <button
-                                type="button"
-                                onClick={() => setOsAlertModal(null)}
-                                aria-label="Cerrar"
-                                style={{
-                                    width: '32px', height: '32px', borderRadius: '8px',
-                                    border: '1px solid rgba(255,255,255,0.22)',
-                                    background: 'rgba(255,255,255,0.12)',
-                                    color: '#FFFFFF', cursor: 'pointer',
-                                    display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-                                }}
-                            >
-                                <X size={16} />
-                            </button>
                         </div>
-
-                        {/* Listado de particularidades aplicables */}
-                        <div style={{ padding: '18px 20px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                            {osAlertModal.rules.map((r) => {
-                                const sevStyle = r.severidad === 'alta'
-                                    ? { bg: '#FEF2F2', border: '#FECACA', accent: '#DC2626', text: '#991B1B', Icon: ShieldAlert }
-                                    : r.severidad === 'media'
-                                        ? { bg: '#FFFBEB', border: '#FDE68A', accent: '#D97706', text: '#92400E', Icon: AlertTriangle }
-                                        : { bg: '#EFF6FF', border: '#BFDBFE', accent: '#2563EB', text: '#1E40AF', Icon: Info };
-                                const IconComp = sevStyle.Icon;
-                                return (
-                                    <div
-                                        key={r.id}
-                                        style={{
-                                            background: sevStyle.bg,
-                                            border: `1.5px solid ${sevStyle.border}`,
-                                            borderLeft: `4px solid ${sevStyle.accent}`,
-                                            borderRadius: '12px',
-                                            padding: '14px 16px',
-                                        }}
-                                    >
-                                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', marginBottom: '6px' }}>
-                                            <div style={{ display: 'flex', alignItems: 'center', gap: '7px', fontSize: '0.9rem', fontWeight: 800, color: sevStyle.text }}>
-                                                <IconComp size={16} color={sevStyle.accent} />
-                                                <span>{r.titulo}</span>
-                                            </div>
-                                            <span style={{
-                                                fontSize: '0.67rem', fontWeight: 800, padding: '2px 8px',
-                                                borderRadius: '999px',
-                                                background: r._isSpecific ? '#1E40AF' : '#FFFFFF',
-                                                color: r._isSpecific ? '#FFFFFF' : '#475569',
-                                                border: r._isSpecific ? 'none' : '1px solid #CBD5E1',
-                                            }}>
-                                                {r._isSpecific ? `Específica: ${r.cirugia_patron}` : 'General de la Obra Social'}
-                                            </span>
-                                        </div>
-                                        <div style={{
-                                            fontSize: '0.84rem',
-                                            color: '#1E293B',
-                                            lineHeight: 1.55,
-                                            whiteSpace: 'pre-line',
-                                            fontWeight: 500,
-                                        }}>
-                                            {r.detalle}
-                                        </div>
-                                        {r.updated_by && (
-                                            <div style={{ fontSize: '0.68rem', color: '#64748B', marginTop: '8px' }}>
-                                                Cargado/actualizado por <strong>{r.updated_by}</strong>
-                                            </div>
-                                        )}
-                                    </div>
-                                );
-                            })}
-                        </div>
-
-                        {/* Pie */}
-                        <div style={{
-                            padding: '12px 20px',
-                            borderTop: '1px solid #E2E8F0',
-                            background: '#F8FAFC',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'flex-end',
-                            gap: '8px',
-                        }}>
-                            <button
-                                type="button"
-                                onClick={() => setOsAlertModal(null)}
-                                style={{
-                                    padding: '8px 18px', borderRadius: '9px', border: 'none',
-                                    background: 'linear-gradient(135deg, #0D3B66 0%, #2563EB 100%)',
-                                    color: '#FFFFFF', fontSize: '0.8rem', fontWeight: 800, cursor: 'pointer',
-                                }}
-                            >
-                                Entendido
-                            </button>
-                        </div>
-                    </div>
-                </div>,
+                    );
+                })(),
                 document.body
             )}
 
