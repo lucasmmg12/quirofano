@@ -5022,7 +5022,7 @@ async function querySalusPatientLive(dniRaw) {
             `).catch(() => ({ recordset: [] })),
         pool.request()
             .input('nhc', sql.VarChar(50), nhc)
-            .input('dni', sql.VarChar(50), cleanDni)
+            .input('dni', sql.VarChar(50), String(pat.NIF || dni).trim())
             .query(`
                 SELECT TOP 120
                     [Fecha albaran] AS fecha,
