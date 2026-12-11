@@ -891,7 +891,8 @@ function App({ currentUser, onLogout, onUserUpdated }) {
         if (currentUser?.rol === 'personalizado' && Array.isArray(selectedModules)) {
             const CC_PARENT_ALLOWED = activeView === 'contact_center' && selectedModules.some(m => CC_ALL_VIEWS.includes(m));
             const GUARDIA_OP_ALLOWED = activeView === 'guardia_operativa' && ['guardia_operativa', 'guardia_operativa_internado', 'guardia_operativa_dxi'].some(m => selectedModules.includes(m));
-            const isAllowed = activeView === 'inicio' || selectedModules.includes(activeView) || CC_PARENT_ALLOWED || GUARDIA_OP_ALLOWED;
+            const CIRUGIAS_PART_ALLOWED = activeView === 'cirugias_particularidades_os' && selectedModules.includes('cirugias');
+            const isAllowed = activeView === 'inicio' || selectedModules.includes(activeView) || CC_PARENT_ALLOWED || GUARDIA_OP_ALLOWED || CIRUGIAS_PART_ALLOWED;
             if (!isAllowed) {
                 const firstRaw = selectedModules[0] || 'inicio';
                 const firstAvailable = ['guardia_operativa_internado', 'guardia_operativa_dxi'].includes(firstRaw) ? 'guardia_operativa' : firstRaw;
@@ -920,6 +921,7 @@ function App({ currentUser, onLogout, onUserUpdated }) {
             else if (['gobernanza', 'gobernanza_indicadores'].includes(activeView)) isVisible = selectedModules.includes('gobernanza') || selectedModules.includes('gobernanza_indicadores');
             else if (activeView === 'guardia_operativa') isVisible = ['guardia_operativa', 'guardia_operativa_internado', 'guardia_operativa_dxi'].some(m => selectedModules.includes(m));
             else if (activeView === 'entrega_fichas') isVisible = selectedModules.includes('altas') || selectedModules.includes('facturacion') || selectedModules.includes('entrega_fichas');
+            else if (activeView === 'cirugias_particularidades_os') isVisible = selectedModules.includes('cirugias_particularidades_os') || selectedModules.includes('cirugias');
             else if (activeView === 'recetario') isVisible = selectedModules.includes('pedidos') || selectedModules.includes('recetario') || selectedModules.includes('consultas') || selectedModules.includes('pacientes');
             else if (ALWAYS_VISIBLE.includes(activeView)) isVisible = true;
             else isVisible = selectedModules.includes(activeView);
