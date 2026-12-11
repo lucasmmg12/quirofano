@@ -73,6 +73,7 @@ const GobernanzaPanel = lazy(() => import('./components/GobernanzaPanel.jsx'));
 const GobernanzaIndicadoresPanel = lazy(() => import('./components/Gobernanza/GobernanzaIndicadoresPanel.jsx'));
 const LiquidacionesPanel = lazy(() => import('./components/LiquidacionesPanel.jsx'));
 const PublicRecordView = lazy(() => import('./components/PublicShare/PublicRecordView.jsx'));
+const PortalPacienteApp = lazy(() => import('./portal-paciente/index.jsx'));
 const RecetarioElectronicoPanel = lazy(() => import('./components/RecetarioElectronicoPanel.jsx'));
 const PublicRecetaPrestacionView = lazy(() => import('./components/Recetario/PublicRecetaPrestacionView.jsx'));
 const ContactCenterPanel = lazy(() => import('./components/ContactCenter/ContactCenterPanel.jsx'));
@@ -462,6 +463,7 @@ export default function AppRoot() {
             <Route path="/prestacion/:token" element={<PublicRecetaPrestacionView />} />
             <Route path="/receta/:token" element={<PublicRecetaPrestacionView />} />
             <Route path="/share/*" element={<PublicRecordView />} />
+            <Route path="/portal/*" element={<PortalPacienteApp />} />
             <Route path="/lab/:labSlug" element={<LabPortalWrapper />} />
             <Route path="/publico/laboratorio/:hash" element={<LegacyLabRedirect />} />
             <Route path="/simon-publico" element={<PublicSimonChat />} />

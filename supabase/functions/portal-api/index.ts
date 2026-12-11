@@ -1,0 +1,697 @@
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.48.1';
+
+const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
+const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
+
+const WSSALUS_BASE = 'https://ws.itsanarg.com.ar/WSSalus';
+const WSSALUS_CLIENT_ID = '7F7FD8D85A5A545447475C5C6D0C768B0D9B2C2CD9E54BBA61A05831';
+const WSSALUS_MYURL = `https://video.itsanarg.com.ar/citanueva/home/${WSSALUS_CLIENT_ID}/es`;
+const WSSALUS_AUTH2 = 'Basic Q2l0YVdlYlNhbHVzOlBBU0RGSmFrc2RsZjk4LmxsLmFzZGZqYXNrZGY4';
+
+const ALLOWED_ORIGINS = [
+    'https://sanatorioargentino.app',
+    'https://www.sanatorioargentino.app',
+    'https://quirofano.vercel.app',
+    'https://mi.sanatorioargentino.com.ar',
+    'http://localhost:5173',
+    'http://localhost:3000',
+];
+
+function getCorsHeaders(req: Request): Record<string, string> {
+    const origin = req.headers.get('origin') || '';
+    const allowed = ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0];
+    return {
+        'Access-Control-Allow-Origin': allowed,
+        'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-portal-token',
+        'Access-Control-Allow-Methods': 'POST, OPTIONS',
+        'Cache-Control': 'no-store, private',
+        'X-Content-Type-Options': 'nosniff',
+        'X-Robots-Tag': 'noindex, nofollow',
+    };
+}
+
+async function sha256Hex(input: string): Promise<string> {
+    const bytes = new TextEncoder().encode(input);
+    const hash = await crypto.subtle.digest('SHA-256', bytes);
+    return Array.from(new Uint8Array(hash)).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function generateSecureHex(byteLen = 32): string {
+    const arr = new Uint8Array(byteLen);
+    crypto.getRandomValues(arr);
+    return Array.from(arr).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function generatePin6(): string {
+    const arr = new Uint32Array(1);
+    crypto.getRandomValues(arr);
+    return String(100000 + (arr[0] % 900000));
+}
+
+async function auditLog(supabase: any, { actorType, actorRef, patientDni, action, metadata, ipHash, userAgent }: any) {
+    try {
+        await supabase.from('portal_audit_logs').insert({
+            actor_type: actorType || 'patient',
+            actor_ref: actorRef || null,
+            patient_dni: patientDni || null,
+            action,
+            metadata: metadata || null,
+            ip_hash: ipHash || null,
+            user_agent: (userAgent || '').slice(0, 200),
+        });
+    } catch (_) { /* non-blocking */ }
+}
+
+async function getSessionAccount(supabase: any, req: Request) {
+    const rawToken = req.headers.get('x-portal-token') || '';
+    if (!rawToken || rawToken.length < 32) return null;
+    const tokenHash = await sha256Hex(rawToken);
+    const nowIso = new Date().toISOString();
+
+    const { data: sess } = await supabase
+        .from('portal_sessions')
+        .select('id, account_id, expires_at, revoked_at')
+        .eq('token_hash', tokenHash)
+        .is('revoked_at', null)
+        .gt('expires_at', nowIso)
+        .maybeSingle();
+    if (!sess) return null;
+
+    const { data: account } = await supabase
+        .from('portal_accounts')
+        .select('*')
+        .eq('id', sess.account_id)
+        .eq('estado', 'active')
+        .maybeSingle();
+    if (!account) return null;
+
+    return { session: sess, account };
+}
+
+/**
+ * Validación Anti-IDOR estricta:
+ * Solo permite operar sobre el titular o sobre un familiar con vínculo `verified`.
+ */
+async function resolveAuthorizedProfile(supabase: any, account: any, requestedDni?: string) {
+    const targetDni = String(requestedDni || account.dni).replace(/\D/g, '');
+    if (targetDni === account.dni) {
+        return {
+            authorized: true,
+            isTitular: true,
+            dni: account.dni,
+            nombre: account.nombre_completo,
+            nhc: account.nhc,
+            idSalus: account.id_paciente_salus,
+            obraSocial: account.obra_social,
+            fechaNacimiento: account.fecha_nacimiento,
+            grupoSanguineo: account.grupo_sanguineo,
+            alergias: account.alergias_declaradas,
+            medicacion: account.medicacion_habitual,
+            contactoEmergenciaNombre: account.contacto_emergencia_nombre,
+            contactoEmergenciaTel: account.contacto_emergencia_tel,
+            perms: { can_turnos: true, can_estudios: true, can_hc: true },
+        };
+    }
+
+    const { data: link } = await supabase
+        .from('portal_family_links')
+        .select('*')
+        .eq('titular_account_id', account.id)
+        .eq('familiar_dni', targetDni)
+        .eq('status', 'verified')
+        .maybeSingle();
+
+    if (!link) return { authorized: false };
+
+    return {
+        authorized: true,
+        isTitular: false,
+        dni: link.familiar_dni,
+        nombre: link.familiar_nombre,
+        nhc: link.familiar_nhc,
+        idSalus: link.familiar_id_salus,
+        obraSocial: link.familiar_obra_social,
+        fechaNacimiento: link.familiar_fecha_nacimiento,
+        parentesco: link.parentesco,
+        grupoSanguineo: null,
+        alergias: null,
+        medicacion: null,
+        perms: {
+            can_turnos: link.can_turnos,
+            can_estudios: link.can_estudios,
+            can_hc: link.can_hc,
+        },
+    };
+}
+
+/**
+ * Recolecta datos clínicos reales del paciente desde las tablas sincronizadas de SALUS/Supabase.
+ */
+async function collectClinicalBundle(supabase: any, profile: any) {
+    const dni = profile.dni;
+    const nhc = profile.nhc || '';
+
+    const [turnosRes, surgeriesRes, altasRes, deudasRes, dxiRes, kineRes, checkinsRes, walletRes] = await Promise.all([
+        supabase
+            .from('turnos_activos_pacientes')
+            .select('*')
+            .eq('dni', dni)
+            .order('fecha', { ascending: true })
+            .limit(20),
+        supabase
+            .from('surgeries')
+            .select('id, fecha_cirugia, modulo, descripcion, medico, obra_social, status, grupo_agendas')
+            .eq('dni', dni)
+            .order('fecha_cirugia', { ascending: false })
+            .limit(20),
+        nhc
+            ? supabase
+                .from('altas_administrativas')
+                .select('id, numero_admision, fecha_ingreso, fecha_alta, proceso, especialidad, doctor, cliente, motivo_alta, procedimientos_detalle')
+                .or(`nhc.eq.${nhc},paciente.ilike.%${profile.nombre.split(',')[0]}%`)
+                .order('fecha_ingreso', { ascending: false })
+                .limit(15)
+            : Promise.resolve({ data: [] }),
+        nhc
+            ? supabase
+                .from('deudas_pacientes')
+                .select('id, nhc, nombre, obra_social, monto_pendiente, estado, cantidad_facturas, updated_at')
+                .eq('nhc', nhc)
+                .limit(5)
+            : Promise.resolve({ data: [] }),
+        supabase
+            .from('guardia_dxi_estudios')
+            .select('id, fecha_estudio, modalidad, estudio, medico_solicitante, estado, sede')
+            .eq('dni', dni)
+            .order('fecha_estudio', { ascending: false })
+            .limit(25),
+        nhc
+            ? supabase
+                .from('calidad_uci_kinesiologia')
+                .select('fecha_hora, protocolo_nombre, parametro, valor_texto, valor_numerico, valor_combo, unidades, profesional')
+                .eq('nhc', nhc)
+                .order('fecha_hora', { ascending: false })
+                .limit(25)
+            : Promise.resolve({ data: [] }),
+        supabase
+            .from('portal_checkins')
+            .select('*')
+            .eq('patient_dni', dni)
+            .order('checked_in_at', { ascending: false })
+            .limit(10),
+        supabase
+            .from('portal_orders_wallet')
+            .select('*')
+            .eq('patient_dni', dni)
+            .order('created_at', { ascending: false })
+            .limit(20),
+    ]);
+
+    return {
+        turnos: turnosRes.data || [],
+        cirugias: surgeriesRes.data || [],
+        internaciones: altasRes.data || [],
+        deudas: deudasRes.data || [],
+        estudiosDxi: dxiRes.data || [],
+        kinesiologiaUci: kineRes.data || [],
+        checkins: checkinsRes.data || [],
+        billetera: walletRes.data || [],
+    };
+}
+
+/**
+ * Construye un Bundle estándar HL7 FHIR R4 — International Patient Summary (IPS)
+ * listo para importar en otros HIS o compartir con profesionales externos.
+ */
+function buildFhirR4IpsBundle(profile: any, clinical: any) {
+    const nowIso = new Date().toISOString();
+    const patId = `pat-${profile.dni}`;
+    const [apellido = '', nombre = ''] = String(profile.nombre || '').split(',').map((s) => s.trim());
+
+    const entries: any[] = [];
+
+    // 1. Patient
+    entries.push({
+        fullUrl: `urn:uuid:${patId}`,
+        resource: {
+            resourceType: 'Patient',
+            id: patId,
+            identifier: [
+                {
+                    system: 'urn:oid:2.16.840.1.113883.2.10.24', // OID oficial DNI Argentina
+                    value: profile.dni,
+                },
+                ...(profile.nhc ? [{ system: 'https://sanatorioargentino.app/nhc', value: String(profile.nhc) }] : []),
+            ],
+            name: [{ use: 'official', family: apellido || profile.nombre, given: nombre ? [nombre] : [] }],
+            birthDate: profile.fechaNacimiento || undefined,
+        },
+    });
+
+    // 2. AllergyIntolerance
+    const allergyRefs: any[] = [];
+    if (profile.alergias) {
+        const algId = `allergy-${profile.dni}-1`;
+        allergyRefs.push({ reference: `AllergyIntolerance/${algId}` });
+        entries.push({
+            fullUrl: `urn:uuid:${algId}`,
+            resource: {
+                resourceType: 'AllergyIntolerance',
+                id: algId,
+                clinicalStatus: { coding: [{ system: 'http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical', code: 'active' }] },
+                criticality: 'high',
+                code: { text: profile.alergias },
+                patient: { reference: `Patient/${patId}` },
+            },
+        });
+    }
+
+    // 3. MedicationStatement
+    const medRefs: any[] = [];
+    if (profile.medicacion) {
+        const medId = `med-${profile.dni}-1`;
+        medRefs.push({ reference: `MedicationStatement/${medId}` });
+        entries.push({
+            fullUrl: `urn:uuid:${medId}`,
+            resource: {
+                resourceType: 'MedicationStatement',
+                id: medId,
+                status: 'active',
+                medicationCodeableConcept: { text: profile.medicacion },
+                subject: { reference: `Patient/${patId}` },
+            },
+        });
+    }
+
+    // 4. Procedures (Cirugías previas + Procesos de internación)
+    const procRefs: any[] = [];
+    (clinical.cirugias || []).slice(0, 10).forEach((c: any, idx: number) => {
+        const pId = `proc-cx-${idx + 1}`;
+        procRefs.push({ reference: `Procedure/${pId}` });
+        entries.push({
+            fullUrl: `urn:uuid:${pId}`,
+            resource: {
+                resourceType: 'Procedure',
+                id: pId,
+                status: 'completed',
+                code: { text: c.descripcion || c.modulo || 'Procedimiento Quirúrgico' },
+                subject: { reference: `Patient/${patId}` },
+                performedDateTime: c.fecha_cirugia || undefined,
+                performer: c.medico ? [{ actor: { display: c.medico } }] : undefined,
+            },
+        });
+    });
+
+    // 5. DiagnosticReport (Estudios DxI)
+    const diagRefs: any[] = [];
+    (clinical.estudiosDxi || []).slice(0, 10).forEach((d: any, idx: number) => {
+        const dId = `diag-dxi-${idx + 1}`;
+        diagRefs.push({ reference: `DiagnosticReport/${dId}` });
+        entries.push({
+            fullUrl: `urn:uuid:${dId}`,
+            resource: {
+                resourceType: 'DiagnosticReport',
+                id: dId,
+                status: 'final',
+                category: [{ coding: [{ system: 'http://terminology.hl7.org/CodeSystem/v2-0074', code: 'RAD', display: d.modalidad || 'Diagnóstico por Imágenes' }] }],
+                code: { text: d.estudio || d.modalidad || 'Estudio de Imágenes' },
+                subject: { reference: `Patient/${patId}` },
+                effectiveDateTime: d.fecha_estudio || undefined,
+            },
+        });
+    });
+
+    // 6. Composition (IPS Header) al inicio del Bundle
+    const composition = {
+        fullUrl: `urn:uuid:ips-comp-${profile.dni}`,
+        resource: {
+            resourceType: 'Composition',
+            id: `ips-comp-${profile.dni}`,
+            status: 'final',
+            type: {
+                coding: [{ system: 'http://loinc.org', code: '60591-5', display: 'Patient summary Document' }],
+            },
+            subject: { reference: `Patient/${patId}` },
+            date: nowIso,
+            author: [{ display: 'Sanatorio Argentino — Portal del Paciente (FHIR R4 IPS)' }],
+            title: `Resumen Clínico Internacional (IPS) — ${profile.nombre}`,
+            section: [
+                { title: 'Alergias e Intolerancias', code: { coding: [{ system: 'http://loinc.org', code: '48765-2' }] }, entry: allergyRefs },
+                { title: 'Medicación Activa', code: { coding: [{ system: 'http://loinc.org', code: '10160-0' }] }, entry: medRefs },
+                { title: 'Cirugías y Procedimientos', code: { coding: [{ system: 'http://loinc.org', code: '47519-4' }] }, entry: procRefs },
+                { title: 'Estudios Diagnósticos', code: { coding: [{ system: 'http://loinc.org', code: '30954-2' }] }, entry: diagRefs },
+            ],
+        },
+    };
+
+    return {
+        resourceType: 'Bundle',
+        id: `sanarg-ips-${profile.dni}-${Date.now()}`,
+        meta: {
+            profile: ['http://hl7.org/fhir/uv/ips/StructureDefinition/Bundle-uv-ips'],
+            lastUpdated: nowIso,
+        },
+        type: 'document',
+        timestamp: nowIso,
+        entry: [composition, ...entries],
+    };
+}
+
+// ─── WSSALUS HELPERS (CITA ONLINE EN VIVO) ───
+function buildWsHeaders(token?: string | null): Record<string, string> {
+    const h: Record<string, string> = {
+        'Accept': 'application/json, text/plain, */*',
+        'Content-Type': 'application/json',
+        'Origin': 'https://video.itsanarg.com.ar',
+        'Referer': 'https://video.itsanarg.com.ar/',
+        'myurl': WSSALUS_MYURL,
+        'clientid': WSSALUS_CLIENT_ID,
+        'Authorization2': WSSALUS_AUTH2,
+    };
+    if (token) h['Authorization'] = `Bearer ${token}`;
+    return h;
+}
+
+async function getWsSalusTokenAndData() {
+    const r1 = await fetch(`${WSSALUS_BASE}/api/citaonline/GetConfiguration?lang=es&clientid=${WSSALUS_CLIENT_ID}&status=`, {
+        method: 'POST',
+        headers: buildWsHeaders(),
+    });
+    const rawCfg = await r1.json();
+    const token = rawCfg.token;
+    const cfg = rawCfg.response || rawCfg;
+    const r2 = await fetch(`${WSSALUS_BASE}/api/citaonline/GetVirtualGroups`, {
+        method: 'POST',
+        headers: buildWsHeaders(token),
+        body: JSON.stringify({ Id: null, IdEspecialidad: null, SoloVideo: false, TipoCanal: 0, CargarPagadoresTipoVisita: false, IdCentro: null }),
+    });
+    const vgRaw = await r2.json();
+    const vgs = Array.isArray(vgRaw) ? vgRaw : (vgRaw.response?.VirtualGroups || vgRaw.VirtualGroups || vgRaw.response || []);
+    return { token, centers: cfg.Centers || [], insurances: cfg.Insurances || [], virtualGroups: vgs };
+}
+
+Deno.serve(async (req) => {
+    const cors = getCorsHeaders(req);
+    if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
+
+    const json = (body: any, status = 200) =>
+        new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
+
+    try {
+        const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+        const body = await req.json().catch(() => ({}));
+        const action = String(body.action || '').trim();
+        const ipRaw = req.headers.get('x-forwarded-for') || 'unknown';
+        const ipHash = await sha256Hex(ipRaw.split(',')[0].trim());
+        const userAgent = req.headers.get('user-agent') || '';
+
+        // ── MODO MÉDICO PÚBLICO CON TOKEN EFÍMERO (QR / PIN 30 MIN) ──
+        if (action === 'doctor_brief' || action === 'doctor_brief_fhir') {
+            const shareToken = String(body.shareToken || '').trim();
+            if (!shareToken || shareToken.length < 16) {
+                return json({ error: 'Enlace clínico inválido.' }, 400);
+            }
+            const tokenHash = await sha256Hex(shareToken);
+            const nowIso = new Date().toISOString();
+
+            const { data: share } = await supabase
+                .from('portal_clinical_shares')
+                .select('*')
+                .eq('token_hash', tokenHash)
+                .is('revoked_at', null)
+                .gt('expires_at', nowIso)
+                .maybeSingle();
+
+            if (!share) {
+                return json({ error: 'Este acceso temporal expiró o fue revocado por el paciente.' }, 410);
+            }
+
+            // Incrementar contador y registrar auditoría forense inmutable
+            await supabase
+                .from('portal_clinical_shares')
+                .update({ view_count: (share.view_count || 0) + 1, last_viewed_at: nowIso })
+                .eq('id', share.id);
+
+            const { data: acc } = await supabase
+                .from('portal_accounts')
+                .select('*')
+                .eq('id', share.account_id)
+                .maybeSingle();
+
+            const { data: pat } = await supabase
+                .from('hospital_pacientes')
+                .select('*')
+                .eq('dni', share.patient_dni)
+                .maybeSingle();
+
+            const isTitular = acc?.dni === share.patient_dni;
+            const profile = {
+                dni: share.patient_dni,
+                nombre: pat?.nombre || share.patient_nombre,
+                nhc: pat?.nhc || acc?.nhc || null,
+                obraSocial: pat?.coseguro || acc?.obra_social || 'Particular / A confirmar',
+                fechaNacimiento: pat?.fecha_nacimiento || acc?.fecha_nacimiento || null,
+                edad: pat?.edad || null,
+                sexo: pat?.sexo || null,
+                grupoSanguineo: isTitular ? acc?.grupo_sanguineo : null,
+                alergias: isTitular ? acc?.alergias_declaradas : null,
+                medicacion: isTitular ? acc?.medicacion_habitual : null,
+                contactoEmergenciaNombre: isTitular ? acc?.contacto_emergencia_nombre : null,
+                contactoEmergenciaTel: isTitular ? acc?.contacto_emergencia_tel : null,
+            };
+
+            const clinical = await collectClinicalBundle(supabase, profile);
+
+            await auditLog(supabase, {
+                actorType: 'doctor_qr',
+                actorRef: share.id,
+                patientDni: share.patient_dni,
+                action: action === 'doctor_brief_fhir' ? 'doctor_fhir_exported' : 'doctor_qr_viewed',
+                metadata: { view_count: (share.view_count || 0) + 1 },
+                ipHash,
+                userAgent,
+            });
+
+            if (action === 'doctor_brief_fhir') {
+                return json({ ok: true, fhirBundle: buildFhirR4IpsBundle(profile, clinical) });
+            }
+
+            return json({
+                ok: true,
+                expiresAt: share.expires_at,
+                allowFhirExport: share.allow_fhir_export,
+                profile,
+                clinical,
+            });
+        }
+
+        // ── ACCIONES AUTENTICADAS DEL PACIENTE ──
+        const auth = await getSessionAccount(supabase, req);
+        if (!auth) {
+            return json({ error: 'Sesión inválida o expirada.' }, 401);
+        }
+        const { account } = auth;
+        const profile = await resolveAuthorizedProfile(supabase, account, body.targetDni);
+        if (!profile.authorized) {
+            await auditLog(supabase, {
+                actorType: 'patient',
+                actorRef: account.id,
+                patientDni: String(body.targetDni || ''),
+                action: 'idor_blocked',
+                metadata: { attemptedAction: action },
+                ipHash,
+                userAgent,
+            });
+            return json({ error: 'No tenés permiso verificado para acceder a este perfil.' }, 403);
+        }
+
+        // 1. OVERVIEW CLÍNICO COMPLETO
+        if (action === 'clinical_overview') {
+            const clinical = await collectClinicalBundle(supabase, profile);
+            const { data: activeShares } = await supabase
+                .from('portal_clinical_shares')
+                .select('id, patient_dni, pin_code, expires_at, view_count, last_viewed_at, created_at')
+                .eq('account_id', account.id)
+                .eq('patient_dni', profile.dni)
+                .is('revoked_at', null)
+                .gt('expires_at', new Date().toISOString())
+                .order('created_at', { ascending: false });
+
+            return json({
+                ok: true,
+                profile,
+                clinical,
+                activeShares: activeShares || [],
+            });
+        }
+
+        // 2. EXPORTAR BUNDLE HL7 FHIR R4 IPS
+        if (action === 'fhir_summary') {
+            if (!profile.perms.can_hc) return json({ error: 'Sin permiso de Historia Clínica para este perfil.' }, 403);
+            const clinical = await collectClinicalBundle(supabase, profile);
+            await auditLog(supabase, { actorType: 'patient', actorRef: account.id, patientDni: profile.dni, action: 'fhir_ips_exported', ipHash, userAgent });
+            return json({ ok: true, fhirBundle: buildFhirR4IpsBundle(profile, clinical) });
+        }
+
+        // 3. CREAR / REVOCAR ACCESO TEMPORAL MODO MÉDICO (QR / PIN 30 MIN)
+        if (action === 'create_doctor_share') {
+            if (!profile.perms.can_hc) return json({ error: 'Sin permiso para compartir Historia Clínica de este perfil.' }, 403);
+            const rawShareToken = generateSecureHex(24);
+            const tokenHash = await sha256Hex(rawShareToken);
+            const pinCode = generatePin6();
+            const ttlMins = Math.min(120, Math.max(10, Number(body.ttlMinutes || 30)));
+            const expiresAt = new Date(Date.now() + ttlMins * 60 * 1000).toISOString();
+
+            const { data: share } = await supabase
+                .from('portal_clinical_shares')
+                .insert({
+                    account_id: account.id,
+                    patient_dni: profile.dni,
+                    patient_nombre: profile.nombre,
+                    token_hash: tokenHash,
+                    pin_code: pinCode,
+                    allow_fhir_export: body.allowFhirExport !== false,
+                    expires_at: expiresAt,
+                })
+                .select('id, pin_code, expires_at, allow_fhir_export')
+                .single();
+
+            await auditLog(supabase, { actorType: 'patient', actorRef: account.id, patientDni: profile.dni, action: 'doctor_share_created', metadata: { ttlMins }, ipHash, userAgent });
+            return json({ ok: true, shareToken: rawShareToken, share });
+        }
+
+        if (action === 'revoke_doctor_share') {
+            await supabase
+                .from('portal_clinical_shares')
+                .update({ revoked_at: new Date().toISOString() })
+                .eq('id', String(body.shareId || ''))
+                .eq('account_id', account.id);
+            await auditLog(supabase, { actorType: 'patient', actorRef: account.id, patientDni: profile.dni, action: 'doctor_share_revoked', ipHash, userAgent });
+            return json({ ok: true });
+        }
+
+        // 4. CHECK-IN DIGITAL
+        if (action === 'checkin_turno') {
+            const { data: ci } = await supabase
+                .from('portal_checkins')
+                .insert({
+                    account_id: account.id,
+                    patient_dni: profile.dni,
+                    visit_ref: String(body.visitRef || 'turno'),
+                    sede: body.sede || null,
+                    profesional: body.profesional || null,
+                    fecha_turno: body.fecha || null,
+                    hora_turno: body.hora || null,
+                })
+                .select('*')
+                .single();
+            await auditLog(supabase, { actorType: 'patient', actorRef: account.id, patientDni: profile.dni, action: 'digital_checkin', metadata: { visitRef: body.visitRef }, ipHash, userAgent });
+            return json({ ok: true, checkin: ci });
+        }
+
+        // 5. BILLETERA DE ÓRDENES MÉDICAS
+        if (action === 'add_order_wallet') {
+            const { data: ord } = await supabase
+                .from('portal_orders_wallet')
+                .insert({
+                    account_id: account.id,
+                    patient_dni: profile.dni,
+                    titulo: String(body.titulo || 'Orden Médica').slice(0, 140),
+                    obra_social: body.obra_social || profile.obraSocial || null,
+                    profesional_solicitante: body.profesional_solicitante || null,
+                    notas: body.notas ? String(body.notas).slice(0, 500) : null,
+                })
+                .select('*')
+                .single();
+            return json({ ok: true, order: ord });
+        }
+
+        if (action === 'delete_order_wallet') {
+            await supabase.from('portal_orders_wallet').delete().eq('id', String(body.orderId || '')).eq('account_id', account.id);
+            return json({ ok: true });
+        }
+
+        // 6. BUSCAR CATÁLOGO Y HORARIOS EN VIVO EN WSSALUS
+        if (action === 'turnos_catalog') {
+            const ws = await getWsSalusTokenAndData();
+            const vgs = ws.virtualGroups
+                .filter((vg: any) => Array.isArray(vg.visittypes) && vg.visittypes.length > 0)
+                .map((vg: any) => ({
+                    id: vg.id,
+                    name: vg.name,
+                    specialityId: vg.specialties?.[0]?.id ?? 0,
+                    specialityName: vg.specialties?.[0]?.name || 'Consulta',
+                    centerId: vg.centers?.[0]?.id ?? 1,
+                    centerName: vg.centers?.[0]?.name || 'Santa Fe',
+                    visittypes: (vg.visittypes || []).slice(0, 6).map((vt: any) => ({
+                        visittypeid: vt.visittypeid,
+                        name: vt.name,
+                        articleid: vt.articleid ?? null,
+                    })),
+                }));
+            return json({
+                ok: true,
+                insurances: ws.insurances.map((i: any) => ({ id: i.id, name: i.name })),
+                virtualGroups: vgs,
+            });
+        }
+
+        if (action === 'turnos_slots') {
+            const ws = await getWsSalusTokenAndData();
+            const nowArg = new Date(Date.now() - 3 * 3600000 + Number(body.offsetDays || 0) * 86400000);
+            const dateIso = new Date(Date.UTC(nowArg.getUTCFullYear(), nowArg.getUTCMonth(), nowArg.getUTCDate(), 0, 0, 0)).toISOString();
+            const r = await fetch(`${WSSALUS_BASE}/api/citaonline/GetHoursVirtualGroups`, {
+                method: 'POST',
+                headers: buildWsHeaders(ws.token),
+                body: JSON.stringify({
+                    Date: dateIso,
+                    MinDate: null,
+                    NumberDaysSearch: 14,
+                    InsuranceId: body.insuranceId || null,
+                    MutualityId: null,
+                    HourType: 0,
+                    VirtualGroups: [{ VirtualGroupId: Number(body.virtualGroupId), VisitTypeId: Number(body.visitTypeId) }],
+                }),
+            });
+            const txt = await r.text();
+            const data = txt ? JSON.parse(txt) : {};
+            const avails = data?.availabilities?.[String(body.virtualGroupId)] || [];
+            const centerMap = new Map(ws.centers.map((c: any) => [c.id, c]));
+            const slots: any[] = [];
+            for (const day of avails) {
+                const [mm, dd, yyyy] = String(day.date || '').split('/').map(Number);
+                const ddmmyyyy = `${String(dd).padStart(2, '0')}/${String(mm).padStart(2, '0')}/${yyyy}`;
+                const cId = day?.center?.id ?? 1;
+                const cObj: any = centerMap.get(cId) || day?.center || { name: 'Santa Fe', direction: '' };
+                for (const h of (day.hours || [])) {
+                    slots.push({
+                        ddmmyyyy,
+                        iso: `${yyyy}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`,
+                        hour: h,
+                        selecteddate: `${ddmmyyyy} ${h}`,
+                        centerId: cId,
+                        centerName: cObj.name || 'Santa Fe',
+                        centerDirection: cObj.direction || '',
+                    });
+                }
+            }
+            return json({ ok: true, slots: slots.slice(0, 24) });
+        }
+
+        // 7. AUDIT LOGS PROPIOS (Transparencia Ley 26.529: el paciente ve quién accedió a su HC)
+        if (action === 'my_audit_logs') {
+            const { data: logs } = await supabase
+                .from('portal_audit_logs')
+                .select('id, actor_type, action, metadata, created_at')
+                .eq('patient_dni', profile.dni)
+                .order('created_at', { ascending: false })
+                .limit(25);
+            return json({ ok: true, logs: logs || [] });
+        }
+
+        return json({ error: 'Acción no reconocida.' }, 400);
+    } catch (err: any) {
+        console.error('[portal-api] Error:', err);
+        return json({ error: 'Error interno en el Portal del Paciente.' }, 500);
+    }
+});
