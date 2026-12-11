@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import {
     BellRing, Plus, Search, Edit3, Trash2, CheckCircle2, PauseCircle,
-    AlertTriangle, Info, ShieldAlert, X, Building2, Stethoscope, RefreshCw, Sparkles,
+    AlertTriangle, Info, ShieldAlert, X, Building2, Stethoscope, RefreshCw, Sparkles, UserCheck,
 } from 'lucide-react';
 import {
     fetchParticularidadesOS,
@@ -42,6 +42,7 @@ const SEVERITY_META = {
 const EMPTY_FORM = {
     obra_social: '',
     cirugia_patron: '',
+    medico_patron: '',
     titulo: '',
     detalle: '',
     severidad: 'alta',
@@ -198,7 +199,7 @@ export default function CirugiasOsParticularidadesPanel({ addToast, currentUser 
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
 
-    const [catalogos, setCatalogos] = useState({ obrasSociales: [], cirugias: [] });
+    const [catalogos, setCatalogos] = useState({ obrasSociales: [], cirugias: [], medicos: [] });
 
     // Filtros
     const [search, setSearch] = useState('');
@@ -246,10 +247,10 @@ export default function CirugiasOsParticularidadesPanel({ addToast, currentUser 
             if (filterStatus === 'active' && !r.activa) return false;
             if (filterStatus === 'paused' && r.activa) return false;
             if (filterOs !== 'all' && r.obra_social !== filterOs) return false;
-            if (filterScope === 'general' && r.cirugia_patron) return false;
-            if (filterScope === 'specific' && !r.cirugia_patron) return false;
+            if (filterScope === 'general' && (r.cirugia_patron || r.medico_patron)) return false;
+            if (filterScope === 'specific' && !r.cirugia_patron && !r.medico_patron) return false;
             if (q) {
-                const hay = [r.obra_social, r.cirugia_patron, r.titulo, r.detalle, r.created_by]
+                const hay = [r.obra_social, r.cirugia_patron, r.medico_patron, r.titulo, r.detalle, r.created_by]
                     .filter(Boolean)
                     .join(' ')
                     .toLowerCase();
@@ -262,7 +263,7 @@ export default function CirugiasOsParticularidadesPanel({ addToast, currentUser 
     const stats = useMemo(() => ({
         total: rules.length,
         activas: rules.filter(r => r.activa).length,
-        especificas: rules.filter(r => r.activa && r.cirugia_patron).length,
+        especificas: rules.filter(r => r.activa && (r.cirugia_patron || r.medico_patron)).length,
         obrasSociales: new Set(rules.filter(r => r.activa).map(r => r.obra_social)).size,
     }), [rules]);
 
@@ -277,6 +278,7 @@ export default function CirugiasOsParticularidadesPanel({ addToast, currentUser 
         setForm({
             obra_social: rule.obra_social || '',
             cirugia_patron: rule.cirugia_patron || '',
+            medico_patron: rule.medico_patron || '',
             titulo: rule.titulo || '',
             detalle: rule.detalle || '',
             severidad: rule.severidad || 'alta',
@@ -560,7 +562,7 @@ export default function CirugiasOsParticularidadesPanel({ addToast, currentUser 
                                 <tr style={{ background: '#F8FAFC', borderBottom: '1.5px solid #E2E8F0', textAlign: 'left' }}>
                                     <th style={{ padding: '11px 14px', color: '#475569', fontWeight: 800, fontSize: '0.71rem', textTransform: 'uppercase' }}>Severidad</th>
                                     <th style={{ padding: '11px 14px', color: '#475569', fontWeight: 800, fontSize: '0.71rem', textTransform: 'uppercase' }}>Obra Social</th>
-                                    <th style={{ padding: '11px 14px', color: '#475569', fontWeight: 800, fontSize: '0.71rem', textTransform: 'uppercase' }}>Cirugía asociada</th>
+                                    <th style={{ padding: '11px 14px', color: '#475569', fontWeight: 800, fontSize: '0.71rem', textTransform: 'uppercase' }}>Cirugía / Médico asociado</th>
                                     <th style={{ padding: '11px 14px', color: '#475569', fontWeight: 800, fontSize: '0.71rem', textTransform: 'uppercase' }}>Qué tener en cuenta</th>
                                     <th style={{ padding: '11px 14px', color: '#475569', fontWeight: 800, fontSize: '0.71rem', textTransform: 'uppercase' }}>Estado</th>
                                     <th style={{ padding: '11px 14px', color: '#475569', fontWeight: 800, fontSize: '0.71rem', textTransform: 'uppercase', textAlign: 'right' }}>Acciones</th>
@@ -593,15 +595,29 @@ export default function CirugiasOsParticularidadesPanel({ addToast, currentUser 
                                                 {rule.obra_social}
                                             </td>
                                             <td style={{ padding: '12px 14px' }}>
-                                                {rule.cirugia_patron ? (
-                                                    <span style={{
-                                                        display: 'inline-flex', alignItems: 'center', gap: '5px',
-                                                        padding: '4px 9px', borderRadius: '8px',
-                                                        background: '#EFF6FF', border: '1px solid #BFDBFE',
-                                                        color: '#1E40AF', fontSize: '0.73rem', fontWeight: 700,
-                                                    }}>
-                                                        <Stethoscope size={12} /> {rule.cirugia_patron}
-                                                    </span>
+                                                {rule.cirugia_patron || rule.medico_patron ? (
+                                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', alignItems: 'flex-start' }}>
+                                                        {rule.cirugia_patron && (
+                                                            <span style={{
+                                                                display: 'inline-flex', alignItems: 'center', gap: '5px',
+                                                                padding: '4px 9px', borderRadius: '8px',
+                                                                background: '#EFF6FF', border: '1px solid #BFDBFE',
+                                                                color: '#1E40AF', fontSize: '0.72rem', fontWeight: 700,
+                                                            }}>
+                                                                <Stethoscope size={12} /> {rule.cirugia_patron}
+                                                            </span>
+                                                        )}
+                                                        {rule.medico_patron && (
+                                                            <span style={{
+                                                                display: 'inline-flex', alignItems: 'center', gap: '5px',
+                                                                padding: '4px 9px', borderRadius: '8px',
+                                                                background: '#F0FDFA', border: '1px solid #99F6E4',
+                                                                color: '#0F766E', fontSize: '0.72rem', fontWeight: 700,
+                                                            }}>
+                                                                <UserCheck size={12} /> {rule.medico_patron}
+                                                            </span>
+                                                        )}
+                                                    </div>
                                                 ) : (
                                                     <span style={{
                                                         display: 'inline-flex', alignItems: 'center', gap: '4px',
@@ -609,7 +625,7 @@ export default function CirugiasOsParticularidadesPanel({ addToast, currentUser 
                                                         background: '#F1F5F9', color: '#475569',
                                                         fontSize: '0.72rem', fontWeight: 600,
                                                     }}>
-                                                        Todas las cirugías
+                                                        Todas las cirugías y médicos
                                                     </span>
                                                 )}
                                             </td>
@@ -772,6 +788,25 @@ export default function CirugiasOsParticularidadesPanel({ addToast, currentUser 
                                 <div style={{ fontSize: '0.69rem', color: '#64748B', marginTop: '4px' }}>
                                     💡 Si escribís una palabra clave (ej. <strong>MASTOPLASTIA</strong>), el globito aparecerá solo en cirugías de esta Obra Social cuyo módulo o descripción incluya ese texto.
                                 </div>
+                            </div>
+
+                            {/* Médico / Profesional específico (OPCIONAL) — Buscador interactivo */}
+                            <div>
+                                <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.76rem', fontWeight: 800, color: '#1E293B', marginBottom: '5px' }}>
+                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                                        <UserCheck size={14} color="#0D9488" /> Médico / Profesional específico
+                                    </span>
+                                    <span style={{ fontSize: '0.68rem', fontWeight: 700, color: '#64748B', background: '#F1F5F9', padding: '2px 7px', borderRadius: '999px' }}>
+                                        Opcional
+                                    </span>
+                                </label>
+                                <SearchableCombobox
+                                    value={form.medico_patron}
+                                    onChange={(val) => setForm(f => ({ ...f, medico_patron: val }))}
+                                    options={catalogos.medicos || []}
+                                    placeholder="Buscá un médico o dejalo vacío para TODOS (ej: QUIROGA, ALBACAR...)"
+                                    emptyLabel="Sin coincidencia exacta — se usará el apellido escrito para filtrar"
+                                />
                             </div>
 
                             {/* Título + Severidad */}

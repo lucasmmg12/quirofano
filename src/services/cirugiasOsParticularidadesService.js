@@ -36,6 +36,7 @@ export function getMatchingParticularidades(surgery, rules = []) {
     if (!sOsFull) return [];
 
     const sProc = normalizeText(`${surgery.modulo || ''} ${surgery.descripcion || ''}`);
+    const sMed = normalizeText(surgery.medico);
     const sevWeight = { alta: 3, media: 2, info: 1 };
 
     const matched = [];
@@ -55,15 +56,17 @@ export function getMatchingParticularidades(surgery, rules = []) {
         if (!osMatches) continue;
 
         const rCir = normalizeText(rule.cirugia_patron);
-        if (!rCir) {
-            matched.push({ ...rule, _isSpecific: false });
-        } else if (sProc && sProc.includes(rCir)) {
-            matched.push({ ...rule, _isSpecific: true });
-        }
+        const rMed = normalizeText(rule.medico_patron);
+
+        if (rCir && (!sProc || !sProc.includes(rCir))) continue;
+        if (rMed && (!sMed || !sMed.includes(rMed))) continue;
+
+        const specificity = (rCir ? 1 : 0) + (rMed ? 1 : 0);
+        matched.push({ ...rule, _isSpecific: specificity > 0, _specificity: specificity });
     }
 
     matched.sort((a, b) => {
-        if (a._isSpecific !== b._isSpecific) return a._isSpecific ? -1 : 1;
+        if (b._specificity !== a._specificity) return b._specificity - a._specificity;
         return (sevWeight[b.severidad] || 1) - (sevWeight[a.severidad] || 1);
     });
 
@@ -98,6 +101,7 @@ export async function createParticularidadOS(payload, currentUser) {
     const row = {
         obra_social: String(payload.obra_social || '').trim(),
         cirugia_patron: payload.cirugia_patron ? String(payload.cirugia_patron).trim() : null,
+        medico_patron: payload.medico_patron ? String(payload.medico_patron).trim() : null,
         titulo: String(payload.titulo || '').trim(),
         detalle: String(payload.detalle || '').trim(),
         severidad: ['alta', 'media', 'info'].includes(payload.severidad) ? payload.severidad : 'alta',
@@ -124,6 +128,7 @@ export async function updateParticularidadOS(id, payload, currentUser) {
     const row = {
         obra_social: String(payload.obra_social || '').trim(),
         cirugia_patron: payload.cirugia_patron ? String(payload.cirugia_patron).trim() : null,
+        medico_patron: payload.medico_patron ? String(payload.medico_patron).trim() : null,
         titulo: String(payload.titulo || '').trim(),
         detalle: String(payload.detalle || '').trim(),
         severidad: ['alta', 'media', 'info'].includes(payload.severidad) ? payload.severidad : 'alta',
@@ -174,26 +179,29 @@ export async function deleteParticularidadOS(id) {
 export async function fetchCatalogosParaParticularidades() {
     const { data, error } = await supabase
         .from('surgeries')
-        .select('obra_social, modulo, descripcion')
+        .select('obra_social, modulo, descripcion, medico')
         .order('fecha_cirugia', { ascending: false })
         .limit(1500);
 
     if (error) {
         console.warn('[ParticularidadesOS] No se pudieron cargar catálogos:', error.message);
-        return { obrasSociales: [], cirugias: [] };
+        return { obrasSociales: [], cirugias: [], medicos: [] };
     }
 
     const osSet = new Set();
     const cirSet = new Set();
+    const medSet = new Set();
 
     for (const r of (data || [])) {
         if (r.obra_social && r.obra_social.trim()) osSet.add(r.obra_social.trim());
         if (r.modulo && r.modulo.trim()) cirSet.add(r.modulo.trim());
         if (r.descripcion && r.descripcion.trim()) cirSet.add(r.descripcion.trim());
+        if (r.medico && r.medico.trim()) medSet.add(r.medico.trim());
     }
 
     return {
         obrasSociales: Array.from(osSet).sort((a, b) => a.localeCompare(b, 'es')),
         cirugias: Array.from(cirSet).sort((a, b) => a.localeCompare(b, 'es')),
+        medicos: Array.from(medSet).sort((a, b) => a.localeCompare(b, 'es')),
     };
 }

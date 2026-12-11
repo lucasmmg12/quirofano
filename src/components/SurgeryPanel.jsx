@@ -3619,7 +3619,13 @@ export default function SurgeryPanel({ addToast, currentUser }) {
                                                         background: r._isSpecific ? '#EFF6FF' : '#F1F5F9',
                                                         color: r._isSpecific ? '#1E40AF' : '#475569',
                                                     }}>
-                                                        {r._isSpecific ? `Cirugía: ${r.cirugia_patron}` : 'Aplica a toda la Obra Social'}
+                                                        {r.cirugia_patron && r.medico_patron
+                                                            ? `Cirugía: ${r.cirugia_patron} · Dr/a: ${r.medico_patron}`
+                                                            : r.cirugia_patron
+                                                                ? `Cirugía: ${r.cirugia_patron}`
+                                                                : r.medico_patron
+                                                                    ? `Médico: ${r.medico_patron}`
+                                                                    : 'Aplica a toda la Obra Social'}
                                                     </span>
                                                 </div>
 
