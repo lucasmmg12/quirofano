@@ -4886,6 +4886,7 @@ async function processSyncRequestsQueue() {
             .eq('status', 'pending')
             .not('mode', 'like', 'guardia_operativa%')
             .not('mode', 'like', 'portal_live:%')
+            .not('mode', 'like', 'portal_pdf:%')
             .order('requested_at', { ascending: true })
             .limit(1);
 
