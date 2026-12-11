@@ -90,6 +90,7 @@ export const portalDataApi = {
     deleteOrderWallet: (orderId) => callPortalFunction('portal-api', { action: 'delete_order_wallet', orderId }),
     getTurnosCatalog: () => callPortalFunction('portal-api', { action: 'turnos_catalog' }),
     getTurnosSlots: (params) => callPortalFunction('portal-api', { action: 'turnos_slots', ...params }),
+    bookTurno: (targetDni, params) => callPortalFunction('portal-api', { action: 'turnos_book', targetDni, ...params }),
     getMyAuditLogs: (targetDni) => callPortalFunction('portal-api', { action: 'my_audit_logs', targetDni }),
 };
 

@@ -748,6 +748,135 @@ Deno.serve(async (req) => {
             return json({ ok: true, slots: slots.slice(0, 24) });
         }
 
+        if (action === 'turnos_book') {
+            if (!profile.perms.can_turnos) {
+                return json({ error: 'Sin permiso para agendar turnos en este perfil.' }, 403);
+            }
+            const virtualGroupId = Number(body.virtualGroupId);
+            const visitTypeId = Number(body.visitTypeId);
+            const selecteddate = String(body.selecteddate || '').trim();
+            if (!virtualGroupId || !visitTypeId || !selecteddate) {
+                return json({ error: 'Faltan datos del profesional o el horario elegido.' }, 400);
+            }
+
+            const ws = await getWsSalusTokenAndData();
+            const fullVg = (ws.virtualGroups || []).find((v: any) => Number(v.id) === virtualGroupId);
+            if (!fullVg) {
+                return json({ error: 'No encontramos la agenda seleccionada en SALUS.' }, 404);
+            }
+            const fullCenter = fullVg.centers?.find((c: any) => Number(c.id) === Number(body.centerId))
+                || fullVg.centers?.[0]
+                || { id: Number(body.centerId || 1), name: body.centerName || 'Santa Fe', direction: body.centerDirection || '', location: 'San Juan', latitude: '', longitude: '' };
+            const fullVt = fullVg.visittypes?.find((vt: any) => Number(vt.visittypeid) === visitTypeId)
+                || fullVg.visittypes?.[0]
+                || { visittypeid: visitTypeId, name: body.visitTypeName || 'Consulta', articleid: null };
+            const fullSpec = fullVg.specialties?.[0]
+                || { id: Number(body.specialityId || 0), name: body.specialityName || 'Consulta' };
+
+            const insObj = body.insuranceId
+                ? (ws.insurances || []).find((i: any) => Number(i.id) === Number(body.insuranceId))
+                : null;
+            const insuranceId = insObj ? insObj.id : (body.insuranceId ? Number(body.insuranceId) : null);
+            const insuranceName = insObj?.name || body.insuranceName || profile.obraSocial || 'Particular';
+
+            // Separar "APELLIDO, NOMBRE" del padrón
+            const rawName = String(profile.nombre || '').trim();
+            let apellido = rawName;
+            let nombre = rawName;
+            if (rawName.includes(',')) {
+                const parts = rawName.split(',').map((s) => s.trim());
+                apellido = parts[0] || rawName;
+                nombre = parts[1] || parts[0] || rawName;
+            } else {
+                const parts = rawName.split(/\s+/);
+                apellido = parts[0] || rawName;
+                nombre = parts.slice(1).join(' ') || parts[0] || rawName;
+            }
+
+            const phoneDigits = String(account.telefono_e164 || profile.telefono || '').replace(/\D/g, '');
+            const phone10 = phoneDigits.length >= 10 ? phoneDigits.slice(-10) : (phoneDigits || '2640000000');
+
+            const statusObj = {
+                selectedcenter: fullCenter,
+                selecteddate,
+                selectedvisittype: fullVt,
+                selectedvirtualgroup: fullVg,
+                selectedtask: null,
+                selectedSpeciality: fullSpec,
+                insurancepayer: insuranceName,
+                requestfromapp: '0',
+            };
+
+            const payload = {
+                Hour: selecteddate,
+                IdBd: fullCenter.id,
+                Reason: String(body.reason || 'Agendado desde Portal del Paciente'),
+                SpecialityId: fullSpec.id,
+                VirtualGroupId: virtualGroupId,
+                VisitTypeId: fullVt.visittypeid,
+                ArticleId: fullVt.articleid ?? null,
+                DoctorRequestName: '',
+                AuthoauthorizationDetailId: null,
+                ClientId: null,
+                Date: selecteddate,
+                PatientId: null,
+                InsuranceId: insuranceId,
+                NIF: profile.dni,
+                PatientEMail: profile.email || 'sinemail@sanatorioargentino.com.ar',
+                PatientName: nombre,
+                PatientPhone: phone10,
+                PatientSecondSurname: apellido,
+                PatientSurname: apellido,
+                Language: 'es',
+                Status: JSON.stringify(statusObj),
+            };
+
+            const r = await fetch(`${WSSALUS_BASE}/api/citaonline/AddReservation`, {
+                method: 'POST',
+                headers: buildWsHeaders(ws.token),
+                body: JSON.stringify(payload),
+            });
+            const txt = await r.text();
+            let resData: any = {};
+            try { resData = txt ? JSON.parse(txt) : {}; } catch (_) { resData = { raw: txt }; }
+
+            if (!r.ok || resData?.error || resData?.ErrorMessage) {
+                const errMsg = resData?.ErrorMessage || resData?.error || resData?.message || `No se pudo confirmar el turno en SALUS (HTTP ${r.status}).`;
+                return json({ error: errMsg }, 400);
+            }
+
+            await auditLog(supabase, {
+                actorType: 'patient',
+                actorRef: account.id,
+                patientDni: profile.dni,
+                action: 'turno_booked_salus',
+                metadata: {
+                    profesional: fullVg.name,
+                    especialidad: fullSpec.name,
+                    sede: fullCenter.name,
+                    selecteddate,
+                    insuranceName,
+                },
+                ipHash,
+                userAgent,
+            });
+
+            return json({
+                ok: true,
+                reservation: {
+                    profesional: fullVg.name,
+                    especialidad: fullSpec.name,
+                    tipoVisita: fullVt.name,
+                    sede: fullCenter.name,
+                    direccion: fullCenter.direction || '',
+                    fechaHora: selecteddate,
+                    cobertura: insuranceName,
+                    paciente: profile.nombre,
+                    raw: resData,
+                },
+            });
+        }
+
         // 7. AUDIT LOGS PROPIOS (Transparencia Ley 26.529: el paciente ve quién accedió a su HC)
         if (action === 'my_audit_logs') {
             const { data: logs } = await supabase
