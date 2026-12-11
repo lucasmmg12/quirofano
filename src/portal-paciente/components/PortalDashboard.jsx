@@ -637,130 +637,132 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
                         </div>
                     ) : (
                         <>
-                            {/* ═══ TAB 1: INICIO ═══ */}
+                            {/* ═══ TAB 1: INICIO (ESTÉTICA APPLE HEALTH / iOS 18) ═══ */}
                             {activeTab === 'inicio' && (
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
-                                    {/* Cabecera moderna blanca + acento institucional */}
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+                                    {/* Hero limpio estilo Apple */}
                                     <div className="portal-card" style={{
-                                        background: 'linear-gradient(135deg, #FFFFFF 0%, #F0F7FF 100%)',
-                                        border: '1px solid #DBEAFE',
-                                        display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '14px',
+                                        background: 'linear-gradient(135deg, #FFFFFF 0%, #F7FAFF 100%)',
+                                        display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px',
+                                        padding: '26px 28px',
                                     }}>
                                         <div>
                                             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '6px' }}>
                                                 <span style={{
                                                     display: 'inline-flex', alignItems: 'center', gap: '5px',
-                                                    padding: '3px 9px', borderRadius: '999px',
-                                                    background: salusStatus.connected ? '#ECFDF5' : '#FFFBEB',
-                                                    color: salusStatus.connected ? '#047857' : '#B45309',
-                                                    fontSize: '0.68rem', fontWeight: 800,
+                                                    padding: '3px 10px', borderRadius: '999px',
+                                                    background: salusStatus.connected ? 'rgba(52, 199, 89, 0.12)' : 'rgba(255, 149, 0, 0.12)',
+                                                    color: salusStatus.connected ? '#248A3D' : '#C93400',
+                                                    fontSize: '0.7rem', fontWeight: 600,
                                                 }}>
-                                                    <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: salusStatus.connected ? '#10B981' : '#F59E0B' }} />
-                                                    {salusStatus.connected ? 'SALUS conectado en vivo' : 'Sincronizando con SALUS'}
+                                                    <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: salusStatus.connected ? '#34C759' : '#FF9500' }} />
+                                                    {salusStatus.connected ? 'Datos sincronizados' : 'Actualizando ficha'}
                                                 </span>
-                                                <span style={{ fontSize: '0.7rem', color: '#64748B', fontWeight: 600 }}>
-                                                    NHC {profile.nhc || '—'} · DNI {profile.dni}
+                                                <span className="portal-num" style={{ fontSize: '0.73rem', color: '#86868B', fontWeight: 500 }}>
+                                                    DNI {profile.dni} · NHC {profile.nhc || '—'}
                                                 </span>
                                             </div>
-                                            <h1 style={{ margin: 0, fontSize: '1.5rem', fontWeight: 800, color: '#0F172A', letterSpacing: '-0.02em' }}>
-                                                Hola, {prettyName(profile.nombre)} 👋
+                                            <h1 style={{ margin: 0, fontSize: '1.78rem', fontWeight: 700, color: '#1D1D1F', letterSpacing: '-0.03em', lineHeight: 1.15 }}>
+                                                Hola, {prettyName(profile.nombre)}
                                             </h1>
-                                            <div style={{ fontSize: '0.82rem', color: '#475569', marginTop: '4px' }}>
-                                                Cobertura activa: <strong style={{ color: '#0D3B66' }}>{prettyFull(profile.obraSocial || 'Particular / A confirmar')}</strong>
+                                            <div style={{ fontSize: '0.86rem', color: '#6E6E73', marginTop: '5px', fontWeight: 500 }}>
+                                                Cobertura: <span style={{ color: '#1D1D1F', fontWeight: 600 }}>{prettyFull(profile.obraSocial || 'Particular / A confirmar')}</span>
                                             </div>
                                         </div>
 
-                                        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                                        <div style={{ display: 'flex', gap: '9px', flexWrap: 'wrap', alignItems: 'center' }}>
                                             <button
                                                 type="button"
                                                 disabled={refreshingLive}
                                                 onClick={() => loadOverview(activeDni, true)}
-                                                style={{
-                                                    display: 'inline-flex', alignItems: 'center', gap: '6px',
-                                                    padding: '9px 13px', borderRadius: '10px',
-                                                    border: '1px solid #CBD5E1', background: '#FFFFFF',
-                                                    color: '#0D3B66', fontSize: '0.77rem', fontWeight: 700, cursor: 'pointer',
-                                                }}
+                                                className="portal-btn-secondary"
+                                                title="Actualizar información"
                                             >
                                                 <RefreshCw size={14} style={{ animation: refreshingLive ? 'spin 1s linear infinite' : 'none' }} />
-                                                {refreshingLive ? 'Actualizando...' : 'Actualizar SALUS'}
+                                                {refreshingLive ? 'Actualizando...' : 'Actualizar'}
                                             </button>
                                             <button
                                                 type="button"
                                                 onClick={() => downloadClinicalSummaryPdf(profile, clinical)}
-                                                style={{
-                                                    display: 'inline-flex', alignItems: 'center', gap: '6px',
-                                                    padding: '9px 14px', borderRadius: '10px', border: 'none',
-                                                    background: '#0D3B66', color: '#FFFFFF', fontSize: '0.77rem', fontWeight: 800, cursor: 'pointer',
-                                                }}
+                                                className="portal-btn-primary"
                                             >
                                                 <Download size={14} /> Resumen PDF
                                             </button>
                                             <button
                                                 type="button"
                                                 onClick={() => setActiveTab('medico')}
-                                                style={{
-                                                    display: 'inline-flex', alignItems: 'center', gap: '6px',
-                                                    padding: '9px 14px', borderRadius: '10px',
-                                                    border: '1.5px solid #2563EB', background: '#EFF6FF',
-                                                    color: '#1E40AF', fontSize: '0.77rem', fontWeight: 800, cursor: 'pointer',
-                                                }}
+                                                className="portal-btn-secondary"
+                                                style={{ color: '#0071E3', borderColor: 'rgba(0, 113, 227, 0.22)', background: 'rgba(0, 113, 227, 0.06)' }}
                                             >
                                                 <QrCode size={14} /> Modo Médico
                                             </button>
                                         </div>
                                     </div>
 
-                                    {/* 4 KPIs Clínicos Reales */}
+                                    {/* 4 KPIs estilo Apple Health con icon squircles */}
                                     <div className="portal-kpi-grid">
                                         {[
-                                            { label: 'Próximos Turnos', val: (clinical.turnos || []).length, color: '#2563EB', bg: '#EFF6FF', tab: 'turnos' },
-                                            { label: 'Consultas en SALUS', val: historialVisitas.length, color: '#0D3B66', bg: '#F1F5F9', tab: 'hc' },
-                                            { label: 'Evoluciones Clínicas', val: evoluciones.length, color: '#0D9488', bg: '#F0FDFA', tab: 'hc' },
-                                            { label: 'Estudios / Cirugías', val: (clinical.peticionesPruebas?.length || 0) + (clinical.estudiosDxi?.length || 0) + (clinical.cirugias?.length || 0) + (clinical.documentos?.length || 0), color: '#7C3AED', bg: '#F5F3FF', tab: 'hc' },
-                                        ].map((k) => (
-                                            <button
-                                                key={k.label}
-                                                type="button"
-                                                onClick={() => setActiveTab(k.tab)}
-                                                className="portal-card"
-                                                style={{ textAlign: 'left', cursor: 'pointer', padding: '16px', display: 'flex', flexDirection: 'column', gap: '4px' }}
-                                            >
-                                                <span style={{ fontSize: '0.7rem', fontWeight: 700, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
-                                                    {k.label}
-                                                </span>
-                                                <span style={{ fontSize: '1.65rem', fontWeight: 800, color: k.color, lineHeight: 1.1 }}>
-                                                    {k.val}
-                                                </span>
-                                            </button>
-                                        ))}
+                                            { label: 'Próximos Turnos', val: (clinical.turnos || []).length, color: '#0071E3', bg: 'rgba(0, 113, 227, 0.1)', icon: Calendar, tab: 'turnos' },
+                                            { label: 'Consultas', val: historialVisitas.length, color: '#0D3B66', bg: 'rgba(13, 59, 102, 0.09)', icon: Stethoscope, tab: 'hc' },
+                                            { label: 'Evoluciones', val: evoluciones.length, color: '#0D9488', bg: 'rgba(13, 148, 136, 0.1)', icon: Activity, tab: 'hc' },
+                                            { label: 'Estudios y Labs', val: (clinical.peticionesPruebas?.length || 0) + (clinical.estudiosDxi?.length || 0) + (clinical.cirugias?.length || 0) + (clinical.documentos?.length || 0), color: '#AF52DE', bg: 'rgba(175, 82, 222, 0.1)', icon: FileText, tab: 'hc' },
+                                        ].map((k) => {
+                                            const KIcon = k.icon;
+                                            return (
+                                                <button
+                                                    key={k.label}
+                                                    type="button"
+                                                    onClick={() => setActiveTab(k.tab)}
+                                                    className="portal-card portal-card--interactive"
+                                                    style={{ textAlign: 'left', padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: '12px' }}
+                                                >
+                                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
+                                                        <span style={{ fontSize: '0.76rem', fontWeight: 600, color: '#6E6E73', letterSpacing: '-0.01em' }}>
+                                                            {k.label}
+                                                        </span>
+                                                        <span className="portal-squircle" style={{ width: '30px', height: '30px', borderRadius: '9px', background: k.bg }}>
+                                                            <KIcon size={15} color={k.color} />
+                                                        </span>
+                                                    </div>
+                                                    <span className="portal-num" style={{ fontSize: '1.9rem', fontWeight: 700, color: '#1D1D1F', letterSpacing: '-0.03em', lineHeight: 1 }}>
+                                                        {k.val}
+                                                    </span>
+                                                </button>
+                                            );
+                                        })}
                                     </div>
 
-                                    {/* 2 Columnas: Consultas/Evoluciones Reales + Próximos Turnos & Pasaporte */}
+                                    {/* 2 Columnas: Actividad Clínica (iOS Grouped List) + Próximos Turnos & Medical ID */}
                                     <div className="portal-two-col">
-                                        {/* Últimas Consultas y Evoluciones de SALUS */}
                                         <div className="portal-card">
                                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
-                                                <div style={{ fontWeight: 800, color: '#0D3B66', fontSize: '0.94rem', display: 'flex', alignItems: 'center', gap: '7px' }}>
-                                                    <Activity size={17} color="#0D9488" /> Tu Actividad Clínica en SALUS
+                                                <div style={{ fontWeight: 700, color: '#1D1D1F', fontSize: '0.98rem', letterSpacing: '-0.015em', display: 'flex', alignItems: 'center', gap: '9px' }}>
+                                                    <span className="portal-squircle" style={{ width: '30px', height: '30px', borderRadius: '9px', background: 'rgba(13, 148, 136, 0.1)' }}>
+                                                        <Activity size={16} color="#0D9488" />
+                                                    </span>
+                                                    Actividad Clínica Reciente
                                                 </div>
-                                                <button type="button" onClick={() => setActiveTab('hc')} style={{ border: 'none', background: 'none', color: '#2563EB', fontSize: '0.75rem', fontWeight: 700, cursor: 'pointer' }}>
-                                                    Ver todo →
+                                                <button type="button" onClick={() => setActiveTab('hc')} style={{ border: 'none', background: 'none', color: '#0071E3', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer' }}>
+                                                    Ver todo ›
                                                 </button>
                                             </div>
                                             {historialVisitas.length === 0 && evoluciones.length === 0 ? (
-                                                <div style={{ fontSize: '0.82rem', color: '#64748B' }}>
-                                                    Tocá <strong>Actualizar SALUS</strong> arriba para consultar tu historial en tiempo real.
+                                                <div style={{ fontSize: '0.84rem', color: '#86868B', padding: '8px 0' }}>
+                                                    Sin actividad clínica reciente registrada.
                                                 </div>
                                             ) : (
-                                                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                                                    {historialVisitas.slice(0, 4).map((v, idx) => (
-                                                        <div key={idx} style={{ padding: '11px 13px', borderRadius: '11px', background: '#F8FAFC', border: '1px solid #E2E8F0' }}>
-                                                            <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', alignItems: 'center' }}>
-                                                                <span style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0F172A' }}>{prettyFull(v.medico || 'Profesional')}</span>
-                                                                <span style={{ fontSize: '0.7rem', fontWeight: 700, color: '#2563EB', whiteSpace: 'nowrap' }}>{fmtDateAr(v.fecha)}</span>
+                                                <div className="portal-list">
+                                                    {historialVisitas.slice(0, 5).map((v, idx) => (
+                                                        <div key={idx} className="portal-list-row">
+                                                            <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px', alignItems: 'baseline' }}>
+                                                                <span style={{ fontSize: '0.86rem', fontWeight: 600, color: '#1D1D1F', letterSpacing: '-0.01em' }}>
+                                                                    {prettyFull(v.medico || 'Profesional')}
+                                                                </span>
+                                                                <span className="portal-num" style={{ fontSize: '0.74rem', fontWeight: 600, color: '#0071E3', whiteSpace: 'nowrap' }}>
+                                                                    {fmtDateAr(v.fecha)}
+                                                                </span>
                                                             </div>
-                                                            <div style={{ fontSize: '0.74rem', color: '#64748B', marginTop: '2px' }}>
+                                                            <div style={{ fontSize: '0.76rem', color: '#6E6E73', marginTop: '3px' }}>
                                                                 {prettyFull(v.especialidad || v.tipoVisita)} · {prettyFull(v.sede || 'Sanatorio Argentino')}
                                                             </div>
                                                         </div>
@@ -769,39 +771,42 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
                                             )}
                                         </div>
 
-                                        {/* Derecha: Próximos Turnos + Pasaporte de Emergencia */}
-                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                                        {/* Derecha: Próximos Turnos + Ficha Médica de Emergencia (Apple Medical ID) */}
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
                                             <div className="portal-card">
-                                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
-                                                    <div style={{ fontWeight: 800, color: '#0D3B66', fontSize: '0.94rem', display: 'flex', alignItems: 'center', gap: '7px' }}>
-                                                        <Calendar size={17} color="#2563EB" /> Próximos Turnos
+                                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
+                                                    <div style={{ fontWeight: 700, color: '#1D1D1F', fontSize: '0.98rem', letterSpacing: '-0.015em', display: 'flex', alignItems: 'center', gap: '9px' }}>
+                                                        <span className="portal-squircle" style={{ width: '30px', height: '30px', borderRadius: '9px', background: 'rgba(0, 113, 227, 0.1)' }}>
+                                                            <Calendar size={16} color="#0071E3" />
+                                                        </span>
+                                                        Próximos Turnos
                                                     </div>
-                                                    <button type="button" onClick={() => setActiveTab('turnos')} style={{ border: 'none', background: 'none', color: '#2563EB', fontSize: '0.75rem', fontWeight: 700, cursor: 'pointer' }}>
-                                                        Sacar turno →
+                                                    <button type="button" onClick={() => setActiveTab('turnos')} style={{ border: 'none', background: 'none', color: '#0071E3', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer' }}>
+                                                        Sacar turno ›
                                                     </button>
                                                 </div>
                                                 {(clinical.turnos || []).length === 0 ? (
-                                                    <div style={{ fontSize: '0.82rem', color: '#64748B' }}>
+                                                    <div style={{ fontSize: '0.84rem', color: '#86868B', padding: '4px 0' }}>
                                                         No tenés turnos futuros agendados en este momento.
                                                     </div>
                                                 ) : (
-                                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                                                         {clinical.turnos.slice(0, 2).map((t, i) => {
                                                             const checked = (clinical.checkins || []).some((c) => c.fecha_turno === t.fecha && c.hora_turno === t.hora);
                                                             return (
-                                                                <div key={i} style={{ padding: '11px 13px', borderRadius: '11px', background: '#EFF6FF', border: '1px solid #BFDBFE' }}>
-                                                                    <div style={{ fontSize: '0.84rem', fontWeight: 800, color: '#0D3B66' }}>{prettyFull(t.medico)}</div>
-                                                                    <div style={{ fontSize: '0.75rem', color: '#334155', marginTop: '2px' }}>
+                                                                <div key={i} style={{ padding: '13px 15px', borderRadius: '14px', background: '#F5F5F7', border: '1px solid rgba(0,0,0,0.05)' }}>
+                                                                    <div style={{ fontSize: '0.86rem', fontWeight: 600, color: '#1D1D1F' }}>{prettyFull(t.medico)}</div>
+                                                                    <div className="portal-num" style={{ fontSize: '0.77rem', color: '#6E6E73', marginTop: '3px' }}>
                                                                         {fmtDateAr(t.fecha)} · {t.hora} hs · {prettyFull(t.sede || 'Sanatorio')}
                                                                     </div>
-                                                                    <div style={{ marginTop: '8px' }}>
+                                                                    <div style={{ marginTop: '9px' }}>
                                                                         {checked ? (
-                                                                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.72rem', fontWeight: 700, color: '#059669' }}>
+                                                                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.74rem', fontWeight: 600, color: '#248A3D' }}>
                                                                                 <CheckCircle2 size={14} /> Check-in confirmado
                                                                             </span>
                                                                         ) : (
-                                                                            <button type="button" onClick={() => handleCheckin(t)} style={{ padding: '5px 11px', borderRadius: '8px', border: 'none', background: '#059669', color: '#FFFFFF', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}>
-                                                                                Confirmar llegada (Check-in)
+                                                                            <button type="button" onClick={() => handleCheckin(t)} style={{ padding: '6px 13px', borderRadius: '999px', border: 'none', background: '#34C759', color: '#FFFFFF', fontSize: '0.73rem', fontWeight: 600, cursor: 'pointer' }}>
+                                                                                Confirmar llegada
                                                                             </button>
                                                                         )}
                                                                     </div>
@@ -812,19 +817,31 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
                                                 )}
                                             </div>
 
-                                            <div className="portal-card" style={{ borderLeft: '4px solid #DC2626' }}>
-                                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-                                                    <div style={{ fontWeight: 800, color: '#991B1B', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '7px' }}>
-                                                        <ShieldAlert size={16} color="#DC2626" /> Pasaporte de Emergencia
+                                            <div className="portal-card">
+                                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
+                                                    <div style={{ fontWeight: 700, color: '#1D1D1F', fontSize: '0.96rem', letterSpacing: '-0.015em', display: 'flex', alignItems: 'center', gap: '9px' }}>
+                                                        <span className="portal-squircle" style={{ width: '30px', height: '30px', borderRadius: '9px', background: 'rgba(255, 59, 48, 0.12)' }}>
+                                                            <ShieldAlert size={16} color="#FF3B30" />
+                                                        </span>
+                                                        Ficha de Emergencia
                                                     </div>
-                                                    <span style={{ fontSize: '0.65rem', fontWeight: 700, padding: '2px 8px', borderRadius: '999px', background: '#ECFDF5', color: '#047857' }}>
-                                                        Offline
+                                                    <span style={{ fontSize: '0.67rem', fontWeight: 600, padding: '3px 9px', borderRadius: '999px', background: 'rgba(52, 199, 89, 0.12)', color: '#248A3D' }}>
+                                                        Disponible offline
                                                     </span>
                                                 </div>
-                                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '6px', fontSize: '0.78rem', color: '#334155' }}>
-                                                    <div><strong>Grupo:</strong> {profile.grupoSanguineo || '—'}</div>
-                                                    <div><strong>Alergias:</strong> <span style={{ color: profile.alergias ? '#B91C1C' : '#64748B', fontWeight: 700 }}>{profile.alergias || 'Ninguna'}</span></div>
-                                                    <div style={{ gridColumn: '1 / -1' }}><strong>Medicación:</strong> {profile.medicacion || 'Sin cargar'}</div>
+                                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '10px', fontSize: '0.8rem', color: '#6E6E73' }}>
+                                                    <div style={{ padding: '10px 12px', borderRadius: '12px', background: '#F5F5F7' }}>
+                                                        <div style={{ fontSize: '0.68rem', fontWeight: 600, color: '#86868B', textTransform: 'uppercase' }}>Grupo</div>
+                                                        <div style={{ fontSize: '0.88rem', fontWeight: 700, color: '#1D1D1F', marginTop: '2px' }}>{profile.grupoSanguineo || '—'}</div>
+                                                    </div>
+                                                    <div style={{ padding: '10px 12px', borderRadius: '12px', background: '#F5F5F7' }}>
+                                                        <div style={{ fontSize: '0.68rem', fontWeight: 600, color: '#86868B', textTransform: 'uppercase' }}>Alergias</div>
+                                                        <div style={{ fontSize: '0.86rem', fontWeight: 700, color: profile.alergias ? '#FF3B30' : '#1D1D1F', marginTop: '2px' }}>{profile.alergias || 'Ninguna'}</div>
+                                                    </div>
+                                                    <div style={{ gridColumn: '1 / -1', padding: '10px 12px', borderRadius: '12px', background: '#F5F5F7' }}>
+                                                        <div style={{ fontSize: '0.68rem', fontWeight: 600, color: '#86868B', textTransform: 'uppercase' }}>Medicación Habitual</div>
+                                                        <div style={{ fontSize: '0.83rem', fontWeight: 600, color: '#1D1D1F', marginTop: '2px' }}>{profile.medicacion || 'Sin cargar'}</div>
+                                                    </div>
                                                 </div>
                                             </div>
                                         </div>
@@ -977,7 +994,7 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
                                                 {selectedVg ? 'Sin lugares libres en los próximos 14 días.' : 'Tocá un profesional para consultar sus horarios reales disponibles.'}
                                             </div>
                                         ) : (
-                                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(125px, 1fr))', gap: '8px' }}>
+                                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(122px, 1fr))', gap: '10px' }}>
                                                 {slots.map((s, idx) => {
                                                     const isSelected = selectedSlot?.selecteddate === s.selecteddate;
                                                     return (
@@ -985,20 +1002,11 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
                                                             key={idx}
                                                             type="button"
                                                             onClick={() => { setSelectedSlot(s); setBookedResult(null); }}
-                                                            style={{
-                                                                padding: '10px',
-                                                                borderRadius: '10px',
-                                                                background: isSelected ? '#0D3B66' : '#EFF6FF',
-                                                                border: isSelected ? '2px solid #0D3B66' : '1px solid #BFDBFE',
-                                                                textAlign: 'center',
-                                                                cursor: 'pointer',
-                                                                transition: 'all 0.15s ease',
-                                                                boxShadow: isSelected ? '0 4px 12px rgba(13, 59, 102, 0.25)' : 'none',
-                                                            }}
+                                                            className={`portal-slot-btn ${isSelected ? 'is-selected' : ''}`}
                                                         >
-                                                            <div style={{ fontSize: '0.75rem', fontWeight: 800, color: isSelected ? '#BFDBFE' : '#0D3B66' }}>{s.ddmmyyyy}</div>
-                                                            <div style={{ fontSize: '0.94rem', fontWeight: 800, color: isSelected ? '#FFFFFF' : '#2563EB' }}>{s.hour} hs</div>
-                                                            <div style={{ fontSize: '0.66rem', color: isSelected ? '#E2E8F0' : '#475569' }}>{prettyFull(s.centerName)}</div>
+                                                            <div className="portal-num" style={{ fontSize: '0.72rem', fontWeight: 600, color: isSelected ? 'rgba(255,255,255,0.82)' : '#6E6E73' }}>{s.ddmmyyyy}</div>
+                                                            <div className="portal-num" style={{ fontSize: '0.98rem', fontWeight: 700, color: isSelected ? '#FFFFFF' : '#1D1D1F', marginTop: '2px', letterSpacing: '-0.02em' }}>{s.hour} hs</div>
+                                                            <div style={{ fontSize: '0.66rem', color: isSelected ? 'rgba(255,255,255,0.85)' : '#86868B', marginTop: '2px' }}>{prettyFull(s.centerName)}</div>
                                                         </button>
                                                     );
                                                 })}

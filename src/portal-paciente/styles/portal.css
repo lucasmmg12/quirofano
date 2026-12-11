@@ -1,4 +1,22 @@
-/* portal.css — Estilos 100% autocontenidos del Portal del Paciente (Estética Institucional ADM-QUI / Calidad-QOAG) */
+/* portal.css — Apple HIG / iOS 18 Aesthetic + Identidad Institucional Sanatorio Argentino (100% autocontenido) */
+
+:root {
+    --apple-bg: #F5F5F7;
+    --apple-surface: #FFFFFF;
+    --apple-surface-glass: rgba(255, 255, 255, 0.78);
+    --apple-ink: #1D1D1F;
+    --apple-ink-secondary: #6E6E73;
+    --apple-ink-tertiary: #86868B;
+    --apple-hairline: rgba(0, 0, 0, 0.07);
+    --apple-blue: #0071E3;
+    --apple-navy: #0A2540;
+    --apple-navy-deep: #0D3B66;
+    --apple-radius-card: 20px;
+    --apple-radius-control: 12px;
+    --apple-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.03), 0 10px 28px rgba(15, 23, 42, 0.045);
+    --apple-shadow-hover: 0 4px 12px rgba(0, 0, 0, 0.05), 0 16px 36px rgba(15, 23, 42, 0.07);
+    --apple-font: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Inter', 'Segoe UI', system-ui, sans-serif;
+}
 
 .portal-accent-line {
     position: fixed;
@@ -6,25 +24,61 @@
     left: 0;
     right: 0;
     height: 3px;
-    background: linear-gradient(90deg, #0D3B66 0%, #2563EB 50%, #38BDF8 100%);
+    background: linear-gradient(90deg, #0A2540 0%, #0071E3 55%, #38BDF8 100%);
     z-index: 120;
 }
 
 .portal-shell {
     min-height: 100vh;
     display: flex;
-    background: #F4F7FB;
-    font-family: 'Inter', system-ui, -apple-system, sans-serif;
-    color: #0F172A;
+    background: var(--apple-bg);
+    font-family: var(--apple-font);
+    color: var(--apple-ink);
     padding-top: 3px;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
 }
 
-/* ═══ SIDEBAR INSTITUCIONAL DARK NAVY (IGUAL AL SISTEMA ADM-QUI) ═══ */
+.portal-shell button,
+.portal-shell input,
+.portal-shell select,
+.portal-shell textarea {
+    font-family: var(--apple-font);
+}
+
+/* Tactile Apple press feedback */
+.portal-shell button:active:not(:disabled) {
+    transform: scale(0.98);
+}
+
+/* Apple-style Inputs & Selects */
+.portal-input {
+    width: 100%;
+    padding: 11px 14px;
+    border-radius: var(--apple-radius-control);
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    background: #F2F2F7;
+    color: var(--apple-ink);
+    font-size: 0.86rem;
+    font-weight: 500;
+    outline: none;
+    box-sizing: border-box;
+    transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.portal-input:focus {
+    background: #FFFFFF;
+    border-color: var(--apple-blue);
+    box-shadow: 0 0 0 3.5px rgba(0, 113, 227, 0.16);
+}
+
+/* ═══ SIDEBAR INSTITUCIONAL DARK NAVY (PROLIJIDAD APPLE / MACOS) ═══ */
 .portal-sidebar {
-    width: 260px;
+    width: 256px;
     flex-shrink: 0;
-    background: linear-gradient(180deg, rgba(10, 37, 64, 0.97) 0%, rgba(13, 59, 102, 0.98) 100%);
-    border-right: 1px solid rgba(255, 255, 255, 0.1);
+    background: linear-gradient(180deg, #0A2540 0%, #0D3559 100%);
+    border-right: 1px solid rgba(255, 255, 255, 0.08);
     display: flex;
     flex-direction: column;
     position: sticky;
@@ -32,8 +86,8 @@
     height: calc(100vh - 3px);
     box-sizing: border-box;
     z-index: 80;
-    transition: width 0.22s cubic-bezier(0.4, 0, 0.2, 1);
-    box-shadow: 2px 0 18px rgba(10, 37, 64, 0.12);
+    transition: width 0.24s cubic-bezier(0.25, 1, 0.5, 1);
+    box-shadow: 1px 0 24px rgba(10, 37, 64, 0.12);
     overflow-x: hidden;
 }
 
@@ -45,9 +99,9 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 16px 14px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-    min-height: 64px;
+    padding: 18px 14px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    min-height: 66px;
     box-sizing: border-box;
     flex-shrink: 0;
     gap: 8px;
@@ -62,17 +116,17 @@
 
 .portal-sidebar__toggle {
     background: rgba(255, 255, 255, 0.08);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    color: rgba(255, 255, 255, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: rgba(255, 255, 255, 0.82);
     width: 30px;
     height: 30px;
-    border-radius: 8px;
+    border-radius: 9px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
     flex-shrink: 0;
-    transition: all 0.15s ease;
+    transition: all 0.16s ease;
 }
 
 .portal-sidebar__toggle:hover {
@@ -84,7 +138,7 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
-    padding: 14px 10px;
+    padding: 16px 10px;
     flex: 1;
     overflow-y: auto;
 }
@@ -95,16 +149,17 @@
     display: flex;
     align-items: center;
     gap: 11px;
-    padding: 10px 12px;
-    border-radius: 10px;
+    padding: 10px 13px;
+    border-radius: 11px;
     border: none;
     background: transparent;
-    color: rgba(255, 255, 255, 0.74);
-    font-size: 0.83rem;
-    font-weight: 600;
+    color: rgba(255, 255, 255, 0.72);
+    font-size: 0.84rem;
+    font-weight: 500;
+    letter-spacing: -0.01em;
     cursor: pointer;
     text-align: left;
-    transition: all 0.15s ease;
+    transition: background 0.16s ease, color 0.16s ease, transform 0.12s ease;
     white-space: nowrap;
 }
 
@@ -119,19 +174,20 @@
 }
 
 .portal-nav-btn.is-active {
-    background: rgba(56, 189, 248, 0.16);
+    background: rgba(255, 255, 255, 0.14);
     color: #FFFFFF;
-    font-weight: 700;
+    font-weight: 600;
+    box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.14);
 }
 
 .portal-nav-indicator {
     position: absolute;
-    right: 6px;
+    right: 7px;
     width: 4px;
-    height: 18px;
+    height: 16px;
     border-radius: 999px;
     background: #38BDF8;
-    box-shadow: 0 0 8px rgba(56, 189, 248, 0.7);
+    box-shadow: 0 0 10px rgba(56, 189, 248, 0.8);
 }
 
 .portal-sidebar--collapsed .portal-nav-indicator {
@@ -140,12 +196,12 @@
 
 .portal-sidebar__footer {
     flex-shrink: 0;
-    padding: 14px 12px 16px;
-    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    padding: 16px 12px 18px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 10px;
+    gap: 12px;
 }
 
 @keyframes portal-beto-orbit {
@@ -158,7 +214,7 @@
     50% { transform: translateY(-3px); }
 }
 
-/* ═══ MAIN AREA + TOP BAR INSTITUCIONAL ═══ */
+/* ═══ MAIN AREA + TRANSLUCENT APPLE TOP BAR ═══ */
 .portal-main {
     flex: 1;
     min-width: 0;
@@ -170,11 +226,12 @@
     position: sticky;
     top: 3px;
     z-index: 60;
-    min-height: 54px;
-    background: linear-gradient(135deg, #FFFFFF 0%, #F8FAFF 100%);
-    border-bottom: 1px solid #E2E8F0;
-    box-shadow: 0 1px 6px rgba(15, 23, 42, 0.04);
-    padding: 8px 22px;
+    min-height: 58px;
+    background: var(--apple-surface-glass);
+    backdrop-filter: saturate(180%) blur(20px);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    border-bottom: 1px solid var(--apple-hairline);
+    padding: 8px 26px;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -191,7 +248,7 @@
 .portal-topbar__right {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 10px;
     flex-shrink: 0;
 }
 
@@ -205,22 +262,23 @@
 
 .portal-content {
     width: 100%;
-    max-width: 1140px;
+    max-width: 1120px;
     margin: 0 auto;
-    padding: 22px 26px 40px;
+    padding: 28px 30px 48px;
     box-sizing: border-box;
 }
 
+/* ═══ APPLE HEALTH CARDS & GRIDS ═══ */
 .portal-kpi-grid {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 14px;
+    gap: 16px;
 }
 
 .portal-two-col {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 18px;
+    gap: 20px;
 }
 
 .portal-bottom-nav {
@@ -228,11 +286,125 @@
 }
 
 .portal-card {
-    background: #FFFFFF;
-    border: 1px solid #E2E8F0;
-    border-radius: 16px;
-    padding: 20px;
-    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+    background: var(--apple-surface);
+    border: 1px solid var(--apple-hairline);
+    border-radius: var(--apple-radius-card);
+    padding: 22px 24px;
+    box-shadow: var(--apple-shadow-card);
+    transition: box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+.portal-card--interactive {
+    cursor: pointer;
+}
+
+.portal-card--interactive:hover {
+    box-shadow: var(--apple-shadow-hover);
+    transform: translateY(-2px);
+}
+
+/* Apple Health Icon Squircle */
+.portal-squircle {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+/* Apple Grouped List Rows */
+.portal-list {
+    display: flex;
+    flex-direction: column;
+}
+
+.portal-list-row {
+    padding: 13px 6px;
+    border-bottom: 1px solid var(--apple-hairline);
+    transition: background 0.15s ease;
+}
+
+.portal-list-row:first-child {
+    padding-top: 4px;
+}
+
+.portal-list-row:last-child {
+    border-bottom: none;
+    padding-bottom: 2px;
+}
+
+/* Apple Buttons */
+.portal-btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 10px 18px;
+    border-radius: 999px;
+    border: none;
+    background: var(--apple-navy-deep);
+    color: #FFFFFF;
+    font-size: 0.81rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    cursor: pointer;
+    box-shadow: 0 2px 8px rgba(13, 59, 102, 0.22);
+    transition: background 0.16s ease, box-shadow 0.16s ease, transform 0.12s ease;
+}
+
+.portal-btn-primary:hover {
+    background: #0071E3;
+    box-shadow: 0 4px 14px rgba(0, 113, 227, 0.28);
+}
+
+.portal-btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 9px 16px;
+    border-radius: 999px;
+    border: 1px solid rgba(0, 0, 0, 0.09);
+    background: rgba(255, 255, 255, 0.9);
+    color: var(--apple-ink);
+    font-size: 0.8rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+
+.portal-btn-secondary:hover {
+    background: #F2F2F7;
+    border-color: rgba(0, 0, 0, 0.14);
+}
+
+.portal-slot-btn {
+    padding: 12px 10px;
+    border-radius: 14px;
+    background: #F5F5F7;
+    border: 1px solid rgba(0, 0, 0, 0.06);
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.16s cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+.portal-slot-btn:hover {
+    background: #E8F2FF;
+    border-color: rgba(0, 113, 227, 0.35);
+    transform: translateY(-1px);
+}
+
+.portal-slot-btn.is-selected {
+    background: #0071E3;
+    border-color: #0071E3;
+    box-shadow: 0 6px 18px rgba(0, 113, 227, 0.28);
+}
+
+.portal-num {
+    font-variant-numeric: tabular-nums;
 }
 
 /* Tablet */
@@ -251,7 +423,7 @@
     }
 }
 
-/* Mobile-First App Experience */
+/* Mobile-First iPhone App Experience */
 @media (max-width: 768px) {
     .portal-shell {
         flex-direction: column;
@@ -260,8 +432,8 @@
         display: none;
     }
     .portal-topbar {
-        padding: 8px 12px;
-        min-height: 52px;
+        padding: 10px 14px;
+        min-height: 54px;
     }
     .portal-topbar__desktop-only {
         display: none !important;
@@ -270,19 +442,19 @@
         display: inline-flex !important;
     }
     .portal-content {
-        padding: 14px 14px 92px;
+        padding: 16px 14px 98px;
     }
     .portal-kpi-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 10px;
+        gap: 11px;
     }
     .portal-two-col {
         grid-template-columns: 1fr;
         gap: 14px;
     }
     .portal-card {
-        padding: 16px;
-        border-radius: 14px;
+        padding: 18px 16px;
+        border-radius: 18px;
     }
     .portal-bottom-nav {
         display: grid;
@@ -291,12 +463,12 @@
         bottom: 0;
         left: 0;
         right: 0;
-        background: rgba(255, 255, 255, 0.96);
-        backdrop-filter: blur(10px);
-        border-top: 1px solid #E2E8F0;
-        padding: 6px 4px calc(8px + env(safe-area-inset-bottom, 0px));
+        background: rgba(255, 255, 255, 0.84);
+        backdrop-filter: saturate(180%) blur(22px);
+        -webkit-backdrop-filter: saturate(180%) blur(22px);
+        border-top: 0.5px solid rgba(0, 0, 0, 0.12);
+        padding: 7px 6px calc(9px + env(safe-area-inset-bottom, 0px));
         z-index: 90;
-        box-shadow: 0 -6px 20px rgba(15, 23, 42, 0.06);
     }
     .portal-bottom-btn {
         display: flex;
@@ -306,13 +478,15 @@
         gap: 3px;
         border: none;
         background: transparent;
-        color: #64748B;
-        font-size: 0.65rem;
-        font-weight: 700;
+        color: #8E8E93;
+        font-size: 0.64rem;
+        font-weight: 600;
+        letter-spacing: -0.01em;
         padding: 4px 2px;
         cursor: pointer;
+        transition: color 0.15s ease;
     }
     .portal-bottom-btn.is-active {
-        color: #0D3B66;
+        color: #0071E3;
     }
 }

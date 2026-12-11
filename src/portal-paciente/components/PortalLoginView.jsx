@@ -53,23 +53,25 @@ export default function PortalLoginView({ onAuthenticated }) {
     return (
         <div style={{
             minHeight: '100vh',
-            background: 'linear-gradient(160deg, #F8FAFC 0%, #EFF6FF 55%, #FFFFFF 100%)',
+            background: '#F5F5F7',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             padding: '20px',
-            fontFamily: "'Inter', system-ui, -apple-system, sans-serif",
+            fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Inter', system-ui, sans-serif",
+            WebkitFontSmoothing: 'antialiased',
         }}>
             <div style={{
                 width: '100%',
-                maxWidth: '430px',
+                maxWidth: '420px',
                 background: '#FFFFFF',
-                borderRadius: '22px',
-                boxShadow: '0 24px 64px rgba(13, 59, 102, 0.12), 0 0 0 1px rgba(191, 219, 254, 0.7)',
+                borderRadius: '26px',
+                boxShadow: '0 2px 6px rgba(0, 0, 0, 0.03), 0 24px 60px rgba(15, 23, 42, 0.08)',
+                border: '1px solid rgba(0, 0, 0, 0.06)',
                 overflow: 'hidden',
             }}>
-                {/* Banda superior institucional */}
-                <div style={{ height: '5px', background: 'linear-gradient(90deg, #0D3B66 0%, #2563EB 100%)' }} />
+                {/* Banda superior institucional sutil */}
+                <div style={{ height: '4px', background: 'linear-gradient(90deg, #0A2540 0%, #0071E3 60%, #38BDF8 100%)' }} />
 
                 <div style={{ padding: '28px 26px 24px' }}>
                     {/* Logo + Título */}

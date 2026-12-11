@@ -67,20 +67,21 @@ export default function DoctorClinicalBrief({ shareToken }) {
     return (
         <div style={{
             minHeight: '100vh',
-            background: '#F8FAFC',
-            padding: '20px',
-            fontFamily: "'Inter', system-ui, -apple-system, sans-serif",
+            background: '#F5F5F7',
+            padding: '24px 20px 40px',
+            fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Inter', system-ui, sans-serif",
+            WebkitFontSmoothing: 'antialiased',
         }}>
-            <div style={{ maxWidth: '960px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                {/* Cabecera Clínica */}
+            <div style={{ maxWidth: '960px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '18px' }}>
+                {/* Cabecera Clínica estilo Apple Medical ID */}
                 <div style={{
                     background: '#FFFFFF',
-                    borderRadius: '18px',
-                    border: '1px solid #BFDBFE',
+                    borderRadius: '22px',
+                    border: '1px solid rgba(0, 0, 0, 0.06)',
                     overflow: 'hidden',
-                    boxShadow: '0 6px 24px rgba(13, 59, 102, 0.08)',
+                    boxShadow: '0 1px 3px rgba(0, 0, 0, 0.03), 0 12px 32px rgba(15, 23, 42, 0.05)',
                 }}>
-                    <div style={{ height: '5px', background: 'linear-gradient(90deg, #0D3B66 0%, #2563EB 100%)' }} />
+                    <div style={{ height: '4px', background: 'linear-gradient(90deg, #0A2540 0%, #0071E3 60%, #38BDF8 100%)' }} />
                     <div style={{ padding: '20px 24px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '14px' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
                             <div style={{
