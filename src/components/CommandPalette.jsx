@@ -9,7 +9,7 @@ import {
     Search, ArrowRight, Stethoscope, DollarSign, MessageCircle,
     Home, ClipboardCheck, Ticket, Brain, Settings, BarChart3,
     Sparkles, Command, FileText, PackageCheck, Microscope,
-    Zap, TrendingUp, Clock, Headphones
+    Zap, TrendingUp, Clock, Headphones, BellRing
 } from 'lucide-react';
 import { isContactCenterExclusiveAgent } from '../services/contactCenterService';
 
@@ -20,6 +20,7 @@ const MODULE_ITEMS = [
     { id: 'mensajeria', label: 'Mensajería / Chat', icon: MessageCircle, keywords: ['chat', 'whatsapp', 'mensajes'] },
     { id: 'pedidos', label: 'Nuevo Pedido', icon: FileText, keywords: ['pedido', 'practica', 'nomenclador'] },
     { id: 'cirugias', label: 'Control de Cirugías', icon: Stethoscope, keywords: ['cirugia', 'operacion', 'quirofano'] },
+    { id: 'cirugias_particularidades_os', label: 'Particularidades OS (Cirugías)', icon: BellRing, keywords: ['particularidades', 'obra social', 'alerta', 'globito', 'cirugia'] },
     { id: 'pacientes', label: 'Pacientes 360°', icon: Home, keywords: ['paciente', '360', 'ficha', 'historia'] },
     { id: 'deudas', label: 'Gestión de Deudas', icon: DollarSign, keywords: ['deuda', 'cobro', 'factura'] },
     { id: 'altas', label: 'Altas Administrativas', icon: ClipboardCheck, keywords: ['alta', 'ingreso', 'egreso'] },

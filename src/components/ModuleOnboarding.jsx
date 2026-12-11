@@ -10,7 +10,7 @@ import {
     MessageCircle, MessageSquareText, ClipboardList, History, BookOpen,
     ClipboardPlus, ClipboardCheck, Receipt, Users, FileSpreadsheet,
     Ticket, DollarSign, Activity, FolderOpen, Stethoscope,
-    BarChart3, PackageCheck, Microscope, Brain, CheckCircle, Sparkles, X,
+    BarChart3, PackageCheck, Microscope, Brain, CheckCircle, Sparkles, X, BellRing,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 
@@ -59,6 +59,7 @@ const MODULE_GROUPS = [
         description: 'Control quirúrgico completo',
         items: [
             { id: 'cirugias', label: 'Control de Cirugías', icon: Stethoscope, hint: 'Si controlás el flujo de cirugías' },
+            { id: 'cirugias_particularidades_os', label: 'Particularidades OS', icon: BellRing, hint: 'Alertas y reglas por Obra Social, cirugía o médico' },
             { id: 'pacientes', label: 'Pacientes', icon: Users, hint: 'Si consultás datos de pacientes' },
             { id: 'metricas', label: 'Métricas', icon: BarChart3, hint: 'Si analizás métricas de cirugías' },
             { id: 'asociaciones_entrega', label: 'Entrega Asociaciones', icon: PackageCheck, hint: 'Si gestionás entregas a asociaciones' },

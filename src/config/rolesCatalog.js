@@ -88,6 +88,7 @@ export const MODULE_TREE = [
         color: '#DC2626',
         items: [
             { id: 'cirugias', label: 'Control de Cirugías' },
+            { id: 'cirugias_particularidades_os', label: 'Particularidades OS' },
             { id: 'pacientes', label: 'Pacientes' },
             { id: 'metricas', label: 'Métricas Quirúrgicas' },
             { id: 'asociaciones_entrega', label: 'Entrega Asociaciones' },
@@ -163,7 +164,7 @@ export const PRESET_ROLES = [
             'pedidos', 'recetario', 'historial', 'nomenclador', 'pedidos_marcela',
             'entrega_fichas', 'altas', 'facturacion', 'txt_provincia', 'asignaciones', 'auditoria_historias',
             'turnos', 'deudas', 'consultas', 'documentos',
-            'cirugias', 'pacientes', 'metricas', 'asociaciones_entrega', 'laboratorios',
+            'cirugias', 'cirugias_particularidades_os', 'pacientes', 'metricas', 'asociaciones_entrega', 'laboratorios',
             'beto', 'beto_rules', 'beto_analytics',
             'manual', 'config',
         ],

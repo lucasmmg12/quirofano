@@ -117,6 +117,11 @@ export default function Sidebar({ collapsed, onToggle, activeView, onViewChange,
             return selectedModules.includes('pedidos') || selectedModules.includes('recetario') || selectedModules.includes('consultas') || selectedModules.includes('pacientes');
         }
 
+        // Particularidades OS — visible para todos los usuarios que tienen Control de Cirugías o el submódulo asignado
+        if (id === 'cirugias_particularidades_os') {
+            return selectedModules.includes('cirugias_particularidades_os') || selectedModules.includes('cirugias');
+        }
+
         return selectedModules.includes(id);
     };
     // Acordeón exclusivo: solo un grupo abierto a la vez para mantener el Sidebar limpio y compacto

@@ -71,6 +71,7 @@ const WORKSPACE_CATALOG = [
         keywords: 'cirugias quirofano prequirurgico pacientes anatomia patologica asociaciones metricas',
         actions: [
             { id: 'cirugias', label: 'Tablero de Cirugías', icon: Stethoscope },
+            { id: 'cirugias_particularidades_os', label: 'Particularidades OS', icon: FileCheck },
             { id: 'pacientes', label: 'Padrón de Pacientes', icon: Users },
             { id: 'asociaciones_entrega', label: 'Entrega Asociaciones', icon: PackageCheck },
             { id: 'laboratorios', label: 'Anatomía Patológica', icon: FileCheck },
