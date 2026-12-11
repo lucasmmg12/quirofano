@@ -236,15 +236,24 @@ export default function DoctorClinicalBrief({ shareToken }) {
                                 <FileText size={18} color="#2563EB" /> Evoluciones Clínicas SALUS ({clinical.evoluciones.length})
                             </div>
                             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '10px' }}>
-                                {clinical.evoluciones.slice(0, 8).map((ev, idx) => (
+                                {clinical.evoluciones.slice(0, 10).map((ev, idx) => (
                                     <div key={ev.id || idx} style={{ padding: '10px 12px', borderRadius: '10px', background: '#F8FAFC', border: '1px solid #E2E8F0' }}>
                                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
-                                            <span style={{ fontSize: '0.78rem', fontWeight: 800, color: '#0D3B66' }}>{ev.titulo || ev.protocolo || 'Evolución clínica'}</span>
-                                            <span style={{ fontSize: '0.7rem', fontWeight: 600, color: '#64748B', whiteSpace: 'nowrap' }}>{ev.fecha ? String(ev.fecha).slice(0, 10) : '—'}</span>
+                                            <span style={{ fontSize: '0.78rem', fontWeight: 800, color: '#0D3B66' }}>
+                                                {ev.protocolo || 'Evolución'}{ev.parametro ? ` · ${ev.parametro}` : ''}
+                                            </span>
+                                            <span style={{ fontSize: '0.7rem', fontWeight: 600, color: '#64748B', whiteSpace: 'nowrap' }}>
+                                                {ev.fecha ? String(ev.fecha).slice(0, 10) : '—'}
+                                            </span>
                                         </div>
                                         <div style={{ fontSize: '0.79rem', color: '#334155', lineHeight: 1.5, whiteSpace: 'pre-line' }}>
-                                            {ev.contenido || '—'}
+                                            {ev.valor || ev.contenido || '—'}
                                         </div>
+                                        {ev.profesional && (
+                                            <div style={{ fontSize: '0.7rem', color: '#64748B', marginTop: '4px' }}>
+                                                Prof.: {ev.profesional}
+                                            </div>
+                                        )}
                                     </div>
                                 ))}
                             </div>

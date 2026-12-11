@@ -222,7 +222,7 @@ async function collectClinicalBundle(supabase: any, profile: any, forceLive = fa
             ? supabase
                 .from('altas_administrativas')
                 .select('id, numero_admision, fecha_ingreso, fecha_alta, proceso, especialidad, doctor, cliente, motivo_alta, procedimientos_detalle')
-                .or(`nhc.eq.${nhc},paciente.ilike.%${profile.nombre.split(',')[0]}%`)
+                .eq('nhc', nhc)
                 .order('fecha_ingreso', { ascending: false })
                 .limit(15)
             : Promise.resolve({ data: [] }),
