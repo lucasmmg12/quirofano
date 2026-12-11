@@ -95,6 +95,7 @@ export const portalDataApi = {
     getMyAuditLogs: (targetDni) => callPortalFunction('portal-api', { action: 'my_audit_logs', targetDni }),
     listLegalRequests: (targetDni) => callPortalFunction('portal-api', { action: 'list_legal_requests', targetDni }),
     createLegalRequest: (targetDni, requestType, detalle) => callPortalFunction('portal-api', { action: 'create_legal_request', targetDni, requestType, detalle }),
+    downloadSalusPdf: (targetDni, idImagen) => callPortalFunction('portal-api', { action: 'download_salus_pdf', targetDni, idImagen }),
 };
 
 export const portalBetoApi = {

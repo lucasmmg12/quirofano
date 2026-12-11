@@ -285,6 +285,7 @@ async function collectClinicalBundle(supabase: any, profile: any, forceLive = fa
         deudasSalus: Array.isArray(salusLive?.deudasSalus) ? salusLive.deudasSalus : [],
         facturas: Array.isArray(salusLive?.facturas) ? salusLive.facturas : [],
         peticionesPruebas: Array.isArray(salusLive?.peticionesPruebas) ? salusLive.peticionesPruebas : [],
+        recursosPdf: Array.isArray(salusLive?.recursosPdf) ? salusLive.recursosPdf : [],
         estudiosDxi: dxiRes.data || [],
         kinesiologiaUci: kineRes.data || [],
         checkins: checkinsRes.data || [],
@@ -949,6 +950,56 @@ Deno.serve(async (req) => {
             });
 
             return json({ ok: true, request: created });
+        }
+
+        // 9. DESCARGA SEGURA DE PDF DE ESTUDIO DESDE SALUS (\\salusnew\Salus$\imagenes -> Signed URL 5 min)
+        if (action === 'download_salus_pdf') {
+            if (!profile.perms.can_hc) return json({ error: 'Sin permiso para descargar estudios de este perfil.' }, 403);
+            const idImagen = Number(body.idImagen);
+            if (!idImagen) return json({ error: 'ID de estudio inválido.' }, 400);
+
+            const { data: reqRow } = await supabase
+                .from('salus_sync_requests')
+                .insert({
+                    mode: `portal_pdf:${profile.dni}:${idImagen}`,
+                    status: 'pending',
+                    requested_at: new Date().toISOString(),
+                })
+                .select('id')
+                .single();
+
+            if (!reqRow?.id) return json({ error: 'No se pudo iniciar la descarga del estudio.' }, 500);
+
+            const deadline = Date.now() + 10000;
+            while (Date.now() < deadline) {
+                await new Promise((r) => setTimeout(r, 450));
+                const { data: check } = await supabase
+                    .from('salus_sync_requests')
+                    .select('status, results, error')
+                    .eq('id', reqRow.id)
+                    .maybeSingle();
+
+                if (check?.status === 'completed' && check?.results?.signedUrl) {
+                    await auditLog(supabase, {
+                        actorType: 'patient',
+                        actorRef: account.id,
+                        patientDni: profile.dni,
+                        action: 'salus_pdf_downloaded',
+                        metadata: { idImagen, fileName: check.results.fileName },
+                        ipHash,
+                        userAgent,
+                    });
+                    return json({
+                        ok: true,
+                        signedUrl: check.results.signedUrl,
+                        fileName: check.results.fileName,
+                    });
+                }
+                if (check?.status === 'error') {
+                    return json({ error: check.error || 'No se pudo obtener el PDF del estudio.' }, 404);
+                }
+            }
+            return json({ error: 'Tiempo de espera agotado al descargar el estudio desde SALUS.' }, 504);
         }
 
         return json({ error: 'Acción no reconocida.' }, 400);

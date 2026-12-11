@@ -101,6 +101,22 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
     // Modo Médico QR
     const [generatedShare, setGeneratedShare] = useState(null);
     const [auditLogs, setAuditLogs] = useState([]);
+    const [downloadingPdfId, setDownloadingPdfId] = useState(null);
+
+    const handleDownloadSalusPdf = async (idImagen) => {
+        setDownloadingPdfId(idImagen);
+        try {
+            const res = await portalDataApi.downloadSalusPdf(activeDni, idImagen);
+            if (res?.signedUrl) {
+                window.open(res.signedUrl, '_blank', 'noopener,noreferrer');
+                showToast('Estudio PDF listo (enlace seguro válido por 5 min).');
+            }
+        } catch (err) {
+            showToast(err.message || 'No pudimos abrir el PDF del estudio.');
+        } finally {
+            setDownloadingPdfId(null);
+        }
+    };
 
     const showToast = (msg) => {
         setToast(msg);
@@ -1329,7 +1345,8 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
 
                                 const cleanDet = (raw) => prettyFull(String(raw || '').replace(/^\s*<\d+>\s*/, '').replace(/^\s*\d+\s*-\s*/, '').trim());
                                 const cleanDocTitle = (raw) => String(raw || '').replace(/\s*\(\d{2}-\d{2}-\d{4}[^)]*\)/g, '').replace(/^\([^)]+\)\s*/, '').trim() || raw;
-                                const totalEstudios = (clinical.peticionesPruebas?.length || 0) + (clinical.estudiosDxi?.length || 0) + (clinical.cirugias?.length || 0);
+                                const recursosPdf = clinical.recursosPdf || [];
+                                const totalEstudios = recursosPdf.length + (clinical.peticionesPruebas?.length || 0) + (clinical.estudiosDxi?.length || 0) + (clinical.cirugias?.length || 0);
                                 const totalDocs = (clinical.documentos || []).length;
 
                                 const hcTabs = [
@@ -1487,7 +1504,7 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
                                             </div>
                                         )}
 
-                                        {/* SUB-VISTA 3: ESTUDIOS, LABORATORIOS Y CIRUGÍAS */}
+                                        {/* SUB-VISTA 3: ESTUDIOS, LABORATORIOS, PDFs Y CIRUGÍAS */}
                                         {hcSection === 'estudios' && (
                                             totalEstudios === 0 ? (
                                                 <div className="portal-card" style={{ textAlign: 'center', padding: '40px 20px', color: '#86868B', fontSize: '0.86rem' }}>
@@ -1495,6 +1512,50 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
                                                 </div>
                                             ) : (
                                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                                                    {/* Informes y Estudios en PDF (descarga directa desde SALUS) */}
+                                                    {recursosPdf.length > 0 && (
+                                                        <div className="portal-card">
+                                                            <div style={{ display: 'flex', alignItems: 'center', gap: '9px', marginBottom: '12px' }}>
+                                                                <span className="portal-squircle" style={{ width: '32px', height: '32px', background: 'rgba(255, 59, 48, 0.1)' }}>
+                                                                    <Download size={16} color="#FF3B30" />
+                                                                </span>
+                                                                <div>
+                                                                    <div style={{ fontSize: '0.94rem', fontWeight: 700, color: '#1D1D1F' }}>
+                                                                        Informes y Estudios en PDF ({recursosPdf.length})
+                                                                    </div>
+                                                                    <div style={{ fontSize: '0.73rem', color: '#6E6E73' }}>
+                                                                        Descarga segura temporal (5 min) directa desde tu Historia Clínica
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                            <div className="portal-list">
+                                                                {recursosPdf.map((pdf) => {
+                                                                    const isBusy = downloadingPdfId === pdf.idImagen;
+                                                                    return (
+                                                                        <div key={pdf.idImagen} className="portal-list-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                                                                            <div style={{ minWidth: 0, flex: 1 }}>
+                                                                                <div style={{ fontSize: '0.85rem', fontWeight: 600, color: '#1D1D1F' }}>
+                                                                                    {prettyFull(pdf.titulo)}
+                                                                                </div>
+                                                                                <div className="portal-num" style={{ fontSize: '0.73rem', color: '#86868B', marginTop: '2px' }}>
+                                                                                    {fmtDateAr(pdf.fecha)} · {pdf.tamanoBytes ? `${Math.max(1, Math.round(pdf.tamanoBytes / 1024))} KB` : 'PDF'}
+                                                                                </div>
+                                                                            </div>
+                                                                            <button
+                                                                                type="button"
+                                                                                disabled={isBusy}
+                                                                                onClick={() => handleDownloadSalusPdf(pdf.idImagen)}
+                                                                                className="portal-btn-primary"
+                                                                                style={{ padding: '7px 14px', fontSize: '0.76rem', opacity: isBusy ? 0.7 : 1 }}
+                                                                            >
+                                                                                <Download size={13} /> {isBusy ? 'Preparando...' : 'Ver PDF'}
+                                                                            </button>
+                                                                        </div>
+                                                                    );
+                                                                })}
+                                                            </div>
+                                                        </div>
+                                                    )}
                                                     {(clinical.peticionesPruebas || []).map((p) => {
                                                         const isLab = p.categoria === 'laboratorio';
                                                         const isImg = p.categoria === 'imagenes';

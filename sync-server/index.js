@@ -87,7 +87,7 @@ const SQL_CONFIG = {
 let pool = null;
 async function getPool() {
     if (pool && !pool.connected) {
-        try { await pool.close(); } catch (_) {}
+        try { await pool.close(); } catch (_) { }
         pool = null;
     }
     if (!pool || !pool.connected) {
@@ -194,7 +194,7 @@ app.get('/api/salus/turnos-online/duplicados', async (req, res) => {
         const pool = await getPool();
         const days = parseInt(req.query.days || '1', 10);
         const targetDate = req.query.date || null;
-        
+
         console.log(`🔍 [Turnos Online] Consultando e sincronizando inconsistencias (days: ${days}, date: ${targetDate || 'auto'})...`);
         const data = await syncTurnosOnlineToSupabase(pool, { days, targetDate, supabaseClient: supabase });
         res.json({ success: true, ...data });
@@ -301,7 +301,7 @@ app.get('/api/salus/modulos-descartables-top50', async (req, res) => {
         }
         const fileContent = fs.readFileSync(filePath, 'utf-8');
         const data = JSON.parse(fileContent);
-        
+
         const { search, limit } = req.query;
         let result = data;
         if (search) {
@@ -311,7 +311,7 @@ app.get('/api/salus/modulos-descartables-top50', async (req, res) => {
         if (limit) {
             result = result.slice(0, parseInt(limit, 10));
         }
-        
+
         res.json({
             success: true,
             total_cirugias: result.length,
@@ -332,16 +332,16 @@ app.get('/api/salus/modulos-descartables-top50/:idOrName', async (req, res) => {
         }
         const data = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
         const param = req.params.idOrName.toLowerCase();
-        
-        const found = data.find(c => 
-            c.ranking.toString() === param || 
+
+        const found = data.find(c =>
+            c.ranking.toString() === param ||
             c.nombre_cirugia.toLowerCase().includes(param)
         );
-        
+
         if (!found) {
             return res.status(404).json({ success: false, error: 'Cirugía no encontrada en el Top 50' });
         }
-        
+
         res.json({ success: true, data: found });
     } catch (err) {
         console.error('❌ Error buscando cirugía:', err.message);
@@ -543,11 +543,11 @@ async function getPacienteHistorialClinico(pool, { dni, nhc, telefono, nombre })
                         const cDni = String(contact.dni || '').replace(/\D/g, '');
                         if (cDni && cDni !== resolvedDni) continue; // Evitar coincidencia parcial si el DNI es subcadena
 
-                        const fStr = r.FechaTurno instanceof Date 
-                            ? r.FechaTurno.toISOString().split('T')[0] 
+                        const fStr = r.FechaTurno instanceof Date
+                            ? r.FechaTurno.toISOString().split('T')[0]
                             : String(r.FechaTurno).slice(0, 10);
-                        const hStr = r.HoraInici 
-                            ? (typeof r.HoraInici === 'string' ? r.HoraInici.slice(0, 5) : new Date(r.HoraInici).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' })) 
+                        const hStr = r.HoraInici
+                            ? (typeof r.HoraInici === 'string' ? r.HoraInici.slice(0, 5) : new Date(r.HoraInici).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }))
                             : '09:00';
 
                         const idKey = `online_${r.IdVisita}`;
@@ -597,7 +597,7 @@ async function getPacienteHistorialClinico(pool, { dni, nhc, telefono, nombre })
                 const orphanedIds = [];
                 for (const t of turnosSb) {
                     const isKnownInSalus = seenOnlineIds.has(t.id) || (t.id && seenOnlineIds.has(t.id.replace('online_', '')));
-                    
+
                     if (isKnownInSalus) {
                         continue;
                     }
@@ -663,7 +663,7 @@ async function getPacienteHistorialClinico(pool, { dni, nhc, telefono, nombre })
     if (visitasRes.recordset) {
         for (const v of visitasRes.recordset) {
             const diag = diagMap.get(v.IdVisita);
-            
+
             let fechaObj = null;
             if (v.Fecha) {
                 const parts = String(v.Fecha).split('/');
@@ -993,7 +993,7 @@ const EXCLUDED_NAME_PREFIXES = ['BLOQUE'];
 // ============================================================================
 async function syncUci(db, fastSync = false) {
     console.log(`🫁 [0/X] Extrayendo indicadores de UCI (Terapia Intensiva)... (fastSync: ${fastSync})`);
-    
+
     const dateFilter = fastSync
         ? "[Fecha ingreso] >= DATEADD(DAY, -30, CAST(GETDATE() AS DATE))"
         : "YEAR([Fecha ingreso]) IN (2022, 2023, 2024, 2025, 2026)";
@@ -1060,9 +1060,9 @@ async function syncUci(db, fastSync = false) {
             .from('calidad_uci_admisiones')
             .upsert(batch, { onConflict: 'id_admision', ignoreDuplicates: false })
             .select('id_admision, created_at, updated_at');
-        
+
         if (error) {
-            console.error(`   ❌ Error en el lote ${i/BATCH_SIZE + 1}:`, error.message);
+            console.error(`   ❌ Error en el lote ${i / BATCH_SIZE + 1}:`, error.message);
             skipped += batch.length;
         } else if (data) {
             data.forEach(d => {
@@ -1658,7 +1658,7 @@ async function syncDeudas(db, fastSync = false) {
                 fecha_ultima_factura: fechaMasReciente?.toISOString() || null,
                 updated_at: new Date().toISOString(),
             };
-            
+
             let reactivado = false;
             if (existente.categoria === 'deuda_cancelada' && deudaTotal > 0) {
                 upd.categoria = 'sin_gestionar';
@@ -1751,7 +1751,7 @@ async function syncDeudas(db, fastSync = false) {
     if (facturasHuerfanas && facturasHuerfanas.length > 0) {
         const idsALimpiar = [];
         const pacientesAfectados = new Set();
-        
+
         for (const f of facturasHuerfanas) {
             let entraEnRango = false;
             if (f.fecha_hospitalizacion) {
@@ -1762,7 +1762,7 @@ async function syncDeudas(db, fastSync = false) {
             } else {
                 if (!fastSync) entraEnRango = true;
             }
-            
+
             if (entraEnRango) {
                 idsALimpiar.push(f.id);
                 pacientesAfectados.add(f.paciente_id);
@@ -1771,7 +1771,7 @@ async function syncDeudas(db, fastSync = false) {
 
         if (idsALimpiar.length > 0) {
             console.log(`   🧹 Limpiando ${idsALimpiar.length} facturas que ya no tienen deuda en SALUS...`);
-            
+
             for (let i = 0; i < idsALimpiar.length; i += 500) {
                 const batch = idsALimpiar.slice(i, i + 500);
                 await supabase
@@ -1779,7 +1779,7 @@ async function syncDeudas(db, fastSync = false) {
                     .update({ pendiente: 0, updated_at: new Date().toISOString() })
                     .in('id', batch);
             }
-                
+
             facturasLimpiadas = idsALimpiar.length;
 
             for (const pid of pacientesAfectados) {
@@ -1796,10 +1796,10 @@ async function syncDeudas(db, fastSync = false) {
                     .select('pendiente')
                     .eq('paciente_id', pid)
                     .gt('pendiente', 0);
-                
+
                 const nuevaDeudaTotal = (facturasActivas || []).reduce((s, f) => s + f.pendiente, 0);
                 const nuevaCantidad = (facturasActivas || []).length;
-                
+
                 if (nuevaDeudaTotal === 0 && pacienteViejo && pacienteViejo.categoria !== 'deuda_cancelada') {
                     // Borrar al paciente si ya no tiene deuda en SALUS (excepto canceladas)
                     const [{ count: planesCount }, { count: segCount }] = await Promise.all([
@@ -1825,7 +1825,7 @@ async function syncDeudas(db, fastSync = false) {
                     await supabase.from('deudas_pacientes').delete().eq('id', pid);
                     continue;
                 }
-                
+
                 if (nuevaDeudaTotal === 0 && pacienteViejo && pacienteViejo.categoria === 'deuda_cancelada') {
                     // Preservar el monto histórico de la deuda cancelada cuando las facturas pasan a saldo 0 en SALUS
                     continue;
@@ -1837,7 +1837,7 @@ async function syncDeudas(db, fastSync = false) {
                     cantidad_facturas: nuevaCantidad,
                     updated_at: new Date().toISOString()
                 };
-                
+
                 const viejaDeuda = pacienteViejo?.deuda_total || 0;
                 if (viejaDeuda > nuevaDeudaTotal) {
                     const reduccion = viejaDeuda - nuevaDeudaTotal;
@@ -1849,7 +1849,7 @@ async function syncDeudas(db, fastSync = false) {
                         tipo: 'nota',
                     });
                 }
-                
+
                 await supabase.from('deudas_pacientes').update(updPaciente).eq('id', pid);
             }
             console.log(`   ✨ Limpieza OK: ${pacientesAfectados.size} pacientes recalculados.`);
@@ -2089,7 +2089,7 @@ async function syncAltasAdministrativas(db, fastSync = false) {
     console.log(`📋 [4/7] Extrayendo altas administrativas de SALUS... (fastSync: ${fastSync})`);
 
     const daysBack = fastSync ? 45 : 90;
-    const openIngresoFilter = fastSync 
+    const openIngresoFilter = fastSync
         ? "TA.[Fecha ingreso] >= DATEADD(DAY, -60, CAST(GETDATE() AS DATE))"
         : "TA.[Fecha ingreso] >= '2025-01-01'";
 
@@ -2319,7 +2319,7 @@ async function syncFojaQuirurgica(db, fastSync = false) {
             r['Procedimiento quirúrgico 3'],
             r['Procedimiento quirúrgico 4'],
         ].filter(p => p && String(p).trim().length > 0)
-         .map(p => String(p).trim());
+            .map(p => String(p).trim());
 
         if (!fojaMap.has(numAdm)) {
             fojaMap.set(numAdm, new Set());
@@ -3551,8 +3551,8 @@ async function syncSalusTurnosConversion(db, fastSync = false) {
         const tv = String(r['Tipo Visita'] || '').toUpperCase();
         const categoria = tv.includes('CHEQUEO PREVENTIVO') ? 'Chequeo Preventivo'
             : tv.includes('CHEQUEO INFORME') ? 'Chequeo Informe'
-            : (tv.includes('(ECO)') || tv.includes('ECOGRAF')) ? 'Ecografía'
-            : 'Otros Ambulatorios';
+                : (tv.includes('(ECO)') || tv.includes('ECOGRAF')) ? 'Ecografía'
+                    : 'Otros Ambulatorios';
 
         dedup.set(Number(r.idVisita), {
             id_visita: Number(r.idVisita),
@@ -3604,8 +3604,8 @@ async function syncRecepcionesVisitas(db, fastSync = false) {
     desde.setDate(desde.getDate() - daysBack);
     const desdeStr = desde.toISOString().split('T')[0].replace(/-/g, '');
 
-    const hastaClause = fastSync 
-        ? "AND [FECHA] <= CONVERT(VARCHAR(8), DATEADD(DAY, 15, GETDATE()), 112)" 
+    const hastaClause = fastSync
+        ? "AND [FECHA] <= CONVERT(VARCHAR(8), DATEADD(DAY, 15, GETDATE()), 112)"
         : "";
 
     const req = db.request();
@@ -3767,7 +3767,7 @@ async function syncRecepcionesVisitas(db, fastSync = false) {
 // ═══════════════════════════════════════════════════
 async function calcularTriageAvanzado() {
     console.log('\n🚦 [TRIAGE] Recalculando triage de facturación...');
-    
+
     // Obtenemos todas las altas desde mayo 2026 (con paginación para evitar el límite de 1000)
     let altas = [];
     let from = 0;
@@ -3801,7 +3801,7 @@ async function calcularTriageAvanzado() {
         const esp = (alta.especialidad || '').toUpperCase();
         const doc = (alta.doctor || '').toUpperCase();
         const procs = alta.cantidad_procedimientos || 0;
-        
+
         let diasInternacion = 0;
         if (alta.fecha_ingreso && alta.fecha_alta) {
             const a = new Date(alta.fecha_ingreso + 'T12:00:00');
@@ -3823,7 +3823,7 @@ async function calcularTriageAvanzado() {
             nuevoTriage = 'Rojo';
         } else if (procs > 2) {
             nuevoTriage = 'Rojo';
-        } 
+        }
         // 🟢 Regla Excepción GINECOLOGIA (prioridad sobre amarillo)
         else if ((esp.includes('GINECOLOGIA') || esp.includes('GINECOLOGÍA')) && procs <= 2) {
             nuevoTriage = 'Verde';
@@ -3884,7 +3884,7 @@ async function updateServerTask(taskName) {
         await supabase.from('salus_sync_server_status').update({
             current_task: taskName
         }).eq('id', 'primary');
-    } catch (_) {}
+    } catch (_) { }
 }
 
 async function performFullSync(fastSync = false) {
@@ -4457,7 +4457,7 @@ app.get('/api/salus/familiares/:telefono', async (req, res) => {
                         console.warn('Cache familiar error:', e.message);
                     }
                 }
-            })().catch(() => {});
+            })().catch(() => { });
 
             return res.json({ success: true, familiares });
         }
@@ -4653,7 +4653,7 @@ app.get('/api/salus/guardia-internado', async (req, res) => {
                 try {
                     const parsed = typeof cfg.value === 'string' ? JSON.parse(cfg.value) : cfg.value;
                     return res.json({ success: true, fromCache: true, data: parsed, updated_at: cfg.updated_at });
-                } catch (_) {}
+                } catch (_) { }
             }
         }
 
@@ -4726,7 +4726,7 @@ app.get('/api/salus/dxi-analytics', async (req, res) => {
                     if (hasUpdatedSchema && (!desde || desde >= cacheDesde)) {
                         return res.json({ success: true, fromCache: true, data: parsed, updated_at: cfg.updated_at });
                     }
-                } catch (_) {}
+                } catch (_) { }
             }
         }
 
@@ -4977,7 +4977,7 @@ async function querySalusPatientLive(dniRaw) {
     const idPac = pat.id;
     const nhc = String(pat.NHC || '').trim();
 
-    const [visRes, hospRes, docsRes, recRes, evoRes, factRes, deudRes, petRes] = await Promise.all([
+    const [visRes, hospRes, docsRes, recRes, evoRes, factRes, deudRes, petRes, recursosRes] = await Promise.all([
         pool.request()
             .input('nhc', sql.NVarChar(40), nhc)
             .input('dni', sql.NVarChar(30), dni)
@@ -5053,6 +5053,19 @@ async function querySalusPatientLive(dniRaw) {
                 FROM [SALUS].[dbo].[VLISE_PeticionesPruebas]
                 WHERE IdPaciente = @idPac
                 ORDER BY [Fecha Solicitud] DESC, IdPeticionDePrueba DESC
+            `).catch(() => ({ recordset: [] })),
+        pool.request()
+            .input('idPac', sql.Int, idPac)
+            .input('rutaPac', sql.VarChar(80), `PAC_${idPac}\\`)
+            .query(`
+                SELECT TOP 40
+                    idImagen, fecha, Descripcion, NombreFichero, RutaFichero, RutaEntidad,
+                    TamanoBytes, DATALENGTH(Imagen) AS imgBytes
+                FROM [SALUS].[dbo].[Recursos] WITH (NOLOCK)
+                WHERE (F1 = @idPac OR RutaEntidad = @rutaPac)
+                  AND ISNULL(Activo, 1) = 1
+                  AND (NombreFichero LIKE '%.pdf' OR NombreFichero LIKE '%.PDF' OR NombreFichero LIKE '%.jpg' OR NombreFichero LIKE '%.png')
+                ORDER BY fecha DESC, idImagen DESC
             `).catch(() => ({ recordset: [] })),
     ]);
 
@@ -5175,6 +5188,28 @@ async function querySalusPatientLive(dniRaw) {
     }
     const peticionesPruebas = Array.from(petMap.values()).slice(0, 50);
 
+    // PDFs / Imágenes adjuntas de estudios en Recursos (\\salusnew\Salus$\imagenes\...)
+    const recursosPdf = (recursosRes.recordset || []).map((r) => {
+        const rutaBase = String(r.RutaFichero || '\\\\salusnew\\Salus$\\imagenes\\').trim();
+        const rutaEnt = String(r.RutaEntidad || '').trim();
+        const nombreArch = String(r.NombreFichero || '').trim();
+        const fullPath = rutaEnt ? path.join(rutaBase, rutaEnt, nombreArch) : path.join(rutaBase, nombreArch);
+        const existsOnDisk = Boolean(nombreArch) && fs.existsSync(fullPath);
+        const hasBlob = Number(r.imgBytes || 0) > 0;
+        const psMatch = nombreArch.match(/^PS(\d+)/i);
+        const petMatch = psMatch ? peticionesPruebas.find((p) => String(p.id) === psMatch[1]) : null;
+        return {
+            idImagen: r.idImagen,
+            fecha: r.fecha ? new Date(r.fecha).toISOString().slice(0, 10) : null,
+            titulo: (r.Descripcion && String(r.Descripcion).trim())
+                || (petMatch ? `${petMatch.titulo}${petMatch.determinaciones?.length ? ` (${petMatch.determinaciones.slice(0, 3).join(', ')})` : ''}` : null)
+                || nombreArch.replace(/\.pdf$/i, ''),
+            nombreFichero: nombreArch,
+            tamanoBytes: Number(r.TamanoBytes || r.imgBytes || 0),
+            disponible: existsOnDisk || hasBlob,
+        };
+    }).filter((r) => r.disponible);
+
     return {
         found: true,
         source: 'SALUS_LIVE_2450',
@@ -5195,6 +5230,7 @@ async function querySalusPatientLive(dniRaw) {
         facturas,
         deudasSalus,
         peticionesPruebas,
+        recursosPdf,
         internaciones: (hospRes.recordset || []).map((h) => ({
             id: h.id,
             fecha_ingreso: h.FechaHoraIngreso ? new Date(h.FechaHoraIngreso).toISOString().slice(0, 10) : null,
@@ -5211,6 +5247,77 @@ async function querySalusPatientLive(dniRaw) {
     };
 }
 
+let portalPdfBucketReady = false;
+async function servePortalSalusPdf(dni, idImagen) {
+    const cleanDni = String(dni || '').replace(/\D/g, '');
+    const imgId = Number(idImagen);
+    if (!cleanDni || !imgId) throw new Error('Parámetros inválidos');
+
+    const dbPool = await getPool();
+    // Anti-IDOR estricto: verificar que el recurso pertenezca al idPaciente de ese DNI exacto
+    const patRes = await dbPool.request()
+        .input('dni', sql.VarChar(50), cleanDni)
+        .query(`SELECT TOP 1 id FROM PR_FICHA_PACIENTE_QRY WHERE tipoEntidad = 1 AND REPLACE(REPLACE(ISNULL(NIF,''),'.',''),' ','') = @dni`);
+    if (!patRes.recordset?.length) throw new Error('Paciente no encontrado en SALUS');
+    const idPac = patRes.recordset[0].id;
+
+    const rRes = await dbPool.request()
+        .input('imgId', sql.Int, imgId)
+        .input('idPac', sql.Int, idPac)
+        .input('rutaPac', sql.VarChar(80), `PAC_${idPac}\\`)
+        .query(`
+            SELECT TOP 1 idImagen, NombreFichero, RutaFichero, RutaEntidad, Imagen
+            FROM [SALUS].[dbo].[Recursos] WITH (NOLOCK)
+            WHERE idImagen = @imgId
+              AND (F1 = @idPac OR RutaEntidad = @rutaPac)
+              AND ISNULL(Activo, 1) = 1
+        `);
+    if (!rRes.recordset?.length) throw new Error('Estudio no encontrado o no pertenece al paciente');
+
+    const rec = rRes.recordset[0];
+    const nombreArch = String(rec.NombreFichero || `estudio_${imgId}.pdf`).trim();
+    const rutaBase = String(rec.RutaFichero || '\\\\salusnew\\Salus$\\imagenes\\').trim();
+    const rutaEnt = String(rec.RutaEntidad || '').trim();
+    const fullPath = rutaEnt ? path.join(rutaBase, rutaEnt, nombreArch) : path.join(rutaBase, nombreArch);
+
+    let fileBuffer = null;
+    if (fs.existsSync(fullPath)) {
+        fileBuffer = fs.readFileSync(fullPath);
+    } else if (rec.Imagen && Buffer.isBuffer(rec.Imagen) && rec.Imagen.length > 0) {
+        fileBuffer = rec.Imagen;
+    }
+    if (!fileBuffer) throw new Error('Archivo físico no disponible en el servidor SALUS');
+
+    if (!portalPdfBucketReady) {
+        try {
+            await supabase.storage.createBucket('portal-temp-pdfs', { public: false });
+        } catch (_) { /* already exists */ }
+        portalPdfBucketReady = true;
+    }
+
+    const ext = path.extname(nombreArch).toLowerCase() || '.pdf';
+    const contentType = ext === '.pdf' ? 'application/pdf' : (ext === '.png' ? 'image/png' : 'image/jpeg');
+    const storagePath = `${cleanDni}/${imgId}_${Date.now()}${ext}`;
+
+    const { error: upErr } = await supabase.storage
+        .from('portal-temp-pdfs')
+        .upload(storagePath, fileBuffer, { contentType, upsert: true });
+    if (upErr) throw new Error(`Storage upload error: ${upErr.message}`);
+
+    const { data: signed, error: signErr } = await supabase.storage
+        .from('portal-temp-pdfs')
+        .createSignedUrl(storagePath, 300); // URL firmada válida por 5 minutos (Zero Trust)
+    if (signErr || !signed?.signedUrl) throw new Error('No se pudo firmar la descarga temporal');
+
+    return {
+        ok: true,
+        signedUrl: signed.signedUrl,
+        fileName: nombreArch,
+        contentType,
+        expiresInSeconds: 300,
+    };
+}
+
 async function processPortalPatientLiveQueue() {
     if (portalLiveBusy) return;
     portalLiveBusy = true;
@@ -5219,16 +5326,39 @@ async function processPortalPatientLiveQueue() {
             .from('salus_sync_requests')
             .select('*')
             .eq('status', 'pending')
-            .like('mode', 'portal_live:%')
+            .or('mode.like.portal_live:%,mode.like.portal_pdf:%')
             .order('requested_at', { ascending: true })
             .limit(1);
 
         if (!pending || pending.length === 0) return;
         const item = pending[0];
-        const dni = String(item.mode || '').replace('portal_live:', '').replace(/\D/g, '');
+        const modeStr = String(item.mode || '');
         const t0 = Date.now();
 
         await supabase.from('salus_sync_requests').update({ status: 'running', started_at: new Date().toISOString() }).eq('id', item.id);
+
+        if (modeStr.startsWith('portal_pdf:')) {
+            const [, dniRaw, imgRaw] = modeStr.split(':');
+            try {
+                const res = await servePortalSalusPdf(dniRaw, imgRaw);
+                await supabase.from('salus_sync_requests').update({
+                    status: 'completed',
+                    completed_at: new Date().toISOString(),
+                    elapsed: `${((Date.now() - t0) / 1000).toFixed(2)}s`,
+                    results: res,
+                }).eq('id', item.id);
+                console.log(`📄 [PORTAL-PDF] PDF #${imgRaw} servido para DNI ${dniRaw} en ${Date.now() - t0}ms`);
+            } catch (err) {
+                await supabase.from('salus_sync_requests').update({
+                    status: 'error',
+                    completed_at: new Date().toISOString(),
+                    error: err.message,
+                }).eq('id', item.id);
+            }
+            return;
+        }
+
+        const dni = modeStr.replace('portal_live:', '').replace(/\D/g, '');
 
         try {
             const payload = await querySalusPatientLive(dni);
@@ -5565,7 +5695,7 @@ app.listen(PORT, '0.0.0.0', () => {
                 for (const [k, t] of resolvedDniCache) {
                     if (now - t > RESOLVER_RETRY_MS * 3) resolvedDniCache.delete(k);
                 }
-            } catch (_) {}
+            } catch (_) { }
         }
 
         setTimeout(resolveMissingPatientsInConversations, 2000);
