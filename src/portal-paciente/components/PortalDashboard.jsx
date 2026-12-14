@@ -749,34 +749,6 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
                                                 Cobertura: <span style={{ color: '#1D1D1F', fontWeight: 600 }}>{prettyFull(profile.obraSocial || 'Particular / A confirmar')}</span>
                                             </div>
                                         </div>
-
-                                        <div style={{ display: 'flex', gap: '9px', flexWrap: 'wrap', alignItems: 'center' }}>
-                                            <button
-                                                type="button"
-                                                disabled={refreshingLive}
-                                                onClick={() => loadOverview(activeDni, true)}
-                                                className="portal-btn-secondary"
-                                                title="Actualizar información"
-                                            >
-                                                <RefreshCw size={14} style={{ animation: refreshingLive ? 'spin 1s linear infinite' : 'none' }} />
-                                                {refreshingLive ? 'Actualizando...' : 'Actualizar'}
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => downloadClinicalSummaryPdf(profile, clinical)}
-                                                className="portal-btn-primary"
-                                            >
-                                                <Download size={14} /> Resumen PDF
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => setActiveTab('medico')}
-                                                className="portal-btn-secondary"
-                                                style={{ color: '#0071E3', borderColor: 'rgba(0, 113, 227, 0.22)', background: 'rgba(0, 113, 227, 0.06)' }}
-                                            >
-                                                <QrCode size={14} /> Modo Médico
-                                            </button>
-                                        </div>
                                     </div>
 
                                     {/* 4 KPIs estilo Apple Health con icon squircles */}
