@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useCallback } from 'react';
 import {
     Search, RefreshCw, Download, Users, Plus, X, AlertTriangle, Phone,
     ShieldCheck, CheckCircle2, Clock, Filter, FileSpreadsheet, Save, History, ExternalLink,
-    Receipt, Wallet
+    Receipt, Wallet, ChevronDown, ChevronRight
 } from 'lucide-react';
 import {
     fetchGuardiaDxiEstudios,
@@ -115,6 +115,7 @@ export default function GuardiaDxiTab({ garantiasIndex, onRefreshGarantias, curr
 
     // Modal detalle paciente
     const [selectedRow, setSelectedRow] = useState(null);
+    const [expandedDxiFacturaKey, setExpandedDxiFacturaKey] = useState(null);
     // Ediciones inline tipo Excel
     const [editingNotes, setEditingNotes] = useState({});
     const [savingId, setSavingId] = useState(null);
@@ -854,33 +855,97 @@ export default function GuardiaDxiTab({ garantiasIndex, onRefreshGarantias, curr
 
                                 {Array.isArray(selectedRow.facturas_json) && selectedRow.facturas_json.length > 0 ? (
                                     <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                                        {selectedRow.facturas_json.map((f, idx) => (
-                                            <div key={f.id_factura || idx} style={{
-                                                background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '8px',
-                                                padding: '8px 10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap',
-                                            }}>
-                                                <div>
-                                                    <div style={{ fontWeight: 800, color: '#0F172A', fontSize: '0.8rem' }}>
-                                                        Factura N° {f.numero_factura || f.id_factura}
-                                                        <span style={{ fontWeight: 600, color: '#64748B', marginLeft: '6px', fontSize: '0.74rem' }}>({f.fecha})</span>
+                                        {selectedRow.facturas_json.map((f, idx) => {
+                                            const fKey = `${f.id_factura || f.numero_factura || idx}`;
+                                            const isExp = expandedDxiFacturaKey === fKey;
+                                            const conceptos = Array.isArray(f.conceptos) ? f.conceptos : [];
+                                            return (
+                                                <div key={fKey} style={{
+                                                    background: '#FFFFFF', border: isExp ? '1.5px solid #93C5FD' : '1px solid #E2E8F0',
+                                                    borderRadius: '8px', overflow: 'hidden',
+                                                }}>
+                                                    <div
+                                                        onClick={() => setExpandedDxiFacturaKey(prev => prev === fKey ? null : fKey)}
+                                                        title="Clic para ver todos los conceptos facturados"
+                                                        style={{
+                                                            padding: '8px 10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                                                            gap: '10px', flexWrap: 'wrap', cursor: 'pointer',
+                                                            background: isExp ? '#EFF6FF' : '#FFFFFF',
+                                                        }}
+                                                    >
+                                                        <div>
+                                                            <div style={{ fontWeight: 800, color: '#003B73', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                                                                {isExp ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                                                                <span>Factura N° {f.numero_factura || f.id_factura}</span>
+                                                                <span style={{ fontWeight: 600, color: '#64748B', fontSize: '0.74rem' }}>({f.fecha})</span>
+                                                                {conceptos.length > 0 && (
+                                                                    <span style={{
+                                                                        fontSize: '0.65rem', fontWeight: 700,
+                                                                        background: '#DBEAFE', color: '#1D4ED8',
+                                                                        padding: '1px 6px', borderRadius: '999px',
+                                                                    }}>
+                                                                        {conceptos.length} ítem{conceptos.length !== 1 ? 's' : ''}
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                            <div style={{ fontSize: '0.72rem', color: '#475569', marginTop: '2px', paddingLeft: '19px' }}>
+                                                                {f.forma_pago ? `Pago: ${f.forma_pago}` : 'Sin forma de pago'}
+                                                                {f.usuario ? ` · Cajero: ${f.usuario}` : ''}
+                                                            </div>
+                                                        </div>
+                                                        <div style={{ textAlign: 'right' }}>
+                                                            <div style={{ fontSize: '0.82rem', fontWeight: 800, color: Number(f.deuda) > 0 ? '#DC2626' : '#059669' }}>
+                                                                Cobrado: {formatARS(f.cobrado)} / {formatARS(f.total)}
+                                                            </div>
+                                                            {Number(f.deuda) > 0 && (
+                                                                <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#DC2626' }}>
+                                                                    Deuda pendiente: {formatARS(f.deuda)}
+                                                                </div>
+                                                            )}
+                                                        </div>
                                                     </div>
-                                                    <div style={{ fontSize: '0.72rem', color: '#475569', marginTop: '2px' }}>
-                                                        {f.forma_pago ? `Pago: ${f.forma_pago}` : 'Sin forma de pago'}
-                                                        {f.usuario ? ` · Cajero: ${f.usuario}` : ''}
-                                                    </div>
-                                                </div>
-                                                <div style={{ textAlign: 'right' }}>
-                                                    <div style={{ fontSize: '0.82rem', fontWeight: 800, color: Number(f.deuda) > 0 ? '#DC2626' : '#059669' }}>
-                                                        Cobrado: {formatARS(f.cobrado)} / {formatARS(f.total)}
-                                                    </div>
-                                                    {Number(f.deuda) > 0 && (
-                                                        <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#DC2626' }}>
-                                                            Deuda pendiente: {formatARS(f.deuda)}
+
+                                                    {isExp && (
+                                                        <div style={{ padding: '8px 10px', background: '#F8FAFC', borderTop: '1px dashed #BFDBFE' }}>
+                                                            {conceptos.length === 0 ? (
+                                                                <div style={{ fontSize: '0.74rem', color: '#64748B' }}>
+                                                                    Sin conceptos detallados para esta factura.
+                                                                </div>
+                                                            ) : (
+                                                                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.73rem', background: '#FFFFFF', border: '1px solid #E2E8F0' }}>
+                                                                    <thead style={{ background: '#EFF6FF', color: '#003B73' }}>
+                                                                        <tr>
+                                                                            <th style={{ padding: '5px 7px', textAlign: 'left' }}>Concepto / Práctica</th>
+                                                                            <th style={{ padding: '5px 7px', textAlign: 'center' }}>Cant.</th>
+                                                                            <th style={{ padding: '5px 7px', textAlign: 'right' }}>P. Unit.</th>
+                                                                            <th style={{ padding: '5px 7px', textAlign: 'right' }}>Subtotal</th>
+                                                                        </tr>
+                                                                    </thead>
+                                                                    <tbody>
+                                                                        {conceptos.map((c, cIdx) => (
+                                                                            <tr key={cIdx} style={{ borderTop: '1px solid #F1F5F9' }}>
+                                                                                <td style={{ padding: '5px 7px', fontWeight: 600, color: '#0F172A' }}>
+                                                                                    {c.codigo ? <span style={{ color: '#64748B', marginRight: '4px' }}>[{c.codigo}]</span> : null}
+                                                                                    {c.descripcion}
+                                                                                    {(c.familia || c.servicio) && (
+                                                                                        <div style={{ fontSize: '0.67rem', color: '#64748B', fontWeight: 500 }}>
+                                                                                            {[c.familia, c.servicio].filter(Boolean).join(' · ')}
+                                                                                        </div>
+                                                                                    )}
+                                                                                </td>
+                                                                                <td style={{ padding: '5px 7px', textAlign: 'center', fontWeight: 700 }}>{c.cantidad}</td>
+                                                                                <td style={{ padding: '5px 7px', textAlign: 'right' }}>{formatARS(c.unitario)}</td>
+                                                                                <td style={{ padding: '5px 7px', textAlign: 'right', fontWeight: 700 }}>{formatARS(c.total)}</td>
+                                                                            </tr>
+                                                                        ))}
+                                                                    </tbody>
+                                                                </table>
+                                                            )}
                                                         </div>
                                                     )}
                                                 </div>
-                                            </div>
-                                        ))}
+                                            );
+                                        })}
                                     </div>
                                 ) : (
                                     <div style={{ fontSize: '0.78rem', color: '#64748B' }}>

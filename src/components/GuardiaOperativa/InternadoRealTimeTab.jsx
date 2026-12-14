@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { Fragment, useState, useEffect, useMemo, useCallback } from 'react';
 import {
     BedDouble, Table2, LayoutGrid, RefreshCw, Download, Search, Phone,
     ShieldCheck, Receipt, Wallet, AlertTriangle, History, X, Clock, User, Crown, Sparkles,
@@ -176,6 +176,7 @@ export default function InternadoRealTimeTab({ garantiasIndex, onRefreshGarantia
 
     // Modal 1: Ficha completa del paciente (clic en paciente)
     const [selectedPatientBed, setSelectedPatientBed] = useState(null);
+    const [expandedFacturaKey, setExpandedFacturaKey] = useState(null);
 
     // Modal 2: Historial de la cama (clic en cama)
     const [selectedHistoryBed, setSelectedHistoryBed] = useState(null);
@@ -1109,8 +1110,15 @@ export default function InternadoRealTimeTab({ garantiasIndex, onRefreshGarantia
 
                             {/* Facturas Relacionadas */}
                             <div>
-                                <div style={{ fontWeight: 800, color: '#003B73', marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                    <Receipt size={15} /> Facturas Relacionadas ({(selectedPatientBed.facturas_json || []).length})
+                                <div style={{ fontWeight: 800, color: '#003B73', marginBottom: '6px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
+                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                                        <Receipt size={15} /> Facturas Relacionadas ({(selectedPatientBed.facturas_json || []).length})
+                                    </span>
+                                    {(selectedPatientBed.facturas_json || []).length > 0 && (
+                                        <span style={{ fontSize: '0.7rem', fontWeight: 600, color: '#64748B' }}>
+                                            Tocá una factura para ver sus conceptos
+                                        </span>
+                                    )}
                                 </div>
                                 {(selectedPatientBed.facturas_json || []).length === 0 ? (
                                     <div style={{ color: '#64748B', fontSize: '0.8rem' }}>Sin facturas emitidas en los últimos 60 días.</div>
@@ -1127,16 +1135,88 @@ export default function InternadoRealTimeTab({ garantiasIndex, onRefreshGarantia
                                             </tr>
                                         </thead>
                                         <tbody>
-                                            {selectedPatientBed.facturas_json.map((f, i) => (
-                                                <tr key={i} style={{ borderTop: '1px solid #E2E8F0' }}>
-                                                    <td style={{ padding: '6px 8px' }}>{f.fecha}</td>
-                                                    <td style={{ padding: '6px 8px', fontWeight: 700 }}>{f.numero_factura}</td>
-                                                    <td style={{ padding: '6px 8px' }}>{f.forma_pago || f.tipo_cliente || '—'}</td>
-                                                    <td style={{ padding: '6px 8px', textAlign: 'right' }}>{formatARS(f.total)}</td>
-                                                    <td style={{ padding: '6px 8px', textAlign: 'right' }}>{formatARS(f.cobrado)}</td>
-                                                    <td style={{ padding: '6px 8px', textAlign: 'right', fontWeight: 700, color: f.deuda > 0 ? '#DC2626' : '#059669' }}>{formatARS(f.deuda)}</td>
-                                                </tr>
-                                            ))}
+                                            {selectedPatientBed.facturas_json.map((f, i) => {
+                                                const fKey = `${f.id_factura || f.numero_factura || i}`;
+                                                const isExpanded = expandedFacturaKey === fKey;
+                                                const conceptos = Array.isArray(f.conceptos) ? f.conceptos : [];
+                                                return (
+                                                    <Fragment key={fKey}>
+                                                        <tr
+                                                            onClick={() => setExpandedFacturaKey(prev => prev === fKey ? null : fKey)}
+                                                            title="Clic para ver los conceptos facturados"
+                                                            style={{
+                                                                borderTop: '1px solid #E2E8F0',
+                                                                cursor: 'pointer',
+                                                                background: isExpanded ? '#EFF6FF' : '#FFFFFF',
+                                                            }}
+                                                        >
+                                                            <td style={{ padding: '7px 8px', whiteSpace: 'nowrap' }}>{f.fecha}</td>
+                                                            <td style={{ padding: '7px 8px', fontWeight: 700, color: '#003B73' }}>
+                                                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                                                                    {isExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                                                                    <span>{String(f.numero_factura || '').replace(/\s*TOTAL FACTURA\s*->\s*$/i, '').trim()}</span>
+                                                                    {conceptos.length > 0 && (
+                                                                        <span style={{
+                                                                            fontSize: '0.65rem', fontWeight: 700,
+                                                                            background: '#DBEAFE', color: '#1D4ED8',
+                                                                            padding: '1px 6px', borderRadius: '999px',
+                                                                        }}>
+                                                                            {conceptos.length} ítem{conceptos.length !== 1 ? 's' : ''}
+                                                                        </span>
+                                                                    )}
+                                                                </span>
+                                                            </td>
+                                                            <td style={{ padding: '7px 8px' }}>{f.forma_pago || f.tipo_cliente || '—'}</td>
+                                                            <td style={{ padding: '7px 8px', textAlign: 'right' }}>{formatARS(f.total)}</td>
+                                                            <td style={{ padding: '7px 8px', textAlign: 'right' }}>{formatARS(f.cobrado)}</td>
+                                                            <td style={{ padding: '7px 8px', textAlign: 'right', fontWeight: 700, color: f.deuda > 0 ? '#DC2626' : '#059669' }}>{formatARS(f.deuda)}</td>
+                                                        </tr>
+                                                        {isExpanded && (
+                                                            <tr style={{ background: '#F8FAFC', borderTop: '1px dashed #BFDBFE' }}>
+                                                                <td colSpan={6} style={{ padding: '10px 12px' }}>
+                                                                    <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#003B73', marginBottom: '6px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                                                        <span>Conceptos facturados ({conceptos.length})</span>
+                                                                        {f.usuario && <span style={{ fontWeight: 600, color: '#64748B' }}>Cajero: {f.usuario}</span>}
+                                                                    </div>
+                                                                    {conceptos.length === 0 ? (
+                                                                        <div style={{ fontSize: '0.75rem', color: '#64748B' }}>
+                                                                            Sin líneas detalladas en SALUS para esta factura. Tocá <strong>Sincronizar SALUS</strong> para actualizar.
+                                                                        </div>
+                                                                    ) : (
+                                                                        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.74rem', background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '6px', overflow: 'hidden' }}>
+                                                                            <thead style={{ background: '#EFF6FF', color: '#003B73' }}>
+                                                                                <tr>
+                                                                                    <th style={{ padding: '5px 8px', textAlign: 'left' }}>Concepto / Práctica</th>
+                                                                                    <th style={{ padding: '5px 8px', textAlign: 'left' }}>Rubro / Servicio</th>
+                                                                                    <th style={{ padding: '5px 8px', textAlign: 'center' }}>Cant.</th>
+                                                                                    <th style={{ padding: '5px 8px', textAlign: 'right' }}>P. Unit.</th>
+                                                                                    <th style={{ padding: '5px 8px', textAlign: 'right' }}>Subtotal</th>
+                                                                                </tr>
+                                                                            </thead>
+                                                                            <tbody>
+                                                                                {conceptos.map((c, cIdx) => (
+                                                                                    <tr key={cIdx} style={{ borderTop: '1px solid #F1F5F9' }}>
+                                                                                        <td style={{ padding: '5px 8px', fontWeight: 600, color: '#0F172A' }}>
+                                                                                            {c.codigo ? <span style={{ color: '#64748B', marginRight: '5px' }}>[{c.codigo}]</span> : null}
+                                                                                            {c.descripcion}
+                                                                                        </td>
+                                                                                        <td style={{ padding: '5px 8px', color: '#64748B', fontSize: '0.7rem' }}>
+                                                                                            {[c.familia, c.servicio].filter(Boolean).join(' · ') || '—'}
+                                                                                        </td>
+                                                                                        <td style={{ padding: '5px 8px', textAlign: 'center', fontWeight: 700 }}>{c.cantidad}</td>
+                                                                                        <td style={{ padding: '5px 8px', textAlign: 'right' }}>{formatARS(c.unitario)}</td>
+                                                                                        <td style={{ padding: '5px 8px', textAlign: 'right', fontWeight: 700, color: '#0F172A' }}>{formatARS(c.total)}</td>
+                                                                                    </tr>
+                                                                                ))}
+                                                                            </tbody>
+                                                                        </table>
+                                                                    )}
+                                                                </td>
+                                                            </tr>
+                                                        )}
+                                                    </Fragment>
+                                                );
+                                            })}
                                         </tbody>
                                     </table>
                                 )}

@@ -45,6 +45,53 @@ function getArgDateISO(daysOffset = 0) {
     return d.toISOString().slice(0, 10);
 }
 
+/**
+ * Trae todos los conceptos / líneas facturadas desde PR_FACTURAS_QRY para un conjunto de idFactura.
+ */
+async function fetchFacturaConceptosMap(pool, facturaIds) {
+    const out = new Map();
+    const ids = Array.from(new Set((facturaIds || []).map(Number).filter(n => Number.isFinite(n) && n > 0)));
+    if (ids.length === 0) return out;
+
+    for (let i = 0; i < ids.length; i += 100) {
+        const chunk = ids.slice(i, i + 100);
+        const req = pool.request();
+        const params = chunk.map((id, idx) => {
+            req.input(`fid${idx}`, sql.Int, id);
+            return `@fid${idx}`;
+        });
+        const res = await req.query(`
+            SELECT
+                id AS idFactura,
+                LTRIM(RTRIM(ISNULL(CodigoAlternativo, ''))) AS Codigo,
+                LTRIM(RTRIM(ISNULL(NULLIF(descripcion, ''), ISNULL(descripcion1, '')))) AS Descripcion,
+                ISNULL(cantidad, 1) AS Cantidad,
+                ISNULL(importeUnitario, 0) AS Unitario,
+                ISNULL(FLinVal_Total, ISNULL(importeUnitario, 0) * ISNULL(cantidad, 1)) AS Total,
+                LTRIM(RTRIM(ISNULL(Familia, ''))) AS Familia,
+                LTRIM(RTRIM(ISNULL(Servicio, ''))) AS Servicio,
+                ISNULL(orden, 0) AS Orden
+            FROM [SALUS].[dbo].[PR_FACTURAS_QRY] WITH (NOLOCK)
+            WHERE id IN (${params.join(', ')})
+            ORDER BY id, orden ASC
+        `);
+        for (const row of (res.recordset || [])) {
+            const fid = Number(row.idFactura);
+            if (!out.has(fid)) out.set(fid, []);
+            out.get(fid).push({
+                codigo: row.Codigo || null,
+                descripcion: row.Descripcion || 'Concepto sin descripción',
+                cantidad: Number(row.Cantidad) || 1,
+                unitario: Number(row.Unitario) || 0,
+                total: Number(row.Total) || 0,
+                familia: row.Familia || null,
+                servicio: row.Servicio || null,
+            });
+        }
+    }
+    return out;
+}
+
 function extractStudyCode(comentarios, tipoVisita) {
     const txt = `${comentarios || ''} ${tipoVisita || ''}`;
     const m = txt.match(/\b(\d{6}|\d{2}\.\d{2}\.\d{2})\b/);
@@ -336,6 +383,18 @@ export async function syncGuardiaDxiOperativa(externalPool = null, { fechaDesde,
             }
         }
 
+        // Adjuntar conceptos facturados (PR_FACTURAS_QRY) a todas las facturas DxI encontradas
+        const allDxiFacturaIds = [];
+        for (const list of facturasByDni.values()) {
+            for (const f of list) allDxiFacturaIds.push(f.id_factura);
+        }
+        const dxiConceptosMap = await fetchFacturaConceptosMap(pool, allDxiFacturaIds);
+        for (const list of facturasByDni.values()) {
+            for (const f of list) {
+                f.conceptos = dxiConceptosMap.get(f.id_factura) || [];
+            }
+        }
+
         // Cobros en VLISE_Cobros por idPaciente / NHC (cubre también menores cuya factura se emitió a nombre del padre/madre)
         const cobrosByPacId = new Map();
         const cobrosByNhc = new Map();
@@ -597,9 +656,9 @@ export async function syncInternadoRealTime(externalPool = null, { includeHistor
                     LTRIM(RTRIM(ISNULL(f.[Cliente NIF], ''))) AS ClienteNIF,
                     LTRIM(RTRIM(ISNULL(f.Cliente, ''))) AS Cliente,
                     LTRIM(RTRIM(ISNULL(f.[Tipo cliente], ''))) AS TipoCliente,
-                    ISNULL(f.[Total factura], 0) AS TotalFactura,
-                    ISNULL(f.[Importe cobrado], 0) AS ImporteCobrado,
-                    ISNULL(f.Deuda, 0) AS Deuda,
+                    f.[Total factura] AS TotalFactura,
+                    f.[Importe cobrado] AS ImporteCobrado,
+                    f.Deuda AS Deuda,
                     LTRIM(RTRIM(ISNULL(f.FormaPago, ''))) AS FormaPago,
                     LTRIM(RTRIM(ISNULL(f.[Usuario Creacion], ''))) AS UsuarioCreacion
                 FROM [SALUS].[dbo].[TABLEAU_Facturas Con Detalle Cobros] f WITH (NOLOCK)
@@ -607,24 +666,58 @@ export async function syncInternadoRealTime(externalPool = null, { includeHistor
                   AND f.[Cliente NIF] IN (${dniParams.join(', ')})
                 ORDER BY f.Fecha DESC, f.idfactura DESC
             `);
-            const seenFact = new Map();
+            const mergedById = new Map();
             for (const f of (fRes.recordset || [])) {
-                const key = `${f.idfactura}_${cleanDni(f.ClienteNIF)}`;
-                if (seenFact.has(key)) continue;
-                seenFact.set(key, true);
                 const dni = cleanDni(f.ClienteNIF);
-                if (!facturasByDni.has(dni)) facturasByDni.set(dni, []);
-                facturasByDni.get(dni).push({
-                    id_factura: f.idfactura,
-                    numero_factura: f.NumeroFactura,
-                    fecha: f.Fecha,
-                    cliente: f.Cliente,
-                    tipo_cliente: f.TipoCliente,
-                    total: Number(f.TotalFactura) || 0,
-                    cobrado: Number(f.ImporteCobrado) || 0,
-                    deuda: Number(f.Deuda) || 0,
-                    forma_pago: f.FormaPago || null,
-                    usuario: f.UsuarioCreacion || null,
+                if (!dni || !f.idfactura) continue;
+                const mapKey = `${dni}_${f.idfactura}`;
+                const cleanNum = String(f.NumeroFactura || '').replace(/\s*TOTAL FACTURA\s*->\s*$/i, '').trim();
+                const isSummary = /TOTAL FACTURA/i.test(String(f.NumeroFactura || ''));
+                if (!mergedById.has(mapKey)) {
+                    mergedById.set(mapKey, {
+                        dni,
+                        id_factura: Number(f.idfactura),
+                        numero_factura: cleanNum,
+                        fecha: f.Fecha,
+                        cliente: f.Cliente,
+                        tipo_cliente: f.TipoCliente,
+                        total: 0,
+                        cobrado: 0,
+                        deuda: 0,
+                        formas_pago: new Set(),
+                        usuario: f.UsuarioCreacion || null,
+                    });
+                }
+                const entry = mergedById.get(mapKey);
+                if (cleanNum && !entry.numero_factura) entry.numero_factura = cleanNum;
+                if (f.FormaPago) entry.formas_pago.add(f.FormaPago);
+                if (f.UsuarioCreacion && !entry.usuario) entry.usuario = f.UsuarioCreacion;
+                if (isSummary || f.TotalFactura !== null) {
+                    if (f.TotalFactura !== null && f.TotalFactura !== undefined) entry.total = Number(f.TotalFactura) || 0;
+                    if (f.ImporteCobrado !== null && f.ImporteCobrado !== undefined) entry.cobrado = Number(f.ImporteCobrado) || 0;
+                    if (f.Deuda !== null && f.Deuda !== undefined) entry.deuda = Number(f.Deuda) || 0;
+                } else if (entry.total === 0 && f.ImporteCobrado !== null && f.ImporteCobrado !== undefined) {
+                    entry.cobrado = Math.max(entry.cobrado, Number(f.ImporteCobrado) || 0);
+                }
+            }
+
+            const intFacturaIds = Array.from(mergedById.values()).map(e => e.id_factura);
+            const intConceptosMap = await fetchFacturaConceptosMap(pool, intFacturaIds);
+
+            for (const entry of mergedById.values()) {
+                if (!facturasByDni.has(entry.dni)) facturasByDni.set(entry.dni, []);
+                facturasByDni.get(entry.dni).push({
+                    id_factura: entry.id_factura,
+                    numero_factura: entry.numero_factura,
+                    fecha: entry.fecha,
+                    cliente: entry.cliente,
+                    tipo_cliente: entry.tipo_cliente,
+                    total: entry.total || entry.cobrado,
+                    cobrado: entry.cobrado,
+                    deuda: entry.deuda,
+                    forma_pago: Array.from(entry.formas_pago).join(' / ') || null,
+                    usuario: entry.usuario,
+                    conceptos: intConceptosMap.get(entry.id_factura) || [],
                 });
             }
         }
