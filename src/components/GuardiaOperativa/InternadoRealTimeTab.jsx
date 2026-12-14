@@ -49,6 +49,11 @@ function formatARS(val) {
     return n.toLocaleString('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 });
 }
 
+function isCamaAuxiliar(bed) {
+    const txt = `${bed?.nombre_habitacion || ''} ${bed?.nombre_cama || ''}`.toLowerCase();
+    return txt.includes('auxiliar');
+}
+
 function formatDateTimeAR(iso) {
     if (!iso) return '—';
     return new Date(iso).toLocaleString('es-AR', {
@@ -312,6 +317,7 @@ export default function InternadoRealTimeTab({ garantiasIndex, onRefreshGarantia
             ESTANDAR: { total: 0, ocupadas: 0 },
         };
         for (const c of camas) {
+            if (isCamaAuxiliar(c)) continue;
             if (plantaFiltro !== 'TODAS' && c.nombre_planta !== plantaFiltro) continue;
             const cat = getHabitacionCategoria(c.nombre_habitacion, c.nombre_planta);
             stats[cat].total += 1;
@@ -323,6 +329,8 @@ export default function InternadoRealTimeTab({ garantiasIndex, onRefreshGarantia
     const filteredCamas = useMemo(() => {
         const q = searchText.trim().toLowerCase();
         return camas.filter(c => {
+            // No contar ni mostrar camas auxiliares libres (si está ocupada se muestra al paciente sin computar en el total de camas)
+            if (isCamaAuxiliar(c) && c.estado !== 'OCUPADA') return false;
             if (plantaFiltro !== 'TODAS' && c.nombre_planta !== plantaFiltro) return false;
             const cat = getHabitacionCategoria(c.nombre_habitacion, c.nombre_planta);
             if (categoriaFiltro !== 'TODAS' && cat !== categoriaFiltro) return false;
@@ -350,16 +358,18 @@ export default function InternadoRealTimeTab({ garantiasIndex, onRefreshGarantia
     }, [filteredCamas]);
 
     const kpis = useMemo(() => {
-        const total = filteredCamas.length;
-        const ocupadas = filteredCamas.filter(c => c.estado === 'OCUPADA');
-        const deudaTotal = ocupadas.reduce((s, c) => s + (Number(c.total_deuda) || 0), 0);
-        const depositosTotal = ocupadas.reduce((s, c) => s + (Number(c.total_depositos_sin_imputar) || 0), 0);
-        const conGarantia = ocupadas.filter(c => Boolean(getGarantiaForBed(c))).length;
-        const ospSinCos = ocupadas.filter(c => c.es_osp_sin_coseguro).length;
+        const camasComputables = filteredCamas.filter(c => !isCamaAuxiliar(c));
+        const total = camasComputables.length;
+        const ocupadasComputables = camasComputables.filter(c => c.estado === 'OCUPADA');
+        const todasOcupadas = filteredCamas.filter(c => c.estado === 'OCUPADA');
+        const deudaTotal = todasOcupadas.reduce((s, c) => s + (Number(c.total_deuda) || 0), 0);
+        const depositosTotal = todasOcupadas.reduce((s, c) => s + (Number(c.total_depositos_sin_imputar) || 0), 0);
+        const conGarantia = todasOcupadas.filter(c => Boolean(getGarantiaForBed(c))).length;
+        const ospSinCos = todasOcupadas.filter(c => c.es_osp_sin_coseguro).length;
         return {
             total,
-            ocupadas: ocupadas.length,
-            pct: total > 0 ? Math.round((ocupadas.length / total) * 100) : 0,
+            ocupadas: ocupadasComputables.length,
+            pct: total > 0 ? Math.round((ocupadasComputables.length / total) * 100) : 0,
             deudaTotal,
             depositosTotal,
             conGarantia,
@@ -614,11 +624,12 @@ export default function InternadoRealTimeTab({ garantiasIndex, onRefreshGarantia
                 /* ═══════ VISTA 1: MAPA DE CAMAS INTERACTIVO (SECTORES COLAPSABLES) ═══════ */
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                     {camasPorPlanta.map(([planta, list], sectorIdx) => {
-                        const ocupCount = list.filter(x => x.estado === 'OCUPADA').length;
-                        const freeCount = list.length - ocupCount;
+                        const listComputable = list.filter(x => !isCamaAuxiliar(x));
+                        const ocupCount = listComputable.filter(x => x.estado === 'OCUPADA').length;
+                        const freeCount = listComputable.length - ocupCount;
                         const isExpanded = expandedPlantas.has(planta);
-                        const suiteBeds = list.filter(x => getHabitacionCategoria(x.nombre_habitacion, x.nombre_planta) === 'SUITE');
-                        const indivBeds = list.filter(x => getHabitacionCategoria(x.nombre_habitacion, x.nombre_planta) === 'INDIVIDUAL');
+                        const suiteBeds = listComputable.filter(x => getHabitacionCategoria(x.nombre_habitacion, x.nombre_planta) === 'SUITE');
+                        const indivBeds = listComputable.filter(x => getHabitacionCategoria(x.nombre_habitacion, x.nombre_planta) === 'INDIVIDUAL');
                         const debtCount = list.filter(x => x.estado === 'OCUPADA' && Number(x.total_deuda || 0) > 0).length;
                         const sTheme = getSectorPastelTheme(planta, sectorIdx);
 
