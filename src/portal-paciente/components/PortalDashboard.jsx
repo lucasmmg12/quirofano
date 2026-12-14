@@ -3,7 +3,8 @@ import {
     HeartPulse, Calendar, FileText, Users, QrCode, Wallet,
     LogOut, Sparkles, CheckCircle2, ShieldCheck, Download, Code2,
     Plus, Trash2, Copy, RefreshCw, ShieldAlert, Search, Stethoscope, Lock, Activity, Clock,
-    PanelLeft, PanelLeftClose, X,
+    PanelLeft, PanelLeftClose, X, MapPin, Upload, ExternalLink, CalendarX2, RotateCcw,
+    FileCheck2, Microscope, Send,
 } from 'lucide-react';
 import {
     portalAuthApi,
@@ -11,11 +12,12 @@ import {
     setPortalToken,
     saveOfflinePassport,
 } from '../services/portalClient';
-import { downloadClinicalSummaryPdf, downloadFhirIpsJson } from '../utils/portalPdfExporter';
+import { downloadClinicalSummaryPdf, downloadFhirIpsJson, downloadAttendanceCertificatePdf } from '../utils/portalPdfExporter';
 import PortalBetoDrawer from './PortalBetoDrawer';
 import PortalAgentChatDrawer from './PortalAgentChatDrawer';
 import PortalConsentModal from './PortalConsentModal';
 import PortalPrivacyPanel from './PortalPrivacyPanel';
+import PortalGuidePanel from './PortalGuidePanel';
 import '../styles/portal.css';
 
 function prettyName(raw) {
@@ -90,9 +92,24 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
     const [bookingSlot, setBookingSlot] = useState(false);
     const [bookedResult, setBookedResult] = useState(null);
 
-    // Billetera de órdenes
+    // Billetera de órdenes (con carga de Foto/PDF + Lectura IA + Envío a Contact Center)
     const [newOrderTitle, setNewOrderTitle] = useState('');
     const [newOrderDoc, setNewOrderDoc] = useState('');
+    const [newOrderFile, setNewOrderFile] = useState(null); // { base64, name, mime }
+    const [newOrderReqAuth, setNewOrderReqAuth] = useState(true);
+    const [uploadingOrder, setUploadingOrder] = useState(false);
+    const [openingOrderId, setOpeningOrderId] = useState(null);
+
+    // Cancelación de turnos (Bolsa de Cancelaciones Contact Center)
+    const [cancelModalTurno, setCancelModalTurno] = useState(null);
+    const [cancelReason, setCancelReason] = useState('');
+    const [cancelingTurno, setCancelingTurno] = useState(false);
+
+    // Solicitud guiada de prácticas especiales (Chequeo Mujer, TAC/RMN, Eco Obstétrica, Presupuesto Qx)
+    const [specialModalTipo, setSpecialModalTipo] = useState('');
+    const [specialDetalle, setSpecialDetalle] = useState('');
+    const [specialPrefHorario, setSpecialPrefHorario] = useState('Mañana');
+    const [sendingSpecial, setSendingSpecial] = useState(false);
 
     // Núcleo familiar
     const [famForm, setFamForm] = useState({ familiar_dni: '', parentesco: 'Hijo/a', es_menor: true });
@@ -253,20 +270,135 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
         }
     };
 
+    const handleConfirmCancelTurno = async (e) => {
+        e.preventDefault();
+        if (!cancelModalTurno) return;
+        setCancelingTurno(true);
+        try {
+            await portalDataApi.cancelTurno(activeDni, {
+                turnoId: cancelModalTurno.id ? String(cancelModalTurno.id) : null,
+                fecha: cancelModalTurno.fecha,
+                hora: cancelModalTurno.hora,
+                medico: cancelModalTurno.medico,
+                especialidad: cancelModalTurno.especialidad,
+                sede: cancelModalTurno.sede,
+                motivo: cancelReason.trim() || 'Cancelación solicitada desde Portal del Paciente',
+            });
+            setCancelModalTurno(null);
+            setCancelReason('');
+            await loadOverview(activeDni, false);
+            showToast('Cancelación enviada al Contact Center. Te avisaremos al liberar el turno.');
+        } catch (err) {
+            showToast(err.message || 'No se pudo registrar la cancelación.');
+        } finally {
+            setCancelingTurno(false);
+        }
+    };
+
+    const handleRescheduleTurno = async (t) => {
+        const rawDoc = String(t.medico || '').trim();
+        const surname = rawDoc.includes(',') ? rawDoc.split(',')[0].trim() : rawDoc.split(/\s+/)[0] || '';
+        setActiveTab('turnos');
+        setSelectedSpecialty('');
+        setSelectedCenter('');
+        setDocSearch(surname);
+        if (catalog?.virtualGroups?.length && surname) {
+            const match = catalog.virtualGroups.find((vg) =>
+                String(vg.name || '').toLowerCase().includes(surname.toLowerCase())
+            );
+            if (match) {
+                handleSearchSlots(match);
+            }
+        }
+        showToast(`Buscando nuevos horarios${surname ? ` para ${prettyFull(surname)}` : ''}...`);
+    };
+
+    const handleOrderFileChange = (e) => {
+        const file = e.target.files?.[0];
+        if (!file) {
+            setNewOrderFile(null);
+            return;
+        }
+        if (file.size > 4.5 * 1024 * 1024) {
+            showToast('El archivo supera el máximo de 4,5 MB.');
+            e.target.value = '';
+            return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+            setNewOrderFile({
+                base64: String(reader.result || ''),
+                name: file.name,
+                mime: file.type || 'image/jpeg',
+            });
+        };
+        reader.readAsDataURL(file);
+    };
+
     const handleAddOrder = async (e) => {
         e.preventDefault();
-        if (!newOrderTitle.trim()) return;
+        if (!newOrderTitle.trim() && !newOrderFile) {
+            showToast('Escribí el estudio o adjuntá una foto/PDF de tu orden.');
+            return;
+        }
+        setUploadingOrder(true);
         try {
-            await portalDataApi.addOrderWallet(activeDni, {
+            const res = await portalDataApi.uploadOrderWallet(activeDni, {
                 titulo: newOrderTitle.trim(),
                 profesional_solicitante: newOrderDoc.trim() || null,
+                fileBase64: newOrderFile?.base64 || null,
+                fileName: newOrderFile?.name || null,
+                mimeType: newOrderFile?.mime || null,
+                requestAuthorization: newOrderReqAuth,
             });
             setNewOrderTitle('');
             setNewOrderDoc('');
+            setNewOrderFile(null);
             await loadOverview(activeDni, false);
-            showToast('Orden guardada en tu Billetera.');
+            if (res?.extractedAi?.titulo && !newOrderTitle.trim()) {
+                showToast(`Orden leída con IA ("${res.extractedAi.titulo}")${newOrderReqAuth ? ' y enviada a Contact Center.' : ' y guardada.'}`);
+            } else {
+                showToast(newOrderReqAuth ? 'Orden guardada y enviada a autorizar al Contact Center.' : 'Orden guardada en tu Billetera.');
+            }
         } catch (err) {
-            showToast(err.message);
+            showToast(err.message || 'No se pudo subir la orden.');
+        } finally {
+            setUploadingOrder(false);
+        }
+    };
+
+    const handleOpenOrderFile = async (orderId) => {
+        setOpeningOrderId(orderId);
+        try {
+            const res = await portalDataApi.getOrderFileUrl(orderId);
+            if (res?.signedUrl) {
+                window.open(res.signedUrl, '_blank', 'noopener,noreferrer');
+            }
+        } catch (err) {
+            showToast(err.message || 'No se pudo abrir el archivo adjunto.');
+        } finally {
+            setOpeningOrderId(null);
+        }
+    };
+
+    const handleSendSpecialRequest = async (e) => {
+        e.preventDefault();
+        if (!specialModalTipo) return;
+        setSendingSpecial(true);
+        try {
+            await portalDataApi.createSpecialRequest(activeDni, {
+                tipo: specialModalTipo,
+                detalle: specialDetalle.trim(),
+                preferenciaHorario: specialPrefHorario,
+                obraSocial: overview?.profile?.obraSocial || 'A confirmar',
+            });
+            setSpecialModalTipo('');
+            setSpecialDetalle('');
+            showToast('¡Solicitud enviada! Una agente del Contact Center te responderá por el chat del Portal.');
+        } catch (err) {
+            showToast(err.message || 'No se pudo enviar la solicitud.');
+        } finally {
+            setSendingSpecial(false);
         }
     };
 
@@ -400,6 +532,7 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
         { id: 'turnos', label: 'Turnos', icon: Calendar },
         { id: 'hc', label: 'Historia y Estudios', icon: FileText },
         { id: 'billetera', label: 'Billetera', icon: Wallet },
+        { id: 'guia', label: 'Guía y Sedes', icon: MapPin },
         { id: 'familia', label: 'Mi Familia', icon: Users },
         { id: 'medico', label: 'Modo Médico QR', icon: QrCode },
         { id: 'privacidad', label: 'Privacidad y Derechos', icon: ShieldCheck },
@@ -684,6 +817,9 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
                             </button>
 
                             {/* Botones rápidos Mobile */}
+                            <button type="button" className="portal-topbar__mobile-only" onClick={() => setActiveTab('guia')} style={{ padding: '6px 8px', borderRadius: '8px', border: '1px solid #E2E8F0', background: '#FFFFFF', color: '#0071E3' }} title="Guía y Sedes">
+                                <MapPin size={15} />
+                            </button>
                             <button type="button" className="portal-topbar__mobile-only" onClick={() => setActiveTab('privacidad')} style={{ padding: '6px 8px', borderRadius: '8px', border: '1px solid #E2E8F0', background: '#FFFFFF', color: '#0071E3' }} title="Privacidad y Derechos">
                                 <ShieldCheck size={15} />
                             </button>
@@ -843,23 +979,40 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
                                                     </div>
                                                 ) : (
                                                     <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                                                        {clinical.turnos.slice(0, 2).map((t, i) => {
+                                                        {clinical.turnos.slice(0, 3).map((t, i) => {
                                                             const checked = (clinical.checkins || []).some((c) => c.fecha_turno === t.fecha && c.hora_turno === t.hora);
+                                                            const isCanceling = (clinical.cancelacionesPendientes || []).some(
+                                                                (c) => c.estado === 'pendiente' && c.fecha_turno === t.fecha && (!c.hora_turno || c.hora_turno === t.hora)
+                                                            );
                                                             return (
                                                                 <div key={i} style={{ padding: '13px 15px', borderRadius: '14px', background: '#F5F5F7', border: '1px solid rgba(0,0,0,0.05)' }}>
                                                                     <div style={{ fontSize: '0.86rem', fontWeight: 600, color: '#1D1D1F' }}>{prettyFull(t.medico)}</div>
                                                                     <div className="portal-num" style={{ fontSize: '0.77rem', color: '#6E6E73', marginTop: '3px' }}>
                                                                         {fmtDateAr(t.fecha)} · {t.hora} hs · {prettyFull(t.sede || 'Sanatorio')}
                                                                     </div>
-                                                                    <div style={{ marginTop: '9px' }}>
-                                                                        {checked ? (
-                                                                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.74rem', fontWeight: 600, color: '#248A3D' }}>
-                                                                                <CheckCircle2 size={14} /> Check-in confirmado
+                                                                    <div style={{ marginTop: '10px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '7px' }}>
+                                                                        {isCanceling ? (
+                                                                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.72rem', fontWeight: 700, color: '#B45309', background: '#FEF3C7', padding: '4px 10px', borderRadius: '999px' }}>
+                                                                                <Clock size={12} /> Cancelación en trámite
                                                                             </span>
                                                                         ) : (
-                                                                            <button type="button" onClick={() => handleCheckin(t)} style={{ padding: '6px 13px', borderRadius: '999px', border: 'none', background: '#34C759', color: '#FFFFFF', fontSize: '0.73rem', fontWeight: 600, cursor: 'pointer' }}>
-                                                                                Confirmar llegada
-                                                                            </button>
+                                                                            <>
+                                                                                {checked ? (
+                                                                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.73rem', fontWeight: 600, color: '#248A3D', background: 'rgba(52,199,89,0.12)', padding: '5px 10px', borderRadius: '999px' }}>
+                                                                                        <CheckCircle2 size={13} /> Asistencia confirmada
+                                                                                    </span>
+                                                                                ) : (
+                                                                                    <button type="button" onClick={() => handleCheckin(t)} style={{ padding: '5px 11px', borderRadius: '999px', border: 'none', background: '#34C759', color: '#FFFFFF', fontSize: '0.72rem', fontWeight: 600, cursor: 'pointer' }}>
+                                                                                        Confirmar
+                                                                                    </button>
+                                                                                )}
+                                                                                <button type="button" onClick={() => handleRescheduleTurno(t)} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '5px 10px', borderRadius: '999px', border: '1px solid rgba(0,113,227,0.25)', background: '#FFFFFF', color: '#0071E3', fontSize: '0.72rem', fontWeight: 600, cursor: 'pointer' }}>
+                                                                                    <RotateCcw size={12} /> Reprogramar
+                                                                                </button>
+                                                                                <button type="button" onClick={() => { setCancelModalTurno(t); setCancelReason(''); }} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '5px 10px', borderRadius: '999px', border: '1px solid rgba(255,59,48,0.22)', background: '#FFFFFF', color: '#DC2626', fontSize: '0.72rem', fontWeight: 600, cursor: 'pointer' }}>
+                                                                                    <CalendarX2 size={12} /> Cancelar
+                                                                                </button>
+                                                                            </>
                                                                         )}
                                                                     </div>
                                                                 </div>
@@ -935,20 +1088,80 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
 
                                 return (
                                     <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-                                        {/* Cabecera limpia */}
-                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: '12px' }}>
-                                            <div>
-                                                <div style={{ fontSize: '0.73rem', fontWeight: 600, color: '#86868B', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '3px' }}>
-                                                    Cita Online · Sanatorio Argentino
-                                                </div>
-                                                <h2 style={{ margin: 0, fontSize: '1.6rem', fontWeight: 700, color: '#1D1D1F', letterSpacing: '-0.03em', lineHeight: 1.15 }}>
-                                                    Sacar un Turno
-                                                </h2>
-                                                <div style={{ fontSize: '0.82rem', color: '#6E6E73', marginTop: '4px' }}>
-                                                    Paciente: <strong style={{ color: '#1D1D1F' }}>{prettyFull(profile.nombre)}</strong> · Elegí cobertura, especialidad y prestador
-                                                </div>
-                                            </div>
-                                        </div>
+                                         {/* Cabecera limpia */}
+                                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: '12px' }}>
+                                             <div>
+                                                 <div style={{ fontSize: '0.73rem', fontWeight: 600, color: '#86868B', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '3px' }}>
+                                                     Cita Online · Sanatorio Argentino
+                                                 </div>
+                                                 <h2 style={{ margin: 0, fontSize: '1.6rem', fontWeight: 700, color: '#1D1D1F', letterSpacing: '-0.03em', lineHeight: 1.15 }}>
+                                                     Sacar un Turno
+                                                 </h2>
+                                                 <div style={{ fontSize: '0.82rem', color: '#6E6E73', marginTop: '4px' }}>
+                                                     Paciente: <strong style={{ color: '#1D1D1F' }}>{prettyFull(profile.nombre)}</strong> · Elegí cobertura, especialidad y prestador
+                                                 </div>
+                                             </div>
+                                             {selectedInsuranceId && catalog?.insurances?.length > 0 && (() => {
+                                                 const matchedIns = catalog.insurances.find((i) => String(i.id) === String(selectedInsuranceId));
+                                                 if (!matchedIns) return null;
+                                                 return (
+                                                     <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '7px 13px', borderRadius: '999px', background: 'rgba(0,113,227,0.08)', border: '1px solid rgba(0,113,227,0.18)', fontSize: '0.74rem', fontWeight: 600, color: '#0071E3' }}>
+                                                         <ShieldCheck size={14} />
+                                                         Cobertura activa: <strong>{prettyFull(matchedIns.name)}</strong> · {catalog.virtualGroups?.length || 0} agendas disponibles
+                                                     </div>
+                                                 );
+                                             })()}
+                                         </div>
+
+                                         {/* GESTIÓN RÁPIDA DE MIS TURNOS PRÓXIMOS (CONFIRMAR / REPROGRAMAR / CANCELAR) */}
+                                         {(clinical.turnos || []).length > 0 && (
+                                             <div className="portal-card" style={{ padding: '16px 20px' }}>
+                                                 <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#86868B', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '10px' }}>
+                                                     Tus Próximos Turnos Agendados ({clinical.turnos.length})
+                                                 </div>
+                                                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '10px' }}>
+                                                     {clinical.turnos.map((t, idx) => {
+                                                         const checked = (clinical.checkins || []).some((c) => c.fecha_turno === t.fecha && c.hora_turno === t.hora);
+                                                         const isCanceling = (clinical.cancelacionesPendientes || []).some(
+                                                             (c) => c.estado === 'pendiente' && c.fecha_turno === t.fecha && (!c.hora_turno || c.hora_turno === t.hora)
+                                                         );
+                                                         return (
+                                                             <div key={idx} style={{ padding: '12px 14px', borderRadius: '14px', background: '#F5F5F7', border: '1px solid rgba(0,0,0,0.06)' }}>
+                                                                 <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#1D1D1F' }}>{prettyFull(t.medico)}</div>
+                                                                 <div className="portal-num" style={{ fontSize: '0.75rem', color: '#6E6E73', marginTop: '2px' }}>
+                                                                     {fmtDateAr(t.fecha)} · {t.hora} hs · {prettyFull(t.especialidad || 'Consulta')} · {prettyFull(t.sede || 'Sanatorio')}
+                                                                 </div>
+                                                                 <div style={{ marginTop: '9px', display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
+                                                                     {isCanceling ? (
+                                                                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.71rem', fontWeight: 700, color: '#B45309', background: '#FEF3C7', padding: '4px 10px', borderRadius: '999px' }}>
+                                                                             <Clock size={12} /> Cancelación en trámite
+                                                                         </span>
+                                                                     ) : (
+                                                                         <>
+                                                                             {checked ? (
+                                                                                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.71rem', fontWeight: 600, color: '#248A3D', background: 'rgba(52,199,89,0.12)', padding: '4px 9px', borderRadius: '999px' }}>
+                                                                                     <CheckCircle2 size={12} /> Confirmado
+                                                                                 </span>
+                                                                             ) : (
+                                                                                 <button type="button" onClick={() => handleCheckin(t)} style={{ padding: '4px 10px', borderRadius: '999px', border: 'none', background: '#34C759', color: '#FFFFFF', fontSize: '0.71rem', fontWeight: 600, cursor: 'pointer' }}>
+                                                                                     Confirmar
+                                                                                 </button>
+                                                                             )}
+                                                                             <button type="button" onClick={() => handleRescheduleTurno(t)} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 9px', borderRadius: '999px', border: '1px solid rgba(0,113,227,0.25)', background: '#FFFFFF', color: '#0071E3', fontSize: '0.71rem', fontWeight: 600, cursor: 'pointer' }}>
+                                                                                 <RotateCcw size={11} /> Reprogramar
+                                                                             </button>
+                                                                             <button type="button" onClick={() => { setCancelModalTurno(t); setCancelReason(''); }} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 9px', borderRadius: '999px', border: '1px solid rgba(255,59,48,0.22)', background: '#FFFFFF', color: '#DC2626', fontSize: '0.71rem', fontWeight: 600, cursor: 'pointer' }}>
+                                                                                 <CalendarX2 size={11} /> Cancelar
+                                                                             </button>
+                                                                         </>
+                                                                     )}
+                                                                 </div>
+                                                             </div>
+                                                         );
+                                                     })}
+                                                 </div>
+                                             </div>
+                                         )}
 
                                         {/* PASOS 1, 2 Y 3 (ANCHO COMPLETO — AL SELECCIONAR MÉDICO SE ABRE MODAL POR ENCIMA) */}
                                         <div className="portal-card" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -1433,6 +1646,46 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
                                                 </div>
                                             );
                                         })()}
+                                        {/* PRÁCTICAS ESPECIALES / SOLICITUD GUIADA (FUERA DE CITA ONLINE) */}
+                                        <div className="portal-card" style={{ padding: '20px 22px' }}>
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '12px' }}>
+                                                <div>
+                                                    <div style={{ fontSize: '0.71rem', fontWeight: 700, color: '#0071E3', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                                                        Coordinación Directa con Contact Center
+                                                    </div>
+                                                    <h3 style={{ margin: '2px 0 0', fontSize: '1.02rem', fontWeight: 700, color: '#1D1D1F' }}>
+                                                        Prácticas Especiales sin Agenda Online
+                                                    </h3>
+                                                </div>
+                                                <span style={{ fontSize: '0.73rem', color: '#6E6E73' }}>
+                                                    Tus datos de paciente y cobertura se envían pre-cargados
+                                                </span>
+                                            </div>
+                                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '10px' }}>
+                                                {[
+                                                    { id: 'Chequeo Preventivo Mujer', desc: 'PAP, colposcopía, mamografía y ecografía mamaria en un solo circuito.', emoji: '🌸' },
+                                                    { id: 'Tomografía / Resonancia', desc: 'Coordinación con contraste o sin contraste según orden médica.', emoji: '🩻' },
+                                                    { id: 'Ecografía Obstétrica / Scan Fetal', desc: 'TN Plus, Scan Fetal 4D/5D y controles obstétricos especiales.', emoji: '🤰' },
+                                                    { id: 'Presupuesto Quirúrgico', desc: 'Cotización de cirugías programadas, honorarios y cobertura.', emoji: '🏥' },
+                                                ].map((sp) => (
+                                                    <button
+                                                        key={sp.id}
+                                                        type="button"
+                                                        onClick={() => { setSpecialModalTipo(sp.id); setSpecialDetalle(''); }}
+                                                        style={{
+                                                            textAlign: 'left', padding: '14px 15px', borderRadius: '16px',
+                                                            background: '#F5F5F7', border: '1px solid rgba(0,0,0,0.06)',
+                                                            cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: '5px',
+                                                        }}
+                                                    >
+                                                        <div style={{ fontSize: '1.15rem' }}>{sp.emoji}</div>
+                                                        <div style={{ fontSize: '0.84rem', fontWeight: 700, color: '#1D1D1F' }}>{sp.id}</div>
+                                                        <div style={{ fontSize: '0.73rem', color: '#6E6E73', lineHeight: 1.4 }}>{sp.desc}</div>
+                                                        <div style={{ fontSize: '0.73rem', fontWeight: 600, color: '#0071E3', marginTop: '4px' }}>Solicitar turno ›</div>
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </div>
                                     </div>
                                 );
                             })()}
@@ -1458,7 +1711,8 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
                                 const cleanDet = (raw) => prettyFull(String(raw || '').replace(/^\s*<\d+>\s*/, '').replace(/^\s*\d+\s*-\s*/, '').trim());
                                 const cleanDocTitle = (raw) => String(raw || '').replace(/\s*\(\d{2}-\d{2}-\d{4}[^)]*\)/g, '').replace(/^\([^)]+\)\s*/, '').trim() || raw;
                                 const recursosPdf = clinical.recursosPdf || [];
-                                const totalEstudios = recursosPdf.length + (clinical.peticionesPruebas?.length || 0) + (clinical.estudiosDxi?.length || 0) + (clinical.cirugias?.length || 0);
+                                const biopsias = clinical.biopsias || [];
+                                const totalEstudios = recursosPdf.length + biopsias.length + (clinical.peticionesPruebas?.length || 0) + (clinical.estudiosDxi?.length || 0) + (clinical.cirugias?.length || 0);
                                 const totalDocs = (clinical.documentos || []).length;
 
                                 const hcTabs = [
@@ -1605,9 +1859,28 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
                                                                         </div>
                                                                     </div>
                                                                 </div>
-                                                                <div style={{ textAlign: 'right' }}>
-                                                                    <div className="portal-num" style={{ fontSize: '0.8rem', fontWeight: 600, color: '#1D1D1F' }}>{fmtDateAr(v.fecha)}</div>
-                                                                    {v.hora && <div className="portal-num" style={{ fontSize: '0.72rem', color: '#86868B' }}>{v.hora} hs</div>}
+                                                                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                                                                    <div style={{ textAlign: 'right' }}>
+                                                                        <div className="portal-num" style={{ fontSize: '0.8rem', fontWeight: 600, color: '#1D1D1F' }}>{fmtDateAr(v.fecha)}</div>
+                                                                        {v.hora && <div className="portal-num" style={{ fontSize: '0.72rem', color: '#86868B' }}>{v.hora} hs</div>}
+                                                                    </div>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => {
+                                                                            downloadAttendanceCertificatePdf(profile, v);
+                                                                            showToast('Constancia de Asistencia descargada en PDF.');
+                                                                        }}
+                                                                        title="Descargar Constancia de Asistencia en PDF"
+                                                                        style={{
+                                                                            display: 'inline-flex', alignItems: 'center', gap: '5px',
+                                                                            padding: '6px 11px', borderRadius: '999px',
+                                                                            border: '1px solid rgba(0,113,227,0.22)',
+                                                                            background: 'rgba(0,113,227,0.06)', color: '#0071E3',
+                                                                            fontSize: '0.72rem', fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap',
+                                                                        }}
+                                                                    >
+                                                                        <FileCheck2 size={13} /> Constancia PDF
+                                                                    </button>
                                                                 </div>
                                                             </div>
                                                         ))}
@@ -1624,6 +1897,52 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
                                                 </div>
                                             ) : (
                                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                                                    {/* Seguimiento de Anatomía Patológica / Biopsias */}
+                                                    {biopsias.length > 0 && (
+                                                        <div className="portal-card">
+                                                            <div style={{ display: 'flex', alignItems: 'center', gap: '9px', marginBottom: '12px' }}>
+                                                                <span className="portal-squircle" style={{ width: '32px', height: '32px', background: 'rgba(175, 82, 222, 0.12)' }}>
+                                                                    <Microscope size={16} color="#AF52DE" />
+                                                                </span>
+                                                                <div>
+                                                                    <div style={{ fontSize: '0.94rem', fontWeight: 700, color: '#1D1D1F' }}>
+                                                                        Anatomía Patológica / Biopsias ({biopsias.length})
+                                                                    </div>
+                                                                    <div style={{ fontSize: '0.73rem', color: '#6E6E73' }}>
+                                                                        Seguimiento en tiempo real del estado de tus muestras
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                            <div className="portal-list">
+                                                                {biopsias.map((b) => {
+                                                                    const isDelivered = Boolean(b.entregado_at);
+                                                                    const isClassified = Boolean(b.clasificado_at);
+                                                                    const statusLabel = isDelivered ? 'Entregada' : (isClassified ? 'Clasificada / Lista' : 'En proceso de análisis');
+                                                                    const statusBg = isDelivered ? 'rgba(52,199,89,0.14)' : (isClassified ? 'rgba(0,113,227,0.12)' : 'rgba(255,149,0,0.14)');
+                                                                    const statusColor = isDelivered ? '#248A3D' : (isClassified ? '#0071E3' : '#B25E00');
+                                                                    const matDesc = [
+                                                                        b.biopsia_congelacion ? 'Biopsia por congelación' : null,
+                                                                        b.biopsia_simple ? `Biopsia simple${b.material_biopsia_simple ? ` (${b.material_biopsia_simple})` : ''}` : null,
+                                                                        b.biopsia_ampliada ? `Biopsia ampliada${b.material_biopsia_ampliada ? ` (${b.material_biopsia_ampliada})` : ''}` : null,
+                                                                    ].filter(Boolean).join(' · ') || 'Muestra de Anatomía Patológica';
+                                                                    return (
+                                                                        <div key={b.id} className="portal-list-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                                                                            <div style={{ minWidth: 0, flex: 1 }}>
+                                                                                <div style={{ fontSize: '0.85rem', fontWeight: 600, color: '#1D1D1F' }}>{matDesc}</div>
+                                                                                <div className="portal-num" style={{ fontSize: '0.73rem', color: '#86868B', marginTop: '2px' }}>
+                                                                                    Fecha muestra: {fmtDateAr(b.fecha_visita)} {b.laboratorio ? `· Lab: ${prettyFull(b.laboratorio)}` : ''} {b.entregado_at ? `· Entregada: ${fmtDateAr(b.entregado_at)}` : ''}
+                                                                                </div>
+                                                                            </div>
+                                                                            <span style={{ fontSize: '0.71rem', fontWeight: 700, padding: '4px 10px', borderRadius: '999px', background: statusBg, color: statusColor }}>
+                                                                                {statusLabel}
+                                                                            </span>
+                                                                        </div>
+                                                                    );
+                                                                })}
+                                                            </div>
+                                                        </div>
+                                                    )}
+
                                                     {/* Informes y Estudios en PDF (descarga directa desde SALUS) */}
                                                     {recursosPdf.length > 0 && (
                                                         <div className="portal-card">
@@ -1875,31 +2194,73 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
                                                 )}
                                             </div>
 
-                                            {/* Mis Órdenes y Autorizaciones */}
+                                            {/* Mis Órdenes y Autorizaciones (Con Foto/PDF + Lectura IA + Envío a Contact Center) */}
                                             <div className="portal-card">
-                                                <h3 style={{ margin: '0 0 12px', fontSize: '0.95rem', fontWeight: 800, color: '#0D3B66' }}>Mis Órdenes y Autorizaciones</h3>
+                                                <h3 style={{ margin: '0 0 4px', fontSize: '0.95rem', fontWeight: 800, color: '#0D3B66' }}>Mis Órdenes y Autorizaciones</h3>
+                                                <p style={{ margin: '0 0 12px', fontSize: '0.74rem', color: '#64748B' }}>
+                                                    Subí una foto o PDF de tu orden médica. Si dejás el título vacío, nuestra IA lo lee automáticamente.
+                                                </p>
                                                 <form onSubmit={handleAddOrder} style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '14px' }}>
-                                                    <input value={newOrderTitle} onChange={(e) => setNewOrderTitle(e.target.value)} placeholder="Práctica / Estudio (ej: Ecografía Abdominal)" required style={{ padding: '9px 11px', borderRadius: '9px', border: '1px solid #CBD5E1', fontSize: '0.82rem' }} />
-                                                    <div style={{ display: 'flex', gap: '8px' }}>
-                                                        <input value={newOrderDoc} onChange={(e) => setNewOrderDoc(e.target.value)} placeholder="Médico solicitante (opcional)" style={{ flex: 1, padding: '9px 11px', borderRadius: '9px', border: '1px solid #CBD5E1', fontSize: '0.82rem', minWidth: 0 }} />
-                                                        <button type="submit" style={{ padding: '9px 14px', borderRadius: '9px', border: 'none', background: '#0D3B66', color: '#FFFFFF', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                                                            <Plus size={14} /> Agregar
-                                                        </button>
-                                                    </div>
+                                                    <input value={newOrderTitle} onChange={(e) => setNewOrderTitle(e.target.value)} placeholder="Práctica / Estudio (o dejalo vacío si subís foto)" style={{ padding: '9px 11px', borderRadius: '9px', border: '1px solid #CBD5E1', fontSize: '0.82rem' }} />
+                                                    <input value={newOrderDoc} onChange={(e) => setNewOrderDoc(e.target.value)} placeholder="Médico solicitante (opcional)" style={{ padding: '9px 11px', borderRadius: '9px', border: '1px solid #CBD5E1', fontSize: '0.82rem' }} />
+                                                    <label style={{
+                                                        display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px',
+                                                        padding: '9px 12px', borderRadius: '10px', border: '1.5px dashed #93C5FD',
+                                                        background: newOrderFile ? '#EFF6FF' : '#F8FAFC', cursor: 'pointer', fontSize: '0.78rem', color: '#0D3B66', fontWeight: 600,
+                                                    }}>
+                                                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '7px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                                            <Upload size={15} color="#0071E3" />
+                                                            {newOrderFile ? newOrderFile.name : 'Adjuntar foto de la orden o PDF (máx. 4,5 MB)'}
+                                                        </span>
+                                                        <input type="file" accept="image/*,application/pdf" onChange={handleOrderFileChange} style={{ display: 'none' }} />
+                                                        {newOrderFile && (
+                                                            <button type="button" onClick={(ev) => { ev.preventDefault(); setNewOrderFile(null); }} style={{ border: 'none', background: 'none', color: '#DC2626', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}>
+                                                                Quitar
+                                                            </button>
+                                                        )}
+                                                    </label>
+                                                    <label style={{ display: 'flex', alignItems: 'center', gap: '7px', fontSize: '0.76rem', color: '#334155', cursor: 'pointer', padding: '2px 0' }}>
+                                                        <input type="checkbox" checked={newOrderReqAuth} onChange={(e) => setNewOrderReqAuth(e.target.checked)} />
+                                                        <span>Enviar también a autorizar al <strong>Contact Center</strong></span>
+                                                    </label>
+                                                    <button type="submit" disabled={uploadingOrder} style={{ padding: '10px 14px', borderRadius: '10px', border: 'none', background: '#0D3B66', color: '#FFFFFF', fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px', opacity: uploadingOrder ? 0.7 : 1 }}>
+                                                        <Plus size={15} /> {uploadingOrder ? 'Subiendo y analizando...' : (newOrderReqAuth ? 'Guardar y Enviar a Autorizar' : 'Guardar en mi Billetera')}
+                                                    </button>
                                                 </form>
                                                 {(clinical.billetera || []).length === 0 ? <div style={{ fontSize: '0.8rem', color: '#94A3B8' }}>Todavía no cargaste órdenes en tu billetera.</div> : (
                                                     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                                                        {clinical.billetera.map((o) => (
-                                                            <div key={o.id} style={{ padding: '10px 12px', borderRadius: '10px', background: '#F8FAFC', border: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                                                <div>
-                                                                    <div style={{ fontSize: '0.82rem', fontWeight: 800 }}>{o.titulo}</div>
-                                                                    <div style={{ fontSize: '0.71rem', color: '#64748B' }}>{o.profesional_solicitante || 'Sin médico'} · Estado: <strong>{o.estado}</strong></div>
+                                                        {clinical.billetera.map((o) => {
+                                                            const est = String(o.estado || 'pendiente');
+                                                            const estColor = est === 'autorizada' ? '#166534' : (est === 'en_gestion' ? '#0071E3' : '#92400E');
+                                                            const estBg = est === 'autorizada' ? '#DCFCE7' : (est === 'en_gestion' ? '#EFF6FF' : '#FEF3C7');
+                                                            const estLabel = est === 'autorizada' ? 'Autorizada' : (est === 'en_gestion' ? 'En gestión Contact Center' : 'Pendiente');
+                                                            return (
+                                                                <div key={o.id} style={{ padding: '10px 12px', borderRadius: '10px', background: '#F8FAFC', border: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                                                    <div style={{ minWidth: 0, flex: 1 }}>
+                                                                        <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0F172A' }}>{o.titulo}</div>
+                                                                        <div style={{ fontSize: '0.71rem', color: '#64748B', marginTop: '2px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px' }}>
+                                                                            <span>{o.profesional_solicitante || 'Sin médico'}</span>
+                                                                            <span style={{ padding: '1px 7px', borderRadius: '999px', background: estBg, color: estColor, fontWeight: 700, fontSize: '0.67rem' }}>{estLabel}</span>
+                                                                        </div>
+                                                                    </div>
+                                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                                                        {o.archivo_path && (
+                                                                            <button
+                                                                                type="button"
+                                                                                disabled={openingOrderId === o.id}
+                                                                                onClick={() => handleOpenOrderFile(o.id)}
+                                                                                style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '5px 9px', borderRadius: '8px', border: '1px solid #BFDBFE', background: '#EFF6FF', color: '#0071E3', fontSize: '0.71rem', fontWeight: 700, cursor: 'pointer' }}
+                                                                            >
+                                                                                <ExternalLink size={12} /> {openingOrderId === o.id ? '...' : 'Ver archivo'}
+                                                                            </button>
+                                                                        )}
+                                                                        <button type="button" onClick={async () => { await portalDataApi.deleteOrderWallet(o.id); loadOverview(activeDni, false); }} style={{ border: 'none', background: 'none', color: '#DC2626', cursor: 'pointer', padding: '4px' }} title="Eliminar orden">
+                                                                            <Trash2 size={14} />
+                                                                        </button>
+                                                                    </div>
                                                                 </div>
-                                                                <button type="button" onClick={async () => { await portalDataApi.deleteOrderWallet(o.id); loadOverview(activeDni, false); }} style={{ border: 'none', background: 'none', color: '#DC2626', cursor: 'pointer' }}>
-                                                                    <Trash2 size={14} />
-                                                                </button>
-                                                            </div>
-                                                        ))}
+                                                            );
+                                                        })}
                                                     </div>
                                                 )}
                                             </div>
@@ -2087,6 +2448,11 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
                                     </div>
                                 </div>
                             )}
+                            {/* ═══ TAB: GUÍA DE SEDES, GUARDIA 24 HS Y PREPARACIÓN DE ESTUDIOS ═══ */}
+                            {activeTab === 'guia' && (
+                                <PortalGuidePanel />
+                            )}
+
                             {/* ═══ TAB 7: PRIVACIDAD Y DERECHOS DEL PACIENTE (LEY 26.529 / 25.326 / 27.706) ═══ */}
                             {activeTab === 'privacidad' && (
                                 <PortalPrivacyPanel
@@ -2100,6 +2466,127 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
                     )}
                 </main>
             </div>
+
+            {/* MODAL CONFIRMAR CANCELACIÓN DE TURNO (BOLSA DE CANCELACIONES CONTACT CENTER) */}
+            {cancelModalTurno && (
+                <div
+                    role="dialog"
+                    aria-modal="true"
+                    onClick={(e) => { if (e.target === e.currentTarget && !cancelingTurno) setCancelModalTurno(null); }}
+                    style={{
+                        position: 'fixed', inset: 0, zIndex: 10085,
+                        background: 'rgba(15, 23, 42, 0.48)', backdropFilter: 'blur(8px)',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px',
+                    }}
+                >
+                    <form onSubmit={handleConfirmCancelTurno} style={{
+                        width: 'min(440px, 100%)', background: '#FFFFFF', borderRadius: '22px',
+                        padding: '22px', boxShadow: '0 24px 64px rgba(15,23,42,0.28)',
+                        display: 'flex', flexDirection: 'column', gap: '14px',
+                    }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '9px' }}>
+                                <span style={{ width: '36px', height: '36px', borderRadius: '12px', background: 'rgba(255,59,48,0.12)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+                                    <CalendarX2 size={18} color="#DC2626" />
+                                </span>
+                                <h3 style={{ margin: 0, fontSize: '1.02rem', fontWeight: 700, color: '#1D1D1F' }}>Cancelar Turno</h3>
+                            </div>
+                            <button type="button" onClick={() => setCancelModalTurno(null)} style={{ border: 'none', background: '#F5F5F7', width: '30px', height: '30px', borderRadius: '50%', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+                                <X size={15} />
+                            </button>
+                        </div>
+                        <div style={{ padding: '12px 14px', borderRadius: '14px', background: '#F5F5F7', fontSize: '0.82rem', color: '#1D1D1F' }}>
+                            <div style={{ fontWeight: 700 }}>{prettyFull(cancelModalTurno.medico)}</div>
+                            <div style={{ color: '#6E6E73', marginTop: '2px' }}>
+                                {fmtDateAr(cancelModalTurno.fecha)} · {cancelModalTurno.hora} hs · {prettyFull(cancelModalTurno.sede || 'Sanatorio')}
+                            </div>
+                        </div>
+                        <div>
+                            <label style={{ display: 'block', fontSize: '0.73rem', fontWeight: 600, color: '#6E6E73', marginBottom: '5px' }}>
+                                Motivo (opcional)
+                            </label>
+                            <input
+                                className="portal-input"
+                                value={cancelReason}
+                                onChange={(e) => setCancelReason(e.target.value)}
+                                placeholder="Ej: No puedo asistir, necesito reprogramar..."
+                            />
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '4px' }}>
+                            <button type="button" onClick={() => setCancelModalTurno(null)} className="portal-btn-secondary">
+                                Volver
+                            </button>
+                            <button type="submit" disabled={cancelingTurno} style={{ padding: '10px 16px', borderRadius: '999px', border: 'none', background: '#DC2626', color: '#FFFFFF', fontSize: '0.82rem', fontWeight: 700, cursor: 'pointer', opacity: cancelingTurno ? 0.7 : 1 }}>
+                                {cancelingTurno ? 'Enviando...' : 'Confirmar Cancelación'}
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            )}
+
+            {/* MODAL SOLICITUD GUIADA DE PRÁCTICAS ESPECIALES */}
+            {specialModalTipo && (
+                <div
+                    role="dialog"
+                    aria-modal="true"
+                    onClick={(e) => { if (e.target === e.currentTarget && !sendingSpecial) setSpecialModalTipo(''); }}
+                    style={{
+                        position: 'fixed', inset: 0, zIndex: 10085,
+                        background: 'rgba(15, 23, 42, 0.48)', backdropFilter: 'blur(8px)',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px',
+                    }}
+                >
+                    <form onSubmit={handleSendSpecialRequest} style={{
+                        width: 'min(480px, 100%)', background: '#FFFFFF', borderRadius: '22px',
+                        padding: '22px', boxShadow: '0 24px 64px rgba(15,23,42,0.28)',
+                        display: 'flex', flexDirection: 'column', gap: '14px',
+                    }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <div>
+                                <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#0071E3', textTransform: 'uppercase' }}>Solicitud Guiada</div>
+                                <h3 style={{ margin: '2px 0 0', fontSize: '1.05rem', fontWeight: 700, color: '#1D1D1F' }}>{specialModalTipo}</h3>
+                            </div>
+                            <button type="button" onClick={() => setSpecialModalTipo('')} style={{ border: 'none', background: '#F5F5F7', width: '30px', height: '30px', borderRadius: '50%', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+                                <X size={15} />
+                            </button>
+                        </div>
+                        <div style={{ padding: '10px 13px', borderRadius: '12px', background: '#EFF6FF', fontSize: '0.76rem', color: '#0C4A6E' }}>
+                            Paciente: <strong>{prettyFull(profile.nombre)}</strong> (DNI {profile.dni}) · Cobertura: <strong>{prettyFull(profile.obraSocial || 'A confirmar')}</strong>
+                        </div>
+                        <div>
+                            <label style={{ display: 'block', fontSize: '0.73rem', fontWeight: 600, color: '#6E6E73', marginBottom: '5px' }}>
+                                Preferencia horaria
+                            </label>
+                            <select className="portal-input" value={specialPrefHorario} onChange={(e) => setSpecialPrefHorario(e.target.value)}>
+                                <option value="Mañana (8:00 a 13:00 hs)">Mañana (8:00 a 13:00 hs)</option>
+                                <option value="Tarde (14:00 a 20:00 hs)">Tarde (14:00 a 20:00 hs)</option>
+                                <option value="Indistinto / Primer turno disponible">Indistinto / Primer turno disponible</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label style={{ display: 'block', fontSize: '0.73rem', fontWeight: 600, color: '#6E6E73', marginBottom: '5px' }}>
+                                Detalle del estudio o indicación médica
+                            </label>
+                            <textarea
+                                className="portal-input"
+                                rows={3}
+                                value={specialDetalle}
+                                onChange={(e) => setSpecialDetalle(e.target.value)}
+                                placeholder="Contanos qué práctica necesitás, si ya tenés orden médica o cualquier dato útil..."
+                                style={{ resize: 'vertical' }}
+                            />
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+                            <button type="button" onClick={() => setSpecialModalTipo('')} className="portal-btn-secondary">
+                                Cancelar
+                            </button>
+                            <button type="submit" disabled={sendingSpecial} className="portal-btn-primary">
+                                <Send size={14} /> {sendingSpecial ? 'Enviando...' : 'Enviar al Contact Center'}
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            )}
 
             {/* Consentimiento Informado Digital Obligatorio (1er ingreso — Ley 25.326 & Res. AAIP 240/2022) */}
             <PortalConsentModal

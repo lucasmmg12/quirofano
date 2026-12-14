@@ -2,6 +2,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.48.1';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
+const GEMINI_API_KEY = Deno.env.get('GEMINI_API_KEY') ?? '';
 
 const WSSALUS_BASE = 'https://ws.itsanarg.com.ar/WSSalus';
 const WSSALUS_CLIENT_ID = '7F7FD8D85A5A545447475C5C6D0C768B0D9B2C2CD9E54BBA61A05831';
@@ -204,7 +205,7 @@ async function collectClinicalBundle(supabase: any, profile: any, forceLive = fa
     const dni = profile.dni;
     const nhc = profile.nhc || '';
 
-    const [salusLive, turnosRes, surgeriesRes, altasRes, deudasRes, dxiRes, kineRes, checkinsRes, walletRes] = await Promise.all([
+    const [salusLive, turnosRes, surgeriesRes, altasRes, deudasRes, dxiRes, kineRes, checkinsRes, walletRes, biopsiasRes, cancelRes] = await Promise.all([
         fetchSalusLiveSnapshot(supabase, dni, forceLive),
         supabase
             .from('turnos_activos_pacientes')
@@ -258,7 +259,19 @@ async function collectClinicalBundle(supabase: any, profile: any, forceLive = fa
             .select('*')
             .eq('patient_dni', dni)
             .order('created_at', { ascending: false })
+            .limit(25),
+        supabase
+            .from('laboratorios_anatomia_patologica')
+            .select('id, fecha_visita, laboratorio, biopsia_congelacion, biopsia_simple, material_biopsia_simple, biopsia_ampliada, material_biopsia_ampliada, modulo_asignado, clasificado_at, entregado_at, n_admision')
+            .eq('dni', dni)
+            .order('fecha_visita', { ascending: false })
             .limit(20),
+        supabase
+            .from('contact_center_cancelaciones')
+            .select('id, fecha_turno, hora_turno, medico, especialidad, sede, motivo_paciente, estado, created_at')
+            .eq('dni', dni)
+            .order('created_at', { ascending: false })
+            .limit(15),
     ]);
 
     const liveTurnos = Array.isArray(salusLive?.turnosProximos) ? salusLive.turnosProximos : [];
@@ -290,6 +303,8 @@ async function collectClinicalBundle(supabase: any, profile: any, forceLive = fa
         kinesiologiaUci: kineRes.data || [],
         checkins: checkinsRes.data || [],
         billetera: walletRes.data || [],
+        biopsias: biopsiasRes.data || [],
+        cancelacionesPendientes: cancelRes.data || [],
     };
 }
 
@@ -663,7 +678,57 @@ Deno.serve(async (req) => {
             return json({ ok: true, checkin: ci });
         }
 
-        // 5. BILLETERA DE ÓRDENES MÉDICAS
+        // 4B. CANCELAR TURNO (Ingresa directamente a la Bolsa de Cancelaciones del Contact Center)
+        if (action === 'cancel_turno') {
+            if (!profile.perms.can_turnos) {
+                return json({ error: 'Sin permiso para gestionar turnos en este perfil.' }, 403);
+            }
+            const fechaTurno = String(body.fecha || '').trim().slice(0, 40);
+            const horaTurno = String(body.hora || '').trim().slice(0, 20);
+            const medico = String(body.medico || body.profesional || '').trim().slice(0, 140);
+            const especialidad = String(body.especialidad || '').trim().slice(0, 120);
+            const sede = String(body.sede || '').trim().slice(0, 100);
+            const motivo = String(body.motivo || 'Cancelación solicitada desde Portal del Paciente').trim().slice(0, 400);
+
+            if (!medico && !fechaTurno) {
+                return json({ error: 'Faltan datos del turno a cancelar.' }, 400);
+            }
+
+            const { data: cancelRow, error: cErr } = await supabase
+                .from('contact_center_cancelaciones')
+                .insert({
+                    phone: account.telefono_e164 || null,
+                    dni: profile.dni,
+                    paciente_nombre: profile.nombre || account.nombre_completo || `DNI ${profile.dni}`,
+                    turno_id: body.turnoId ? String(body.turnoId).slice(0, 80) : null,
+                    fecha_turno: fechaTurno || null,
+                    hora_turno: horaTurno || null,
+                    medico: medico || null,
+                    especialidad: especialidad || null,
+                    sede: sede || null,
+                    motivo_paciente: motivo,
+                    origen: 'portal_paciente',
+                    estado: 'pendiente',
+                })
+                .select('id, fecha_turno, hora_turno, medico, especialidad, sede, motivo_paciente, estado, created_at')
+                .single();
+
+            if (cErr) return json({ error: cErr.message || 'No se pudo registrar la cancelación.' }, 500);
+
+            await auditLog(supabase, {
+                actorType: 'patient',
+                actorRef: account.id,
+                patientDni: profile.dni,
+                action: 'turno_cancel_requested',
+                metadata: { medico, fechaTurno, horaTurno, especialidad, sede, cancelId: cancelRow?.id },
+                ipHash,
+                userAgent,
+            });
+
+            return json({ ok: true, cancelacion: cancelRow });
+        }
+
+        // 5. BILLETERA DE ÓRDENES MÉDICAS (CON SOPORTE DE FOTO/PDF + LECTURA IA + ENVÍO A CONTACT CENTER)
         if (action === 'add_order_wallet') {
             const { data: ord } = await supabase
                 .from('portal_orders_wallet')
@@ -674,15 +739,315 @@ Deno.serve(async (req) => {
                     obra_social: body.obra_social || profile.obraSocial || null,
                     profesional_solicitante: body.profesional_solicitante || null,
                     notas: body.notas ? String(body.notas).slice(0, 500) : null,
+                    estado: 'pendiente',
                 })
                 .select('*')
                 .single();
             return json({ ok: true, order: ord });
         }
 
+        if (action === 'upload_order_wallet') {
+            const rawBase64 = String(body.fileBase64 || '').trim();
+            const mimeType = String(body.mimeType || 'image/jpeg').trim();
+            const allowedMimes = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'application/pdf'];
+            let archivoPath: string | null = null;
+            let archivoNombre: string | null = body.fileName ? String(body.fileName).slice(0, 120) : null;
+            let extractedAi: any = null;
+
+            if (rawBase64) {
+                if (!allowedMimes.includes(mimeType)) {
+                    return json({ error: 'Formato no permitido. Subí una foto (JPG, PNG, WEBP) o un archivo PDF.' }, 400);
+                }
+                const cleanB64 = rawBase64.includes(',') ? rawBase64.split(',')[1] : rawBase64;
+                const binaryStr = atob(cleanB64);
+                if (binaryStr.length > 4.8 * 1024 * 1024) {
+                    return json({ error: 'El archivo supera el tamaño máximo de 4,5 MB.' }, 400);
+                }
+                const bytes = new Uint8Array(binaryStr.length);
+                for (let i = 0; i < binaryStr.length; i++) bytes[i] = binaryStr.charCodeAt(i);
+
+                const ext = mimeType === 'application/pdf' ? 'pdf' : (mimeType.split('/')[1] || 'jpg');
+                const safeName = (archivoNombre || `orden.${ext}`).replace(/[^a-zA-Z0-9._-]/g, '_');
+                archivoPath = `${account.id}/${profile.dni}/${Date.now()}_${safeName}`;
+
+                const { error: upErr } = await supabase.storage
+                    .from('portal-order-docs')
+                    .upload(archivoPath, bytes, { contentType: mimeType, upsert: false });
+
+                if (upErr) {
+                    return json({ error: `No se pudo guardar el archivo: ${upErr.message}` }, 500);
+                }
+
+                // Lectura asistida con Gemini Vision si es imagen y falta el título o el profesional
+                if (GEMINI_API_KEY && mimeType.startsWith('image/') && (!body.titulo || !body.profesional_solicitante)) {
+                    try {
+                        const gRes = await fetch(
+                            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=${GEMINI_API_KEY}`,
+                            {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({
+                                    contents: [{
+                                        parts: [
+                                            {
+                                                text: 'Analizá esta orden médica o receta argentina y devolvé SOLO un JSON válido sin markdown con las claves: {"titulo":"práctica o estudio principal (máx 80 chars)","profesional":"nombre del médico solicitante o vacío","obra_social":"obra social si aparece o vacío"}.',
+                                            },
+                                            { inline_data: { mime_type: mimeType, data: cleanB64 } },
+                                        ],
+                                    }],
+                                    generationConfig: { temperature: 0.1, maxOutputTokens: 180 },
+                                }),
+                            },
+                        );
+                        if (gRes.ok) {
+                            const gJson = await gRes.json();
+                            const rawTxt = gJson?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+                            const match = rawTxt.match(/\{[\s\S]*\}/);
+                            if (match) extractedAi = JSON.parse(match[0]);
+                        }
+                    } catch (_) { /* non-blocking AI */ }
+                }
+            }
+
+            const finalTitulo = String(body.titulo || extractedAi?.titulo || 'Orden Médica').trim().slice(0, 140);
+            const finalProf = String(body.profesional_solicitante || extractedAi?.profesional || '').trim().slice(0, 120) || null;
+            const finalOs = String(body.obra_social || extractedAi?.obra_social || profile.obraSocial || '').trim().slice(0, 120) || null;
+            const finalNotas = body.notas ? String(body.notas).trim().slice(0, 500) : null;
+            const requestAuth = Boolean(body.requestAuthorization);
+
+            let conversationId: string | null = null;
+            if (requestAuth) {
+                const nowIso = new Date().toISOString();
+                const { data: existingConv } = await supabase
+                    .from('portal_agent_conversations')
+                    .select('*')
+                    .eq('account_id', account.id)
+                    .eq('patient_dni', profile.dni)
+                    .in('status', ['waiting', 'assigned'])
+                    .order('last_message_at', { ascending: false })
+                    .limit(1)
+                    .maybeSingle();
+
+                const msgContent = [
+                    `📋 SOLICITUD DE AUTORIZACIÓN DE ORDEN MÉDICA (Portal del Paciente)`,
+                    `• Práctica / Estudio: ${finalTitulo}`,
+                    finalProf ? `• Profesional solicitante: ${finalProf}` : null,
+                    finalOs ? `• Obra Social: ${finalOs}` : null,
+                    finalNotas ? `• Observaciones: ${finalNotas}` : null,
+                    archivoPath ? `• Adjunto cargado en Billetera Digital (${archivoNombre || 'archivo'})` : null,
+                ].filter(Boolean).join('\n');
+
+                let conv = existingConv;
+                if (!conv) {
+                    const { data: createdConv } = await supabase
+                        .from('portal_agent_conversations')
+                        .insert({
+                            account_id: account.id,
+                            account_dni: account.dni,
+                            account_nombre: account.nombre_completo || null,
+                            patient_dni: profile.dni,
+                            patient_nhc: profile.nhc || null,
+                            patient_nombre: profile.nombre || account.nombre_completo || `DNI ${profile.dni}`,
+                            patient_obra_social: finalOs,
+                            patient_telefono: account.telefono_e164 || null,
+                            patient_email: account.email || null,
+                            patient_fecha_nacimiento: profile.fechaNacimiento || null,
+                            parentesco: profile.isTitular ? 'Titular' : (profile.parentesco || 'Familiar'),
+                            status: 'waiting',
+                            last_message_text: msgContent,
+                            last_message_sender: 'patient',
+                            last_message_at: nowIso,
+                            unread_agent_count: 1,
+                            unread_patient_count: 0,
+                            updated_at: nowIso,
+                        })
+                        .select('*')
+                        .single();
+                    conv = createdConv;
+                } else {
+                    await supabase
+                        .from('portal_agent_conversations')
+                        .update({
+                            last_message_text: msgContent,
+                            last_message_sender: 'patient',
+                            last_message_at: nowIso,
+                            unread_agent_count: (conv.unread_agent_count || 0) + 1,
+                            updated_at: nowIso,
+                        })
+                        .eq('id', conv.id);
+                }
+                if (conv?.id) {
+                    conversationId = conv.id;
+                    await supabase.from('portal_agent_messages').insert({
+                        conversation_id: conv.id,
+                        sender_type: 'patient',
+                        sender_id: account.dni,
+                        sender_name: account.nombre_completo || profile.nombre || `DNI ${profile.dni}`,
+                        content: msgContent,
+                        is_read: false,
+                    });
+                }
+            }
+
+            const { data: ord, error: ordErr } = await supabase
+                .from('portal_orders_wallet')
+                .insert({
+                    account_id: account.id,
+                    patient_dni: profile.dni,
+                    titulo: finalTitulo,
+                    obra_social: finalOs,
+                    profesional_solicitante: finalProf,
+                    notas: finalNotas,
+                    archivo_path: archivoPath,
+                    archivo_nombre: archivoNombre,
+                    archivo_mime: archivoPath ? mimeType : null,
+                    estado: requestAuth ? 'en_gestion' : 'pendiente',
+                    conversacion_id: conversationId,
+                })
+                .select('*')
+                .single();
+
+            if (ordErr) return json({ error: ordErr.message }, 500);
+
+            await auditLog(supabase, {
+                actorType: 'patient',
+                actorRef: account.id,
+                patientDni: profile.dni,
+                action: 'order_wallet_uploaded',
+                metadata: { orderId: ord?.id, hasFile: Boolean(archivoPath), requestAuth, aiExtracted: Boolean(extractedAi) },
+                ipHash,
+                userAgent,
+            });
+
+            return json({ ok: true, order: ord, extractedAi, conversationId });
+        }
+
+        if (action === 'get_order_file_url') {
+            const orderId = String(body.orderId || '').trim();
+            if (!orderId) return json({ error: 'ID de orden inválido.' }, 400);
+            const { data: ord } = await supabase
+                .from('portal_orders_wallet')
+                .select('id, archivo_path, archivo_nombre, archivo_mime')
+                .eq('id', orderId)
+                .eq('account_id', account.id)
+                .maybeSingle();
+
+            if (!ord?.archivo_path) return json({ error: 'Esta orden no tiene un archivo adjunto.' }, 404);
+
+            const { data: signed, error: signErr } = await supabase.storage
+                .from('portal-order-docs')
+                .createSignedUrl(ord.archivo_path, 300);
+
+            if (signErr || !signed?.signedUrl) {
+                return json({ error: 'No se pudo generar el enlace temporal del archivo.' }, 500);
+            }
+            return json({ ok: true, signedUrl: signed.signedUrl, fileName: ord.archivo_nombre, mimeType: ord.archivo_mime });
+        }
+
         if (action === 'delete_order_wallet') {
+            const { data: ord } = await supabase
+                .from('portal_orders_wallet')
+                .select('id, archivo_path')
+                .eq('id', String(body.orderId || ''))
+                .eq('account_id', account.id)
+                .maybeSingle();
+            if (ord?.archivo_path) {
+                try { await supabase.storage.from('portal-order-docs').remove([ord.archivo_path]); } catch (_) { /* ignore */ }
+            }
             await supabase.from('portal_orders_wallet').delete().eq('id', String(body.orderId || '')).eq('account_id', account.id);
             return json({ ok: true });
+        }
+
+        // 5B. SOLICITUD GUIADA DE PRÁCTICAS ESPECIALES (Chequeo Preventivo Mujer, TAC/RMN, Eco Obstétrica, Presupuesto Quirúrgico)
+        if (action === 'create_special_request') {
+            const tipo = String(body.tipo || '').trim().slice(0, 100);
+            const detalle = String(body.detalle || '').trim().slice(0, 800);
+            const preferencia = String(body.preferenciaHorario || '').trim().slice(0, 120);
+            const obraSocial = String(body.obraSocial || profile.obraSocial || 'A confirmar').trim().slice(0, 120);
+
+            if (!tipo) return json({ error: 'Seleccioná el tipo de práctica a solicitar.' }, 400);
+
+            const nowIso = new Date().toISOString();
+            const msgContent = [
+                `🏥 SOLICITUD DE PRÁCTICA ESPECIAL (Portal del Paciente)`,
+                `• Servicio: ${tipo}`,
+                `• Paciente: ${profile.nombre || account.nombre_completo} (DNI ${profile.dni})`,
+                `• Cobertura: ${obraSocial}`,
+                preferencia ? `• Preferencia horaria: ${preferencia}` : null,
+                detalle ? `• Detalle / Indicación: ${detalle}` : null,
+            ].filter(Boolean).join('\n');
+
+            const { data: existingConv } = await supabase
+                .from('portal_agent_conversations')
+                .select('*')
+                .eq('account_id', account.id)
+                .eq('patient_dni', profile.dni)
+                .in('status', ['waiting', 'assigned'])
+                .order('last_message_at', { ascending: false })
+                .limit(1)
+                .maybeSingle();
+
+            let conv = existingConv;
+            if (!conv) {
+                const { data: createdConv, error: cErr } = await supabase
+                    .from('portal_agent_conversations')
+                    .insert({
+                        account_id: account.id,
+                        account_dni: account.dni,
+                        account_nombre: account.nombre_completo || null,
+                        patient_dni: profile.dni,
+                        patient_nhc: profile.nhc || null,
+                        patient_nombre: profile.nombre || account.nombre_completo || `DNI ${profile.dni}`,
+                        patient_obra_social: obraSocial,
+                        patient_telefono: account.telefono_e164 || null,
+                        patient_email: account.email || null,
+                        patient_fecha_nacimiento: profile.fechaNacimiento || null,
+                        parentesco: profile.isTitular ? 'Titular' : (profile.parentesco || 'Familiar'),
+                        status: 'waiting',
+                        last_message_text: msgContent,
+                        last_message_sender: 'patient',
+                        last_message_at: nowIso,
+                        unread_agent_count: 1,
+                        unread_patient_count: 0,
+                        updated_at: nowIso,
+                    })
+                    .select('*')
+                    .single();
+                if (cErr || !createdConv) return json({ error: cErr?.message || 'No se pudo registrar la solicitud.' }, 500);
+                conv = createdConv;
+            } else {
+                await supabase
+                    .from('portal_agent_conversations')
+                    .update({
+                        last_message_text: msgContent,
+                        last_message_sender: 'patient',
+                        last_message_at: nowIso,
+                        unread_agent_count: (conv.unread_agent_count || 0) + 1,
+                        updated_at: nowIso,
+                    })
+                    .eq('id', conv.id);
+            }
+
+            await supabase.from('portal_agent_messages').insert({
+                conversation_id: conv.id,
+                sender_type: 'patient',
+                sender_id: account.dni,
+                sender_name: account.nombre_completo || profile.nombre || `DNI ${profile.dni}`,
+                content: msgContent,
+                is_read: false,
+            });
+
+            await auditLog(supabase, {
+                actorType: 'patient',
+                actorRef: account.id,
+                patientDni: profile.dni,
+                action: 'special_request_created',
+                metadata: { tipo, obraSocial, conversationId: conv.id },
+                ipHash,
+                userAgent,
+            });
+
+            return json({ ok: true, conversationId: conv.id });
         }
 
         // 6. BUSCAR CATÁLOGO Y HORARIOS EN VIVO EN WSSALUS

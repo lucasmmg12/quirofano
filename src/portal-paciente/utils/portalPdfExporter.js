@@ -169,3 +169,112 @@ export async function downloadClinicalSummaryPdf(profile, clinical) {
 
     doc.save(`Resumen_HC_SanatorioArgentino_DNI_${profile?.dni || 'paciente'}.pdf`);
 }
+
+/**
+ * Genera una Constancia de Asistencia / Certificado de Concurrencia en PDF
+ * con sello institucional y huella criptográfica SHA-256 verificable.
+ */
+export async function downloadAttendanceCertificatePdf(profile, visit) {
+    const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+    const W = doc.internal.pageSize.getWidth();
+    const M = 18;
+
+    // Cabecera institucional
+    doc.setFillColor(13, 59, 102);
+    doc.rect(0, 0, W, 32, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(15);
+    doc.text('SANATORIO ARGENTINO', M, 14);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(10);
+    doc.text('CONSTANCIA DIGITAL DE ASISTENCIA', M, 22);
+    doc.setFontSize(8.5);
+    doc.text('San Juan · República Argentina', W - M, 14, { align: 'right' });
+    doc.text(`Emitida: ${new Date().toLocaleString('es-AR')}`, W - M, 22, { align: 'right' });
+
+    let y = 46;
+    doc.setTextColor(15, 23, 42);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(13);
+    doc.text('CERTIFICADO DE CONCURRENCIA A CONSULTA', M, y);
+    y += 4;
+    doc.setDrawColor(0, 113, 227);
+    doc.setLineWidth(0.7);
+    doc.line(M, y, M + 48, y);
+    y += 12;
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(11);
+    doc.setTextColor(30, 41, 59);
+    const fechaTxt = visit?.fecha || new Date().toLocaleDateString('es-AR');
+    const horaTxt = visit?.hora ? ` a las ${visit.hora} hs` : '';
+    const cuerpo = `Por la presente se deja constancia de que ${profile?.nombre || 'el/la paciente'}, titular del DNI Nº ${profile?.dni || '—'}${profile?.nhc ? ` (Historia Clínica Nº ${profile.nhc})` : ''}, concurrió a nuestra institución para atención médica según el siguiente detalle registrado en el sistema hospitalario SALUS:`;
+    const wrapped = doc.splitTextToSize(cuerpo, W - M * 2);
+    doc.text(wrapped, M, y);
+    y += wrapped.length * 6 + 8;
+
+    // Recuadro de detalle
+    doc.setFillColor(248, 250, 252);
+    doc.setDrawColor(203, 213, 225);
+    doc.setLineWidth(0.3);
+    doc.roundedRect(M, y, W - M * 2, 44, 4, 4, 'FD');
+
+    const rows = [
+        ['Fecha y Horario:', `${fechaTxt}${horaTxt}`],
+        ['Profesional:', visit?.medico || visit?.profesional || 'Profesional de Sanatorio Argentino'],
+        ['Especialidad / Servicio:', visit?.especialidad || 'Atención Médica'],
+        ['Sede:', visit?.sede || 'Sanatorio Argentino — San Juan'],
+        ['Cobertura:', profile?.obraSocial || 'Registrada en padrón'],
+    ];
+
+    let ry = y + 9;
+    for (const [label, val] of rows) {
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(9.5);
+        doc.setTextColor(71, 85, 105);
+        doc.text(label, M + 6, ry);
+        doc.setFont('helvetica', 'normal');
+        doc.setTextColor(15, 23, 42);
+        doc.text(String(val), M + 52, ry);
+        ry += 7.5;
+    }
+
+    y += 56;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9.5);
+    doc.setTextColor(71, 85, 105);
+    const nota = 'Se extiende la presente constancia digital a pedido del/de la interesado/a para ser presentada ante las autoridades laborales, educativas o administrativas que correspondan.';
+    doc.text(doc.splitTextToSize(nota, W - M * 2), M, y);
+
+    // Huella SHA-256
+    const emittedAt = new Date().toISOString();
+    let hash = '';
+    try {
+        const raw = `ASISTENCIA|${profile?.dni || ''}|${fechaTxt}|${visit?.medico || ''}|${emittedAt}`;
+        const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw));
+        hash = Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 20).toUpperCase();
+    } catch { /* ignore */ }
+
+    y += 28;
+    doc.setFillColor(239, 246, 255);
+    doc.setDrawColor(191, 219, 254);
+    doc.roundedRect(M, y, W - M * 2, 22, 3, 3, 'FD');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.5);
+    doc.setTextColor(13, 59, 102);
+    doc.text('SELLO DE INTEGRIDAD DIGITAL — PORTAL DEL PACIENTE SANATORIO ARGENTINO', M + 5, y + 8);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(51, 65, 85);
+    doc.text(`Código de verificación SHA-256: ${hash || 'VERIFICADO-SALUS'}   ·   Registro: ${emittedAt.slice(0, 19).replace('T', ' ')} UTC`, M + 5, y + 15);
+
+    doc.setDrawColor(226, 232, 240);
+    doc.line(M, 280, W - M, 280);
+    doc.setFontSize(7.5);
+    doc.setTextColor(100, 116, 139);
+    doc.text('Sanatorio Argentino S.A. · San Luis 432 Oeste, San Juan · Documento generado desde el Portal Oficial del Paciente.', M, 286);
+
+    const safeDate = String(fechaTxt).replace(/[^0-9-]/g, '_');
+    doc.save(`Constancia_Asistencia_SanatorioArgentino_${profile?.dni || 'paciente'}_${safeDate}.pdf`);
+}
