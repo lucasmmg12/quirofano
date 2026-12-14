@@ -23,6 +23,7 @@ const WSSALUS_AUTH2 = 'Basic Q2l0YVdlYlNhbHVzOlBBU0RGSmFrc2RsZjk4LmxsLmFzZGZqYXN
 const BETINA_V2_TEST_PHONES = [
     '2645438114', // Lucas Marinero (Innovación)
     '2645810404', // Pamela Araya (Jefa de Sistemas)
+    '2644869999', // Prueba Piloto Betina v2
 ];
 
 export function isBetinaV2TestPhone(phone: string | null | undefined): boolean {
@@ -554,13 +555,44 @@ async function lookupPatientByPhone(supabase: any, phone: string) {
     const local10 = normalizeLocalPhone10(phone);
     if (local10.length < 8) return null;
     try {
-        const { data } = await supabase
-            .from('hospital_pacientes')
-            .select('id_paciente, nombre, dni, email, telefono')
-            .ilike('telefono', `%${local10.slice(-8)}%`)
-            .limit(1)
-            .maybeSingle();
-        return parsePatientRow(data);
+        const [{ data: rows }, { data: waMsg }] = await Promise.all([
+            supabase
+                .from('hospital_pacientes')
+                .select('id_paciente, nombre, dni, email, telefono')
+                .ilike('telefono', `%${local10.slice(-8)}%`)
+                .limit(6),
+            supabase
+                .from('whatsapp_messages')
+                .select('sender_name')
+                .ilike('phone', `%${local10.slice(-8)}%`)
+                .eq('direction', 'incoming')
+                .not('sender_name', 'is', null)
+                .order('created_at', { ascending: false })
+                .limit(1)
+                .maybeSingle(),
+        ]);
+        const list = Array.isArray(rows) ? rows : [];
+        if (list.length === 0) return null;
+        if (list.length === 1) return parsePatientRow(list[0]);
+
+        // Si varios familiares comparten celular, priorizar el que coincida con el nombre de WhatsApp (pushName)
+        const waTokens = normStr(waMsg?.sender_name || '')
+            .split(/[\s,.-]+/)
+            .filter((t) => t.length >= 3);
+        if (waTokens.length > 0) {
+            let bestRow = list[0];
+            let bestScore = -1;
+            for (const row of list) {
+                const nNorm = normStr(row.nombre || '');
+                const score = waTokens.reduce((acc, t) => acc + (nNorm.includes(t) ? 1 : 0), 0);
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestRow = row;
+                }
+            }
+            if (bestScore > 0) return parsePatientRow(bestRow);
+        }
+        return parsePatientRow(list[0]);
     } catch (_) {
         return null;
     }
@@ -918,8 +950,8 @@ function mapVgLite(vg: any) {
 
 function extractTimePreference(text: string): 'morning' | 'afternoon' | null {
     const low = normStr(text);
-    if (/\b(A LA MANANA|POR LA MANANA|DE MANANA|TEMPRANO)\b/.test(low)) return 'morning';
-    if (/\b(A LA TARDE|POR LA TARDE|DE TARDE|DESPUES DEL MEDIODIA)\b/.test(low)) return 'afternoon';
+    if (/\b(A LA MANANA|POR LA MANANA|DE MANANA|HS DE MANANA|HORARIO DE MANANA|TEMPRANO|MATUTIN[OA])\b/.test(low)) return 'morning';
+    if (/\b(A LA TARDE|POR LA TARDE|DE TARDE|HS DE TARDE|HORARIO DE TARDE|DESPUES DEL MEDIODIA|VESPERTIN[OA]|SIESTA)\b/.test(low)) return 'afternoon';
     return null;
 }
 
@@ -1117,6 +1149,7 @@ BASE DE CONOCIMIENTO OFICIAL DEL SANATORIO (usá SOLO esto para sideQuestionAnsw
 - Requisitos para consulta común: llegar 15 min antes con DNI y credencial (física o digital de la app de la obra social). Las consultas comunes NO requieren orden médica; los estudios/prácticas (ecografías, laboratorio, rayos, tomografías) SÍ requieren orden médica.
 - Radiografías / Rayos X: sin turno previo, por orden de llegada con orden médica.
 - Laboratorio: sin turno previo por orden de llegada (consultar ayuno según estudio).
+- Suturas, curaciones, retiro de puntos, inyectables o enfermería: se realizan en Guardia 24 hs en Sede 01 Central (San Luis 432 Oeste) por orden de llegada, o con turno de Cirugía General / Traumatología si es control programado.
 - Precios particulares: nunca inventes un monto; respondé que el arancel particular actualizado se confirma en recepción al llegar o con una agente.
 
 REGLAS DE INTERPRETACIÓN HUMANA:
@@ -1165,7 +1198,7 @@ MENSAJE ACTUAL DEL PACIENTE (puede combinar varios mensajes enviados en ráfaga)
 "${rawText}"`;
 
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 4500);
+    const timer = setTimeout(() => controller.abort(), 7000);
     try {
         const res = await fetch(
             `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=${apiKey}`,
@@ -1184,7 +1217,10 @@ MENSAJE ACTUAL DEL PACIENTE (puede combinar varios mensajes enviados en ráfaga)
             }
         );
         clearTimeout(timer);
-        if (!res.ok) return null;
+        if (!res.ok) {
+            console.warn(`[betina-v2 NLU] Gemini HTTP ${res.status}`);
+            return null;
+        }
         const data = await res.json();
         const rawJson = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
         if (!rawJson) return null;
@@ -1567,6 +1603,28 @@ export async function handleBetinaV2({
             );
         }
 
+        // Audio no transcripto / evento de nota de voz vacío -> pedir amablemente que escriba
+        if (incomingText === '[audio]' || /^_event_voice_note_/i.test(rawText)) {
+            return await reply(
+                `No llegué a escuchar bien ese audio${saludoNombre} 😅 ¿Me lo podés escribir en un mensajito así te ayudo al toque?`,
+                state
+            );
+        }
+
+        // Saludo simple ("hola", "buenas") estando en un flujo viejo o en elegir_horario -> saludar y volver al menú sin error
+        if (/^(hola+|buenas|buen\s*d[ií]a|buenas\s*tardes|buenas\s*noches)[!.,\s]*$/i.test(low) && state.step && state.step !== 'menu') {
+            return await reply(
+                buildWelcomeMenu(firstName),
+                {
+                    patient: state.patient || null,
+                    insurance: state.insurance || null,
+                    createdVisits: state.createdVisits || [],
+                    lastMenuAt: Date.now(),
+                    step: 'menu',
+                }
+            );
+        }
+
         // Link de cancelación 1-click pegado por el paciente (DeleteVisitByKey real en SALUS)
         const delLinkMatch = rawText.match(/deleteexternal\/[^/]+\/[^/]+\/([A-Fa-f0-9]{20,64})/i);
         if (delLinkMatch) {
@@ -1778,6 +1836,45 @@ export async function handleBetinaV2({
                 return await reply(
                     `${sidePrefix}Busqué a *${nluDocQuery}* y no figura con agenda online habilitada en este momento. ¿Querés que te muestre otros profesionales disponibles o preferís que te derive con recepción?`,
                     state
+                );
+            }
+            // Si dijo simplemente "otro", "otro profesional", "cambiar médico" sin nombrar uno nuevo -> mostrar otros de la misma especialidad o preguntar cuál busca
+            const wantsAnotherGenericDoctor = (nlu?.intent === 'change_doctor' && !nluDocQuery)
+                || /^(otro|otra|otro\s+m[eé]dico|otra\s+m[eé]dica|otro\s+profesional|otra\s+profesional|probar\s+con\s+otro|cambiar\s+de\s+m[eé]dico|cambiar\s+profesional)[!.\s]*$/i.test(low);
+            if (wantsAnotherGenericDoctor) {
+                const specName = state.chosenVg?.specialityName || '';
+                const sameSpecAll = specName
+                    ? findMatchingVirtualGroups(specName, ctxTmp.virtualGroups, '').matches.map(mapVgLite)
+                    : [];
+                const othersInSpec = sameSpecAll.filter((vg: any) => vg.id !== state.chosenVg?.id);
+                if (othersInSpec.length > 0) {
+                    return await advanceBookingFlow(
+                        {
+                            ...state,
+                            candidateVgs: othersInSpec.slice(0, 24),
+                            shownVgs: [],
+                            vgPageOffset: 0,
+                            anyDoctor: false,
+                            chosenVg: null,
+                            chosenVt: null,
+                            chosenSlot: null,
+                            slotOffsetDays: 0,
+                        },
+                        ctxTmp,
+                        `${sidePrefix}¡Dale! Te muestro otras opciones en *${toPrettyLabel(specName)}*: `
+                    );
+                }
+                return await reply(
+                    `${sidePrefix}¡Sin problema! ¿Qué otra especialidad o profesional querés que busque?`,
+                    {
+                        ...state,
+                        candidateVgs: [],
+                        chosenVg: null,
+                        chosenVt: null,
+                        chosenSlot: null,
+                        slotOffsetDays: 0,
+                        step: 'buscar_medico',
+                    }
                 );
             }
         }
@@ -2480,6 +2577,23 @@ export async function handleBetinaV2({
             return await reply(
                 `¡De nada${saludoNombre}! 😊 Cuando necesites un turno me escribís por acá. ¡Que tengas un lindo día!`,
                 { ...state, step: 'menu' }
+            );
+        }
+
+        // Consultas directas de suturas / curaciones / retiro de puntos / enfermería
+        if (/\b(suturas?|curaci[oó]n|curaciones|retiro\s+de\s+puntos|sacar\s+puntos|inyectables?|enfermer[ií]a)\b/i.test(rawText)) {
+            return await reply(
+                `🩹 Para *suturas, curaciones o retiro de puntos* podés acercarte directamente a nuestra *Guardia 24 hs* en *Sede 01 Central (San Luis 432 Oeste)* por orden de llegada con DNI y credencial.\n\n` +
+                `Si buscás un control programado con *Cirugía General* o *Traumatología*, decime y te busco turno disponible 😊`,
+                { ...state, patient: nextPatient || state.patient, step: 'menu' }
+            );
+        }
+
+        // Si el NLU respondió una pregunta lateral / informativa, responder directamente en vez de pisarlo con el menú genérico
+        if (nlu?.sideQuestionAnswer) {
+            return await reply(
+                `${mediaIntroPrefix}${nlu.sideQuestionAnswer}\n\n¿Te ayudo a sacar un turno o necesitás algo más?`,
+                { ...state, patient: nextPatient || state.patient, step: 'menu' }
             );
         }
 
