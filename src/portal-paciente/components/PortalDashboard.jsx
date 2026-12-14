@@ -3,7 +3,7 @@ import {
     HeartPulse, Calendar, FileText, Users, QrCode, Wallet,
     LogOut, Sparkles, CheckCircle2, ShieldCheck, Download, Code2,
     Plus, Trash2, Copy, RefreshCw, ShieldAlert, Search, Stethoscope, Lock, Activity, Clock,
-    PanelLeft, PanelLeftClose,
+    PanelLeft, PanelLeftClose, X,
 } from 'lucide-react';
 import {
     portalAuthApi,
@@ -978,10 +978,10 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
                                             </div>
                                         </div>
 
-                                        <div className="portal-two-col" style={{ alignItems: 'start' }}>
-                                            {/* COLUMNA IZQUIERDA: PASOS 1, 2 Y 3 (ESTILO CITA ONLINE) */}
-                                            <div className="portal-card" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                                                {/* Paso 1: Cobertura */}
+                                        {/* PASOS 1, 2 Y 3 (ANCHO COMPLETO — AL SELECCIONAR MÉDICO SE ABRE MODAL POR ENCIMA) */}
+                                        <div className="portal-card" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                                            {/* Paso 1 y 2 en grilla limpia */}
+                                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
                                                 {catalog?.insurances?.length > 0 && (
                                                     <div>
                                                         <label style={{ display: 'block', fontSize: '0.71rem', fontWeight: 700, color: '#86868B', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '6px' }}>
@@ -1003,325 +1003,464 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
                                                     </div>
                                                 )}
 
-                                                {/* Paso 2: Especialidad + Sede */}
-                                                <div style={{ display: 'grid', gridTemplateColumns: centersList.length > 1 ? '1.3fr 1fr' : '1fr', gap: '10px' }}>
+                                                <div>
+                                                    <label style={{ display: 'block', fontSize: '0.71rem', fontWeight: 700, color: '#86868B', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '6px' }}>
+                                                        2. Especialidad
+                                                    </label>
+                                                    <select
+                                                        className="portal-input"
+                                                        value={selectedSpecialty}
+                                                        onChange={(e) => {
+                                                            setSelectedSpecialty(e.target.value);
+                                                            setSelectedCenter('');
+                                                            setSelectedVg(null);
+                                                            setSlots([]);
+                                                            setSelectedSlot(null);
+                                                        }}
+                                                    >
+                                                        <option value="">Todas las especialidades ({specialtiesList.length})</option>
+                                                        {specialtiesList.map((sp) => (
+                                                            <option key={sp.name} value={sp.name}>
+                                                                {prettyFull(sp.name)} ({sp.count})
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                </div>
+
+                                                {centersList.length > 1 && (
                                                     <div>
                                                         <label style={{ display: 'block', fontSize: '0.71rem', fontWeight: 700, color: '#86868B', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '6px' }}>
-                                                            2. Especialidad
+                                                            Sede
                                                         </label>
                                                         <select
                                                             className="portal-input"
-                                                            value={selectedSpecialty}
-                                                            onChange={(e) => {
-                                                                setSelectedSpecialty(e.target.value);
-                                                                setSelectedCenter('');
-                                                                setSelectedVg(null);
-                                                                setSlots([]);
-                                                                setSelectedSlot(null);
-                                                            }}
+                                                            value={selectedCenter}
+                                                            onChange={(e) => setSelectedCenter(e.target.value)}
                                                         >
-                                                            <option value="">Todas las especialidades ({specialtiesList.length})</option>
-                                                            {specialtiesList.map((sp) => (
-                                                                <option key={sp.name} value={sp.name}>
-                                                                    {prettyFull(sp.name)} ({sp.count})
-                                                                </option>
+                                                            <option value="">Todas las sedes</option>
+                                                            {centersList.map((c) => (
+                                                                <option key={c} value={c}>{prettyFull(c)}</option>
                                                             ))}
                                                         </select>
                                                     </div>
-
-                                                    {centersList.length > 1 && (
-                                                        <div>
-                                                            <label style={{ display: 'block', fontSize: '0.71rem', fontWeight: 700, color: '#86868B', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '6px' }}>
-                                                                Sede
-                                                            </label>
-                                                            <select
-                                                                className="portal-input"
-                                                                value={selectedCenter}
-                                                                onChange={(e) => setSelectedCenter(e.target.value)}
-                                                            >
-                                                                <option value="">Todas las sedes</option>
-                                                                {centersList.map((c) => (
-                                                                    <option key={c} value={c}>{prettyFull(c)}</option>
-                                                                ))}
-                                                            </select>
-                                                        </div>
-                                                    )}
-                                                </div>
-
-                                                {/* Paso 3: Buscador + Lista de Prestadores */}
-                                                <div>
-                                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                                                        <label style={{ fontSize: '0.71rem', fontWeight: 700, color: '#86868B', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                                                            3. Elegí el Prestador ({filteredVgs.length})
-                                                        </label>
-                                                        {(selectedSpecialty || selectedCenter || docSearch) && (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => { setSelectedSpecialty(''); setSelectedCenter(''); setDocSearch(''); }}
-                                                                style={{ border: 'none', background: 'none', color: '#0071E3', fontSize: '0.73rem', fontWeight: 600, cursor: 'pointer' }}
-                                                            >
-                                                                Limpiar filtros
-                                                            </button>
-                                                        )}
-                                                    </div>
-
-                                                    <div style={{ position: 'relative', marginBottom: '10px' }}>
-                                                        <Search size={15} color="#86868B" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
-                                                        <input
-                                                            type="text"
-                                                            className="portal-input"
-                                                            value={docSearch}
-                                                            onChange={(e) => setDocSearch(e.target.value)}
-                                                            placeholder="Buscar por apellido o especialidad..."
-                                                            style={{ paddingLeft: '36px' }}
-                                                        />
-                                                    </div>
-
-                                                    {!catalog ? (
-                                                        <div style={{ fontSize: '0.82rem', color: '#86868B', padding: '18px 0', textAlign: 'center' }}>
-                                                            Cargando especialidades y prestadores...
-                                                        </div>
-                                                    ) : filteredVgs.length === 0 ? (
-                                                        <div style={{ fontSize: '0.82rem', color: '#86868B', padding: '18px 0', textAlign: 'center' }}>
-                                                            No encontramos prestadores con ese filtro.
-                                                        </div>
-                                                    ) : (
-                                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '7px', maxHeight: '420px', overflowY: 'auto', paddingRight: '2px' }}>
-                                                            {filteredVgs.map((vg) => {
-                                                                const active = selectedVg?.id === vg.id;
-                                                                const parsed = splitProviderName(vg.name);
-                                                                return (
-                                                                    <button
-                                                                        key={vg.id}
-                                                                        type="button"
-                                                                        onClick={() => handleSearchSlots(vg)}
-                                                                        style={{
-                                                                            display: 'flex', alignItems: 'center', gap: '11px', textAlign: 'left',
-                                                                            padding: '11px 13px', borderRadius: '14px',
-                                                                            border: active ? '1.5px solid #0071E3' : '1px solid rgba(0,0,0,0.06)',
-                                                                            background: active ? 'rgba(0, 113, 227, 0.06)' : '#F5F5F7',
-                                                                            cursor: 'pointer', transition: 'all 0.15s ease',
-                                                                        }}
-                                                                    >
-                                                                        <span style={{
-                                                                            width: '36px', height: '36px', borderRadius: '50%', flexShrink: 0,
-                                                                            background: active ? '#0071E3' : '#FFFFFF',
-                                                                            color: active ? '#FFFFFF' : '#0D3B66',
-                                                                            border: active ? 'none' : '1px solid rgba(0,0,0,0.08)',
-                                                                            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                                                                            fontSize: '0.75rem', fontWeight: 700,
-                                                                        }}>
-                                                                            {getInitials(parsed.main)}
-                                                                        </span>
-                                                                        <div style={{ minWidth: 0, flex: 1 }}>
-                                                                            <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#1D1D1F', letterSpacing: '-0.01em' }}>
-                                                                                {parsed.main}
-                                                                            </div>
-                                                                            <div style={{ fontSize: '0.73rem', color: '#6E6E73', marginTop: '1px' }}>
-                                                                                {prettyFull(vg.specialityName)} · {prettyFull(vg.centerName)}
-                                                                            </div>
-                                                                            {parsed.note && (
-                                                                                <div style={{ fontSize: '0.69rem', color: '#0071E3', marginTop: '3px', fontWeight: 500, lineHeight: 1.3 }}>
-                                                                                    {parsed.note}
-                                                                                </div>
-                                                                            )}
-                                                                        </div>
-                                                                    </button>
-                                                                );
-                                                            })}
-                                                        </div>
-                                                    )}
-                                                </div>
+                                                )}
                                             </div>
 
-                                            {/* COLUMNA DERECHA: PASO 4 — DÍA, HORARIO Y CONFIRMACIÓN */}
-                                            <div className="portal-card" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                                                <div>
-                                                    <div style={{ fontSize: '0.71rem', fontWeight: 700, color: '#86868B', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '3px' }}>
-                                                        4. Fecha y Horario Disponible
-                                                    </div>
-                                                    <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700, color: '#1D1D1F', letterSpacing: '-0.015em' }}>
-                                                        {selectedVg ? splitProviderName(selectedVg.name).main : 'Seleccioná un prestador'}
-                                                    </h3>
-                                                    {selectedVg && (
-                                                        <div style={{ fontSize: '0.77rem', color: '#6E6E73', marginTop: '2px' }}>
-                                                            {prettyFull(selectedVg.specialityName)} · Sede {prettyFull(selectedVg.centerName)}
-                                                        </div>
+                                            {/* Paso 3: Buscador + Lista de Prestadores */}
+                                            <div>
+                                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                                                    <label style={{ fontSize: '0.71rem', fontWeight: 700, color: '#86868B', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                                                        3. Elegí el Prestador ({filteredVgs.length}) — tocá un profesional para ver sus turnos
+                                                    </label>
+                                                    {(selectedSpecialty || selectedCenter || docSearch) && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => { setSelectedSpecialty(''); setSelectedCenter(''); setDocSearch(''); }}
+                                                            style={{ border: 'none', background: 'none', color: '#0071E3', fontSize: '0.73rem', fontWeight: 600, cursor: 'pointer' }}
+                                                        >
+                                                            Limpiar filtros
+                                                        </button>
                                                     )}
                                                 </div>
 
-                                                {/* Selector de Tipo de Visita si el médico tiene más de uno */}
-                                                {selectedVg && selectedVg.visittypes?.length > 1 && (
-                                                    <div>
-                                                        <label style={{ display: 'block', fontSize: '0.71rem', fontWeight: 700, color: '#86868B', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '6px' }}>
-                                                            Tipo de visita
-                                                        </label>
-                                                        <select
-                                                            className="portal-input"
-                                                            value={selectedVisitTypeId}
-                                                            onChange={(e) => {
-                                                                setSelectedVisitTypeId(e.target.value);
-                                                                fetchSlotsFor(selectedVg, e.target.value, selectedInsuranceId, 0);
-                                                            }}
-                                                        >
-                                                            {selectedVg.visittypes.map((vt) => (
-                                                                <option key={vt.visittypeid} value={vt.visittypeid}>{prettyFull(vt.name)}</option>
-                                                            ))}
-                                                        </select>
-                                                    </div>
-                                                )}
+                                                <div style={{ position: 'relative', marginBottom: '12px' }}>
+                                                    <Search size={15} color="#86868B" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
+                                                    <input
+                                                        type="text"
+                                                        className="portal-input"
+                                                        value={docSearch}
+                                                        onChange={(e) => setDocSearch(e.target.value)}
+                                                        placeholder="Buscar por apellido o especialidad..."
+                                                        style={{ paddingLeft: '36px' }}
+                                                    />
+                                                </div>
 
-                                                {/* Banner de Turno Confirmado */}
-                                                {bookedResult && (
-                                                    <div style={{ padding: '16px', borderRadius: '16px', background: 'rgba(52, 199, 89, 0.1)', border: '1px solid rgba(52, 199, 89, 0.35)' }}>
-                                                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700, color: '#248A3D', fontSize: '0.9rem', marginBottom: '6px' }}>
-                                                            <CheckCircle2 size={18} /> ¡Turno agendado con éxito!
-                                                        </div>
-                                                        <div style={{ fontSize: '0.8rem', color: '#1D1D1F', lineHeight: 1.6 }}>
-                                                            <div><strong>Prestador:</strong> {prettyFull(bookedResult.profesional)} ({prettyFull(bookedResult.especialidad)})</div>
-                                                            <div className="portal-num"><strong>Fecha y hora:</strong> {bookedResult.fechaHora} hs · <strong>Sede:</strong> {prettyFull(bookedResult.sede)}</div>
-                                                            <div><strong>Cobertura:</strong> {prettyFull(bookedResult.cobertura)} · <strong>Paciente:</strong> {prettyFull(bookedResult.paciente)}</div>
-                                                        </div>
+                                                {!catalog ? (
+                                                    <div style={{ fontSize: '0.82rem', color: '#86868B', padding: '18px 0', textAlign: 'center' }}>
+                                                        Cargando especialidades y prestadores...
                                                     </div>
-                                                )}
-
-                                                {/* Caja de Confirmación del Horario Seleccionado */}
-                                                {selectedSlot && selectedVg && (
-                                                    <div style={{ padding: '16px', borderRadius: '16px', background: 'rgba(0, 113, 227, 0.06)', border: '1.5px solid rgba(0, 113, 227, 0.35)' }}>
-                                                        <div style={{ fontSize: '0.69rem', fontWeight: 700, textTransform: 'uppercase', color: '#0071E3', letterSpacing: '0.04em' }}>
-                                                            Confirmar reserva
-                                                        </div>
-                                                        <div className="portal-num" style={{ fontSize: '0.94rem', fontWeight: 700, color: '#1D1D1F', marginTop: '3px' }}>
-                                                            {splitProviderName(selectedVg.name).main} · {selectedSlot.ddmmyyyy} a las {selectedSlot.hour} hs
-                                                        </div>
-                                                        <div style={{ fontSize: '0.76rem', color: '#6E6E73', marginTop: '2px', marginBottom: '12px' }}>
-                                                            Sede {prettyFull(selectedSlot.centerName)} · Paciente: {prettyFull(profile.nombre)}
-                                                        </div>
-                                                        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                                                            <button
-                                                                type="button"
-                                                                onClick={handleConfirmBookSlot}
-                                                                disabled={bookingSlot}
-                                                                className="portal-btn-primary"
-                                                                style={{ opacity: bookingSlot ? 0.75 : 1 }}
-                                                            >
-                                                                {bookingSlot ? 'Confirmando turno...' : 'Confirmar y Agendar'}
-                                                            </button>
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => setSelectedSlot(null)}
-                                                                disabled={bookingSlot}
-                                                                className="portal-btn-secondary"
-                                                            >
-                                                                Cancelar
-                                                            </button>
-                                                        </div>
-                                                    </div>
-                                                )}
-
-                                                {loadingSlots ? (
-                                                    <div style={{ fontSize: '0.84rem', color: '#86868B', padding: '24px 0', textAlign: 'center' }}>
-                                                        Consultando horarios disponibles...
-                                                    </div>
-                                                ) : !selectedVg ? (
-                                                    <div style={{ fontSize: '0.84rem', color: '#86868B', padding: '28px 16px', textAlign: 'center', background: '#F5F5F7', borderRadius: '14px' }}>
-                                                        Elegí una especialidad y un prestador a la izquierda para ver los días y horarios libres en vivo.
-                                                    </div>
-                                                ) : slotsByDay.length === 0 ? (
-                                                    <div style={{ textAlign: 'center', padding: '24px 16px', background: '#F5F5F7', borderRadius: '14px' }}>
-                                                        <div style={{ fontSize: '0.84rem', color: '#6E6E73', marginBottom: '10px' }}>
-                                                            Sin lugares libres en este período de 14 días.
-                                                        </div>
-                                                        <button
-                                                            type="button"
-                                                            className="portal-btn-secondary"
-                                                            onClick={() => fetchSlotsFor(selectedVg, selectedVisitTypeId, selectedInsuranceId, slotsOffsetDays + 14)}
-                                                        >
-                                                            Buscar próximos 14 días ›
-                                                        </button>
+                                                ) : filteredVgs.length === 0 ? (
+                                                    <div style={{ fontSize: '0.82rem', color: '#86868B', padding: '18px 0', textAlign: 'center' }}>
+                                                        No encontramos prestadores con ese filtro.
                                                     </div>
                                                 ) : (
-                                                    <>
-                                                        {/* Selector horizontal de Días (estilo Apple Calendar / Cita Online) */}
-                                                        <div style={{ display: 'flex', gap: '7px', overflowX: 'auto', paddingBottom: '4px', alignItems: 'center' }}>
-                                                            {slotsByDay.map((d) => {
-                                                                const isDayActive = activeDayObj?.ddmmyyyy === d.ddmmyyyy;
-                                                                return (
-                                                                    <button
-                                                                        key={d.ddmmyyyy}
-                                                                        type="button"
-                                                                        onClick={() => { setSelectedDayKey(d.ddmmyyyy); setSelectedSlot(null); }}
-                                                                        style={{
-                                                                            padding: '8px 13px', borderRadius: '12px', flexShrink: 0, cursor: 'pointer',
-                                                                            border: isDayActive ? '1.5px solid #0071E3' : '1px solid rgba(0,0,0,0.07)',
-                                                                            background: isDayActive ? '#0071E3' : '#F5F5F7',
-                                                                            color: isDayActive ? '#FFFFFF' : '#1D1D1F',
-                                                                            fontSize: '0.78rem', fontWeight: 600,
-                                                                            transition: 'all 0.15s ease',
-                                                                        }}
-                                                                    >
-                                                                        <span className="portal-num">{formatShortDay(d.iso, d.ddmmyyyy)}</span>
-                                                                        <span style={{
-                                                                            marginLeft: '6px', fontSize: '0.68rem', opacity: isDayActive ? 0.9 : 0.65,
-                                                                        }}>
-                                                                            ({d.items.length})
-                                                                        </span>
-                                                                    </button>
-                                                                );
-                                                            })}
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => fetchSlotsFor(selectedVg, selectedVisitTypeId, selectedInsuranceId, slotsOffsetDays + 14)}
-                                                                style={{
-                                                                    padding: '8px 12px', borderRadius: '12px', flexShrink: 0, cursor: 'pointer',
-                                                                    border: '1px dashed rgba(0, 113, 227, 0.4)', background: 'transparent',
-                                                                    color: '#0071E3', fontSize: '0.75rem', fontWeight: 600,
-                                                                }}
-                                                            >
-                                                                Más fechas ›
-                                                            </button>
-                                                        </div>
-
-                                                        {/* Grilla limpia de Horarios del día elegido */}
-                                                        {activeDayObj && (
-                                                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(96px, 1fr))', gap: '9px' }}>
-                                                                {activeDayObj.items.map((s, idx) => {
-                                                                    const isSelected = selectedSlot?.selecteddate === s.selecteddate;
-                                                                    return (
-                                                                        <button
-                                                                            key={idx}
-                                                                            type="button"
-                                                                            onClick={() => { setSelectedSlot(s); setBookedResult(null); }}
-                                                                            className={`portal-slot-btn ${isSelected ? 'is-selected' : ''}`}
-                                                                            style={{ padding: '11px 8px' }}
-                                                                        >
-                                                                            <div className="portal-num" style={{ fontSize: '0.94rem', fontWeight: 700, color: isSelected ? '#FFFFFF' : '#1D1D1F', letterSpacing: '-0.02em' }}>
-                                                                                {s.hour}
-                                                                            </div>
-                                                                            <div style={{ fontSize: '0.64rem', color: isSelected ? 'rgba(255,255,255,0.85)' : '#86868B', marginTop: '2px' }}>
-                                                                                {prettyFull(s.centerName)}
-                                                                            </div>
-                                                                        </button>
-                                                                    );
-                                                                })}
-                                                            </div>
-                                                        )}
-
-                                                        {slotsOffsetDays > 0 && (
-                                                            <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
+                                                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '9px' }}>
+                                                        {filteredVgs.map((vg) => {
+                                                            const active = selectedVg?.id === vg.id;
+                                                            const parsed = splitProviderName(vg.name);
+                                                            return (
                                                                 <button
+                                                                    key={vg.id}
                                                                     type="button"
-                                                                    onClick={() => fetchSlotsFor(selectedVg, selectedVisitTypeId, selectedInsuranceId, Math.max(0, slotsOffsetDays - 14))}
-                                                                    style={{ border: 'none', background: 'none', color: '#0071E3', fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer' }}
+                                                                    onClick={() => handleSearchSlots(vg)}
+                                                                    style={{
+                                                                        display: 'flex', alignItems: 'center', gap: '12px', textAlign: 'left',
+                                                                        padding: '12px 14px', borderRadius: '14px',
+                                                                        border: active ? '1.5px solid #0071E3' : '1px solid rgba(0,0,0,0.06)',
+                                                                        background: active ? 'rgba(0, 113, 227, 0.06)' : '#F5F5F7',
+                                                                        cursor: 'pointer', transition: 'all 0.15s ease',
+                                                                    }}
                                                                 >
-                                                                    ‹ Volver a fechas anteriores
+                                                                    <span style={{
+                                                                        width: '40px', height: '40px', borderRadius: '50%', flexShrink: 0,
+                                                                        background: active ? '#0071E3' : '#FFFFFF',
+                                                                        border: active ? 'none' : '1px solid rgba(0,0,0,0.08)',
+                                                                        display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                                                                        fontSize: '1.25rem', lineHeight: 1,
+                                                                    }}>
+                                                                        <span role="img" aria-label="Doctor">👨‍⚕️</span>
+                                                                    </span>
+                                                                    <div style={{ minWidth: 0, flex: 1 }}>
+                                                                        <div style={{ fontSize: '0.86rem', fontWeight: 700, color: '#1D1D1F', letterSpacing: '-0.01em' }}>
+                                                                            {parsed.main}
+                                                                        </div>
+                                                                        <div style={{ fontSize: '0.73rem', color: '#6E6E73', marginTop: '1px' }}>
+                                                                            {prettyFull(vg.specialityName)} · {prettyFull(vg.centerName)}
+                                                                        </div>
+                                                                        {parsed.note && (
+                                                                            <div style={{ fontSize: '0.69rem', color: '#0071E3', marginTop: '3px', fontWeight: 500, lineHeight: 1.3 }}>
+                                                                                {parsed.note}
+                                                                            </div>
+                                                                        )}
+                                                                    </div>
                                                                 </button>
-                                                            </div>
-                                                        )}
-                                                    </>
+                                                            );
+                                                        })}
+                                                    </div>
                                                 )}
                                             </div>
                                         </div>
+
+                                        {/* VENTANA MODAL POR ENCIMA CON PARÁMETROS Y TURNOS DEL MÉDICO SELECCIONADO */}
+                                        {selectedVg && (() => {
+                                            const parsedSel = splitProviderName(selectedVg.name);
+                                            const activeInsObj = (catalog?.insurances || []).find((i) => String(i.id) === String(selectedInsuranceId));
+                                            const activeVtObj = (selectedVg.visittypes || []).find((vt) => String(vt.visittypeid) === String(selectedVisitTypeId)) || selectedVg.visittypes?.[0];
+                                            const closeModal = () => {
+                                                setSelectedVg(null);
+                                                setSelectedSlot(null);
+                                                setBookedResult(null);
+                                            };
+                                            return (
+                                                <div
+                                                    role="dialog"
+                                                    aria-modal="true"
+                                                    aria-label={`Turnos de ${parsedSel.main}`}
+                                                    onClick={(e) => { if (e.target === e.currentTarget) closeModal(); }}
+                                                    style={{
+                                                        position: 'fixed',
+                                                        inset: 0,
+                                                        zIndex: 10070,
+                                                        background: 'rgba(15, 23, 42, 0.48)',
+                                                        backdropFilter: 'blur(8px)',
+                                                        WebkitBackdropFilter: 'blur(8px)',
+                                                        display: 'flex',
+                                                        alignItems: 'center',
+                                                        justifyContent: 'center',
+                                                        padding: '16px',
+                                                    }}
+                                                >
+                                                    <div style={{
+                                                        width: 'min(620px, 100%)',
+                                                        maxHeight: 'calc(100vh - 36px)',
+                                                        background: '#FFFFFF',
+                                                        borderRadius: '22px',
+                                                        boxShadow: '0 24px 64px rgba(15, 23, 42, 0.28)',
+                                                        border: '1px solid rgba(0,0,0,0.08)',
+                                                        display: 'flex',
+                                                        flexDirection: 'column',
+                                                        overflow: 'hidden',
+                                                    }}>
+                                                        {/* Cabecera del Modal */}
+                                                        <div style={{
+                                                            padding: '16px 20px',
+                                                            borderBottom: '1px solid rgba(0,0,0,0.07)',
+                                                            display: 'flex',
+                                                            alignItems: 'center',
+                                                            justifyContent: 'space-between',
+                                                            gap: '12px',
+                                                            background: 'linear-gradient(135deg, #FFFFFF 0%, #F7FAFF 100%)',
+                                                            flexShrink: 0,
+                                                        }}>
+                                                            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+                                                                <span style={{
+                                                                    width: '44px', height: '44px', borderRadius: '50%', flexShrink: 0,
+                                                                    background: '#EFF6FF', border: '1px solid #BFDBFE',
+                                                                    display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                                                                    fontSize: '1.35rem', lineHeight: 1,
+                                                                }}>
+                                                                    <span role="img" aria-label="Doctor">👨‍⚕️</span>
+                                                                </span>
+                                                                <div style={{ minWidth: 0 }}>
+                                                                    <h3 style={{ margin: 0, fontSize: '1.08rem', fontWeight: 700, color: '#1D1D1F', letterSpacing: '-0.02em', lineHeight: 1.2 }}>
+                                                                        {parsedSel.main}
+                                                                    </h3>
+                                                                    <div style={{ fontSize: '0.77rem', color: '#6E6E73', marginTop: '2px' }}>
+                                                                        {prettyFull(selectedVg.specialityName)} · Sede {prettyFull(selectedVg.centerName)}
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                            <button
+                                                                type="button"
+                                                                onClick={closeModal}
+                                                                aria-label="Cerrar ventana de turnos"
+                                                                style={{
+                                                                    width: '34px', height: '34px', borderRadius: '50%',
+                                                                    border: '1px solid rgba(0,0,0,0.08)', background: '#F5F5F7',
+                                                                    color: '#1D1D1F', display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                                                                    cursor: 'pointer', flexShrink: 0,
+                                                                }}
+                                                            >
+                                                                <X size={16} />
+                                                            </button>
+                                                        </div>
+
+                                                        {/* Cuerpo scrolleable */}
+                                                        <div style={{ padding: '16px 20px 20px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                                                            {/* Parámetros e Indicaciones del Profesional */}
+                                                            <div style={{
+                                                                padding: '12px 14px',
+                                                                borderRadius: '14px',
+                                                                background: '#F8FAFC',
+                                                                border: '1px solid #E2E8F0',
+                                                                display: 'flex',
+                                                                flexDirection: 'column',
+                                                                gap: '10px',
+                                                            }}>
+                                                                <div style={{ fontSize: '0.69rem', fontWeight: 700, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                                                                    Parámetros del turno
+                                                                </div>
+
+                                                                {parsedSel.note && (
+                                                                    <div style={{
+                                                                        padding: '9px 12px',
+                                                                        borderRadius: '10px',
+                                                                        background: '#EFF6FF',
+                                                                        border: '1px solid #BFDBFE',
+                                                                        color: '#0C4A6E',
+                                                                        fontSize: '0.78rem',
+                                                                        fontWeight: 600,
+                                                                        lineHeight: 1.4,
+                                                                    }}>
+                                                                        ℹ️ <strong>Indicación del profesional:</strong> {parsedSel.note}
+                                                                    </div>
+                                                                )}
+
+                                                                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                                                                    <span style={{ fontSize: '0.72rem', fontWeight: 600, padding: '4px 10px', borderRadius: '999px', background: '#FFFFFF', border: '1px solid #E2E8F0', color: '#334155' }}>
+                                                                        Paciente: <strong>{prettyFull(profile.nombre)}</strong>
+                                                                    </span>
+                                                                    <span style={{ fontSize: '0.72rem', fontWeight: 600, padding: '4px 10px', borderRadius: '999px', background: '#FFFFFF', border: '1px solid #E2E8F0', color: '#334155' }}>
+                                                                        Sede: <strong>{prettyFull(selectedVg.centerName)}</strong>
+                                                                    </span>
+                                                                    {selectedVg.visittypes?.length === 1 && activeVtObj && (
+                                                                        <span style={{ fontSize: '0.72rem', fontWeight: 600, padding: '4px 10px', borderRadius: '999px', background: '#FFFFFF', border: '1px solid #E2E8F0', color: '#334155' }}>
+                                                                            Práctica: <strong>{prettyFull(activeVtObj.name)}</strong>
+                                                                        </span>
+                                                                    )}
+                                                                    <span style={{ fontSize: '0.72rem', fontWeight: 600, padding: '4px 10px', borderRadius: '999px', background: '#FFFFFF', border: '1px solid #E2E8F0', color: '#0071E3' }}>
+                                                                        Cobertura: <strong>{activeInsObj ? prettyFull(activeInsObj.name) : 'Particular / Sin cobertura'}</strong>
+                                                                    </span>
+                                                                </div>
+
+                                                                {/* Selectores editables de Cobertura y Tipo de Visita dentro del modal */}
+                                                                <div style={{ display: 'grid', gridTemplateColumns: selectedVg.visittypes?.length > 1 ? 'repeat(auto-fit, minmax(200px, 1fr))' : '1fr', gap: '10px' }}>
+                                                                    {catalog?.insurances?.length > 0 && (
+                                                                        <div>
+                                                                            <label style={{ display: 'block', fontSize: '0.68rem', fontWeight: 700, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.03em', marginBottom: '4px' }}>
+                                                                                Cambiar cobertura
+                                                                            </label>
+                                                                            <select
+                                                                                className="portal-input"
+                                                                                value={selectedInsuranceId}
+                                                                                onChange={(e) => {
+                                                                                    setSelectedInsuranceId(e.target.value);
+                                                                                    fetchSlotsFor(selectedVg, selectedVisitTypeId, e.target.value, 0);
+                                                                                }}
+                                                                            >
+                                                                                <option value="">Particular / Sin cobertura</option>
+                                                                                {catalog.insurances.map((ins) => (
+                                                                                    <option key={ins.id} value={ins.id}>{prettyFull(ins.name)}</option>
+                                                                                ))}
+                                                                            </select>
+                                                                        </div>
+                                                                    )}
+
+                                                                    {selectedVg.visittypes?.length > 1 && (
+                                                                        <div>
+                                                                            <label style={{ display: 'block', fontSize: '0.68rem', fontWeight: 700, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.03em', marginBottom: '4px' }}>
+                                                                                Tipo de visita
+                                                                            </label>
+                                                                            <select
+                                                                                className="portal-input"
+                                                                                value={selectedVisitTypeId}
+                                                                                onChange={(e) => {
+                                                                                    setSelectedVisitTypeId(e.target.value);
+                                                                                    fetchSlotsFor(selectedVg, e.target.value, selectedInsuranceId, 0);
+                                                                                }}
+                                                                            >
+                                                                                {selectedVg.visittypes.map((vt) => (
+                                                                                    <option key={vt.visittypeid} value={vt.visittypeid}>{prettyFull(vt.name)}</option>
+                                                                                ))}
+                                                                            </select>
+                                                                        </div>
+                                                                    )}
+                                                                </div>
+                                                            </div>
+
+                                                            {/* Banner de Turno Confirmado */}
+                                                            {bookedResult && (
+                                                                <div style={{ padding: '16px', borderRadius: '16px', background: 'rgba(52, 199, 89, 0.1)', border: '1px solid rgba(52, 199, 89, 0.35)' }}>
+                                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700, color: '#248A3D', fontSize: '0.9rem', marginBottom: '6px' }}>
+                                                                        <CheckCircle2 size={18} /> ¡Turno agendado con éxito!
+                                                                    </div>
+                                                                    <div style={{ fontSize: '0.8rem', color: '#1D1D1F', lineHeight: 1.6 }}>
+                                                                        <div><strong>Prestador:</strong> {prettyFull(bookedResult.profesional)} ({prettyFull(bookedResult.especialidad)})</div>
+                                                                        <div className="portal-num"><strong>Fecha y hora:</strong> {bookedResult.fechaHora} hs · <strong>Sede:</strong> {prettyFull(bookedResult.sede)}</div>
+                                                                        <div><strong>Cobertura:</strong> {prettyFull(bookedResult.cobertura)} · <strong>Paciente:</strong> {prettyFull(bookedResult.paciente)}</div>
+                                                                    </div>
+                                                                </div>
+                                                            )}
+
+                                                            {/* Caja de Confirmación del Horario Seleccionado */}
+                                                            {selectedSlot && (
+                                                                <div style={{ padding: '16px', borderRadius: '16px', background: 'rgba(0, 113, 227, 0.06)', border: '1.5px solid rgba(0, 113, 227, 0.35)' }}>
+                                                                    <div style={{ fontSize: '0.69rem', fontWeight: 700, textTransform: 'uppercase', color: '#0071E3', letterSpacing: '0.04em' }}>
+                                                                        Confirmar reserva
+                                                                    </div>
+                                                                    <div className="portal-num" style={{ fontSize: '0.94rem', fontWeight: 700, color: '#1D1D1F', marginTop: '3px' }}>
+                                                                        {parsedSel.main} · {selectedSlot.ddmmyyyy} a las {selectedSlot.hour} hs
+                                                                    </div>
+                                                                    <div style={{ fontSize: '0.76rem', color: '#6E6E73', marginTop: '2px', marginBottom: '12px' }}>
+                                                                        Sede {prettyFull(selectedSlot.centerName)} · Paciente: {prettyFull(profile.nombre)}
+                                                                    </div>
+                                                                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={handleConfirmBookSlot}
+                                                                            disabled={bookingSlot}
+                                                                            className="portal-btn-primary"
+                                                                            style={{ opacity: bookingSlot ? 0.75 : 1 }}
+                                                                        >
+                                                                            {bookingSlot ? 'Confirmando turno...' : 'Confirmar y Agendar'}
+                                                                        </button>
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => setSelectedSlot(null)}
+                                                                            disabled={bookingSlot}
+                                                                            className="portal-btn-secondary"
+                                                                        >
+                                                                            Cancelar
+                                                                        </button>
+                                                                    </div>
+                                                                </div>
+                                                            )}
+
+                                                            {/* Días y Horarios Disponibles */}
+                                                            {loadingSlots ? (
+                                                                <div style={{ fontSize: '0.84rem', color: '#86868B', padding: '28px 0', textAlign: 'center' }}>
+                                                                    Consultando horarios disponibles en SALUS...
+                                                                </div>
+                                                            ) : slotsByDay.length === 0 ? (
+                                                                <div style={{ textAlign: 'center', padding: '24px 16px', background: '#F5F5F7', borderRadius: '14px' }}>
+                                                                    <div style={{ fontSize: '0.84rem', color: '#6E6E73', marginBottom: '10px' }}>
+                                                                        Sin lugares libres en este período de 14 días.
+                                                                    </div>
+                                                                    <button
+                                                                        type="button"
+                                                                        className="portal-btn-secondary"
+                                                                        onClick={() => fetchSlotsFor(selectedVg, selectedVisitTypeId, selectedInsuranceId, slotsOffsetDays + 14)}
+                                                                    >
+                                                                        Buscar próximos 14 días ›
+                                                                    </button>
+                                                                </div>
+                                                            ) : (
+                                                                <>
+                                                                    <div style={{ fontSize: '0.71rem', fontWeight: 700, color: '#86868B', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                                                                        Elegí día y horario disponible
+                                                                    </div>
+
+                                                                    {/* Selector horizontal de Días */}
+                                                                    <div style={{ display: 'flex', gap: '7px', overflowX: 'auto', paddingBottom: '4px', alignItems: 'center' }}>
+                                                                        {slotsByDay.map((d) => {
+                                                                            const isDayActive = activeDayObj?.ddmmyyyy === d.ddmmyyyy;
+                                                                            return (
+                                                                                <button
+                                                                                    key={d.ddmmyyyy}
+                                                                                    type="button"
+                                                                                    onClick={() => { setSelectedDayKey(d.ddmmyyyy); setSelectedSlot(null); }}
+                                                                                    style={{
+                                                                                        padding: '8px 13px', borderRadius: '12px', flexShrink: 0, cursor: 'pointer',
+                                                                                        border: isDayActive ? '1.5px solid #0071E3' : '1px solid rgba(0,0,0,0.07)',
+                                                                                        background: isDayActive ? '#0071E3' : '#F5F5F7',
+                                                                                        color: isDayActive ? '#FFFFFF' : '#1D1D1F',
+                                                                                        fontSize: '0.78rem', fontWeight: 600,
+                                                                                        transition: 'all 0.15s ease',
+                                                                                    }}
+                                                                                >
+                                                                                    <span className="portal-num">{formatShortDay(d.iso, d.ddmmyyyy)}</span>
+                                                                                    <span style={{ marginLeft: '6px', fontSize: '0.68rem', opacity: isDayActive ? 0.9 : 0.65 }}>
+                                                                                        ({d.items.length})
+                                                                                    </span>
+                                                                                </button>
+                                                                            );
+                                                                        })}
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => fetchSlotsFor(selectedVg, selectedVisitTypeId, selectedInsuranceId, slotsOffsetDays + 14)}
+                                                                            style={{
+                                                                                padding: '8px 12px', borderRadius: '12px', flexShrink: 0, cursor: 'pointer',
+                                                                                border: '1px dashed rgba(0, 113, 227, 0.4)', background: 'transparent',
+                                                                                color: '#0071E3', fontSize: '0.75rem', fontWeight: 600,
+                                                                            }}
+                                                                        >
+                                                                            Más fechas ›
+                                                                        </button>
+                                                                    </div>
+
+                                                                    {/* Grilla limpia de Horarios del día elegido */}
+                                                                    {activeDayObj && (
+                                                                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(96px, 1fr))', gap: '9px' }}>
+                                                                            {activeDayObj.items.map((s, idx) => {
+                                                                                const isSelected = selectedSlot?.selecteddate === s.selecteddate;
+                                                                                return (
+                                                                                    <button
+                                                                                        key={idx}
+                                                                                        type="button"
+                                                                                        onClick={() => { setSelectedSlot(s); setBookedResult(null); }}
+                                                                                        className={`portal-slot-btn ${isSelected ? 'is-selected' : ''}`}
+                                                                                        style={{ padding: '11px 8px' }}
+                                                                                    >
+                                                                                        <div className="portal-num" style={{ fontSize: '0.94rem', fontWeight: 700, color: isSelected ? '#FFFFFF' : '#1D1D1F', letterSpacing: '-0.02em' }}>
+                                                                                            {s.hour}
+                                                                                        </div>
+                                                                                        <div style={{ fontSize: '0.64rem', color: isSelected ? 'rgba(255,255,255,0.85)' : '#86868B', marginTop: '2px' }}>
+                                                                                            {prettyFull(s.centerName)}
+                                                                                        </div>
+                                                                                    </button>
+                                                                                );
+                                                                            })}
+                                                                        </div>
+                                                                    )}
+
+                                                                    {slotsOffsetDays > 0 && (
+                                                                        <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={() => fetchSlotsFor(selectedVg, selectedVisitTypeId, selectedInsuranceId, Math.max(0, slotsOffsetDays - 14))}
+                                                                                style={{ border: 'none', background: 'none', color: '#0071E3', fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer' }}
+                                                                            >
+                                                                                ‹ Volver a fechas anteriores
+                                                                            </button>
+                                                                        </div>
+                                                                    )}
+                                                                </>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            );
+                                        })()}
                                     </div>
                                 );
                             })()}
