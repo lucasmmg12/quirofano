@@ -31,6 +31,117 @@ export async function fetchPortalConversations() {
     return [...(activeRes.data || []), ...(closedRes.data || [])];
 }
 
+/**
+ * Devuelve las conversaciones del Portal del Paciente con sus mensajes ya mapeadas
+ * al formato nativo de ContactCenterChatConsole (idéntico al de WhatsApp) para que
+ * las agentes puedan atenderlas con las mismas plantillas (/), macros, emojis y CRM.
+ */
+export async function fetchPortalChatsAsConsoleItems() {
+    const convs = await fetchPortalConversations();
+    if (convs.length === 0) return [];
+
+    const convIds = convs.map((c) => c.id);
+    const msgsByConv = new Map();
+    for (let i = 0; i < convIds.length; i += 50) {
+        const { data: msgRows } = await supabase
+            .from('portal_agent_messages')
+            .select('*')
+            .in('conversation_id', convIds.slice(i, i + 50))
+            .order('created_at', { ascending: true });
+        for (const m of (msgRows || [])) {
+            if (!msgsByConv.has(m.conversation_id)) msgsByConv.set(m.conversation_id, []);
+            msgsByConv.get(m.conversation_id).push(m);
+        }
+    }
+
+    const nowMs = Date.now();
+    return convs.map((conv) => {
+        const rawMsgs = msgsByConv.get(conv.id) || [];
+        const mappedMsgs = rawMsgs.map((m) => {
+            const d = m.created_at ? new Date(m.created_at) : new Date();
+            const timeStr = d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+            const isPatient = m.sender_type === 'patient';
+            const isSystem = m.sender_type === 'system';
+            return {
+                id: `portal_msg_${m.id}`,
+                realId: m.id,
+                sender: isPatient ? 'patient' : isSystem ? 'note' : 'agent',
+                senderName: m.sender_name || (isPatient ? conv.patient_nombre : 'Agente'),
+                senderAgentId: !isPatient && !isSystem ? m.sender_id : null,
+                direction: isPatient ? 'incoming' : isSystem ? 'note' : 'outgoing',
+                type: 'text',
+                text: m.content,
+                caption: m.content,
+                isNote: isSystem,
+                reactions: [],
+                created_at: m.created_at,
+                timestamp: timeStr,
+            };
+        });
+
+        const lastMsgAt = conv.last_message_at ? new Date(conv.last_message_at).getTime() : nowMs;
+        const lastPatientMsg = [...rawMsgs].reverse().find((m) => m.sender_type === 'patient');
+        const lastIncomingMs = lastPatientMsg?.created_at ? new Date(lastPatientMsg.created_at).getTime() : lastMsgAt;
+        const isClosed = conv.status === 'closed';
+        const isWaitingResp = !isClosed && conv.last_message_sender === 'patient';
+        const waitMins = isWaitingResp ? Math.max(0, Math.floor((nowMs - lastIncomingMs) / 60000)) : 0;
+
+        const tags = ['Portal del Paciente'];
+        if (conv.parentesco && conv.parentesco !== 'Titular') {
+            tags.push(`Familiar: ${conv.parentesco}`);
+        }
+
+        return {
+            id: `PORTAL_${conv.id}`,
+            isPortalChat: true,
+            portalConvId: conv.id,
+            portalConversation: conv,
+            contactName: conv.patient_nombre || `DNI ${conv.patient_dni}`,
+            phone: conv.patient_telefono || `DNI ${conv.patient_dni}`,
+            channel: 'PORTAL_PACIENTE',
+            channelNumber: 'Portal del Paciente',
+            status: conv.status === 'waiting' ? 'sin_asignar' : conv.status === 'assigned' ? 'abierto' : 'archivado',
+            unread: (conv.unread_agent_count || 0) > 0,
+            unreadCount: conv.unread_agent_count || 0,
+            lastMessage: conv.last_message_text || 'Nueva consulta desde Portal del Paciente',
+            lastMessageTimestamp: lastMsgAt,
+            lastIncomingTimestamp: lastIncomingMs,
+            lastIncomingAt: new Date(lastIncomingMs).toISOString(),
+            timeAgo: waitMins > 0 ? `hace ${waitMins} min` : 'reciente',
+            department: 'Portal del Paciente',
+            assignedTo: conv.assigned_agent_id || null,
+            assignedToName: conv.assigned_agent_name || null,
+            assignedAt: conv.assigned_at || null,
+            closedAt: conv.closed_at || null,
+            closed_at: conv.closed_at || null,
+            closedByAgentId: conv.closed_by_agent_id || null,
+            closedByAgentName: conv.closed_by_agent_name || null,
+            resolutionReason: conv.resolution_reason || null,
+            botActive: false,
+            isWaitingResponse: isWaitingResp,
+            waitingMinutes: waitMins,
+            waitingTimeText: isClosed ? 'Finalizado' : isWaitingResp ? `${waitMins} min` : 'Respondido',
+            badgeTimeText: isClosed ? 'Finalizado' : isWaitingResp ? `${waitMins}m` : 'OK',
+            avatarColor: '#0071E3',
+            tags,
+            customFields: {
+                dni: conv.patient_dni || '',
+                nhc: conv.patient_nhc || '',
+                pacienteNombre: conv.patient_nombre || '',
+                obraSocial: conv.patient_obra_social || '',
+                pacienteContacto: conv.patient_telefono || '',
+                email: conv.patient_email || '',
+                fechaNacimiento: conv.patient_fecha_nacimiento || '',
+                motivoConsulta: conv.account_dni && conv.account_dni !== conv.patient_dni
+                    ? `Portal del Paciente (gestionado por ${conv.account_nombre || 'Titular'} · DNI ${conv.account_dni})`
+                    : 'Consulta en vivo desde Portal del Paciente (/portal)',
+                botActive: false,
+            },
+            messages: mappedMsgs,
+        };
+    });
+}
+
 export async function getPendingPortalChatsCount() {
     const { count, error } = await supabase
         .from('portal_agent_conversations')

@@ -29,7 +29,15 @@ import {
 import { normalizeArgentinePhone } from '../../services/builderbotApi';
 import { supabase } from '../../lib/supabase';
 import { getPendingCancelacionesCount, subscribeToCancelaciones } from '../../services/cancelacionesService';
-import { getPendingPortalChatsCount, subscribeToPortalContactCenter } from '../../services/portalContactCenterService';
+import {
+    getPendingPortalChatsCount,
+    fetchPortalChatsAsConsoleItems,
+    assignPortalConversation,
+    unassignPortalConversation,
+    sendPortalAgentMessage,
+    closePortalConversation,
+    subscribeToPortalContactCenter
+} from '../../services/portalContactCenterService';
 
 export default function ContactCenterPanel({ currentUser, addToast, initialTab = 'conversaciones', onTabChange }) {
     const sanitizedInitialTab = initialTab === 'mi_semana' ? 'conversaciones' : initialTab;
@@ -84,23 +92,37 @@ export default function ContactCenterPanel({ currentUser, addToast, initialTab =
 
     // Conteo de Cancelaciones Pendientes en SALUS para badges en vivo
     const [pendingCancelacionesCount, setPendingCancelacionesCount] = useState(0);
-    // Conteo de Chats Pendientes desde Portal del Paciente
+    // Conteo y lista de Chats desde Portal del Paciente (unificados en la misma consola de Contact Center)
     const [pendingPortalCount, setPendingPortalCount] = useState(0);
+    const [portalChats, setPortalChats] = useState([]);
+
+    const reloadPortalChats = useCallback(async () => {
+        try {
+            const list = await fetchPortalChatsAsConsoleItems();
+            setPortalChats(list);
+            const waiting = list.filter(c => c.status === 'sin_asignar').length;
+            setPendingPortalCount(waiting);
+        } catch (err) {
+            console.warn('[ContactCenterPanel] Error cargando chats de Portal del Paciente:', err);
+        }
+    }, []);
 
     useEffect(() => {
-        const refreshPortal = () => {
-            getPendingPortalChatsCount().then(c => setPendingPortalCount(c));
-        };
-        refreshPortal();
-        const unsubPortal = subscribeToPortalContactCenter(() => {
-            refreshPortal();
+        reloadPortalChats();
+        const unsubPortal = subscribeToPortalContactCenter((type, payload) => {
+            if (type === 'message' && payload?.new?.sender_type === 'patient' && soundEnabledRef.current) {
+                try { playContactCenterChime(); } catch (_) {}
+            }
+            reloadPortalChats();
         });
-        const portalTimer = setInterval(refreshPortal, 30000);
+        const portalTimer = setInterval(reloadPortalChats, 15000);
         return () => {
             if (unsubPortal) unsubPortal();
             clearInterval(portalTimer);
         };
-    }, []);
+    }, [reloadPortalChats]);
+
+    const allConsoleChats = useMemo(() => [...portalChats, ...chats], [portalChats, chats]);
 
     useEffect(() => {
         const refreshCount = () => {
@@ -612,9 +634,12 @@ export default function ContactCenterPanel({ currentUser, addToast, initialTab =
     }, []);
 
 
-    // Helper para encontrar el chat en `chats` o reconstruir su referencia si proviene de búsqueda remota / finalizados
+    // Helper para encontrar el chat en `portalChats` o `chats` o reconstruir su referencia si proviene de búsqueda remota / finalizados
     const resolveTargetChat = (chatId) => {
         if (!chatId) return null;
+        if (String(chatId).startsWith('PORTAL_')) {
+            return portalChats.find(c => c.id === chatId || String(c.id) === String(chatId)) || null;
+        }
         const direct = chats.find(c => c.id === chatId || String(c.id) === String(chatId));
         if (direct) return direct;
         const targetDigits = String(chatId).replace(/\D/g, '');
@@ -645,6 +670,42 @@ export default function ContactCenterPanel({ currentUser, addToast, initialTab =
     const handleSendMessage = async (chatId, text, isNote = false, mediaUrl = null, mediaType = null, fileName = null, quotedMessage = null) => {
         const targetChat = resolveTargetChat(chatId);
         if (!targetChat) return;
+
+        // Canal Portal del Paciente: enviar directo a portal_agent_messages (NUNCA a BuilderBot WhatsApp)
+        if (targetChat.isPortalChat) {
+            const finalText = String(text || '').trim() || (mediaUrl ? `📎 Archivo adjunto: ${mediaUrl}` : '');
+            if (!finalText) return;
+            if (isNote) {
+                const nowIso = new Date().toISOString();
+                const localNote = {
+                    id: `portal_note_${Date.now()}`,
+                    sender: 'note',
+                    senderName: activeAgent?.name || 'Agente',
+                    direction: 'note',
+                    type: 'text',
+                    text: finalText,
+                    isNote: true,
+                    reactions: [],
+                    created_at: nowIso,
+                    timestamp: new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }),
+                };
+                setPortalChats(prev => prev.map(c => c.id === chatId ? { ...c, messages: [...(c.messages || []), localNote] } : c));
+                if (addToast) addToast('Nota interna agregada (no visible para el paciente)', 'info');
+                return;
+            }
+            try {
+                await sendPortalAgentMessage({
+                    conversation: targetChat.portalConversation || { id: targetChat.portalConvId, status: targetChat.status === 'sin_asignar' ? 'waiting' : 'assigned', unread_patient_count: 0 },
+                    content: finalText,
+                    agent: activeAgent,
+                });
+                await reloadPortalChats();
+            } catch (err) {
+                console.error('[portal-cc] Error enviando mensaje:', err);
+                if (addToast) addToast(err.message || 'Error al enviar al Portal del Paciente', 'error');
+            }
+            return;
+        }
 
         try {
             const { newMsg, updatedChat } = await sendContactCenterMessage({
@@ -769,6 +830,19 @@ export default function ContactCenterPanel({ currentUser, addToast, initialTab =
         const targetChat = resolveTargetChat(chatId);
         if (!targetChat) return;
 
+        if (targetChat.isPortalChat) {
+            try {
+                const targetAgent = getAgentById(targetAgentId) || activeAgent;
+                await assignPortalConversation(targetChat.portalConvId, targetAgent);
+                await reloadPortalChats();
+                setActiveChatId(chatId);
+                if (addToast) addToast(`Chat de Portal del Paciente asignado a ${targetAgent.name}`, 'success');
+            } catch (err) {
+                if (addToast) addToast(err.message || 'Error al asignar chat del Portal', 'error');
+            }
+            return;
+        }
+
         // Fijar inmediatamente activeChatId para que ningún mensaje entrante de otra agente lo desplace
         setActiveChatId(chatId);
         try { localStorage.setItem('sa_cc_active_chat_id', String(chatId)); } catch (_) {}
@@ -850,8 +924,19 @@ export default function ContactCenterPanel({ currentUser, addToast, initialTab =
 
     // Liberar conversación a la cola general
     const handleUnassignChat = async (chatId, note = '') => {
-        const targetChat = chats.find(c => c.id === chatId || String(c.id) === String(chatId));
+        const targetChat = resolveTargetChat(chatId);
         if (!targetChat) return;
+
+        if (targetChat.isPortalChat) {
+            try {
+                await unassignPortalConversation(targetChat.portalConvId);
+                await reloadPortalChats();
+                if (addToast) addToast('Chat de Portal del Paciente liberado a "En espera"', 'info');
+            } catch (err) {
+                if (addToast) addToast(err.message || 'Error al liberar chat del Portal', 'error');
+            }
+            return;
+        }
 
         try {
             const fromName = activeAgent?.name || currentUser?.nombre || 'Agente';
@@ -898,8 +983,20 @@ export default function ContactCenterPanel({ currentUser, addToast, initialTab =
 
     // Transferir chat a otra agente
     const handleTransferChat = async (chatId, toAgentId, note = '') => {
-        const targetChat = chats.find(c => c.id === chatId || String(c.id) === String(chatId));
+        const targetChat = resolveTargetChat(chatId);
         if (!targetChat) return;
+
+        if (targetChat.isPortalChat) {
+            try {
+                const toAgent = getAgentById(toAgentId);
+                await assignPortalConversation(targetChat.portalConvId, toAgent);
+                await reloadPortalChats();
+                if (addToast) addToast(`Chat de Portal transferido a ${toAgent.name}`, 'success');
+            } catch (err) {
+                if (addToast) addToast(err.message || 'Error al transferir chat del Portal', 'error');
+            }
+            return;
+        }
 
         try {
             const toAgent = getAgentById(toAgentId);
@@ -948,8 +1045,23 @@ export default function ContactCenterPanel({ currentUser, addToast, initialTab =
 
     // Finalizar y archivar chat con motivo de resolución
     const handleCloseChat = async (chatId, resolutionReason, sendFarewell = true, preferredNextChatId = undefined) => {
-        const targetChat = chats.find(c => c.id === chatId);
+        const targetChat = resolveTargetChat(chatId);
         if (!targetChat) return;
+
+        if (targetChat.isPortalChat) {
+            try {
+                await closePortalConversation({
+                    conversationId: targetChat.portalConvId,
+                    agent: activeAgent,
+                    reason: resolutionReason || 'Consulta resuelta',
+                });
+                await reloadPortalChats();
+                if (addToast) addToast(`Consulta de Portal del Paciente finalizada (${resolutionReason || 'Resuelta'})`, 'success');
+            } catch (err) {
+                if (addToast) addToast(err.message || 'Error al finalizar chat del Portal', 'error');
+            }
+            return;
+        }
 
         try {
             const updated = await closeConversationWithResolution({
@@ -1393,10 +1505,10 @@ export default function ContactCenterPanel({ currentUser, addToast, initialTab =
         <div 
             className="content no-print" 
             style={{ 
-                padding: activeSubTab === 'conversaciones' ? '0 4px 4px 4px' : '16px 20px', 
+                padding: (activeSubTab === 'conversaciones' || activeSubTab === 'portal_paciente') ? '0 4px 4px 4px' : '16px 20px', 
                 background: '#F8FAFC', 
-                minHeight: activeSubTab === 'conversaciones' ? 'calc(100vh - 42px)' : 'calc(100vh - 70px)',
-                height: activeSubTab === 'conversaciones' ? 'calc(100vh - 42px)' : 'auto',
+                minHeight: (activeSubTab === 'conversaciones' || activeSubTab === 'portal_paciente') ? 'calc(100vh - 42px)' : 'calc(100vh - 70px)',
+                height: (activeSubTab === 'conversaciones' || activeSubTab === 'portal_paciente') ? 'calc(100vh - 42px)' : 'auto',
                 boxSizing: 'border-box'
             }}
         >
@@ -1438,9 +1550,9 @@ export default function ContactCenterPanel({ currentUser, addToast, initialTab =
                 />
             )}
 
-            {activeSubTab === 'conversaciones' && (
+            {(activeSubTab === 'conversaciones' || activeSubTab === 'portal_paciente') && (
                 <ContactCenterChatConsole 
-                    chats={chats}
+                    chats={allConsoleChats}
                     activeChatId={activeChatId}
                     activeAgent={activeAgent}
                     currentUser={currentUser}
@@ -1461,21 +1573,10 @@ export default function ContactCenterPanel({ currentUser, addToast, initialTab =
                     onSwitchAgent={setActiveAgent}
                     soundEnabled={soundEnabled}
                     onToggleSound={toggleSound}
-                    onReloadChats={reloadChats}
+                    onReloadChats={async (isSilent) => { await Promise.all([reloadChats(isSilent), reloadPortalChats()]); }}
                     loadingLive={loadingLive}
                     isLMarinero={isLMarinero}
                     onToggleReaction={handleToggleReaction}
-                />
-            )}
-
-            {activeSubTab === 'portal_paciente' && (
-                <ContactCenterPortalTab
-                    activeAgent={activeAgent}
-                    addToast={addToast}
-                    soundEnabled={soundEnabled}
-                    onBackToConsole={() => handleNavigateTab('conversaciones')}
-                    onOpenChatWithPhone={handleOpenChatWithPhone}
-                    onPendingCountChange={setPendingPortalCount}
                 />
             )}
 

@@ -976,12 +976,22 @@ export default function ContactCenterChatConsole({
     const [, setForceUpdate] = useState(0);
 
     const [filterTab, setFilterTab] = useState(() => {
+        if (activeSubTab === 'portal_paciente') return 'portal_paciente';
         try {
             return localStorage.getItem('sa_cc_filter_tab') || 'sin_asignar';
         } catch (_) {
             return 'sin_asignar';
         }
     });
+
+    useEffect(() => {
+        if (activeSubTab === 'portal_paciente' && filterTab !== 'portal_paciente') {
+            setFilterTab('portal_paciente');
+            setTriageFilter('all');
+            const firstPortal = chats.find(c => c.isPortalChat && !isClosedOrArchived(c)) || chats.find(c => c.isPortalChat);
+            if (firstPortal && onSelectChat) onSelectChat(firstPortal.id);
+        }
+    }, [activeSubTab]);
 
     useEffect(() => {
         try {
@@ -1845,6 +1855,8 @@ export default function ContactCenterChatConsole({
 
     const is24hWindowExpired = useMemo(() => {
         if (!selectedChat || !selectedChat.id) return false;
+        // Los chats del Portal del Paciente son canal web propio (sin ventana de 24hs de Meta WhatsApp)
+        if (selectedChat.isPortalChat) return false;
 
         // Si el paciente está esperando respuesta y tiene waitingMinutes < 1440 (24hs),
         // o si es un chat activo recién entrado, la ventana está 100% ABIERTA.
@@ -3426,16 +3438,28 @@ export default function ContactCenterChatConsole({
         let base = [];
         const isFinalizadosTab = filterTab === 'finalizados' || filterTab === 'archivadas' || filterTab === 'cerrados';
 
-        if (isSearching) {
+        if (filterTab === 'portal_paciente') {
+            const portalList = isSearching
+                ? searchedChats.filter(c => c.isPortalChat)
+                : chats.filter(c => c.isPortalChat);
+            base = portalList.filter(c => {
+                const closed = isClosedOrArchived(c);
+                if (triageFilter === 'portal_closed') return closed;
+                if (triageFilter === 'portal_waiting') return !closed && !c.assignedTo && c.status === 'sin_asignar';
+                if (triageFilter === 'portal_mine') return !closed && isMineChat(c);
+                return !closed;
+            });
+        } else if (isSearching) {
             if (searchScope === 'all') {
                 // Alcance Global: Mostrar todas las coincidencias encontradas (activas, archivadas y remotas de Supabase)
                 base = [...searchedChats];
             } else if (isFinalizadosTab) {
                 // Alcance acotado a Finalizados
-                base = searchedChats.filter(chat => isClosedOrArchived(chat));
+                base = searchedChats.filter(chat => !chat.isPortalChat && isClosedOrArchived(chat));
             } else {
                 // Alcance acotado a la pestaña activa
                 base = searchedChats.filter(chat => {
+                    if (chat.isPortalChat) return false;
                     const chatAssigned = (chat.assignedTo || '').toLowerCase();
                     const isMine = isMineChat(chat);
                     const closed = isClosedOrArchived(chat);
@@ -3457,11 +3481,12 @@ export default function ContactCenterChatConsole({
                 });
             }
         } else if (isFinalizadosTab) {
-            const closedFromChats = chats.filter(c => isClosedOrArchived(c));
+            const closedFromChats = chats.filter(c => !c.isPortalChat && isClosedOrArchived(c));
             const seenIds = new Set(closedFromChats.map(c => c.id));
-            base = [...closedFromChats, ...archivedChats.filter(c => !seenIds.has(c.id))];
+            base = [...closedFromChats, ...archivedChats.filter(c => !c.isPortalChat && !seenIds.has(c.id))];
         } else {
             base = chats.filter(chat => {
+                if (chat.isPortalChat) return false;
                 const chatAssigned = (chat.assignedTo || '').toLowerCase();
                 const isMine = isMineChat(chat);
                 const closed = isClosedOrArchived(chat);
@@ -4562,7 +4587,7 @@ export default function ContactCenterChatConsole({
                                 color: filterTab === 'sin_asignar' ? '#0284C7' : '#B45309',
                                 border: filterTab === 'sin_asignar' ? 'none' : '1px solid #FDE68A'
                             }}>
-                                {chats.filter(c => (!c.assignedTo && c.status === 'sin_asignar') && !isClosedOrArchived(c)).length}
+                                {chats.filter(c => !c.isPortalChat && (!c.assignedTo && c.status === 'sin_asignar') && !isClosedOrArchived(c)).length}
                             </span>
                         </button>
 
@@ -4607,6 +4632,7 @@ export default function ContactCenterChatConsole({
                                 border: filterTab === 'asignadas_mi' ? 'none' : '1px solid #BAE6FD'
                             }}>
                                 {chats.filter(c => {
+                                    if (c.isPortalChat) return false;
                                     const a = (c.assignedTo || '').toLowerCase();
                                     return (myAliases.includes(a) || (c.assignedToName || '').toLowerCase().includes(activeAgent.name.toLowerCase())) && !isClosedOrArchived(c);
                                 }).length}
@@ -4653,7 +4679,7 @@ export default function ContactCenterChatConsole({
                                 color: filterTab === 'bot' ? '#7C3AED' : '#6B21A8',
                                 border: filterTab === 'bot' ? 'none' : '1px solid #E9D5FF'
                             }}>
-                                {chats.filter(c => (c.status === 'bot' || (c.botActive && c.status !== 'sin_asignar' && !c.assignedTo)) && !isClosedOrArchived(c)).length}
+                                {chats.filter(c => !c.isPortalChat && (c.status === 'bot' || (c.botActive && c.status !== 'sin_asignar' && !c.assignedTo)) && !isClosedOrArchived(c)).length}
                             </span>
                         </button>
 
@@ -4698,6 +4724,7 @@ export default function ContactCenterChatConsole({
                                 border: filterTab === 'asignadas_otros' ? 'none' : '1px solid #E2E8F0'
                             }}>
                                 {chats.filter(c => {
+                                    if (c.isPortalChat) return false;
                                     const a = (c.assignedTo || '').toLowerCase();
                                     return a && !myAliases.includes(a) && !(c.assignedToName || '').toLowerCase().includes(activeAgent.name.toLowerCase()) && !isClosedOrArchived(c);
                                 }).length}
@@ -4742,45 +4769,89 @@ export default function ContactCenterChatConsole({
                         </button>
                     </div>
 
-                    {/* Fila 3: Pestaña destacada Portal del Paciente (siempre visible, con badge en vivo) */}
-                    <button
-                        type="button"
-                        onClick={() => onNavigateTab && onNavigateTab('portal_paciente')}
-                        title="Atender consultas en vivo enviadas desde el Portal del Paciente (/portal)"
-                        style={{
-                            width: '100%',
-                            marginTop: '6px',
-                            padding: '7px 10px',
-                            borderRadius: '8px',
-                            fontSize: '0.74rem',
-                            fontWeight: 800,
-                            border: pendingPortalCount > 0 ? '1px solid #0071E3' : '1px solid #BFDBFE',
-                            cursor: 'pointer',
-                            background: pendingPortalCount > 0
-                                ? 'linear-gradient(135deg, #003B73 0%, #0071E3 100%)'
-                                : (ccTheme.isDark ? '#1E293B' : '#EFF6FF'),
-                            color: pendingPortalCount > 0 ? '#FFFFFF' : '#003B73',
-                            boxShadow: pendingPortalCount > 0 ? '0 3px 10px rgba(0, 113, 227, 0.28)' : '0 1px 2px rgba(0,0,0,0.03)',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            transition: 'all 0.15s ease'
-                        }}
-                    >
-                        <span style={{ display: 'flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }}>
-                            <HeartPulse size={14} /> Portal del Paciente
-                        </span>
-                        <span style={{
-                            fontSize: '0.66rem',
-                            fontWeight: 800,
-                            padding: '2px 8px',
-                            borderRadius: '9999px',
-                            background: pendingPortalCount > 0 ? '#FFFFFF' : '#DBEAFE',
-                            color: pendingPortalCount > 0 ? '#003B73' : '#1D4ED8',
-                        }}>
-                            {pendingPortalCount > 0 ? `${pendingPortalCount} en espera` : 'Ver chats'}
-                        </span>
-                    </button>
+                    {/* Fila 3: Pestaña integrada Portal del Paciente (misma consola, plantillas / y CRM que WhatsApp) */}
+                    {(() => {
+                        const isPortalTabActive = filterTab === 'portal_paciente';
+                        const activePortalCount = chats.filter(c => c.isPortalChat && !isClosedOrArchived(c)).length;
+                        return (
+                            <>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setFilterTab('portal_paciente');
+                                        setTriageFilter('all');
+                                        const firstPortal = chats.find(c => c.isPortalChat && !isClosedOrArchived(c)) || chats.find(c => c.isPortalChat);
+                                        if (firstPortal && onSelectChat) onSelectChat(firstPortal.id);
+                                    }}
+                                    title="Atender consultas en vivo del Portal del Paciente (/portal) con las mismas plantillas y herramientas de WhatsApp"
+                                    style={{
+                                        width: '100%',
+                                        marginTop: '6px',
+                                        padding: '7px 10px',
+                                        borderRadius: '8px',
+                                        fontSize: '0.74rem',
+                                        fontWeight: 800,
+                                        border: isPortalTabActive ? '1.5px solid #003B73' : pendingPortalCount > 0 ? '1px solid #0071E3' : '1px solid #BFDBFE',
+                                        cursor: 'pointer',
+                                        background: (isPortalTabActive || pendingPortalCount > 0)
+                                            ? 'linear-gradient(135deg, #003B73 0%, #0071E3 100%)'
+                                            : (ccTheme.isDark ? '#1E293B' : '#EFF6FF'),
+                                        color: (isPortalTabActive || pendingPortalCount > 0) ? '#FFFFFF' : '#003B73',
+                                        boxShadow: (isPortalTabActive || pendingPortalCount > 0) ? '0 3px 10px rgba(0, 113, 227, 0.28)' : '0 1px 2px rgba(0,0,0,0.03)',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'space-between',
+                                        transition: 'all 0.15s ease'
+                                    }}
+                                >
+                                    <span style={{ display: 'flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }}>
+                                        <HeartPulse size={14} /> Portal del Paciente
+                                    </span>
+                                    <span style={{
+                                        fontSize: '0.66rem',
+                                        fontWeight: 800,
+                                        padding: '2px 8px',
+                                        borderRadius: '9999px',
+                                        background: (isPortalTabActive || pendingPortalCount > 0) ? '#FFFFFF' : '#DBEAFE',
+                                        color: (isPortalTabActive || pendingPortalCount > 0) ? '#003B73' : '#1D4ED8',
+                                    }}>
+                                        {pendingPortalCount > 0 ? `${pendingPortalCount} en espera` : activePortalCount}
+                                    </span>
+                                </button>
+
+                                {isPortalTabActive && (
+                                    <div style={{ display: 'flex', gap: '4px', marginTop: '5px', flexWrap: 'wrap' }}>
+                                        {[
+                                            { id: 'all', label: 'Activos' },
+                                            { id: 'portal_waiting', label: 'En espera' },
+                                            { id: 'portal_mine', label: 'Mis chats' },
+                                            { id: 'portal_closed', label: 'Finalizados' },
+                                        ].map(sf => (
+                                            <button
+                                                key={sf.id}
+                                                type="button"
+                                                onClick={() => setTriageFilter(sf.id)}
+                                                style={{
+                                                    flex: 1,
+                                                    padding: '3px 6px',
+                                                    borderRadius: '6px',
+                                                    fontSize: '0.65rem',
+                                                    fontWeight: 700,
+                                                    cursor: 'pointer',
+                                                    border: triageFilter === sf.id ? '1px solid #0071E3' : '1px solid #CBD5E1',
+                                                    background: triageFilter === sf.id ? '#DBEAFE' : '#FFFFFF',
+                                                    color: triageFilter === sf.id ? '#003B73' : '#64748B',
+                                                    whiteSpace: 'nowrap',
+                                                }}
+                                            >
+                                                {sf.label}
+                                            </button>
+                                        ))}
+                                    </div>
+                                )}
+                            </>
+                        );
+                    })()}
                 </div>
 
 
