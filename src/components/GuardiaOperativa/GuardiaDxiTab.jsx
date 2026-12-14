@@ -1,7 +1,8 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import {
     Search, RefreshCw, Download, Users, Plus, X, AlertTriangle, Phone,
-    ShieldCheck, CheckCircle2, Clock, Filter, FileSpreadsheet, Save, History, ExternalLink
+    ShieldCheck, CheckCircle2, Clock, Filter, FileSpreadsheet, Save, History, ExternalLink,
+    Receipt, Wallet
 } from 'lucide-react';
 import {
     fetchGuardiaDxiEstudios,
@@ -41,6 +42,50 @@ const MODALIDAD_STYLES = {
 };
 
 const ESTADOS_COBRO = ['Pendiente', 'Cobrado', 'Derivado a Caja', 'Exento', 'No Aplica'];
+
+function formatARS(val) {
+    const n = Number(val) || 0;
+    return n.toLocaleString('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 });
+}
+
+function getFacturaSalusMeta(row) {
+    const st = row?.estado_factura_salus || 'SIN_FACTURA';
+    if (st === 'COBRADO') {
+        return {
+            label: `Cobrado · ${formatARS(row.total_cobrado)}`,
+            sub: `${row.cantidad_facturas || 1} fact.`,
+            bg: '#ECFDF5', color: '#065F46', border: '#A7F3D0',
+        };
+    }
+    if (st === 'PARCIAL') {
+        return {
+            label: `Parcial · ${formatARS(row.total_cobrado)}`,
+            sub: `Deuda ${formatARS(row.total_deuda)}`,
+            bg: '#FFFBEB', color: '#92400E', border: '#FCD34D',
+        };
+    }
+    if (st === 'CON_DEUDA') {
+        return {
+            label: `Deuda · ${formatARS(row.total_deuda)}`,
+            sub: `${row.cantidad_facturas || 1} fact.`,
+            bg: '#FEF2F2', color: '#991B1B', border: '#FCA5A5',
+        };
+    }
+    if (st === 'SOLO_COBRO') {
+        return {
+            label: `Cobro · ${formatARS(row.total_cobrado)}`,
+            sub: `${(row.cobros_json || []).length} mov.`,
+            bg: '#F0FDFA', color: '#0F766E', border: '#99F6E4',
+        };
+    }
+    return {
+        label: 'Sin factura',
+        sub: null,
+        bg: row?.es_osp_sin_coseguro ? '#FEF2F2' : '#F8FAFC',
+        color: row?.es_osp_sin_coseguro ? '#B91C1C' : '#64748B',
+        border: row?.es_osp_sin_coseguro ? '#FCA5A5' : '#E2E8F0',
+    };
+}
 
 export default function GuardiaDxiTab({ garantiasIndex, onRefreshGarantias, currentUser, addToast }) {
     const [fechaDesde, setFechaDesde] = useState(() => getArgTodayISO(-14));
@@ -230,7 +275,8 @@ export default function GuardiaDxiTab({ garantiasIndex, onRefreshGarantias, curr
             else if (r.modalidad === 'ECOGRAFIA') eco++;
             if (r.es_osp_sin_coseguro) {
                 ospSinCos++;
-                if (r.estado_cobro !== 'Cobrado' && r.estado_cobro !== 'Exento') ospPendientes++;
+                const cobradoEnSalus = r.estado_factura_salus === 'COBRADO' || r.estado_factura_salus === 'SOLO_COBRO';
+                if (!cobradoEnSalus && r.estado_cobro !== 'Cobrado' && r.estado_cobro !== 'Exento') ospPendientes++;
             }
         }
         return { total: filteredRows.length, tc, rx, eco, ospSinCos, ospPendientes };
@@ -570,6 +616,7 @@ export default function GuardiaDxiTab({ garantiasIndex, onRefreshGarantias, curr
                                 <th style={{ padding: '9px 10px', textAlign: 'left' }}>Paciente · DNI / NHC</th>
                                 <th style={{ padding: '9px 10px', textAlign: 'left' }}>Teléfonos 1 y 2</th>
                                 <th style={{ padding: '9px 10px', textAlign: 'left' }}>Obra Social / Coseguro</th>
+                                <th style={{ padding: '9px 10px', textAlign: 'left' }}>Facturación SALUS</th>
                                 <th style={{ padding: '9px 10px', textAlign: 'left' }}>Garantías</th>
                                 <th style={{ padding: '9px 10px', textAlign: 'left' }}>Estudio</th>
                                 <th style={{ padding: '9px 10px', textAlign: 'left' }}>Usuario Creación</th>
@@ -578,9 +625,9 @@ export default function GuardiaDxiTab({ garantiasIndex, onRefreshGarantias, curr
                         </thead>
                         <tbody>
                             {loading ? (
-                                <tr><td colSpan={9} style={{ padding: '32px', textAlign: 'center', color: '#64748B' }}>Cargando estudios de Guardia DxI...</td></tr>
+                                <tr><td colSpan={10} style={{ padding: '32px', textAlign: 'center', color: '#64748B' }}>Cargando estudios de Guardia DxI...</td></tr>
                             ) : filteredRows.length === 0 ? (
-                                <tr><td colSpan={9} style={{ padding: '32px', textAlign: 'center', color: '#64748B' }}>No hay estudios para los filtros seleccionados.</td></tr>
+                                <tr><td colSpan={10} style={{ padding: '32px', textAlign: 'center', color: '#64748B' }}>No hay estudios para los filtros seleccionados.</td></tr>
                             ) : (
                                 filteredRows.slice(0, 300).map((r) => {
                                     const mod = MODALIDAD_STYLES[r.modalidad] || { bg: '#F1F5F9', color: '#334155', label: r.modalidad };
@@ -635,6 +682,29 @@ export default function GuardiaDxiTab({ garantiasIndex, onRefreshGarantias, curr
                                                 ) : (
                                                     <div style={{ fontSize: '0.71rem', color: '#94A3B8' }}>Sin coseguro</div>
                                                 )}
+                                            </td>
+                                            <td style={{ padding: '8px 10px', cursor: 'pointer' }} onClick={() => setSelectedRow(r)}>
+                                                {(() => {
+                                                    const fm = getFacturaSalusMeta(r);
+                                                    const firstFact = Array.isArray(r.facturas_json) && r.facturas_json[0];
+                                                    return (
+                                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', alignItems: 'flex-start' }}>
+                                                            <span style={{
+                                                                display: 'inline-flex', alignItems: 'center', gap: '4px',
+                                                                background: fm.bg, color: fm.color, border: `1px solid ${fm.border}`,
+                                                                padding: '2px 7px', borderRadius: '6px', fontSize: '0.71rem', fontWeight: 800,
+                                                                whiteSpace: 'nowrap',
+                                                            }}>
+                                                                <Receipt size={11} /> {fm.label}
+                                                            </span>
+                                                            {fm.sub && (
+                                                                <span style={{ fontSize: '0.67rem', color: '#475569', fontWeight: 600 }}>
+                                                                    {fm.sub}{firstFact?.numero_factura ? ` · N° ${firstFact.numero_factura}` : ''}
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                    );
+                                                })()}
                                             </td>
                                             <td style={{ padding: '8px 10px', fontSize: '0.73rem' }}>
                                                 {gars.length > 0 ? (
@@ -726,10 +796,10 @@ export default function GuardiaDxiTab({ garantiasIndex, onRefreshGarantias, curr
                     display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px'
                 }}>
                     <div onClick={e => e.stopPropagation()} style={{
-                        background: '#FFFFFF', borderRadius: '12px', width: '100%', maxWidth: '580px',
-                        boxShadow: '0 20px 45px rgba(15,23,42,0.2)', overflow: 'hidden'
+                        background: '#FFFFFF', borderRadius: '12px', width: '100%', maxWidth: '640px', maxHeight: '90vh',
+                        boxShadow: '0 20px 45px rgba(15,23,42,0.2)', overflow: 'hidden', display: 'flex', flexDirection: 'column'
                     }}>
-                        <div style={{ background: '#003B73', color: '#FFFFFF', padding: '14px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <div style={{ background: '#003B73', color: '#FFFFFF', padding: '14px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0 }}>
                             <div>
                                 <div style={{ fontWeight: 800, fontSize: '1rem' }}>{selectedRow.paciente}</div>
                                 <div style={{ fontSize: '0.76rem', opacity: 0.85 }}>DNI: {selectedRow.dni || '—'} · NHC: {selectedRow.nhc || '—'} · {selectedRow.fecha} {selectedRow.hora}</div>
@@ -738,12 +808,19 @@ export default function GuardiaDxiTab({ garantiasIndex, onRefreshGarantias, curr
                                 <X size={20} />
                             </button>
                         </div>
-                        <div style={{ padding: '18px', display: 'flex', flexDirection: 'column', gap: '12px', fontSize: '0.84rem' }}>
+                        <div style={{ padding: '18px', display: 'flex', flexDirection: 'column', gap: '12px', fontSize: '0.84rem', overflowY: 'auto' }}>
                             {selectedRow.es_osp_sin_coseguro && (
-                                <div style={{ background: '#FEF2F2', border: '1px solid #FCA5A5', color: '#991B1B', padding: '10px 12px', borderRadius: '8px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                    <AlertTriangle size={18} />
-                                    Paciente con Obra Social Provincia SIN Coseguro/Mutua — Corresponde COBRAR.
-                                </div>
+                                (selectedRow.estado_factura_salus === 'COBRADO' || selectedRow.estado_factura_salus === 'SOLO_COBRO') ? (
+                                    <div style={{ background: '#ECFDF5', border: '1px solid #A7F3D0', color: '#065F46', padding: '10px 12px', borderRadius: '8px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                        <CheckCircle2 size={18} />
+                                        OSP sin Coseguro — COBRADO EN SALUS ({formatARS(selectedRow.total_cobrado)})
+                                    </div>
+                                ) : (
+                                    <div style={{ background: '#FEF2F2', border: '1px solid #FCA5A5', color: '#991B1B', padding: '10px 12px', borderRadius: '8px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                        <AlertTriangle size={18} />
+                                        Paciente con Obra Social Provincia SIN Coseguro/Mutua — Corresponde COBRAR.
+                                    </div>
+                                )
                             )}
                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                                 <div><strong>Teléfono 1:</strong> {selectedRow.telefono1 || 'No registrado'}</div>
@@ -754,6 +831,84 @@ export default function GuardiaDxiTab({ garantiasIndex, onRefreshGarantias, curr
                                 <div><strong>Código:</strong> {selectedRow.codigo_estudio || '—'}</div>
                                 <div><strong>Usuario Creación:</strong> {selectedRow.usuario_creacion || '—'}</div>
                                 <div><strong>Solicitante:</strong> {selectedRow.solicitante || '—'}</div>
+                            </div>
+
+                            {/* Facturas y Cobros asociados en SALUS */}
+                            <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '10px', padding: '12px' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px', gap: '8px' }}>
+                                    <strong style={{ color: '#003B73', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                                        <Receipt size={15} /> Facturas y Cobros en SALUS (ventana del estudio)
+                                    </strong>
+                                    {(() => {
+                                        const fm = getFacturaSalusMeta(selectedRow);
+                                        return (
+                                            <span style={{
+                                                background: fm.bg, color: fm.color, border: `1px solid ${fm.border}`,
+                                                padding: '2px 8px', borderRadius: '999px', fontSize: '0.72rem', fontWeight: 800,
+                                            }}>
+                                                {fm.label}
+                                            </span>
+                                        );
+                                    })()}
+                                </div>
+
+                                {Array.isArray(selectedRow.facturas_json) && selectedRow.facturas_json.length > 0 ? (
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                                        {selectedRow.facturas_json.map((f, idx) => (
+                                            <div key={f.id_factura || idx} style={{
+                                                background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '8px',
+                                                padding: '8px 10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap',
+                                            }}>
+                                                <div>
+                                                    <div style={{ fontWeight: 800, color: '#0F172A', fontSize: '0.8rem' }}>
+                                                        Factura N° {f.numero_factura || f.id_factura}
+                                                        <span style={{ fontWeight: 600, color: '#64748B', marginLeft: '6px', fontSize: '0.74rem' }}>({f.fecha})</span>
+                                                    </div>
+                                                    <div style={{ fontSize: '0.72rem', color: '#475569', marginTop: '2px' }}>
+                                                        {f.forma_pago ? `Pago: ${f.forma_pago}` : 'Sin forma de pago'}
+                                                        {f.usuario ? ` · Cajero: ${f.usuario}` : ''}
+                                                    </div>
+                                                </div>
+                                                <div style={{ textAlign: 'right' }}>
+                                                    <div style={{ fontSize: '0.82rem', fontWeight: 800, color: Number(f.deuda) > 0 ? '#DC2626' : '#059669' }}>
+                                                        Cobrado: {formatARS(f.cobrado)} / {formatARS(f.total)}
+                                                    </div>
+                                                    {Number(f.deuda) > 0 && (
+                                                        <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#DC2626' }}>
+                                                            Deuda pendiente: {formatARS(f.deuda)}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <div style={{ fontSize: '0.78rem', color: '#64748B' }}>
+                                        Sin facturas emitidas a nombre de este DNI en la fecha del estudio.
+                                    </div>
+                                )}
+
+                                {Array.isArray(selectedRow.cobros_json) && selectedRow.cobros_json.length > 0 && (
+                                    <div style={{ marginTop: '10px', paddingTop: '8px', borderTop: '1px dashed #CBD5E1' }}>
+                                        <div style={{ fontSize: '0.73rem', fontWeight: 700, color: '#0F766E', marginBottom: '5px', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                                            <Wallet size={13} /> Movimientos en Caja SALUS ({selectedRow.cobros_json.length})
+                                        </div>
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                                            {selectedRow.cobros_json.map((c, idx) => (
+                                                <div key={c.id_cobro || idx} style={{
+                                                    display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px',
+                                                    background: '#FFFFFF', border: '1px solid #CCFBF1', borderRadius: '6px', padding: '5px 8px', fontSize: '0.74rem',
+                                                }}>
+                                                    <span style={{ color: '#334155' }}>
+                                                        <strong>{c.fecha}</strong> · {c.tipo_cobro || 'Cobro'} ({c.forma_pago || '—'})
+                                                        {c.usuario ? ` · ${c.usuario}` : ''}
+                                                    </span>
+                                                    <strong style={{ color: '#0F766E', whiteSpace: 'nowrap' }}>{formatARS(c.importe)}</strong>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
                             </div>
                             <div>
                                 <strong>Garantías registradas (Módulo Garantías):</strong>

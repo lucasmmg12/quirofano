@@ -115,6 +115,10 @@ export async function exportGuardiaDxiExcel({ rows, fechaDesde, fechaHasta, gara
         { header: 'Obra Social', width: 24 },
         { header: 'Coseguro / Mutua', width: 20 },
         { header: 'Alerta Cobro OSP', width: 22 },
+        { header: 'Estado Factura SALUS', width: 20 },
+        { header: 'Facturas N°', width: 24 },
+        { header: 'Cobrado SALUS ($)', width: 16 },
+        { header: 'Deuda SALUS ($)', width: 16 },
         { header: 'Garantías', width: 22 },
         { header: 'Código', width: 11 },
         { header: 'Estudio Realizado', width: 34 },
@@ -140,6 +144,10 @@ export async function exportGuardiaDxiExcel({ rows, fechaDesde, fechaHasta, gara
             ? gList.map(g => `${g.garantia_estado}${g.garantia_ubicacion ? ` (${g.garantia_ubicacion})` : ''}`).join(' | ')
             : 'Sin garantía';
 
+        const facturasNums = Array.isArray(r.facturas_json) && r.facturas_json.length > 0
+            ? r.facturas_json.map(f => f.numero_factura || f.id_factura).join(' | ')
+            : '—';
+
         const row = ws.addRow([
             r.fecha || '',
             r.hora || '',
@@ -152,6 +160,10 @@ export async function exportGuardiaDxiExcel({ rows, fechaDesde, fechaHasta, gara
             r.obra_social || '',
             r.coseguro || '',
             r.es_osp_sin_coseguro ? 'COBRAR · OSP SIN COSEGURO' : 'OK',
+            r.estado_factura_salus || 'SIN_FACTURA',
+            facturasNums,
+            Number(r.total_cobrado || 0),
+            Number(r.total_deuda || 0),
             garantiaTxt,
             r.codigo_estudio || '',
             r.estudio || '',

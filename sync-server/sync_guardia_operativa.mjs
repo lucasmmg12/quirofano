@@ -237,6 +237,228 @@ export async function syncGuardiaDxiOperativa(externalPool = null, { fechaDesde,
         }
 
         const rows = Array.from(dedup.values());
+
+        // B. Cruce de Facturas (TABLEAU_Facturas Con Detalle Cobros) por DNI del paciente
+        //    y Cobros/Depósitos (VLISE_Cobros) por idPaciente / NHC en ventana [desde - 1d, hasta + 7d]
+        const dniRawSet = new Set();
+        const pacIdSet = new Set();
+        const nhcSet = new Set();
+        for (const r of rows) {
+            if (r.dni) {
+                const raw = String(r.dni).trim();
+                const clean = cleanDni(raw);
+                if (raw) dniRawSet.add(raw);
+                if (clean) dniRawSet.add(clean);
+            }
+            if (r.id_paciente) pacIdSet.add(Number(r.id_paciente));
+            if (r.nhc) nhcSet.add(String(r.nhc).trim());
+        }
+
+        const facturasByDni = new Map();
+        const dniList = Array.from(dniRawSet);
+        for (let i = 0; i < dniList.length; i += 100) {
+            const chunk = dniList.slice(i, i + 100);
+            const fReq = pool.request()
+                .input('fDesde', sql.VarChar(10), desde)
+                .input('fHasta', sql.VarChar(10), hasta);
+            const params = chunk.map((d, idx) => {
+                fReq.input(`d${idx}`, sql.VarChar(30), d);
+                return `@d${idx}`;
+            });
+            const fRes = await fReq.query(`
+                SELECT
+                    f.idfactura,
+                    CONVERT(VARCHAR(10), f.Fecha, 120) AS Fecha,
+                    LTRIM(RTRIM(ISNULL(f.[Numero factura], ''))) AS NumeroFactura,
+                    LTRIM(RTRIM(ISNULL(f.[Cliente NIF], ''))) AS ClienteNIF,
+                    LTRIM(RTRIM(ISNULL(f.Cliente, ''))) AS Cliente,
+                    LTRIM(RTRIM(ISNULL(f.[Tipo cliente], ''))) AS TipoCliente,
+                    f.[Total factura] AS TotalFactura,
+                    f.[Importe cobrado] AS ImporteCobrado,
+                    f.Deuda AS Deuda,
+                    LTRIM(RTRIM(ISNULL(f.FormaPago, ''))) AS FormaPago,
+                    LTRIM(RTRIM(ISNULL(f.[Usuario Creacion], ''))) AS UsuarioCreacion
+                FROM [SALUS].[dbo].[TABLEAU_Facturas Con Detalle Cobros] f WITH (NOLOCK)
+                WHERE f.Fecha >= DATEADD(DAY, -1, CAST(@fDesde AS DATE))
+                  AND f.Fecha <= DATEADD(DAY, 7, CAST(@fHasta AS DATE))
+                  AND f.[Cliente NIF] IN (${params.join(', ')})
+                ORDER BY f.Fecha DESC, f.idfactura DESC
+            `);
+            // Fusionar la fila de detalle (FormaPago) y la fila "TOTAL FACTURA ->" (Total/Deuda) por idfactura
+            const mergedById = new Map();
+            for (const f of (fRes.recordset || [])) {
+                const dniKey = cleanDni(f.ClienteNIF);
+                if (!dniKey || !f.idfactura) continue;
+                const mapKey = `${dniKey}_${f.idfactura}`;
+                const cleanNum = String(f.NumeroFactura || '').replace(/\s*TOTAL FACTURA\s*->\s*$/i, '').trim();
+                const isSummary = /TOTAL FACTURA/i.test(String(f.NumeroFactura || ''));
+                if (!mergedById.has(mapKey)) {
+                    mergedById.set(mapKey, {
+                        dniKey,
+                        id_factura: Number(f.idfactura),
+                        numero_factura: cleanNum,
+                        fecha: f.Fecha,
+                        cliente: f.Cliente,
+                        tipo_cliente: f.TipoCliente,
+                        total: 0,
+                        cobrado: 0,
+                        deuda: 0,
+                        formas_pago: new Set(),
+                        usuario: f.UsuarioCreacion || null,
+                    });
+                }
+                const entry = mergedById.get(mapKey);
+                if (cleanNum && !entry.numero_factura) entry.numero_factura = cleanNum;
+                if (f.FormaPago) entry.formas_pago.add(f.FormaPago);
+                if (f.UsuarioCreacion && !entry.usuario) entry.usuario = f.UsuarioCreacion;
+                if (isSummary || f.TotalFactura !== null) {
+                    if (f.TotalFactura !== null && f.TotalFactura !== undefined) entry.total = Number(f.TotalFactura) || 0;
+                    if (f.ImporteCobrado !== null && f.ImporteCobrado !== undefined) entry.cobrado = Number(f.ImporteCobrado) || 0;
+                    if (f.Deuda !== null && f.Deuda !== undefined) entry.deuda = Number(f.Deuda) || 0;
+                } else if (entry.total === 0 && f.ImporteCobrado !== null && f.ImporteCobrado !== undefined) {
+                    entry.cobrado = Math.max(entry.cobrado, Number(f.ImporteCobrado) || 0);
+                }
+            }
+            for (const entry of mergedById.values()) {
+                if (!facturasByDni.has(entry.dniKey)) facturasByDni.set(entry.dniKey, []);
+                facturasByDni.get(entry.dniKey).push({
+                    id_factura: entry.id_factura,
+                    numero_factura: entry.numero_factura,
+                    fecha: entry.fecha,
+                    cliente: entry.cliente,
+                    tipo_cliente: entry.tipo_cliente,
+                    total: entry.total || entry.cobrado,
+                    cobrado: entry.cobrado,
+                    deuda: entry.deuda,
+                    forma_pago: Array.from(entry.formas_pago).join(' / ') || null,
+                    usuario: entry.usuario,
+                });
+            }
+        }
+
+        // Cobros en VLISE_Cobros por idPaciente / NHC (cubre también menores cuya factura se emitió a nombre del padre/madre)
+        const cobrosByPacId = new Map();
+        const cobrosByNhc = new Map();
+        const pacIds = Array.from(pacIdSet);
+        const nhcs = Array.from(nhcSet);
+        const seenCobroId = new Set();
+        const pushCobro = (c) => {
+            const idC = String(c.idCobro);
+            if (seenCobroId.has(idC)) return;
+            seenCobroId.add(idC);
+            const imp = Number(c.Importe) || 0;
+            if (imp <= 0) return;
+            const obj = {
+                id_cobro: Number(c.idCobro),
+                fecha: c.Fecha,
+                importe: imp,
+                forma_pago: c.FormaPago || null,
+                tipo_cobro: c.TipoCobro || null,
+                comentario: normalizeText(c.Comentario),
+                usuario: c.Usuario || null,
+            };
+            if (c.idPaciente) {
+                const pid = Number(c.idPaciente);
+                if (!cobrosByPacId.has(pid)) cobrosByPacId.set(pid, []);
+                cobrosByPacId.get(pid).push(obj);
+            }
+            const nhcKey = String(c.NHC || '').trim();
+            if (nhcKey) {
+                if (!cobrosByNhc.has(nhcKey)) cobrosByNhc.set(nhcKey, []);
+                cobrosByNhc.get(nhcKey).push(obj);
+            }
+        };
+
+        for (let i = 0; i < Math.max(pacIds.length, nhcs.length); i += 100) {
+            const pidChunk = pacIds.slice(i, i + 100);
+            const nhcChunk = nhcs.slice(i, i + 100);
+            if (pidChunk.length === 0 && nhcChunk.length === 0) break;
+            const cReq = pool.request()
+                .input('cDesde', sql.VarChar(10), desde)
+                .input('cHasta', sql.VarChar(10), hasta);
+            const whereParts = [];
+            if (pidChunk.length > 0) {
+                const pParams = pidChunk.map((pid, idx) => {
+                    cReq.input(`p${idx}`, sql.Int, pid);
+                    return `@p${idx}`;
+                });
+                whereParts.push(`v.idPaciente IN (${pParams.join(', ')})`);
+            }
+            if (nhcChunk.length > 0) {
+                const nParams = nhcChunk.map((n, idx) => {
+                    cReq.input(`n${idx}`, sql.VarChar(30), n);
+                    return `@n${idx}`;
+                });
+                whereParts.push(`v.[NHC Cliente] IN (${nParams.join(', ')})`);
+            }
+            const cRes = await cReq.query(`
+                SELECT
+                    v.idCobro,
+                    CONVERT(VARCHAR(10), v.fecha, 120) AS Fecha,
+                    ISNULL(v.ImporteCobro, 0) AS Importe,
+                    v.idPaciente,
+                    LTRIM(RTRIM(ISNULL(v.[NHC Cliente], ''))) AS NHC,
+                    LTRIM(RTRIM(ISNULL(v.[Forma Pago], ''))) AS FormaPago,
+                    LTRIM(RTRIM(ISNULL(v.[Tipo Cobro], ''))) AS TipoCobro,
+                    LTRIM(RTRIM(ISNULL(v.Comentario, ''))) AS Comentario,
+                    LTRIM(RTRIM(ISNULL(v.[Personal de Pago], ''))) AS Usuario
+                FROM [SALUS].[dbo].[VLISE_Cobros] v WITH (NOLOCK)
+                WHERE v.fecha >= DATEADD(DAY, -1, CAST(@cDesde AS DATE))
+                  AND v.fecha <= DATEADD(DAY, 7, CAST(@cHasta AS DATE))
+                  AND (${whereParts.join(' OR ')})
+                  AND ISNULL(v.ImporteCobro, 0) > 0
+                ORDER BY v.fecha DESC, v.idCobro DESC
+            `);
+            for (const c of (cRes.recordset || [])) pushCobro(c);
+        }
+
+        // Helper para verificar si la fecha de factura/cobro corresponde a la ventana [-1, +7] días del estudio
+        const inBillingWindow = (studyDateStr, billDateStr) => {
+            if (!studyDateStr || !billDateStr) return false;
+            const tStudy = new Date(`${studyDateStr}T12:00:00Z`).getTime();
+            const tBill = new Date(`${billDateStr}T12:00:00Z`).getTime();
+            if (Number.isNaN(tStudy) || Number.isNaN(tBill)) return false;
+            const diffDays = (tBill - tStudy) / 86400000;
+            return diffDays >= -1 && diffDays <= 7;
+        };
+
+        for (const r of rows) {
+            const dniKey = cleanDni(r.dni);
+            const rawFacts = dniKey ? (facturasByDni.get(dniKey) || []) : [];
+            const matchedFacts = rawFacts.filter(f => inBillingWindow(r.fecha, f.fecha));
+
+            const rawCobrosMap = new Map();
+            for (const c of (r.id_paciente ? (cobrosByPacId.get(Number(r.id_paciente)) || []) : [])) {
+                if (inBillingWindow(r.fecha, c.fecha)) rawCobrosMap.set(c.id_cobro, c);
+            }
+            for (const c of (r.nhc ? (cobrosByNhc.get(String(r.nhc).trim()) || []) : [])) {
+                if (inBillingWindow(r.fecha, c.fecha)) rawCobrosMap.set(c.id_cobro, c);
+            }
+            const matchedCobros = Array.from(rawCobrosMap.values());
+
+            const totalFacturado = matchedFacts.reduce((acc, f) => acc + (Number(f.total) || 0), 0);
+            const totalCobradoFact = matchedFacts.reduce((acc, f) => acc + (Number(f.cobrado) || 0), 0);
+            const totalDeuda = matchedFacts.reduce((acc, f) => acc + (Number(f.deuda) || 0), 0);
+            const totalCobrosDirectos = matchedCobros.reduce((acc, c) => acc + (Number(c.importe) || 0), 0);
+
+            let estadoFactura = 'SIN_FACTURA';
+            if (matchedFacts.length > 0) {
+                if (totalDeuda <= 0 && totalCobradoFact > 0) estadoFactura = 'COBRADO';
+                else if (totalCobradoFact > 0 && totalDeuda > 0) estadoFactura = 'PARCIAL';
+                else estadoFactura = 'CON_DEUDA';
+            } else if (matchedCobros.length > 0) {
+                estadoFactura = 'SOLO_COBRO';
+            }
+
+            r.estado_factura_salus = estadoFactura;
+            r.total_facturado = totalFacturado;
+            r.total_cobrado = matchedFacts.length > 0 ? totalCobradoFact : totalCobrosDirectos;
+            r.total_deuda = totalDeuda;
+            r.cantidad_facturas = matchedFacts.length;
+            r.facturas_json = matchedFacts;
+            r.cobros_json = matchedCobros;
+        }
+
         const BATCH = 500;
         for (let i = 0; i < rows.length; i += BATCH) {
             const { error } = await supabase
