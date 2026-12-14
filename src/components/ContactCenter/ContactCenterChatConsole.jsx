@@ -4855,90 +4855,99 @@ export default function ContactCenterChatConsole({
                 </div>
 
 
-                {/* PASE DE GUARDIA / FINAL DE TURNO / BARRIDO +24H */}
+                {/* BARRA DE ACCIONES RÁPIDAS: BARRIDO +24H · CANCELACIONES · PASE DE GUARDIA */}
                 <div style={{
                     display: 'flex',
                     alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: '4px 8px',
-                    background: ccTheme.isDark ? '#0F172A' : '#F1F5F9',
+                    padding: '6px 8px',
+                    background: ccTheme.isDark ? '#0F172A' : '#F8FAFC',
                     borderBottom: `1px solid ${ccTheme.leftSidebarBorder || '#E2E8F0'}`,
-                    gap: '4px'
+                    gap: '5px'
                 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
-                        {/* Botón Barrido Inactivos +24h y Undo/Redo rápido: Exclusivo para perfil lmarinero */}
-                        {isStrictLMarinero && (
-                            <button
-                                    type="button"
-                                    onClick={() => setSweepModalOpen(true)}
-                                    title="Barrer inactivos (+24h / +8h / +4h / +2h): archiva en lote conversaciones sin actividad con ventana Meta WhatsApp expirada (Exclusivo lmarinero)"
-                                    style={{
-                                        padding: '3px 8px',
-                                        borderRadius: '6px',
-                                        border: '1px solid #CBD5E1',
-                                        background: inactive24hCount > 0 ? '#F0FDF4' : '#FFFFFF',
-                                        color: inactive24hCount > 0 ? '#047857' : '#0F766E',
-                                        fontSize: '0.66rem',
-                                        fontWeight: 700,
-                                        cursor: 'pointer',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        gap: '4px',
-                                        boxShadow: '0 1px 2px rgba(0,0,0,0.03)'
-                                    }}
-                                >
-                                    <Brush size={11} color={inactive24hCount > 0 ? '#059669' : '#0F766E'} />
-                                    <span>Barrer +24h</span>
-                                    {inactive24hCount > 0 && (
-                                        <span style={{
-                                            fontSize: '0.60rem',
-                                            background: '#059669',
-                                            color: '#FFFFFF',
-                                            padding: '0 5px',
-                                            borderRadius: '8px',
-                                            fontWeight: 800
-                                        }}>
-                                            {inactive24hCount}
-                                        </span>
-                                    )}
-                                </button>
-                        )}
-
+                    {/* Botón Barrido Inactivos +24h: Exclusivo para perfil lmarinero */}
+                    {isStrictLMarinero && (
                         <button
                             type="button"
-                            onClick={() => onNavigateTab && onNavigateTab('cancelaciones')}
-                            title="Bolsa de Turnos a Cancelar en SALUS"
+                            onClick={() => setSweepModalOpen(true)}
+                            title="Barrer inactivos (+24h / +8h / +4h / +2h): archiva en lote conversaciones sin actividad con ventana Meta WhatsApp expirada (Exclusivo lmarinero)"
                             style={{
-                                padding: '3px 8px',
-                                borderRadius: '6px',
-                                border: pendingCancelacionesCount > 0 ? '1px solid #FCA5A5' : '1px solid #CBD5E1',
-                                background: pendingCancelacionesCount > 0 ? '#FEF2F2' : '#FFFFFF',
-                                color: pendingCancelacionesCount > 0 ? '#DC2626' : '#64748B',
-                                fontSize: '0.66rem',
+                                flex: 1,
+                                minWidth: 0,
+                                height: '28px',
+                                padding: '0 6px',
+                                borderRadius: '8px',
+                                border: inactive24hCount > 0 ? '1px solid #6EE7B7' : '1px solid #CBD5E1',
+                                background: inactive24hCount > 0 ? '#ECFDF5' : (ccTheme.isDark ? '#1E293B' : '#FFFFFF'),
+                                color: inactive24hCount > 0 ? '#047857' : '#0F766E',
+                                fontSize: '0.67rem',
                                 fontWeight: 700,
                                 cursor: 'pointer',
                                 display: 'flex',
                                 alignItems: 'center',
+                                justifyContent: 'center',
                                 gap: '4px',
-                                boxShadow: '0 1px 2px rgba(0,0,0,0.03)'
+                                whiteSpace: 'nowrap',
+                                boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)'
                             }}
                         >
-                            <CalendarX size={11} color={pendingCancelacionesCount > 0 ? '#DC2626' : '#64748B'} />
-                            <span>Cancelaciones</span>
-                            {pendingCancelacionesCount > 0 && (
+                            <Brush size={11} color={inactive24hCount > 0 ? '#059669' : '#0F766E'} style={{ flexShrink: 0 }} />
+                            <span>Barrer +24h</span>
+                            {inactive24hCount > 0 && (
                                 <span style={{
                                     fontSize: '0.60rem',
-                                    background: '#DC2626',
+                                    background: '#059669',
                                     color: '#FFFFFF',
-                                    padding: '0 5px',
-                                    borderRadius: '8px',
-                                    fontWeight: 800
+                                    padding: '1px 5px',
+                                    borderRadius: '999px',
+                                    fontWeight: 800,
+                                    lineHeight: 1.1
                                 }}>
-                                    {pendingCancelacionesCount}
+                                    {inactive24hCount}
                                 </span>
                             )}
                         </button>
-                    </div>
+                    )}
+
+                    <button
+                        type="button"
+                        onClick={() => onNavigateTab && onNavigateTab('cancelaciones')}
+                        title="Bolsa de Turnos a Cancelar en SALUS"
+                        style={{
+                            flex: 1,
+                            minWidth: 0,
+                            height: '28px',
+                            padding: '0 6px',
+                            borderRadius: '8px',
+                            border: pendingCancelacionesCount > 0 ? '1px solid #FCA5A5' : '1px solid #CBD5E1',
+                            background: pendingCancelacionesCount > 0 ? '#FEF2F2' : (ccTheme.isDark ? '#1E293B' : '#FFFFFF'),
+                            color: pendingCancelacionesCount > 0 ? '#DC2626' : '#475569',
+                            fontSize: '0.67rem',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: '4px',
+                            whiteSpace: 'nowrap',
+                            boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)'
+                        }}
+                    >
+                        <CalendarX size={11} color={pendingCancelacionesCount > 0 ? '#DC2626' : '#64748B'} style={{ flexShrink: 0 }} />
+                        <span>Cancelaciones</span>
+                        {pendingCancelacionesCount > 0 && (
+                            <span style={{
+                                fontSize: '0.60rem',
+                                background: '#DC2626',
+                                color: '#FFFFFF',
+                                padding: '1px 5px',
+                                borderRadius: '999px',
+                                fontWeight: 800,
+                                lineHeight: 1.1
+                            }}>
+                                {pendingCancelacionesCount}
+                            </span>
+                        )}
+                    </button>
 
                     {myAssignedChats.length > 0 && (
                         <button
@@ -4946,23 +4955,27 @@ export default function ContactCenterChatConsole({
                             onClick={() => setHandoverModalOpen(true)}
                             title="Traspaso de Turno / Pase de Guardia: reasigna todas tus conversaciones al terminar tu horario"
                             style={{
-                                padding: '3px 8px',
-                                borderRadius: '6px',
+                                flex: 1,
+                                minWidth: 0,
+                                height: '28px',
+                                padding: '0 7px',
+                                borderRadius: '8px',
                                 border: 'none',
                                 background: 'linear-gradient(135deg, #0284C7 0%, #0369A1 100%)',
                                 color: '#FFFFFF',
-                                fontSize: '0.66rem',
+                                fontSize: '0.67rem',
                                 fontWeight: 800,
                                 cursor: 'pointer',
                                 whiteSpace: 'nowrap',
                                 display: 'flex',
                                 alignItems: 'center',
+                                justifyContent: 'center',
                                 gap: '4px',
-                                boxShadow: '0 1px 3px rgba(2, 132, 199, 0.3)'
+                                boxShadow: '0 1px 3px rgba(2, 132, 199, 0.28)'
                             }}
                         >
-                            <ArrowRightLeft size={11} />
-                            <span>Pase Guardia ({myAssignedChats.length})</span>
+                            <ArrowRightLeft size={11} style={{ flexShrink: 0 }} />
+                            <span>Pase ({myAssignedChats.length})</span>
                         </button>
                     )}
                 </div>
