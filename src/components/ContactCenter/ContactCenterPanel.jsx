@@ -92,11 +92,13 @@ export default function ContactCenterPanel({ currentUser, addToast, initialTab =
 
     // Conteo de Cancelaciones Pendientes en SALUS para badges en vivo
     const [pendingCancelacionesCount, setPendingCancelacionesCount] = useState(0);
-    // Conteo y lista de Chats desde Portal del Paciente (unificados en la misma consola de Contact Center)
+    // Conteo y lista de Chats desde Portal del Paciente (restringido a lmarinero en fase de despliegue)
+    const isStrictLMarineroPanel = (currentUser?.usuario || '').toLowerCase().trim().split('@')[0] === 'lmarinero';
     const [pendingPortalCount, setPendingPortalCount] = useState(0);
     const [portalChats, setPortalChats] = useState([]);
 
     const reloadPortalChats = useCallback(async () => {
+        if (!isStrictLMarineroPanel) return;
         try {
             const list = await fetchPortalChatsAsConsoleItems();
             setPortalChats(list);
@@ -105,9 +107,10 @@ export default function ContactCenterPanel({ currentUser, addToast, initialTab =
         } catch (err) {
             console.warn('[ContactCenterPanel] Error cargando chats de Portal del Paciente:', err);
         }
-    }, []);
+    }, [isStrictLMarineroPanel]);
 
     useEffect(() => {
+        if (!isStrictLMarineroPanel) return;
         reloadPortalChats();
         const unsubPortal = subscribeToPortalContactCenter((type, payload) => {
             if (type === 'message' && payload?.new?.sender_type === 'patient' && soundEnabledRef.current) {
@@ -120,9 +123,9 @@ export default function ContactCenterPanel({ currentUser, addToast, initialTab =
             if (unsubPortal) unsubPortal();
             clearInterval(portalTimer);
         };
-    }, [reloadPortalChats]);
+    }, [reloadPortalChats, isStrictLMarineroPanel]);
 
-    const allConsoleChats = useMemo(() => [...portalChats, ...chats], [portalChats, chats]);
+    const allConsoleChats = useMemo(() => (isStrictLMarineroPanel ? [...portalChats, ...chats] : chats), [isStrictLMarineroPanel, portalChats, chats]);
 
     useEffect(() => {
         const refreshCount = () => {

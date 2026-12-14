@@ -212,7 +212,7 @@ export default function Sidebar({ collapsed, onToggle, activeView, onViewChange,
             icon: Headphones,
             subChildren: [
                 { id: 'contact_center_chats', label: 'Chats', icon: MessageSquare },
-                { id: 'contact_center_portal', label: 'Portal del Paciente', icon: HeartPulse },
+                ...(username === 'lmarinero' ? [{ id: 'contact_center_portal', label: 'Portal del Paciente', icon: HeartPulse }] : []),
                 { id: 'contact_center_nueva', label: '+ Nueva Conv.', icon: PlusCircle },
                 { id: 'contact_center_cancelaciones', label: 'Cancelaciones', icon: CalendarX },
                 { id: 'turnos_online', label: 'Turnos', icon: CalendarCheck },

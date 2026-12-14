@@ -985,13 +985,17 @@ export default function ContactCenterChatConsole({
     });
 
     useEffect(() => {
-        if (activeSubTab === 'portal_paciente' && filterTab !== 'portal_paciente') {
+        if (!isStrictLMarinero && filterTab === 'portal_paciente') {
+            setFilterTab('sin_asignar');
+            return;
+        }
+        if (isStrictLMarinero && activeSubTab === 'portal_paciente' && filterTab !== 'portal_paciente') {
             setFilterTab('portal_paciente');
             setTriageFilter('all');
             const firstPortal = chats.find(c => c.isPortalChat && !isClosedOrArchived(c)) || chats.find(c => c.isPortalChat);
             if (firstPortal && onSelectChat) onSelectChat(firstPortal.id);
         }
-    }, [activeSubTab]);
+    }, [activeSubTab, isStrictLMarinero]);
 
     useEffect(() => {
         try {
@@ -4769,8 +4773,8 @@ export default function ContactCenterChatConsole({
                         </button>
                     </div>
 
-                    {/* Fila 3: Pestaña integrada Portal del Paciente (misma consola, plantillas / y CRM que WhatsApp) */}
-                    {(() => {
+                    {/* Fila 3: Pestaña integrada Portal del Paciente (solo visible para lmarinero durante despliegue) */}
+                    {isStrictLMarinero && (() => {
                         const isPortalTabActive = filterTab === 'portal_paciente';
                         const activePortalCount = chats.filter(c => c.isPortalChat && !isClosedOrArchived(c)).length;
                         return (
