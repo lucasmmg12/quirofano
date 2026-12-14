@@ -89,8 +89,12 @@ export default function ContactCenterPortalTab({
         try {
             const list = await fetchPortalConversations();
             setConversations(list);
-            const waitingCount = list.filter((c) => c.status === 'waiting').length;
-            if (onPendingCountChange) onPendingCountChange(waitingCount);
+            const waitingList = list.filter((c) => c.status === 'waiting');
+            if (onPendingCountChange) onPendingCountChange(waitingList.length);
+            if (!selectedIdRef.current && list.length > 0) {
+                const firstTarget = waitingList[0] || list.find((c) => c.status !== 'closed') || list[0];
+                if (firstTarget?.id) setSelectedId(firstTarget.id);
+            }
         } finally {
             if (!silent) setLoading(false);
         }

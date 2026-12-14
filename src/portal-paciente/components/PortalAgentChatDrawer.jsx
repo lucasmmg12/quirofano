@@ -218,38 +218,48 @@ export default function PortalAgentChatDrawer({ activeDni, profile }) {
                         gap: '10px',
                         flexShrink: 0,
                     }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, flex: 1 }}>
                             <div style={{
-                                width: '36px',
-                                height: '36px',
-                                borderRadius: '12px',
+                                width: '34px',
+                                height: '34px',
+                                borderRadius: '11px',
                                 background: 'rgba(255, 255, 255, 0.16)',
                                 display: 'flex',
                                 alignItems: 'center',
                                 justifyContent: 'center',
                                 flexShrink: 0,
                             }}>
-                                <Headphones size={18} color="#FFFFFF" />
+                                <Headphones size={17} color="#FFFFFF" />
                             </div>
-                            <div style={{ minWidth: 0 }}>
-                                <div style={{ fontSize: '0.92rem', fontWeight: 700, letterSpacing: '-0.01em', lineHeight: 1.2 }}>
+                            <div style={{ minWidth: 0, flex: 1, overflow: 'hidden' }}>
+                                <div style={{
+                                    fontSize: '0.88rem',
+                                    fontWeight: 700,
+                                    letterSpacing: '-0.01em',
+                                    lineHeight: 1.2,
+                                    whiteSpace: 'nowrap',
+                                    overflow: 'hidden',
+                                    textOverflow: 'ellipsis',
+                                }}>
                                     Atención al Paciente
                                 </div>
                                 <div style={{
                                     display: 'inline-flex',
                                     alignItems: 'center',
                                     gap: '5px',
-                                    fontSize: '0.71rem',
+                                    fontSize: '0.69rem',
                                     color: 'rgba(255, 255, 255, 0.88)',
                                     marginTop: '2px',
+                                    whiteSpace: 'nowrap',
                                 }}>
                                     <span style={{
                                         width: '7px',
                                         height: '7px',
                                         borderRadius: '50%',
                                         background: schedule.isOpen ? '#34C759' : '#FF9500',
+                                        flexShrink: 0,
                                     }} />
-                                    {schedule.isOpen ? 'Contact Center en línea' : 'Fuera de horario laboral'}
+                                    {schedule.isOpen ? 'En línea ahora' : 'Fuera de horario'}
                                 </div>
                             </div>
                         </div>

@@ -891,9 +891,10 @@ function App({ currentUser, onLogout, onUserUpdated }) {
         // Rol Personalizado: acceso estricto a los módulos y submódulos asignados por el Administrador
         if (currentUser?.rol === 'personalizado' && Array.isArray(selectedModules)) {
             const CC_PARENT_ALLOWED = activeView === 'contact_center' && selectedModules.some(m => CC_ALL_VIEWS.includes(m));
+            const CC_PORTAL_ALLOWED = activeView === 'contact_center_portal' && selectedModules.some(m => CC_ALL_VIEWS.includes(m));
             const GUARDIA_OP_ALLOWED = activeView === 'guardia_operativa' && ['guardia_operativa', 'guardia_operativa_internado', 'guardia_operativa_dxi'].some(m => selectedModules.includes(m));
             const CIRUGIAS_PART_ALLOWED = activeView === 'cirugias_particularidades_os' && selectedModules.includes('cirugias');
-            const isAllowed = activeView === 'inicio' || selectedModules.includes(activeView) || CC_PARENT_ALLOWED || GUARDIA_OP_ALLOWED || CIRUGIAS_PART_ALLOWED;
+            const isAllowed = activeView === 'inicio' || selectedModules.includes(activeView) || CC_PARENT_ALLOWED || CC_PORTAL_ALLOWED || GUARDIA_OP_ALLOWED || CIRUGIAS_PART_ALLOWED;
             if (!isAllowed) {
                 const firstRaw = selectedModules[0] || 'inicio';
                 const firstAvailable = ['guardia_operativa_internado', 'guardia_operativa_dxi'].includes(firstRaw) ? 'guardia_operativa' : firstRaw;

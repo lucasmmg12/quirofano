@@ -4741,6 +4741,46 @@ export default function ContactCenterChatConsole({
                             <span>Finalizados</span>
                         </button>
                     </div>
+
+                    {/* Fila 3: Pestaña destacada Portal del Paciente (siempre visible, con badge en vivo) */}
+                    <button
+                        type="button"
+                        onClick={() => onNavigateTab && onNavigateTab('portal_paciente')}
+                        title="Atender consultas en vivo enviadas desde el Portal del Paciente (/portal)"
+                        style={{
+                            width: '100%',
+                            marginTop: '6px',
+                            padding: '7px 10px',
+                            borderRadius: '8px',
+                            fontSize: '0.74rem',
+                            fontWeight: 800,
+                            border: pendingPortalCount > 0 ? '1px solid #0071E3' : '1px solid #BFDBFE',
+                            cursor: 'pointer',
+                            background: pendingPortalCount > 0
+                                ? 'linear-gradient(135deg, #003B73 0%, #0071E3 100%)'
+                                : (ccTheme.isDark ? '#1E293B' : '#EFF6FF'),
+                            color: pendingPortalCount > 0 ? '#FFFFFF' : '#003B73',
+                            boxShadow: pendingPortalCount > 0 ? '0 3px 10px rgba(0, 113, 227, 0.28)' : '0 1px 2px rgba(0,0,0,0.03)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            transition: 'all 0.15s ease'
+                        }}
+                    >
+                        <span style={{ display: 'flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }}>
+                            <HeartPulse size={14} /> Portal del Paciente
+                        </span>
+                        <span style={{
+                            fontSize: '0.66rem',
+                            fontWeight: 800,
+                            padding: '2px 8px',
+                            borderRadius: '9999px',
+                            background: pendingPortalCount > 0 ? '#FFFFFF' : '#DBEAFE',
+                            color: pendingPortalCount > 0 ? '#003B73' : '#1D4ED8',
+                        }}>
+                            {pendingPortalCount > 0 ? `${pendingPortalCount} en espera` : 'Ver chats'}
+                        </span>
+                    </button>
                 </div>
 
 
@@ -4754,7 +4794,7 @@ export default function ContactCenterChatConsole({
                     borderBottom: `1px solid ${ccTheme.leftSidebarBorder || '#E2E8F0'}`,
                     gap: '4px'
                 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
                         {/* Botón Barrido Inactivos +24h y Undo/Redo rápido: Exclusivo para perfil lmarinero */}
                         {isStrictLMarinero && (
                             <button
@@ -4792,41 +4832,6 @@ export default function ContactCenterChatConsole({
                                     )}
                                 </button>
                         )}
-
-                        <button
-                            type="button"
-                            onClick={() => onNavigateTab && onNavigateTab('portal_paciente')}
-                            title="Consultas en vivo desde el Portal del Paciente (/portal)"
-                            style={{
-                                padding: '3px 8px',
-                                borderRadius: '6px',
-                                border: pendingPortalCount > 0 ? '1px solid #93C5FD' : '1px solid #CBD5E1',
-                                background: pendingPortalCount > 0 ? '#EFF6FF' : '#FFFFFF',
-                                color: pendingPortalCount > 0 ? '#0071E3' : '#475569',
-                                fontSize: '0.66rem',
-                                fontWeight: 700,
-                                cursor: 'pointer',
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '4px',
-                                boxShadow: '0 1px 2px rgba(0,0,0,0.03)'
-                            }}
-                        >
-                            <HeartPulse size={11} color={pendingPortalCount > 0 ? '#0071E3' : '#64748B'} />
-                            <span>Portal del Paciente</span>
-                            {pendingPortalCount > 0 && (
-                                <span style={{
-                                    fontSize: '0.60rem',
-                                    background: '#0071E3',
-                                    color: '#FFFFFF',
-                                    padding: '0 5px',
-                                    borderRadius: '8px',
-                                    fontWeight: 800
-                                }}>
-                                    {pendingPortalCount}
-                                </span>
-                            )}
-                        </button>
 
                         <button
                             type="button"
