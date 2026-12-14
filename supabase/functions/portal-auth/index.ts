@@ -44,12 +44,51 @@ function generateOtp6(): string {
 }
 
 function normalizePhoneArg(raw: string): string {
-    let digits = String(raw || '').replace(/\D/g, '');
-    if (!digits) return '';
-    if (digits.startsWith('0')) digits = digits.slice(1);
-    if (digits.length === 10) return `549${digits}`;
-    if (digits.length === 12 && digits.startsWith('54')) return `549${digits.slice(2)}`;
-    return digits;
+    const str = String(raw || '').trim();
+    if (!str) return '';
+    // Si SALUS trae múltiples teléfonos o texto (ej: "155810404 / 4211234" o "264-5810404-PACIENTE"),
+    // probar cada bloque numérico y quedarse con el primer celular válido
+    const segments = str.split(/[\/;|,]+/).map((s) => s.replace(/\D/g, '')).filter(Boolean);
+    const candidates = segments.length > 0 ? segments : [str.replace(/\D/g, '')];
+
+    for (let digits of candidates) {
+        if (!digits) continue;
+        if (digits.startsWith('00')) digits = digits.slice(2);
+        if (digits.startsWith('0')) digits = digits.slice(1);
+
+        // Formato internacional completo 549 + 10 dígitos
+        if (digits.length === 13 && digits.startsWith('549')) return digits;
+        // 54 + característica + 15 + número (ej: 54264155810404 -> 5492645810404)
+        if (digits.length === 14 && digits.startsWith('54') && digits.slice(5, 7) === '15') {
+            return `549${digits.slice(2, 5)}${digits.slice(7)}`;
+        }
+        // 54 + 10 dígitos sin el 9 (ej: 542645810404)
+        if (digits.length === 12 && digits.startsWith('54') && !digits.startsWith('549')) {
+            return `549${digits.slice(2)}`;
+        }
+        // Característica 3 dígitos + 15 + 7 dígitos (ej: 264155810404 -> 5492645810404)
+        if (digits.length === 12 && digits.slice(3, 5) === '15') {
+            return `549${digits.slice(0, 3)}${digits.slice(5)}`;
+        }
+        // Característica 2 dígitos (ej: 11) + 15 + 8 dígitos (ej: 111555551234 -> 5491155551234)
+        if (digits.length === 12 && digits.slice(2, 4) === '15') {
+            return `549${digits.slice(0, 2)}${digits.slice(4)}`;
+        }
+        // 10 dígitos nacionales (ej: 2645810404)
+        if (digits.length === 10) return `549${digits}`;
+        // Local San Juan con "15" adelante sin característica (ej: 155810404 -> 5492645810404)
+        if (digits.length === 9 && digits.startsWith('15')) {
+            return `549264${digits.slice(2)}`;
+        }
+        // Local San Juan 7 dígitos celular sin "15" ni "264" (ej: 5810404 -> 5492645810404)
+        if (digits.length === 7 && /^[456]/.test(digits)) {
+            return `549264${digits}`;
+        }
+        // Si ya tiene >= 10 dígitos en otro formato internacional
+        if (digits.length >= 10) return digits;
+    }
+
+    return '';
 }
 
 function maskPhone(raw: string): string {
