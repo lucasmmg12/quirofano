@@ -774,6 +774,23 @@ export default function InternadoRealTimeTab({ garantiasIndex, onRefreshGarantia
                                                                 <Phone size={11} /> {bed.telefono1 || bed.telefono2}
                                                             </div>
                                                         )}
+                                                        {(bed.fecha_ingreso || bed.numero_admision) && (
+                                                            <div style={{
+                                                                fontSize: '0.69rem',
+                                                                color: '#0369A1',
+                                                                fontWeight: 600,
+                                                                display: 'flex',
+                                                                alignItems: 'center',
+                                                                gap: '4px',
+                                                                flexWrap: 'wrap',
+                                                            }}>
+                                                                <Clock size={11} style={{ flexShrink: 0 }} />
+                                                                <span>
+                                                                    Internación: {bed.fecha_ingreso ? formatDateTimeAR(bed.fecha_ingreso) : '—'}
+                                                                    {bed.numero_admision ? ` · Adm. ${bed.numero_admision}` : ''}
+                                                                </span>
+                                                            </div>
+                                                        )}
 
                                                         {/* Badges financieros y garantía */}
                                                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginTop: 'auto', paddingTop: '4px' }}>
@@ -908,6 +925,11 @@ export default function InternadoRealTimeTab({ garantiasIndex, onRefreshGarantia
                                                     <>
                                                         <div style={{ fontWeight: 700, color: '#0F172A' }}>{bed.paciente}</div>
                                                         <div style={{ fontSize: '0.7rem', color: '#64748B' }}>DNI {bed.dni || '—'} · Adm {bed.numero_admision || '—'}</div>
+                                                        {bed.fecha_ingreso && (
+                                                            <div style={{ fontSize: '0.68rem', color: '#0369A1', fontWeight: 600, marginTop: '1px' }}>
+                                                                Int.: {formatDateTimeAR(bed.fecha_ingreso)}
+                                                            </div>
+                                                        )}
                                                     </>
                                                 ) : (
                                                     <span style={{ color: '#94A3B8', fontStyle: 'italic' }}>{bed.estado}</span>
