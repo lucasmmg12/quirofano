@@ -514,29 +514,6 @@ export default function InternadoRealTimeTab({ garantiasIndex, onRefreshGarantia
                 </div>
             </div>
 
-            {/* KPIs */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px' }}>
-                <div style={{ background: '#FFF', borderRadius: '10px', border: '1px solid #E2E8F0', padding: '14px 16px' }}>
-                    <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Ocupación en Vivo</div>
-                    <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#003B73', marginTop: '4px' }}>
-                        {kpis.ocupadas} / {kpis.total}
-                        <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#0284C7', marginLeft: '8px' }}>({kpis.pct}%)</span>
-                    </div>
-                </div>
-                <div style={{ background: kpis.deudaTotal > 0 ? '#FEF2F2' : '#FFF', borderRadius: '10px', border: kpis.deudaTotal > 0 ? '1px solid #FCA5A5' : '1px solid #E2E8F0', padding: '14px 16px' }}>
-                    <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#991B1B', textTransform: 'uppercase' }}>Deuda Facturada Pendiente</div>
-                    <div style={{ fontSize: '1.45rem', fontWeight: 800, color: '#DC2626', marginTop: '4px' }}>{formatARS(kpis.deudaTotal)}</div>
-                </div>
-                <div style={{ background: '#ECFDF5', borderRadius: '10px', border: '1px solid #A7F3D0', padding: '14px 16px' }}>
-                    <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#065F46', textTransform: 'uppercase' }}>Depósitos Sin Imputar</div>
-                    <div style={{ fontSize: '1.45rem', fontWeight: 800, color: '#059669', marginTop: '4px' }}>{formatARS(kpis.depositosTotal)}</div>
-                </div>
-                <div style={{ background: '#FFF', borderRadius: '10px', border: '1px solid #E2E8F0', padding: '14px 16px' }}>
-                    <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#475569', textTransform: 'uppercase' }}>Pacientes con Garantía</div>
-                    <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#0F172A', marginTop: '4px' }}>{kpis.conGarantia}</div>
-                </div>
-            </div>
-
             {/* Leyenda cromática y filtro rápido por tipo de habitación (Suite · Individual · Estándar) */}
             <div style={{
                 background: '#FFFFFF', borderRadius: '10px', border: '1px solid #E2E8F0',
