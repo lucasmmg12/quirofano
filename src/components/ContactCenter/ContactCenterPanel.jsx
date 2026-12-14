@@ -14,6 +14,7 @@ const ContactCenterTurnosOnlineTab = lazy(() => import('./ContactCenterTurnosOnl
 const ContactCenterMetricsTab = lazy(() => import('./ContactCenterMetricsTab'));
 const ContactCenterConfigTab = lazy(() => import('./ContactCenterConfigTab'));
 const ContactCenterIncentivosTab = lazy(() => import('./ContactCenterIncentivosTab'));
+const ContactCenterPortalTab = lazy(() => import('./ContactCenterPortalTab'));
 import { 
     INITIAL_CHATS, fetchAllowedUsers, updateAllowedUsers, 
     canUserAccessContactCenter, MASTER_ADMINS,
@@ -28,6 +29,7 @@ import {
 import { normalizeArgentinePhone } from '../../services/builderbotApi';
 import { supabase } from '../../lib/supabase';
 import { getPendingCancelacionesCount, subscribeToCancelaciones } from '../../services/cancelacionesService';
+import { getPendingPortalChatsCount, subscribeToPortalContactCenter } from '../../services/portalContactCenterService';
 
 export default function ContactCenterPanel({ currentUser, addToast, initialTab = 'conversaciones', onTabChange }) {
     const sanitizedInitialTab = initialTab === 'mi_semana' ? 'conversaciones' : initialTab;
@@ -82,6 +84,23 @@ export default function ContactCenterPanel({ currentUser, addToast, initialTab =
 
     // Conteo de Cancelaciones Pendientes en SALUS para badges en vivo
     const [pendingCancelacionesCount, setPendingCancelacionesCount] = useState(0);
+    // Conteo de Chats Pendientes desde Portal del Paciente
+    const [pendingPortalCount, setPendingPortalCount] = useState(0);
+
+    useEffect(() => {
+        const refreshPortal = () => {
+            getPendingPortalChatsCount().then(c => setPendingPortalCount(c));
+        };
+        refreshPortal();
+        const unsubPortal = subscribeToPortalContactCenter(() => {
+            refreshPortal();
+        });
+        const portalTimer = setInterval(refreshPortal, 30000);
+        return () => {
+            if (unsubPortal) unsubPortal();
+            clearInterval(portalTimer);
+        };
+    }, []);
 
     useEffect(() => {
         const refreshCount = () => {
@@ -1437,6 +1456,7 @@ export default function ContactCenterPanel({ currentUser, addToast, initialTab =
                     onBulkAssignChats={handleBulkAssignChats}
                     activeSubTab={activeSubTab}
                     pendingCancelacionesCount={pendingCancelacionesCount}
+                    pendingPortalCount={pendingPortalCount}
                     onNavigateTab={handleNavigateTab}
                     onSwitchAgent={setActiveAgent}
                     soundEnabled={soundEnabled}
@@ -1445,6 +1465,17 @@ export default function ContactCenterPanel({ currentUser, addToast, initialTab =
                     loadingLive={loadingLive}
                     isLMarinero={isLMarinero}
                     onToggleReaction={handleToggleReaction}
+                />
+            )}
+
+            {activeSubTab === 'portal_paciente' && (
+                <ContactCenterPortalTab
+                    activeAgent={activeAgent}
+                    addToast={addToast}
+                    soundEnabled={soundEnabled}
+                    onBackToConsole={() => handleNavigateTab('conversaciones')}
+                    onOpenChatWithPhone={handleOpenChatWithPhone}
+                    onPendingCountChange={setPendingPortalCount}
                 />
             )}
 

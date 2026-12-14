@@ -4,7 +4,7 @@ import {
     Stethoscope, ChevronDown, FileText, Home, MessageSquareText, MessageCircle,
     ClipboardPlus, BarChart3, Ticket, DollarSign, ClipboardCheck, Brain, Users, PackageCheck, Microscope,
     Activity, FileSpreadsheet, BookMarked, FolderOpen, Receipt, FileCheck, Shield, Wrench, ShieldCheck,
-    Headphones, AlertTriangle, MessageSquare, CalendarCheck, PlusCircle, Award, CalendarX, BellRing
+    Headphones, AlertTriangle, MessageSquare, CalendarCheck, PlusCircle, Award, CalendarX, BellRing, HeartPulse
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { canUserAccessContactCenter, isContactCenterExclusiveAgent, MASTER_ADMINS } from '../services/contactCenterService';
@@ -22,7 +22,7 @@ export default function Sidebar({ collapsed, onToggle, activeView, onViewChange,
 
     // Module visibility: null/empty = show all, array = only show listed + always-visible
     const ALWAYS_VISIBLE = ['inicio', 'config'];
-    const CC_CHILD_IDS = ['contact_center', 'contact_center_chats', 'contact_center_nueva', 'contact_center_cancelaciones', 'turnos_online', 'contact_center_metricas', 'contact_center_incentivos', 'contact_center_config', 'contact_center_permisos'];
+    const CC_CHILD_IDS = ['contact_center', 'contact_center_chats', 'contact_center_portal', 'contact_center_nueva', 'contact_center_cancelaciones', 'turnos_online', 'contact_center_metricas', 'contact_center_incentivos', 'contact_center_config', 'contact_center_permisos'];
     const GUARDIA_OP_IDS = ['guardia_operativa', 'guardia_operativa_internado', 'guardia_operativa_dxi'];
     const isModuleVisible = (id) => {
         if (id === 'inicio') return true;
@@ -34,6 +34,9 @@ export default function Sidebar({ collapsed, onToggle, activeView, onViewChange,
             }
             if (id === 'guardia_operativa') {
                 return GUARDIA_OP_IDS.some(gid => selectedModules.includes(gid));
+            }
+            if (id === 'contact_center_portal') {
+                return selectedModules.includes('contact_center_portal') || selectedModules.includes('contact_center') || selectedModules.includes('contact_center_chats');
             }
             if (id === 'cirugias_particularidades_os') {
                 return selectedModules.includes('cirugias_particularidades_os') || selectedModules.includes('cirugias');
@@ -61,7 +64,7 @@ export default function Sidebar({ collapsed, onToggle, activeView, onViewChange,
             // Contact Center y el módulo Simon IA ENTERO (Chat, Documentos, Reglas, Analytics)
             return [
                 'inicio',
-                'contact_center', 'contact_center_chats', 'contact_center_nueva', 'contact_center_cancelaciones', 'turnos_online', 'contact_center_metricas', 'contact_center_incentivos', 'contact_center_config', 'contact_center_permisos',
+                'contact_center', 'contact_center_chats', 'contact_center_portal', 'contact_center_nueva', 'contact_center_cancelaciones', 'turnos_online', 'contact_center_metricas', 'contact_center_incentivos', 'contact_center_config', 'contact_center_permisos',
                 'beto', 'simon', 'beto_rules', 'beto_analytics'
             ].includes(id);
         }
@@ -75,7 +78,7 @@ export default function Sidebar({ collapsed, onToggle, activeView, onViewChange,
         if (MASTER_ADMINS.includes(username) || currentUser?.rol === 'admin') return true;
 
         // Contact Center items are visible for any authorized user (lmarinero, supervisor, CC agents)
-        const CC_VIEWS = ['contact_center', 'contact_center_chats', 'contact_center_nueva', 'contact_center_cancelaciones', 'turnos_online', 'contact_center_metricas', 'contact_center_incentivos', 'contact_center_config'];
+        const CC_VIEWS = ['contact_center', 'contact_center_chats', 'contact_center_portal', 'contact_center_nueva', 'contact_center_cancelaciones', 'turnos_online', 'contact_center_metricas', 'contact_center_incentivos', 'contact_center_config'];
         if (CC_VIEWS.includes(id)) {
             return canUserAccessContactCenter(currentUser);
         }
@@ -127,7 +130,7 @@ export default function Sidebar({ collapsed, onToggle, activeView, onViewChange,
     // Acordeón exclusivo: solo un grupo abierto a la vez para mantener el Sidebar limpio y compacto
     const [openGroup, setOpenGroup] = useState(() => {
         if (isGobernanzaOnly || ['gobernanza', 'gobernanza_indicadores'].includes(activeView)) return 'gobernanza';
-        if (['contact_center', 'contact_center_chats', 'contact_center_nueva', 'contact_center_cancelaciones', 'turnos_online', 'contact_center_metricas', 'contact_center_incentivos', 'contact_center_config', 'contact_center_permisos'].includes(activeView) || isContactCenterOnly) return 'contact_center';
+        if (['contact_center', 'contact_center_chats', 'contact_center_portal', 'contact_center_nueva', 'contact_center_cancelaciones', 'turnos_online', 'contact_center_metricas', 'contact_center_incentivos', 'contact_center_config', 'contact_center_permisos'].includes(activeView) || isContactCenterOnly) return 'contact_center';
         return null;
     });
 
@@ -209,6 +212,7 @@ export default function Sidebar({ collapsed, onToggle, activeView, onViewChange,
             icon: Headphones,
             subChildren: [
                 { id: 'contact_center_chats', label: 'Chats', icon: MessageSquare },
+                { id: 'contact_center_portal', label: 'Portal del Paciente', icon: HeartPulse },
                 { id: 'contact_center_nueva', label: '+ Nueva Conv.', icon: PlusCircle },
                 { id: 'contact_center_cancelaciones', label: 'Cancelaciones', icon: CalendarX },
                 { id: 'turnos_online', label: 'Turnos', icon: CalendarCheck },
@@ -231,7 +235,7 @@ export default function Sidebar({ collapsed, onToggle, activeView, onViewChange,
     const isAltasActive = altasSubItems.some(i => activeView === i.id);
     const isCirugiasActive = cirugiasSubItems.some(i => activeView === i.id);
     const isSimonActive = simonSubItems.some(i => activeView === i.id);
-    const isContactCenterActive = ['contact_center', 'contact_center_chats', 'contact_center_nueva', 'contact_center_cancelaciones', 'turnos_online', 'contact_center_metricas', 'contact_center_incentivos', 'contact_center_config', 'contact_center_permisos'].includes(activeView);
+    const isContactCenterActive = ['contact_center', 'contact_center_chats', 'contact_center_portal', 'contact_center_nueva', 'contact_center_cancelaciones', 'turnos_online', 'contact_center_metricas', 'contact_center_incentivos', 'contact_center_config', 'contact_center_permisos'].includes(activeView);
 
     useEffect(() => {
         if (isContactCenterActive) {

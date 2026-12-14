@@ -1002,6 +1002,227 @@ Deno.serve(async (req) => {
             return json({ error: 'Tiempo de espera agotado al descargar el estudio desde SALUS.' }, 504);
         }
 
+        // 10. CHAT EN VIVO CON AGENTES DEL CONTACT CENTER (CANAL PORTAL DEL PACIENTE)
+        if (action === 'agent_chat_status' || action === 'agent_chat_send') {
+            const getScheduleInfo = () => {
+                const now = new Date();
+                const timeStr = now.toLocaleString('en-US', { timeZone: 'America/Argentina/San_Juan' });
+                const local = new Date(timeStr);
+                const day = local.getDay();
+                const currentMin = local.getHours() * 60 + local.getMinutes();
+
+                let isOpen = false;
+                let nextOpeningText = 'el próximo día hábil a partir de las 7:30 hs';
+                if (day >= 1 && day <= 5) {
+                    if (currentMin >= 450 && currentMin < 1260) {
+                        isOpen = true;
+                    } else if (currentMin < 450) {
+                        nextOpeningText = 'hoy a partir de las 7:30 hs';
+                    } else {
+                        nextOpeningText = day === 5
+                            ? 'mañana sábado a partir de las 8:00 hs'
+                            : 'mañana a partir de las 7:30 hs';
+                    }
+                } else if (day === 6) {
+                    if (currentMin >= 480 && currentMin < 720) {
+                        isOpen = true;
+                    } else if (currentMin < 480) {
+                        nextOpeningText = 'hoy sábado a partir de las 8:00 hs';
+                    } else {
+                        nextOpeningText = 'el próximo lunes a partir de las 7:30 hs';
+                    }
+                } else {
+                    nextOpeningText = 'el próximo lunes a partir de las 7:30 hs';
+                }
+
+                return {
+                    isOpen,
+                    nextOpeningText,
+                    hoursSummary: 'Lunes a Viernes de 7:30 a 21:00 hs · Sábados de 8:00 a 12:00 hs',
+                    closedNote: 'Domingos y Feriados cerrado (Guardia Médica 24 hs en Sede Central — San Luis 432 Oeste)',
+                };
+            };
+
+            const schedule = getScheduleInfo();
+
+            if (action === 'agent_chat_status') {
+                // Buscar conversación activa primero; si no existe, traer la última cerrada reciente
+                const { data: openConv } = await supabase
+                    .from('portal_agent_conversations')
+                    .select('*')
+                    .eq('account_id', account.id)
+                    .eq('patient_dni', profile.dni)
+                    .in('status', ['waiting', 'assigned'])
+                    .order('last_message_at', { ascending: false })
+                    .limit(1)
+                    .maybeSingle();
+
+                let conv = openConv;
+                if (!conv) {
+                    const { data: lastClosed } = await supabase
+                        .from('portal_agent_conversations')
+                        .select('*')
+                        .eq('account_id', account.id)
+                        .eq('patient_dni', profile.dni)
+                        .eq('status', 'closed')
+                        .order('closed_at', { ascending: false })
+                        .limit(1)
+                        .maybeSingle();
+                    conv = lastClosed || null;
+                }
+
+                let messages: any[] = [];
+                if (conv?.id) {
+                    const { data: msgRows } = await supabase
+                        .from('portal_agent_messages')
+                        .select('id, sender_type, sender_name, content, is_read, created_at')
+                        .eq('conversation_id', conv.id)
+                        .order('created_at', { ascending: true })
+                        .limit(100);
+                    messages = msgRows || [];
+
+                    if (body.markRead === true && (conv.unread_patient_count || 0) > 0) {
+                        await supabase
+                            .from('portal_agent_conversations')
+                            .update({ unread_patient_count: 0 })
+                            .eq('id', conv.id);
+                        conv.unread_patient_count = 0;
+                    }
+                }
+
+                return json({ ok: true, schedule, conversation: conv, messages });
+            }
+
+            // agent_chat_send
+            const content = String(body.content || '').trim().slice(0, 1500);
+            if (!content) return json({ error: 'Escribí un mensaje antes de enviar.' }, 400);
+
+            // Buscar conversación abierta o crear una nueva pre-cargada con datos del paciente
+            const { data: existingConv } = await supabase
+                .from('portal_agent_conversations')
+                .select('*')
+                .eq('account_id', account.id)
+                .eq('patient_dni', profile.dni)
+                .in('status', ['waiting', 'assigned'])
+                .order('last_message_at', { ascending: false })
+                .limit(1)
+                .maybeSingle();
+
+            let conv = existingConv;
+            let isNewConv = false;
+            const nowIso = new Date().toISOString();
+
+            if (!conv) {
+                isNewConv = true;
+                // Enriquecer cobertura/nhc desde caché o padrón si falta
+                let obraSocial = profile.obraSocial || null;
+                let nhc = profile.nhc || null;
+                let telefono = account.telefono_e164 || null;
+                if (!obraSocial || !nhc) {
+                    const { data: hp } = await supabase
+                        .from('hospital_pacientes')
+                        .select('obra_social, nhc, telefono')
+                        .eq('dni', profile.dni)
+                        .maybeSingle();
+                    if (hp) {
+                        obraSocial = obraSocial || hp.obra_social || null;
+                        nhc = nhc || hp.nhc || null;
+                        telefono = telefono || hp.telefono || null;
+                    }
+                }
+
+                const { data: createdConv, error: convErr } = await supabase
+                    .from('portal_agent_conversations')
+                    .insert({
+                        account_id: account.id,
+                        account_dni: account.dni,
+                        account_nombre: account.nombre_completo || null,
+                        patient_dni: profile.dni,
+                        patient_nhc: nhc,
+                        patient_nombre: profile.nombre || account.nombre_completo || `DNI ${profile.dni}`,
+                        patient_obra_social: obraSocial,
+                        patient_telefono: telefono,
+                        patient_email: account.email || null,
+                        patient_fecha_nacimiento: profile.fechaNacimiento || null,
+                        parentesco: profile.isTitular ? 'Titular' : (profile.parentesco || 'Familiar'),
+                        status: 'waiting',
+                        last_message_text: content,
+                        last_message_sender: 'patient',
+                        last_message_at: nowIso,
+                        unread_agent_count: 1,
+                        unread_patient_count: 0,
+                        updated_at: nowIso,
+                    })
+                    .select('*')
+                    .single();
+
+                if (convErr || !createdConv) {
+                    return json({ error: convErr?.message || 'No se pudo iniciar la conversación.' }, 500);
+                }
+                conv = createdConv;
+            } else {
+                const { data: updatedConv } = await supabase
+                    .from('portal_agent_conversations')
+                    .update({
+                        last_message_text: content,
+                        last_message_sender: 'patient',
+                        last_message_at: nowIso,
+                        unread_agent_count: (conv.unread_agent_count || 0) + 1,
+                        updated_at: nowIso,
+                    })
+                    .eq('id', conv.id)
+                    .select('*')
+                    .single();
+                if (updatedConv) conv = updatedConv;
+            }
+
+            const { data: msgRow, error: msgErr } = await supabase
+                .from('portal_agent_messages')
+                .insert({
+                    conversation_id: conv.id,
+                    sender_type: 'patient',
+                    sender_id: account.dni,
+                    sender_name: account.nombre_completo || profile.nombre || `DNI ${account.dni}`,
+                    content,
+                    is_read: false,
+                })
+                .select('id, sender_type, sender_name, content, is_read, created_at')
+                .single();
+
+            if (msgErr) return json({ error: msgErr.message }, 500);
+
+            // Si es conversación nueva y estamos fuera de horario, dejar aviso automático cordial
+            let autoSystemMsg = null;
+            if (isNewConv && !schedule.isOpen) {
+                const sysText = `Nuestro equipo de Contact Center se encuentra fuera del horario laboral (${schedule.hoursSummary}). Tu consulta ya quedó registrada con tus datos de paciente y una agente te responderá ${schedule.nextOpeningText}.`;
+                const { data: sMsg } = await supabase
+                    .from('portal_agent_messages')
+                    .insert({
+                        conversation_id: conv.id,
+                        sender_type: 'system',
+                        sender_id: 'system',
+                        sender_name: 'Contact Center',
+                        content: sysText,
+                        is_read: true,
+                    })
+                    .select('id, sender_type, sender_name, content, is_read, created_at')
+                    .single();
+                autoSystemMsg = sMsg || null;
+            }
+
+            await auditLog(supabase, {
+                actorType: 'patient',
+                actorRef: account.id,
+                patientDni: profile.dni,
+                action: 'agent_chat_message_sent',
+                metadata: { conversationId: conv.id, isNewConv, isOpen: schedule.isOpen },
+                ipHash,
+                userAgent,
+            });
+
+            return json({ ok: true, schedule, conversation: conv, message: msgRow, autoSystemMsg });
+        }
+
         return json({ error: 'Acción no reconocida.' }, 400);
     } catch (err: any) {
         console.error('[portal-api] Error:', err);

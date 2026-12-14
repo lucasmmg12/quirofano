@@ -96,6 +96,8 @@ export const portalDataApi = {
     listLegalRequests: (targetDni) => callPortalFunction('portal-api', { action: 'list_legal_requests', targetDni }),
     createLegalRequest: (targetDni, requestType, detalle) => callPortalFunction('portal-api', { action: 'create_legal_request', targetDni, requestType, detalle }),
     downloadSalusPdf: (targetDni, idImagen) => callPortalFunction('portal-api', { action: 'download_salus_pdf', targetDni, idImagen }),
+    getAgentChat: (targetDni, markRead = false) => callPortalFunction('portal-api', { action: 'agent_chat_status', targetDni, markRead }),
+    sendAgentChatMessage: (targetDni, content) => callPortalFunction('portal-api', { action: 'agent_chat_send', targetDni, content }),
 };
 
 export const portalBetoApi = {

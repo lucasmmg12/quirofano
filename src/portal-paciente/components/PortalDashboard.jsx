@@ -13,6 +13,7 @@ import {
 } from '../services/portalClient';
 import { downloadClinicalSummaryPdf, downloadFhirIpsJson } from '../utils/portalPdfExporter';
 import PortalBetoDrawer from './PortalBetoDrawer';
+import PortalAgentChatDrawer from './PortalAgentChatDrawer';
 import PortalConsentModal from './PortalConsentModal';
 import PortalPrivacyPanel from './PortalPrivacyPanel';
 import '../styles/portal.css';
@@ -2029,6 +2030,12 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
                 onClose={() => setBetoOpen(false)}
                 activeProfile={profile}
                 onAction={handleBetoAction}
+            />
+
+            {/* Burbuja flotante y Chat en Vivo con Contact Center ("Hablar con un agente") */}
+            <PortalAgentChatDrawer
+                activeDni={activeDni}
+                profile={profile}
             />
         </div>
         </>

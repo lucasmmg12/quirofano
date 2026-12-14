@@ -546,4 +546,23 @@
     .portal-bottom-btn.is-active {
         color: #0071E3;
     }
+    .portal-agent-fab {
+        bottom: calc(74px + env(safe-area-inset-bottom, 0px)) !important;
+        right: 14px !important;
+        padding: 10px 14px 10px 11px !important;
+        font-size: 0.78rem !important;
+    }
+    .portal-agent-drawer {
+        right: 8px !important;
+        left: 8px !important;
+        bottom: calc(68px + env(safe-area-inset-bottom, 0px)) !important;
+        width: auto !important;
+        height: min(560px, calc(100vh - 135px)) !important;
+        border-radius: 20px !important;
+    }
+}
+
+.portal-agent-fab:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 14px 34px rgba(0, 59, 115, 0.36), 0 4px 10px rgba(0, 0, 0, 0.10) !important;
 }

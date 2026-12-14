@@ -542,6 +542,7 @@ const VIEW_LABELS = {
     liquidaciones: 'Liquidaciones Médicas',
     contact_center: 'Contact Center',
     contact_center_chats: 'Contact Center - Chats',
+    contact_center_portal: 'Contact Center - Portal del Paciente',
     contact_center_nueva: 'Contact Center - Nueva Conversación',
     contact_center_cancelaciones: 'Contact Center - Cancelaciones',
     turnos_online: 'Contact Center - Turnos',
@@ -777,7 +778,7 @@ function App({ currentUser, onLogout, onUserUpdated }) {
                 setShowModuleOnboarding(false);
                 const CC_AND_SIMON_VIEWS = [
                     'inicio',
-                    'contact_center', 'contact_center_chats', 'contact_center_nueva', 'contact_center_cancelaciones', 'turnos_online', 'contact_center_metricas', 'contact_center_incentivos', 'contact_center_config',
+                    'contact_center', 'contact_center_chats', 'contact_center_portal', 'contact_center_nueva', 'contact_center_cancelaciones', 'turnos_online', 'contact_center_metricas', 'contact_center_incentivos', 'contact_center_config',
                     'beto', 'simon', 'beto_rules', 'beto_analytics'
                 ];
                 if (!CC_AND_SIMON_VIEWS.includes(activeView)) {
@@ -846,7 +847,7 @@ function App({ currentUser, onLogout, onUserUpdated }) {
 
         const username = (currentUser?.usuario || '').toLowerCase().trim();
         const isContactCenterOnly = isContactCenterExclusiveAgent(currentUser);
-        const CC_ALL_VIEWS = ['inicio', 'contact_center', 'contact_center_chats', 'contact_center_nueva', 'contact_center_cancelaciones', 'turnos_online', 'contact_center_metricas', 'contact_center_incentivos', 'contact_center_config'];
+        const CC_ALL_VIEWS = ['inicio', 'contact_center', 'contact_center_chats', 'contact_center_portal', 'contact_center_nueva', 'contact_center_cancelaciones', 'turnos_online', 'contact_center_metricas', 'contact_center_incentivos', 'contact_center_config'];
 
         if (isGobernanzaDashboardOnly) {
             if (!['inicio', 'gobernanza_indicadores'].includes(activeView)) {
@@ -1702,11 +1703,12 @@ function App({ currentUser, onLogout, onUserUpdated }) {
                     <ActivosPanel currentUser={currentUser} addToast={addToast} />
                 )}
 
-                {['contact_center', 'contact_center_chats', 'contact_center_nueva', 'contact_center_cancelaciones', 'turnos_online', 'contact_center_metricas', 'contact_center_config', 'contact_center_incentivos', 'contact_center_permisos'].includes(activeView) && canUserAccessContactCenter(currentUser) && (
+                {['contact_center', 'contact_center_chats', 'contact_center_portal', 'contact_center_nueva', 'contact_center_cancelaciones', 'turnos_online', 'contact_center_metricas', 'contact_center_config', 'contact_center_incentivos', 'contact_center_permisos'].includes(activeView) && canUserAccessContactCenter(currentUser) && (
                     <ContactCenterPanel 
                         currentUser={currentUser} 
                         addToast={addToast} 
                         initialTab={
+                            activeView === 'contact_center_portal' ? 'portal_paciente' :
                             activeView === 'contact_center_nueva' ? 'nueva_conversacion' :
                             activeView === 'contact_center_cancelaciones' ? 'cancelaciones' :
                             activeView === 'turnos_online' ? 'turnos_online' :
@@ -1719,6 +1721,7 @@ function App({ currentUser, onLogout, onUserUpdated }) {
                         onTabChange={(tab) => {
                             const tabToView = {
                                 conversaciones: 'contact_center_chats',
+                                portal_paciente: 'contact_center_portal',
                                 nueva_conversacion: 'contact_center_nueva',
                                 cancelaciones: 'contact_center_cancelaciones',
                                 turnos_online: 'turnos_online',

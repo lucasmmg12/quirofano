@@ -12,7 +12,7 @@ import {
     GripVertical, Download, ZoomIn, ZoomOut, RotateCw, Copy,
     FileText, FileSpreadsheet, File, Maximize2, Palette, LayoutTemplate,
     Mic, Square, Trash2, Loader2, Upload, Link, Unlink, Users,
-    CheckCheck, Reply, Smile, ArrowLeft, Globe, Plus, Brush, CalendarX
+    CheckCheck, Reply, Smile, ArrowLeft, Globe, Plus, Brush, CalendarX, HeartPulse
 } from 'lucide-react';
 
 /**
@@ -741,6 +741,7 @@ export default function ContactCenterChatConsole({
     onBulkAssignChats,
     activeSubTab = 'conversaciones',
     pendingCancelacionesCount = 0,
+    pendingPortalCount = 0,
     onNavigateTab,
     onSwitchAgent,
     soundEnabled = true,
@@ -4791,6 +4792,41 @@ export default function ContactCenterChatConsole({
                                     )}
                                 </button>
                         )}
+
+                        <button
+                            type="button"
+                            onClick={() => onNavigateTab && onNavigateTab('portal_paciente')}
+                            title="Consultas en vivo desde el Portal del Paciente (/portal)"
+                            style={{
+                                padding: '3px 8px',
+                                borderRadius: '6px',
+                                border: pendingPortalCount > 0 ? '1px solid #93C5FD' : '1px solid #CBD5E1',
+                                background: pendingPortalCount > 0 ? '#EFF6FF' : '#FFFFFF',
+                                color: pendingPortalCount > 0 ? '#0071E3' : '#475569',
+                                fontSize: '0.66rem',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '4px',
+                                boxShadow: '0 1px 2px rgba(0,0,0,0.03)'
+                            }}
+                        >
+                            <HeartPulse size={11} color={pendingPortalCount > 0 ? '#0071E3' : '#64748B'} />
+                            <span>Portal del Paciente</span>
+                            {pendingPortalCount > 0 && (
+                                <span style={{
+                                    fontSize: '0.60rem',
+                                    background: '#0071E3',
+                                    color: '#FFFFFF',
+                                    padding: '0 5px',
+                                    borderRadius: '8px',
+                                    fontWeight: 800
+                                }}>
+                                    {pendingPortalCount}
+                                </span>
+                            )}
+                        </button>
 
                         <button
                             type="button"
