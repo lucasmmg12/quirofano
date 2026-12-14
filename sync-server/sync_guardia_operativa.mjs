@@ -947,6 +947,248 @@ export async function syncInternadoRealTime(externalPool = null, { includeHistor
     }
 }
 
+/**
+ * 4. Ficha completa de una admisión puntual (actual o histórica / dada de alta) en SALUS:
+ *    - Datos completos de TABLEAU_Admisiones (incluye fecha de ingreso y fecha de alta)
+ *    - Facturas en ventana [-2d ingreso, +30d alta/hoy] con conceptos (PR_FACTURAS_QRY)
+ *    - Cobros y Depósitos en VLISE_Cobros
+ */
+export async function fetchAdmisionFichaFromSalus(externalPool = null, { numeroAdmision, dni } = {}) {
+    const numAdm = String(numeroAdmision || '').trim();
+    const cleanDniParam = cleanDni(dni);
+    if (!numAdm && !cleanDniParam) {
+        return { success: false, error: 'Falta número de admisión o DNI.' };
+    }
+
+    const pool = externalPool || await new sql.ConnectionPool(SQL_CONFIG).connect();
+    try {
+        const aReq = pool.request();
+        let whereAdm = '';
+        if (numAdm) {
+            aReq.input('numAdm', sql.VarChar(40), numAdm);
+            whereAdm = `LTRIM(RTRIM(ISNULL(ta.[Número admisión], ''))) = @numAdm`;
+        } else {
+            aReq.input('dniParam', sql.VarChar(30), cleanDniParam);
+            whereAdm = `REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(ta.NIF, ''))), '.', ''), '-', '') = @dniParam`;
+        }
+
+        const admRes = await aReq.query(`
+            SELECT TOP 1
+                ta.idAdmision AS IdHospitalizacion,
+                LTRIM(RTRIM(ISNULL(ta.[Número admisión], ''))) AS NumeroAdmision,
+                hp.idPaciente AS IdPaciente,
+                LTRIM(RTRIM(ISNULL(ta.Paciente, ''))) AS Paciente,
+                LTRIM(RTRIM(ISNULL(ta.NIF, ''))) AS DNI,
+                LTRIM(RTRIM(ISNULL(ta.NHC, ''))) AS NHC,
+                ta.Edad,
+                LTRIM(RTRIM(ISNULL(ta.telefono1, ''))) AS Telefono1,
+                LTRIM(RTRIM(ISNULL(ta.telefono2, ''))) AS Telefono2,
+                LTRIM(RTRIM(ISNULL(ta.Cliente, ''))) AS ObraSocial,
+                LTRIM(RTRIM(ISNULL(ta.Coseguro, ''))) AS Coseguro,
+                LTRIM(RTRIM(ISNULL(ta.Servicio, ''))) AS Servicio,
+                LTRIM(RTRIM(ISNULL(ta.Especialidad, ''))) AS Especialidad,
+                LTRIM(RTRIM(ISNULL(ta.Doctor, ''))) AS Doctor,
+                LTRIM(RTRIM(ISNULL(ta.Proceso, ''))) AS Proceso,
+                ta.[Fecha ingreso] AS FechaIngreso,
+                ta.[Fecha alta] AS FechaAlta
+            FROM [SALUS].[dbo].[TABLEAU_Admisiones] ta WITH (NOLOCK)
+            LEFT JOIN [SALUS].[dbo].[HP_Hospitalizacion] hp WITH (NOLOCK) ON hp.id = ta.idAdmision
+            WHERE ${whereAdm}
+            ORDER BY ta.[Fecha ingreso] DESC, ta.idAdmision DESC
+        `);
+
+        const adm = admRes.recordset?.[0] || null;
+        const effDniRaw = adm?.DNI ? String(adm.DNI).trim() : (cleanDniParam || '');
+        const effDniClean = cleanDni(effDniRaw);
+        const effNhc = adm?.NHC ? String(adm.NHC).trim() : '';
+        const effPacId = adm?.IdPaciente ? Number(adm.IdPaciente) : null;
+
+        // Ventana de facturación: desde 7 días antes del ingreso hasta 45 días después del alta (o hoy)
+        const baseIng = adm?.FechaIngreso ? new Date(adm.FechaIngreso) : new Date(Date.now() - 45 * 86400000);
+        const baseAlta = adm?.FechaAlta ? new Date(adm.FechaAlta) : new Date();
+        const winDesde = new Date(baseIng.getTime() - 7 * 86400000).toISOString().slice(0, 10);
+        const winHasta = new Date(baseAlta.getTime() + 45 * 86400000).toISOString().slice(0, 10);
+
+        // Facturas
+        const facturas = [];
+        if (effDniClean) {
+            const dniVariants = Array.from(new Set([effDniRaw, effDniClean].filter(Boolean)));
+            const fReq = pool.request()
+                .input('wDesde', sql.VarChar(10), winDesde)
+                .input('wHasta', sql.VarChar(10), winHasta);
+            const dParams = dniVariants.map((d, i) => {
+                fReq.input(`d${i}`, sql.VarChar(30), d);
+                return `@d${i}`;
+            });
+            const fRes = await fReq.query(`
+                SELECT
+                    f.idfactura,
+                    CONVERT(VARCHAR(10), f.Fecha, 120) AS Fecha,
+                    LTRIM(RTRIM(ISNULL(f.[Numero factura], ''))) AS NumeroFactura,
+                    LTRIM(RTRIM(ISNULL(f.[Cliente NIF], ''))) AS ClienteNIF,
+                    LTRIM(RTRIM(ISNULL(f.Cliente, ''))) AS Cliente,
+                    LTRIM(RTRIM(ISNULL(f.[Tipo cliente], ''))) AS TipoCliente,
+                    f.[Total factura] AS TotalFactura,
+                    f.[Importe cobrado] AS ImporteCobrado,
+                    f.Deuda AS Deuda,
+                    LTRIM(RTRIM(ISNULL(f.FormaPago, ''))) AS FormaPago,
+                    LTRIM(RTRIM(ISNULL(f.[Usuario Creacion], ''))) AS UsuarioCreacion
+                FROM [SALUS].[dbo].[TABLEAU_Facturas Con Detalle Cobros] f WITH (NOLOCK)
+                WHERE f.Fecha >= CAST(@wDesde AS DATE)
+                  AND f.Fecha <= CAST(@wHasta AS DATE)
+                  AND f.[Cliente NIF] IN (${dParams.join(', ')})
+                ORDER BY f.Fecha DESC, f.idfactura DESC
+            `);
+            const merged = new Map();
+            for (const f of (fRes.recordset || [])) {
+                if (!f.idfactura) continue;
+                const cleanNum = String(f.NumeroFactura || '').replace(/\s*TOTAL FACTURA\s*->\s*$/i, '').trim();
+                const isSummary = /TOTAL FACTURA/i.test(String(f.NumeroFactura || ''));
+                if (!merged.has(f.idfactura)) {
+                    merged.set(f.idfactura, {
+                        id_factura: Number(f.idfactura),
+                        numero_factura: cleanNum,
+                        fecha: f.Fecha,
+                        cliente: f.Cliente,
+                        tipo_cliente: f.TipoCliente,
+                        total: 0,
+                        cobrado: 0,
+                        deuda: 0,
+                        formas_pago: new Set(),
+                        usuario: f.UsuarioCreacion || null,
+                    });
+                }
+                const entry = merged.get(f.idfactura);
+                if (cleanNum && !entry.numero_factura) entry.numero_factura = cleanNum;
+                if (f.FormaPago) entry.formas_pago.add(f.FormaPago);
+                if (f.UsuarioCreacion && !entry.usuario) entry.usuario = f.UsuarioCreacion;
+                if (isSummary || f.TotalFactura !== null) {
+                    if (f.TotalFactura !== null && f.TotalFactura !== undefined) entry.total = Number(f.TotalFactura) || 0;
+                    if (f.ImporteCobrado !== null && f.ImporteCobrado !== undefined) entry.cobrado = Number(f.ImporteCobrado) || 0;
+                    if (f.Deuda !== null && f.Deuda !== undefined) entry.deuda = Number(f.Deuda) || 0;
+                } else if (entry.total === 0 && f.ImporteCobrado !== null && f.ImporteCobrado !== undefined) {
+                    entry.cobrado = Math.max(entry.cobrado, Number(f.ImporteCobrado) || 0);
+                }
+            }
+            const cMap = await fetchFacturaConceptosMap(pool, Array.from(merged.keys()));
+            for (const entry of merged.values()) {
+                facturas.push({
+                    id_factura: entry.id_factura,
+                    numero_factura: entry.numero_factura,
+                    fecha: entry.fecha,
+                    cliente: entry.cliente,
+                    tipo_cliente: entry.tipo_cliente,
+                    total: entry.total || entry.cobrado,
+                    cobrado: entry.cobrado,
+                    deuda: entry.deuda,
+                    forma_pago: Array.from(entry.formas_pago).join(' / ') || null,
+                    usuario: entry.usuario,
+                    conceptos: cMap.get(entry.id_factura) || [],
+                });
+            }
+        }
+
+        // Cobros y Depósitos
+        const cobros = [];
+        if (effPacId || effNhc) {
+            const cReq = pool.request()
+                .input('wDesde', sql.VarChar(10), winDesde)
+                .input('wHasta', sql.VarChar(10), winHasta);
+            const wParts = [];
+            if (effPacId) {
+                cReq.input('pid', sql.Int, effPacId);
+                wParts.push('v.idPaciente = @pid');
+            }
+            if (effNhc) {
+                cReq.input('nhc', sql.VarChar(30), effNhc);
+                wParts.push('v.[NHC Cliente] = @nhc');
+            }
+            const cRes = await cReq.query(`
+                WITH CobrosPac AS (
+                    SELECT
+                        v.idCobro,
+                        CONVERT(VARCHAR(10), v.fecha, 120) AS Fecha,
+                        ISNULL(v.ImporteCobro, 0) AS Importe,
+                        LTRIM(RTRIM(ISNULL(v.[Forma Pago], ''))) AS FormaPago,
+                        LTRIM(RTRIM(ISNULL(v.[Caja], ''))) AS Caja,
+                        LTRIM(RTRIM(ISNULL(v.[Tipo Cobro], ''))) AS Clasificacion,
+                        LTRIM(RTRIM(ISNULL(v.[Comentario], ''))) AS Comentario,
+                        LTRIM(RTRIM(ISNULL(v.[Personal de Pago], ''))) AS UsuarioCobro,
+                        v.idTipoCobro
+                    FROM [SALUS].[dbo].[VLISE_Cobros] v WITH (NOLOCK)
+                    WHERE v.fecha >= CAST(@wDesde AS DATE)
+                      AND v.fecha <= CAST(@wHasta AS DATE)
+                      AND (${wParts.join(' OR ')})
+                )
+                SELECT
+                    c.*,
+                    ISNULL((SELECT SUM(u.ImporteCobro) FROM [SALUS].[dbo].[VLISE_Cobros] u WITH (NOLOCK) WHERE u.idTipoCobro = 3 AND u.idcobroOrigenaCuenta = c.idCobro), 0) AS TotalUsado,
+                    ISNULL((SELECT SUM(ABS(r.ImporteCobro)) FROM [SALUS].[dbo].[VLISE_Cobros] r WITH (NOLOCK) WHERE r.idTipoCobro = 2 AND r.ImporteCobro < 0 AND r.idcobroOrigenaCuenta = c.idCobro), 0) AS TotalReintegrado
+                FROM CobrosPac c
+                WHERE c.Importe > 0
+                ORDER BY c.Fecha DESC, c.idCobro DESC
+            `);
+            for (const c of (cRes.recordset || [])) {
+                const importe = Number(c.Importe) || 0;
+                const usado = Number(c.TotalUsado) || 0;
+                const reint = Number(c.TotalReintegrado) || 0;
+                const isDep = Number(c.idTipoCobro) === 2;
+                const saldoDisp = isDep ? Math.max(0, importe - usado - reint) : 0;
+                cobros.push({
+                    id_cobro: Number(c.idCobro),
+                    fecha: c.Fecha,
+                    importe,
+                    forma_pago: c.FormaPago || null,
+                    caja: c.Caja || null,
+                    clasificacion: c.Clasificacion || 'Normal',
+                    comentario: normalizeText(c.Comentario),
+                    usuario: c.UsuarioCobro || null,
+                    es_deposito_sin_imputar: isDep && saldoDisp > 0,
+                    saldo_disponible: saldoDisp,
+                });
+            }
+        }
+
+        const totalFacturado = facturas.reduce((s, f) => s + (Number(f.total) || 0), 0);
+        const totalCobrado = facturas.reduce((s, f) => s + (Number(f.cobrado) || 0), 0);
+        const totalDeuda = facturas.reduce((s, f) => s + (Number(f.deuda) || 0), 0);
+        const totalDepositos = cobros.reduce((s, c) => s + (c.es_deposito_sin_imputar ? (Number(c.saldo_disponible) || 0) : 0), 0);
+
+        return {
+            success: true,
+            ficha: {
+                id_hospitalizacion: adm?.IdHospitalizacion ? Number(adm.IdHospitalizacion) : null,
+                numero_admision: normalizeText(adm?.NumeroAdmision) || numAdm || null,
+                id_paciente: effPacId,
+                paciente: normalizeText(adm?.Paciente),
+                dni: effDniClean || null,
+                nhc: effNhc || null,
+                edad: adm?.Edad ?? null,
+                telefono1: normalizeText(adm?.Telefono1),
+                telefono2: normalizeText(adm?.Telefono2),
+                obra_social: normalizeText(adm?.ObraSocial),
+                coseguro: normalizeText(adm?.Coseguro),
+                es_osp_sin_coseguro: isOspSinCoseguro(adm?.ObraSocial, adm?.Coseguro),
+                servicio: normalizeText(adm?.Servicio),
+                especialidad: normalizeText(adm?.Especialidad),
+                doctor: normalizeText(adm?.Doctor),
+                proceso: normalizeText(adm?.Proceso),
+                fecha_ingreso: adm?.FechaIngreso ? new Date(adm.FechaIngreso).toISOString() : null,
+                fecha_alta: adm?.FechaAlta ? new Date(adm.FechaAlta).toISOString() : null,
+                total_facturado: totalFacturado,
+                total_cobrado: totalCobrado,
+                total_deuda: totalDeuda,
+                cantidad_facturas: facturas.length,
+                total_depositos_sin_imputar: totalDepositos,
+                facturas_json: facturas,
+                cobros_json: cobros,
+            },
+        };
+    } finally {
+        if (!externalPool) await pool.close();
+    }
+}
+
 export async function syncGuardiaOperativaAll({ fechaDesde, fechaHasta, includeCatalog = false } = {}) {
     const pool = await new sql.ConnectionPool(SQL_CONFIG).connect();
     try {
@@ -984,6 +1226,8 @@ if (isMain) {
             res = await syncGuardiaDxiOperativa(null, { fechaDesde: desde, fechaHasta: hasta });
         } else if (mode === 'catalogo') {
             res = await syncSalusPersonalCatalog(null);
+        } else if (mode === 'admision_ficha') {
+            res = await fetchAdmisionFichaFromSalus(null, { numeroAdmision: desde, dni: hasta });
         } else {
             res = await syncGuardiaOperativaAll({ fechaDesde: desde, fechaHasta: hasta, includeCatalog });
         }

@@ -7,6 +7,7 @@ import {
 import {
     fetchInternadoCamas,
     fetchCamaHistorial,
+    fetchAdmisionFichaCompleta,
     saveInternadoGestion,
     triggerGuardiaSalusSync,
     getArgTodayISO,
@@ -189,6 +190,7 @@ export default function InternadoRealTimeTab({ garantiasIndex, onRefreshGarantia
     const [histHasta, setHistHasta] = useState(() => getArgTodayISO(0));
     const [bedHistoryRows, setBedHistoryRows] = useState([]);
     const [loadingHistory, setLoadingHistory] = useState(false);
+    const [loadingHistoryFichaId, setLoadingHistoryFichaId] = useState(null);
 
     // Borradores inline Excel
     const [draftNotes, setDraftNotes] = useState({});
@@ -396,6 +398,29 @@ export default function InternadoRealTimeTab({ garantiasIndex, onRefreshGarantia
         setHistDesde(getArgTodayISO(0));
         setHistHasta(getArgTodayISO(0));
         setSelectedHistoryBed(bed);
+    };
+
+    const handleOpenHistoryAdmission = async (h) => {
+        if (!h || h.es_bloqueo) return;
+        setExpandedFacturaKey(null);
+        // Si la admisión sigue actualmente en alguna cama en vivo, abrirla al instante
+        const liveMatch = h.numero_admision
+            ? camas.find(c => c.estado === 'OCUPADA' && String(c.numero_admision || '').trim() === String(h.numero_admision).trim())
+            : null;
+        if (liveMatch) {
+            setSelectedPatientBed(liveMatch);
+            return;
+        }
+        // Si ya fue dada de alta / histórica, traer ficha completa desde SALUS
+        setLoadingHistoryFichaId(h.id_asignacion);
+        try {
+            const ficha = await fetchAdmisionFichaCompleta(h, selectedHistoryBed);
+            setSelectedPatientBed(ficha);
+        } catch (err) {
+            addToast?.('No se pudo abrir la ficha de admisión: ' + err.message, 'error');
+        } finally {
+            setLoadingHistoryFichaId(null);
+        }
     };
 
     return (
@@ -1024,7 +1049,7 @@ export default function InternadoRealTimeTab({ garantiasIndex, onRefreshGarantia
             {/* ═══════ MODAL 1: FICHA COMPLETA DEL PACIENTE (CLIC EN PACIENTE) ═══════ */}
             {selectedPatientBed && (
                 <div onClick={() => setSelectedPatientBed(null)} style={{
-                    position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.5)', zIndex: 1000,
+                    position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.52)', zIndex: 1020,
                     display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px'
                 }}>
                     <div onClick={e => e.stopPropagation()} style={{
@@ -1075,7 +1100,16 @@ export default function InternadoRealTimeTab({ garantiasIndex, onRefreshGarantia
                                 <div><strong>Obra Social:</strong> {selectedPatientBed.obra_social || 'Particular'}</div>
                                 <div><strong>Coseguro:</strong> {selectedPatientBed.coseguro || (selectedPatientBed.es_osp_sin_coseguro ? '⚠️ SIN COSEGURO' : '—')}</div>
                                 <div><strong>Ingreso:</strong> {formatDateTimeAR(selectedPatientBed.fecha_ingreso)}</div>
+                                {selectedPatientBed.fecha_alta && (
+                                    <div><strong>Alta:</strong> {formatDateTimeAR(selectedPatientBed.fecha_alta)}</div>
+                                )}
                                 <div><strong>Servicio / Médico:</strong> {selectedPatientBed.servicio || '—'} · {selectedPatientBed.doctor || '—'}</div>
+                                {selectedPatientBed.especialidad && (
+                                    <div><strong>Especialidad:</strong> {selectedPatientBed.especialidad}</div>
+                                )}
+                                {selectedPatientBed.proceso && (
+                                    <div><strong>Proceso / Diagnóstico:</strong> {selectedPatientBed.proceso}</div>
+                                )}
                                 <div>
                                     <strong>Garantía:</strong>{' '}
                                     {(() => {
@@ -1348,31 +1382,55 @@ export default function InternadoRealTimeTab({ garantiasIndex, onRefreshGarantia
                                 <div style={{ padding: '24px', textAlign: 'center', color: '#64748B' }}>Sin ocupación registrada para esta cama en el período seleccionado.</div>
                             ) : (
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                                    {bedHistoryRows.map(h => (
-                                        <div key={h.id_asignacion} style={{
-                                            borderRadius: '8px', border: h.fecha_fin ? '1px solid #E2E8F0' : '1.5px solid #93C5FD',
-                                            background: h.es_bloqueo ? '#FFFBEB' : h.fecha_fin ? '#FFFFFF' : '#EFF6FF',
-                                            padding: '10px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px'
-                                        }}>
-                                            <div>
-                                                <div style={{ fontWeight: 800, fontSize: '0.86rem', color: '#0F172A' }}>
-                                                    {h.es_bloqueo ? 'Bloqueo de cama' : (h.paciente || 'Paciente sin identificar')}
+                                    <div style={{ fontSize: '0.73rem', color: '#64748B', fontWeight: 600 }}>
+                                        Tocá cualquier paciente para abrir la ficha entera de su admisión (datos, facturas, conceptos y cobros).
+                                    </div>
+                                    {bedHistoryRows.map(h => {
+                                        const isLoadingThis = loadingHistoryFichaId === h.id_asignacion;
+                                        const clickable = !h.es_bloqueo;
+                                        return (
+                                            <div
+                                                key={h.id_asignacion}
+                                                onClick={() => clickable && handleOpenHistoryAdmission(h)}
+                                                title={clickable ? 'Clic para ver la ficha completa de esta admisión' : undefined}
+                                                style={{
+                                                    borderRadius: '8px', border: h.fecha_fin ? '1px solid #E2E8F0' : '1.5px solid #93C5FD',
+                                                    background: h.es_bloqueo ? '#FFFBEB' : h.fecha_fin ? '#FFFFFF' : '#EFF6FF',
+                                                    padding: '10px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px',
+                                                    cursor: clickable ? 'pointer' : 'default',
+                                                    opacity: isLoadingThis ? 0.7 : 1,
+                                                    transition: 'box-shadow 0.15s ease, border-color 0.15s ease',
+                                                }}
+                                            >
+                                                <div style={{ minWidth: 0 }}>
+                                                    <div style={{ fontWeight: 800, fontSize: '0.86rem', color: '#0F172A', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                                                        <span>{h.es_bloqueo ? 'Bloqueo de cama' : (h.paciente || 'Paciente sin identificar')}</span>
+                                                        {clickable && (
+                                                            <span style={{
+                                                                fontSize: '0.67rem', fontWeight: 700,
+                                                                background: '#EFF6FF', color: '#003B73', border: '1px solid #BFDBFE',
+                                                                padding: '1px 7px', borderRadius: '999px',
+                                                            }}>
+                                                                {isLoadingThis ? 'Cargando ficha...' : 'Ver ficha →'}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    <div style={{ fontSize: '0.75rem', color: '#475569', marginTop: '2px' }}>
+                                                        {h.dni ? `DNI ${h.dni}` : ''} {h.numero_admision ? `· Adm ${h.numero_admision}` : ''} {h.obra_social ? `· ${h.obra_social}` : ''}
+                                                    </div>
                                                 </div>
-                                                <div style={{ fontSize: '0.75rem', color: '#475569', marginTop: '2px' }}>
-                                                    {h.dni ? `DNI ${h.dni}` : ''} {h.numero_admision ? `· Adm ${h.numero_admision}` : ''} {h.obra_social ? `· ${h.obra_social}` : ''}
+                                                <div style={{ textAlign: 'right', fontSize: '0.74rem', color: '#334155', whiteSpace: 'nowrap' }}>
+                                                    <div><strong>Desde:</strong> {formatDateTimeAR(h.fecha_inicio)}</div>
+                                                    <div>
+                                                        <strong>Hasta:</strong>{' '}
+                                                        {h.fecha_fin ? formatDateTimeAR(h.fecha_fin) : (
+                                                            <span style={{ color: '#059669', fontWeight: 800 }}>ACTUALMENTE EN CAMA</span>
+                                                        )}
+                                                    </div>
                                                 </div>
                                             </div>
-                                            <div style={{ textAlign: 'right', fontSize: '0.74rem', color: '#334155', whiteSpace: 'nowrap' }}>
-                                                <div><strong>Desde:</strong> {formatDateTimeAR(h.fecha_inicio)}</div>
-                                                <div>
-                                                    <strong>Hasta:</strong>{' '}
-                                                    {h.fecha_fin ? formatDateTimeAR(h.fecha_fin) : (
-                                                        <span style={{ color: '#059669', fontWeight: 800 }}>ACTUALMENTE EN CAMA</span>
-                                                    )}
-                                                </div>
-                                            </div>
-                                        </div>
-                                    ))}
+                                        );
+                                    })}
                                 </div>
                             )}
                         </div>

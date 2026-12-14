@@ -370,6 +370,75 @@ export async function fetchCamaHistorial({ idCama, fechaDesde, fechaHasta }) {
     return data || [];
 }
 
+/**
+ * Trae la ficha entera de una admisión puntual (actual o histórica / dada de alta)
+ * desde SALUS en tiempo real (via sync-server / cola salus_sync_requests), con respaldo
+ * en altas_administrativas si SALUS no respondiera.
+ */
+export async function fetchAdmisionFichaCompleta(historyRow, bedMeta = null) {
+    const numAdm = String(historyRow?.numero_admision || '').trim();
+    const dniClean = cleanDniKey(historyRow?.dni);
+
+    let salusFicha = null;
+    try {
+        const res = await triggerGuardiaSalusSync({
+            mode: 'admision_ficha',
+            fechaDesde: numAdm || '',
+            fechaHasta: dniClean || '',
+            requestedBy: 'Historial Cama',
+        });
+        if (res?.ficha) salusFicha = res.ficha;
+    } catch (err) {
+        console.warn('[fetchAdmisionFichaCompleta] Fallback a Supabase por error SALUS:', err?.message);
+    }
+
+    // Respaldo complementario desde altas_administrativas si SALUS no devolvió datos
+    let altaRow = null;
+    if (!salusFicha && numAdm) {
+        const { data } = await supabase
+            .from('altas_administrativas')
+            .select('*')
+            .eq('numero_admision', numAdm)
+            .maybeSingle();
+        altaRow = data || null;
+    }
+
+    return {
+        id_cama: historyRow?.id_cama ?? bedMeta?.id_cama ?? null,
+        nombre_planta: historyRow?.nombre_planta || bedMeta?.nombre_planta || '',
+        nombre_habitacion: historyRow?.nombre_habitacion || bedMeta?.nombre_habitacion || '',
+        nombre_cama: historyRow?.nombre_cama || bedMeta?.nombre_cama || '',
+        estado: historyRow?.fecha_fin ? 'ALTA / HISTÓRICO' : 'OCUPADA',
+        id_hospitalizacion: salusFicha?.id_hospitalizacion ?? historyRow?.id_hospitalizacion ?? null,
+        numero_admision: salusFicha?.numero_admision || numAdm || altaRow?.numero_admision || null,
+        paciente: salusFicha?.paciente || historyRow?.paciente || altaRow?.paciente || 'Paciente sin identificar',
+        dni: salusFicha?.dni || historyRow?.dni || altaRow?.id_paciente || null,
+        nhc: salusFicha?.nhc || historyRow?.nhc || null,
+        edad: salusFicha?.edad ?? null,
+        telefono1: salusFicha?.telefono1 || null,
+        telefono2: salusFicha?.telefono2 || null,
+        obra_social: salusFicha?.obra_social || historyRow?.obra_social || altaRow?.cliente || 'Particular',
+        coseguro: salusFicha?.coseguro || null,
+        es_osp_sin_coseguro: Boolean(salusFicha?.es_osp_sin_coseguro),
+        servicio: salusFicha?.servicio || historyRow?.servicio || altaRow?.especialidad || null,
+        especialidad: salusFicha?.especialidad || altaRow?.especialidad || null,
+        doctor: salusFicha?.doctor || altaRow?.medico || null,
+        proceso: salusFicha?.proceso || altaRow?.prestacion || null,
+        fecha_ingreso: salusFicha?.fecha_ingreso || historyRow?.fecha_inicio || altaRow?.fecha_ingreso || null,
+        fecha_alta: salusFicha?.fecha_alta || historyRow?.fecha_fin || altaRow?.fecha_alta || null,
+        cama_desde: historyRow?.fecha_inicio || null,
+        cama_hasta: historyRow?.fecha_fin || null,
+        es_historico: true,
+        total_facturado: salusFicha?.total_facturado ?? 0,
+        total_cobrado: salusFicha?.total_cobrado ?? 0,
+        total_deuda: salusFicha?.total_deuda ?? 0,
+        cantidad_facturas: salusFicha?.cantidad_facturas ?? 0,
+        total_depositos_sin_imputar: salusFicha?.total_depositos_sin_imputar ?? 0,
+        facturas_json: salusFicha?.facturas_json || [],
+        cobros_json: salusFicha?.cobros_json || [],
+    };
+}
+
 export async function saveInternadoGestion({ numeroAdmision, estadoCobroAlta, montoEstimadoAlta, notaGuardia, actualizadoPor }) {
     if (!numeroAdmision) return;
     const { error } = await supabase
