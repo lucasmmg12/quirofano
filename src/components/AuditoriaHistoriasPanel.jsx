@@ -2,12 +2,12 @@
  * AuditoriaHistoriasPanel.jsx
  * Auditor de Historias Clínicas conectado a SALUS (Internados Activos + Altas 60 días)
  *
- * Diseño Calidad-QOAG:
+ * Diseño Calidad-QOAG (estilos inline nativos compatibles 100% con ADM-QUI):
  *  - Estructura limpia, minimalista y clínica (SIN KPI cards)
- *  - Bajo consumo de datos: el listado solo trae columnas escalares; el detalle clínico
+ *  - Bajo consumo de datos: el listado trae solo columnas escalares; el detalle clínico
  *    (timeline día por día, fojas quirúrgicas, alta médica/epicrisis) se descarga bajo demanda al desplegar
  *  - Detección automática: Gaps (con guardia nocturna 00-06 hs), Copy-Paste (>85%),
- *    Foja Quirúrgica faltante o incompleta (eximiendo Video Endoscopías), Alta Médica/Epicrisis
+ *    Foja Quirúrgica faltante o incompleta (Video Endoscopías exentas), Alta Médica/Epicrisis
  *  - Desplegable de Ranking de Médicos + Gestión de Estado (En Revisión / Notificado / Corregido / Aprobado)
  *  - Exportación a Excel profesional (ExcelJS)
  */
@@ -44,10 +44,22 @@ function fmtDateTime(iso) {
     return d.toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 }
 
+const selectStyle = {
+    height: '34px',
+    padding: '0 10px',
+    borderRadius: '8px',
+    border: '1px solid #CBD5E1',
+    background: '#FFFFFF',
+    color: '#1E293B',
+    fontSize: '0.78rem',
+    fontWeight: 600,
+    outline: 'none',
+    cursor: 'pointer',
+};
+
 export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
-    // Filtros
-    const [scope, setScope] = useState('activos'); // 'activos' | 'altas60' | 'todos'
-    const [riesgo, setRiesgo] = useState('inconsistencias'); // 'inconsistencias' | 'CRITICO' | 'MEDIO' | 'OK' | 'todos'
+    const [scope, setScope] = useState('activos');
+    const [riesgo, setRiesgo] = useState('inconsistencias');
     const [inconsistenciaTipo, setInconsistenciaTipo] = useState('todas');
     const [obraSocial, setObraSocial] = useState('todas');
     const [estadoGestion, setEstadoGestion] = useState('todos');
@@ -56,32 +68,26 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
     const [page, setPage] = useState(1);
     const pageSize = 25;
 
-    // Datos paginados (solo columnas escalares)
     const [rows, setRows] = useState([]);
     const [total, setTotal] = useState(0);
     const [loading, setLoading] = useState(true);
 
-    // Metadatos livianos (Obras sociales + Ranking médicos desplegable)
     const [obrasSociales, setObrasSociales] = useState([]);
     const [rankingMedicos, setRankingMedicos] = useState([]);
     const [lastSyncedAt, setLastSyncedAt] = useState(null);
     const [showRanking, setShowRanking] = useState(false);
 
-    // Desplegables con carga bajo demanda (cache por id_admision)
     const [expandedIds, setExpandedIds] = useState(new Set());
     const [detallesMap, setDetallesMap] = useState({});
     const [loadingDetalleIds, setLoadingDetalleIds] = useState(new Set());
 
-    // Edición inline de workflow por admisión desplegada
     const [editDrafts, setEditDrafts] = useState({});
     const [savingId, setSavingId] = useState(null);
 
-    // Sync SALUS y Export Excel
     const [syncing, setSyncing] = useState(false);
     const [exporting, setExporting] = useState(false);
     const pollRef = useRef(null);
 
-    // Debounce de búsqueda
     useEffect(() => {
         const t = setTimeout(() => {
             setDebouncedSearch(search);
@@ -124,17 +130,9 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
         }
     }, [scope, riesgo, inconsistenciaTipo, obraSocial, estadoGestion, debouncedSearch, page, addToast]);
 
-    useEffect(() => {
-        loadMetadata();
-    }, [loadMetadata]);
-
-    useEffect(() => {
-        loadList();
-    }, [loadList]);
-
-    useEffect(() => () => {
-        if (pollRef.current) clearInterval(pollRef.current);
-    }, []);
+    useEffect(() => { loadMetadata(); }, [loadMetadata]);
+    useEffect(() => { loadList(); }, [loadList]);
+    useEffect(() => () => { if (pollRef.current) clearInterval(pollRef.current); }, []);
 
     const handleToggleExpand = async (row) => {
         const id = row.id_admision;
@@ -157,13 +155,12 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
             }));
         }
 
-        // Descargar detalle_json bajo demanda solo si no está cacheado
         if (!detallesMap[id]) {
             setLoadingDetalleIds((prev) => new Set(prev).add(id));
             try {
                 const det = await fetchAuditoriaHCDetalle(id);
                 setDetallesMap((prev) => ({ ...prev, [id]: det }));
-            } catch (err) {
+            } catch {
                 addToast?.(`No se pudo cargar el detalle de ${row.numero_admision}`, 'error');
             } finally {
                 setLoadingDetalleIds((prev) => {
@@ -186,7 +183,7 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
             const updated = await updateAuditoriaGestion(id, {
                 estado_gestion: draft.estado_gestion,
                 observaciones_auditor: draft.observaciones_auditor,
-                gestionado_por: currentUser?.nombre || currentUser?.username || 'Auditor',
+                gestionado_por: currentUser?.nombre || currentUser?.usuario || 'Auditor',
             });
             setRows((prev) => prev.map((r) => (r.id_admision === id ? updated : r)));
             addToast?.(`Admisión ${row.numero_admision} actualizada a "${draft.estado_gestion}"`, 'success');
@@ -201,7 +198,7 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
         if (syncing) return;
         setSyncing(true);
         try {
-            const reqId = await triggerSalusAuditoriaSync(currentUser?.username || 'auditoria_hc');
+            const reqId = await triggerSalusAuditoriaSync(currentUser?.usuario || 'auditoria_hc');
             addToast?.('Sincronización de Auditoría HC solicitada a SALUS...', 'info');
             let attempts = 0;
             pollRef.current = setInterval(async () => {
@@ -235,12 +232,7 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
         setExporting(true);
         try {
             const allRows = await fetchAllForExcelExport({
-                scope,
-                riesgo,
-                inconsistenciaTipo,
-                obraSocial,
-                estadoGestion,
-                search: debouncedSearch,
+                scope, riesgo, inconsistenciaTipo, obraSocial, estadoGestion, search: debouncedSearch,
             });
             const scopeName = scope === 'activos' ? 'Internados Activos' : scope === 'altas60' ? 'Altas Últimos 60 días' : 'Todas las Admisiones';
             await generarExcelAuditoriaHC({
@@ -259,554 +251,696 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
     const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
     const badgeRiesgo = (nivel) => {
-        if (nivel === 'CRITICO') return { bg: '#FEE2E2', color: '#B91C1C', label: 'Crítico' };
-        if (nivel === 'MEDIO') return { bg: '#FEF3C7', color: '#92400E', label: 'Medio' };
-        return { bg: '#DCFCE7', color: '#166534', label: 'OK' };
+        if (nivel === 'CRITICO') return { bg: '#FEE2E2', color: '#B91C1C', border: '#FECACA', label: 'Crítico' };
+        if (nivel === 'MEDIO') return { bg: '#FEF3C7', color: '#92400E', border: '#FDE68A', label: 'Medio' };
+        return { bg: '#DCFCE7', color: '#166534', border: '#BBF7D0', label: 'OK' };
     };
 
     const badgeGestion = (est) => {
-        if (est === 'Aprobado') return { bg: '#DCFCE7', color: '#166534' };
-        if (est === 'Corregido') return { bg: '#DBEAFE', color: '#1D4ED8' };
-        if (est === 'Notificado') return { bg: '#FEF3C7', color: '#92400E' };
-        return { bg: '#F1F5F9', color: '#475569' };
+        if (est === 'Aprobado') return { bg: '#DCFCE7', color: '#166534', border: '#BBF7D0' };
+        if (est === 'Corregido') return { bg: '#DBEAFE', color: '#1D4ED8', border: '#BFDBFE' };
+        if (est === 'Notificado') return { bg: '#FEF3C7', color: '#92400E', border: '#FDE68A' };
+        return { bg: '#F1F5F9', color: '#475569', border: '#E2E8F0' };
     };
 
     return (
-        <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-4 md:p-5 space-y-4">
-            {/* Encabezado limpio y acciones principales (SIN KPI cards) */}
-            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 pb-3 border-b border-slate-200">
-                <div>
-                    <div className="flex items-center gap-2">
-                        <FileText className="w-5 h-5 text-[#0D3B66]" />
-                        <h2 className="text-lg font-bold text-[#0D3B66] tracking-tight">
-                            Auditoría de Historias Clínicas — SALUS
-                        </h2>
-                        <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
-                            {total} admisiones
-                        </span>
-                    </div>
-                    <p className="text-xs text-slate-500 mt-0.5">
-                        Detección automática de gaps diarios, copy-paste, fojas quirúrgicas faltantes/incompletas (Video Endoscopías exentas) y alta médica.
-                        {lastSyncedAt && <span className="ml-2 text-slate-400">· Último sync: {fmtDateTime(lastSyncedAt)}</span>}
-                    </p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                    <button
-                        type="button"
-                        onClick={() => setShowRanking((v) => !v)}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
-                            showRanking
-                                ? 'bg-[#0D3B66] text-white border-[#0D3B66]'
-                                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                        }`}
-                    >
-                        <Users className="w-3.5 h-3.5" />
-                        Ranking Médicos ({rankingMedicos.length})
-                        {showRanking ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-                    </button>
-
-                    <button
-                        type="button"
-                        onClick={handleExportExcel}
-                        disabled={exporting || total === 0}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-50 transition-colors"
-                    >
-                        <Download className="w-3.5 h-3.5" />
-                        {exporting ? 'Exportando...' : 'Exportar Excel'}
-                    </button>
-
-                    <button
-                        type="button"
-                        onClick={handleSyncSalus}
-                        disabled={syncing}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#0D3B66] hover:bg-[#0a2d4f] text-white disabled:opacity-60 transition-colors"
-                    >
-                        <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
-                        {syncing ? 'Sincronizando SALUS...' : 'Sincronizar SALUS'}
-                    </button>
-                </div>
-            </div>
-
-            {/* Desplegable de Ranking de Médicos (para Dirección Médica) */}
-            {showRanking && (
-                <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
-                    <div className="flex items-center justify-between mb-2">
-                        <span className="text-xs font-bold text-[#0D3B66] uppercase tracking-wide">
-                            Ranking de Profesionales con Inconsistencias (Top 25)
-                        </span>
-                        <span className="text-[11px] text-slate-500">Clic en un médico para filtrar sus historias</span>
-                    </div>
-                    {rankingMedicos.length === 0 ? (
-                        <p className="text-xs text-slate-500 py-2">Sin inconsistencias registradas por profesional.</p>
-                    ) : (
-                        <div className="overflow-x-auto max-h-60 overflow-y-auto">
-                            <table className="w-full text-xs text-left">
-                                <thead className="bg-slate-100 text-slate-600 sticky top-0">
-                                    <tr>
-                                        <th className="py-1.5 px-2.5 font-semibold">Profesional</th>
-                                        <th className="py-1.5 px-2 text-center font-semibold">Admisiones</th>
-                                        <th className="py-1.5 px-2 text-center font-semibold">Con Fallas</th>
-                                        <th className="py-1.5 px-2 text-center font-semibold">Gaps</th>
-                                        <th className="py-1.5 px-2 text-center font-semibold">Copy-Paste</th>
-                                        <th className="py-1.5 px-2 text-center font-semibold">Fojas Falt.</th>
-                                        <th className="py-1.5 px-2 text-center font-semibold">Fojas Incomp.</th>
-                                        <th className="py-1.5 px-2 text-center font-semibold">Sin Alta Méd.</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-slate-200 bg-white">
-                                    {rankingMedicos.map((m) => (
-                                        <tr
-                                            key={m.medico}
-                                            onClick={() => { setSearch(m.medico); setShowRanking(false); }}
-                                            className="hover:bg-blue-50/60 cursor-pointer"
-                                        >
-                                            <td className="py-1.5 px-2.5 font-semibold text-slate-800">{m.medico}</td>
-                                            <td className="py-1.5 px-2 text-center text-slate-600">{m.admisiones}</td>
-                                            <td className="py-1.5 px-2 text-center font-bold text-red-700">{m.conInconsistencias}</td>
-                                            <td className="py-1.5 px-2 text-center text-red-600 font-semibold">{m.gaps}</td>
-                                            <td className="py-1.5 px-2 text-center text-amber-700">{m.duplicados}</td>
-                                            <td className="py-1.5 px-2 text-center text-red-700 font-semibold">{m.fojasFaltantes}</td>
-                                            <td className="py-1.5 px-2 text-center text-amber-700">{m.fojasIncompletas}</td>
-                                            <td className="py-1.5 px-2 text-center text-slate-700">{m.altasFaltantes}</td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
+        <div style={{
+            padding: '18px 22px',
+            maxWidth: '1560px',
+            margin: '0 auto',
+            fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+        }}>
+            <div style={{
+                background: '#FFFFFF',
+                borderRadius: '14px',
+                border: '1px solid #E2E8F0',
+                boxShadow: '0 2px 10px rgba(15, 23, 42, 0.04)',
+                padding: '20px 22px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '16px',
+            }}>
+                {/* ─── CABECERA LIMPIA Y ACCIONES (SIN KPI CARDS) ─── */}
+                <div style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '12px',
+                    paddingBottom: '14px',
+                    borderBottom: '1px solid #E2E8F0',
+                }}>
+                    <div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                            <div style={{
+                                width: '34px', height: '34px', borderRadius: '9px',
+                                background: '#EFF6FF', border: '1px solid #BFDBFE',
+                                display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                            }}>
+                                <FileText size={18} color="#0D3B66" />
+                            </div>
+                            <h2 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800, color: '#0D3B66', letterSpacing: '-0.02em' }}>
+                                Auditoría de Historias Clínicas — SALUS
+                            </h2>
+                            <span style={{
+                                fontSize: '0.73rem', fontWeight: 700, padding: '3px 10px',
+                                borderRadius: '999px', background: '#F1F5F9', color: '#334155',
+                                border: '1px solid #E2E8F0',
+                            }}>
+                                {total} admisiones
+                            </span>
                         </div>
-                    )}
-                </div>
-            )}
+                        <p style={{ margin: '5px 0 0', fontSize: '0.78rem', color: '#64748B' }}>
+                            Detección automática de gaps diarios, copy-paste, fojas quirúrgicas faltantes/incompletas (Video Endoscopías exentas) y alta médica.
+                            {lastSyncedAt && <span style={{ marginLeft: '8px', color: '#94A3B8' }}>· Último sync: {fmtDateTime(lastSyncedAt)}</span>}
+                        </p>
+                    </div>
 
-            {/* Barra compacta de filtros */}
-            <div className="flex flex-wrap items-center gap-2">
-                {/* Selector de alcance */}
-                <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
-                    {[
-                        { id: 'activos', label: 'Internados Activos' },
-                        { id: 'altas60', label: 'Altas (60 días)' },
-                        { id: 'todos', label: 'Todos' },
-                    ].map((s) => (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
                         <button
-                            key={s.id}
                             type="button"
-                            onClick={() => { setScope(s.id); setPage(1); }}
-                            className={`px-2.5 py-1 rounded-md font-semibold transition-colors ${
-                                scope === s.id ? 'bg-[#0D3B66] text-white' : 'text-slate-600 hover:text-slate-900'
-                            }`}
+                            onClick={() => setShowRanking((v) => !v)}
+                            style={{
+                                display: 'inline-flex', alignItems: 'center', gap: '6px',
+                                height: '34px', padding: '0 13px', borderRadius: '8px',
+                                border: showRanking ? '1px solid #0D3B66' : '1px solid #CBD5E1',
+                                background: showRanking ? '#0D3B66' : '#FFFFFF',
+                                color: showRanking ? '#FFFFFF' : '#334155',
+                                fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer',
+                            }}
                         >
-                            {s.label}
+                            <Users size={14} />
+                            <span>Ranking Médicos ({rankingMedicos.length})</span>
+                            {showRanking ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                         </button>
-                    ))}
+
+                        <button
+                            type="button"
+                            onClick={handleExportExcel}
+                            disabled={exporting || total === 0}
+                            style={{
+                                display: 'inline-flex', alignItems: 'center', gap: '6px',
+                                height: '34px', padding: '0 14px', borderRadius: '8px',
+                                border: 'none', background: '#059669', color: '#FFFFFF',
+                                fontSize: '0.78rem', fontWeight: 700,
+                                cursor: exporting || total === 0 ? 'not-allowed' : 'pointer',
+                                opacity: exporting || total === 0 ? 0.55 : 1,
+                            }}
+                        >
+                            <Download size={14} />
+                            <span>{exporting ? 'Exportando...' : 'Exportar Excel'}</span>
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={handleSyncSalus}
+                            disabled={syncing}
+                            style={{
+                                display: 'inline-flex', alignItems: 'center', gap: '6px',
+                                height: '34px', padding: '0 14px', borderRadius: '8px',
+                                border: 'none', background: '#0D3B66', color: '#FFFFFF',
+                                fontSize: '0.78rem', fontWeight: 700,
+                                cursor: syncing ? 'wait' : 'pointer',
+                                opacity: syncing ? 0.7 : 1,
+                            }}
+                        >
+                            <RefreshCw size={14} style={syncing ? { animation: 'spin 1s linear infinite' } : undefined} />
+                            <span>{syncing ? 'Sincronizando SALUS...' : 'Sincronizar SALUS'}</span>
+                        </button>
+                    </div>
                 </div>
 
-                {/* Nivel de riesgo */}
-                <select
-                    value={riesgo}
-                    onChange={(e) => { setRiesgo(e.target.value); setPage(1); }}
-                    className="text-xs rounded-lg border border-slate-300 px-2.5 py-1.5 bg-white text-slate-700 font-medium"
-                >
-                    <option value="inconsistencias">Solo con Inconsistencias</option>
-                    <option value="CRITICO">Riesgo Crítico</option>
-                    <option value="MEDIO">Riesgo Medio</option>
-                    <option value="OK">Sin Inconsistencias (OK)</option>
-                    <option value="todos">Todos los niveles</option>
-                </select>
-
-                {/* Tipo de inconsistencia */}
-                <select
-                    value={inconsistenciaTipo}
-                    onChange={(e) => { setInconsistenciaTipo(e.target.value); setPage(1); }}
-                    className="text-xs rounded-lg border border-slate-300 px-2.5 py-1.5 bg-white text-slate-700 font-medium"
-                >
-                    <option value="todas">Todas las inconsistencias</option>
-                    <option value="gaps">Días sin evolución (Gaps)</option>
-                    <option value="duplicados">Evoluciones Copy-Paste</option>
-                    <option value="foja_faltante">Falta Foja Quirúrgica</option>
-                    <option value="foja_incompleta">Foja Quirúrgica incompleta</option>
-                    <option value="alta_medica">Falta Alta Médica / Epicrisis</option>
-                    <option value="endoscopia">Video Endoscopías (Exentas)</option>
-                </select>
-
-                {/* Obra Social */}
-                <select
-                    value={obraSocial}
-                    onChange={(e) => { setObraSocial(e.target.value); setPage(1); }}
-                    className="text-xs rounded-lg border border-slate-300 px-2.5 py-1.5 bg-white text-slate-700 font-medium max-w-[210px]"
-                >
-                    <option value="todas">Todas las Obras Sociales</option>
-                    {obrasSociales.map((os) => (
-                        <option key={os} value={os}>{os}</option>
-                    ))}
-                </select>
-
-                {/* Estado de gestión */}
-                <select
-                    value={estadoGestion}
-                    onChange={(e) => { setEstadoGestion(e.target.value); setPage(1); }}
-                    className="text-xs rounded-lg border border-slate-300 px-2.5 py-1.5 bg-white text-slate-700 font-medium"
-                >
-                    <option value="todos">Estado: Todos</option>
-                    {ESTADOS_GESTION.map((est) => (
-                        <option key={est} value={est}>{est}</option>
-                    ))}
-                </select>
-
-                {/* Buscador */}
-                <div className="relative flex-1 min-w-[200px]">
-                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-                    <input
-                        type="text"
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
-                        placeholder="Buscar paciente, DNI, admisión o médico..."
-                        className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-300 focus:border-[#0D3B66] focus:outline-none"
-                    />
-                </div>
-            </div>
-
-            {/* Listado de Admisiones con Desplegables Bajo Demanda */}
-            <div className="border border-slate-200 rounded-lg overflow-hidden">
-                {loading ? (
-                    <div className="py-12 text-center text-xs text-slate-500">
-                        Cargando auditoría de historias clínicas...
+                {/* ─── DESPLEGABLE: RANKING DE MÉDICOS ─── */}
+                {showRanking && (
+                    <div style={{
+                        borderRadius: '10px',
+                        border: '1px solid #CBD5E1',
+                        background: '#F8FAFC',
+                        padding: '14px',
+                    }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                            <span style={{ fontSize: '0.76rem', fontWeight: 800, color: '#0D3B66', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                                Ranking de Profesionales con Inconsistencias (Top 25)
+                            </span>
+                            <span style={{ fontSize: '0.73rem', color: '#64748B' }}>Clic en un médico para filtrar sus historias</span>
+                        </div>
+                        {rankingMedicos.length === 0 ? (
+                            <p style={{ margin: 0, fontSize: '0.78rem', color: '#64748B' }}>Sin inconsistencias registradas por profesional.</p>
+                        ) : (
+                            <div style={{ overflowX: 'auto', maxHeight: '260px', overflowY: 'auto', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
+                                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.76rem', background: '#FFFFFF' }}>
+                                    <thead>
+                                        <tr style={{ background: '#0D3B66', color: '#FFFFFF', position: 'sticky', top: 0 }}>
+                                            <th style={{ padding: '8px 10px', textAlign: 'left', fontWeight: 700 }}>Profesional</th>
+                                            <th style={{ padding: '8px 8px', textAlign: 'center', fontWeight: 700 }}>Admisiones</th>
+                                            <th style={{ padding: '8px 8px', textAlign: 'center', fontWeight: 700 }}>Con Fallas</th>
+                                            <th style={{ padding: '8px 8px', textAlign: 'center', fontWeight: 700 }}>Gaps</th>
+                                            <th style={{ padding: '8px 8px', textAlign: 'center', fontWeight: 700 }}>Copy-Paste</th>
+                                            <th style={{ padding: '8px 8px', textAlign: 'center', fontWeight: 700 }}>Fojas Falt.</th>
+                                            <th style={{ padding: '8px 8px', textAlign: 'center', fontWeight: 700 }}>Fojas Incomp.</th>
+                                            <th style={{ padding: '8px 8px', textAlign: 'center', fontWeight: 700 }}>Sin Alta Méd.</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {rankingMedicos.map((m, idx) => (
+                                            <tr
+                                                key={m.medico}
+                                                onClick={() => { setSearch(m.medico); setShowRanking(false); }}
+                                                style={{
+                                                    borderBottom: '1px solid #E2E8F0',
+                                                    background: idx % 2 === 1 ? '#F8FAFC' : '#FFFFFF',
+                                                    cursor: 'pointer',
+                                                }}
+                                            >
+                                                <td style={{ padding: '7px 10px', fontWeight: 700, color: '#0F172A' }}>{m.medico}</td>
+                                                <td style={{ padding: '7px 8px', textAlign: 'center', color: '#475569' }}>{m.admisiones}</td>
+                                                <td style={{ padding: '7px 8px', textAlign: 'center', fontWeight: 800, color: '#B91C1C' }}>{m.conInconsistencias}</td>
+                                                <td style={{ padding: '7px 8px', textAlign: 'center', fontWeight: 700, color: '#DC2626' }}>{m.gaps}</td>
+                                                <td style={{ padding: '7px 8px', textAlign: 'center', color: '#B45309' }}>{m.duplicados}</td>
+                                                <td style={{ padding: '7px 8px', textAlign: 'center', fontWeight: 700, color: '#B91C1C' }}>{m.fojasFaltantes}</td>
+                                                <td style={{ padding: '7px 8px', textAlign: 'center', color: '#B45309' }}>{m.fojasIncompletas}</td>
+                                                <td style={{ padding: '7px 8px', textAlign: 'center', color: '#334155' }}>{m.altasFaltantes}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
                     </div>
-                ) : rows.length === 0 ? (
-                    <div className="py-12 text-center text-xs text-slate-500">
-                        No se encontraron historias clínicas con los filtros seleccionados.
-                    </div>
-                ) : (
-                    <div className="divide-y divide-slate-200">
-                        {rows.map((r) => {
-                            const isOpen = expandedIds.has(r.id_admision);
-                            const det = detallesMap[r.id_admision];
-                            const loadingDet = loadingDetalleIds.has(r.id_admision);
-                            const rk = badgeRiesgo(r.nivel_riesgo);
-                            const bgGest = badgeGestion(r.estado_gestion);
-                            const draft = editDrafts[r.id_admision] || {
-                                estado_gestion: r.estado_gestion || 'En Revisión',
-                                observaciones_auditor: r.observaciones_auditor || '',
-                            };
+                )}
 
+                {/* ─── BARRA COMPACTA DE FILTROS ─── */}
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
+                    {/* Segmentado de alcance */}
+                    <div style={{
+                        display: 'inline-flex', padding: '3px', borderRadius: '9px',
+                        background: '#F1F5F9', border: '1px solid #E2E8F0',
+                    }}>
+                        {[
+                            { id: 'activos', label: 'Internados Activos' },
+                            { id: 'altas60', label: 'Altas (60 días)' },
+                            { id: 'todos', label: 'Todos' },
+                        ].map((s) => {
+                            const active = scope === s.id;
                             return (
-                                <div key={r.id_admision} className="bg-white">
-                                    {/* Fila Resumen (clic para desplegar) */}
-                                    <button
-                                        type="button"
-                                        onClick={() => handleToggleExpand(r)}
-                                        className="w-full px-3.5 py-2.5 flex flex-col md:flex-row md:items-center justify-between gap-2 text-left hover:bg-slate-50/90 transition-colors"
-                                    >
-                                        <div className="flex items-start md:items-center gap-2.5 min-w-0 flex-1">
-                                            <span className="mt-0.5 md:mt-0 text-slate-400 shrink-0">
-                                                {isOpen ? <ChevronDown className="w-4 h-4 text-[#0D3B66]" /> : <ChevronRight className="w-4 h-4" />}
-                                            </span>
-                                            <div className="min-w-0">
-                                                <div className="flex flex-wrap items-center gap-1.5">
-                                                    <span className="text-xs font-bold text-[#0D3B66] font-mono">{r.numero_admision}</span>
-                                                    <span className="text-xs font-bold text-slate-900 truncate">{r.paciente}</span>
-                                                    {r.es_internado_activo && (
-                                                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
-                                                            INTERNADO
-                                                        </span>
-                                                    )}
-                                                    {r.es_uci && (
-                                                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200">
-                                                            UCI
-                                                        </span>
-                                                    )}
-                                                    {r.es_video_endoscopia && (
-                                                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200">
-                                                            Video Endoscopía (exenta FQ)
-                                                        </span>
-                                                    )}
-                                                </div>
-                                                <div className="text-[11px] text-slate-500 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                                                    <span>{r.obra_social}</span>
-                                                    <span>·</span>
-                                                    <span>Hab: {r.habitacion || '—'}</span>
-                                                    <span>·</span>
-                                                    <span>Dr/a: {r.medico_cabecera || '—'}</span>
-                                                    <span>·</span>
-                                                    <span>
-                                                        {fmtDate(r.fecha_ingreso)} → {r.fecha_alta ? fmtDate(r.fecha_alta) : 'Actual'} ({r.dias_estadia}d)
-                                                    </span>
-                                                </div>
-                                            </div>
-                                        </div>
-
-                                        {/* Badges de Inconsistencias + Estado Gestión */}
-                                        <div className="flex flex-wrap items-center gap-1.5 pl-6 md:pl-0 shrink-0">
-                                            {(r.inconsistencias_resumen || []).length > 0 ? (
-                                                r.inconsistencias_resumen.map((inc, i) => (
-                                                    <span
-                                                        key={i}
-                                                        className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200"
-                                                    >
-                                                        {inc}
-                                                    </span>
-                                                ))
-                                            ) : (
-                                                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1">
-                                                    <CheckCircle2 className="w-3 h-3" /> Completa
-                                                </span>
-                                            )}
-
-                                            <span
-                                                className="text-[10.5px] font-bold px-2 py-0.5 rounded-full"
-                                                style={{ backgroundColor: rk.bg, color: rk.color }}
-                                            >
-                                                {rk.label}
-                                            </span>
-
-                                            <span
-                                                className="text-[10.5px] font-semibold px-2 py-0.5 rounded-full"
-                                                style={{ backgroundColor: bgGest.bg, color: bgGest.color }}
-                                            >
-                                                {r.estado_gestion || 'En Revisión'}
-                                            </span>
-                                        </div>
-                                    </button>
-
-                                    {/* Contenido Desplegable (Cargado Bajo Demanda) */}
-                                    {isOpen && (
-                                        <div className="px-4 py-3.5 bg-slate-50/80 border-t border-slate-200 space-y-4">
-                                            {loadingDet ? (
-                                                <div className="text-xs text-slate-500 py-4 text-center">
-                                                    Cargando línea de tiempo, fojas quirúrgicas y evoluciones...
-                                                </div>
-                                            ) : (
-                                                <>
-                                                    {/* 1. Línea de tiempo día por día */}
-                                                    <div>
-                                                        <div className="text-[11px] font-bold text-[#0D3B66] uppercase tracking-wide mb-2 flex items-center gap-1.5">
-                                                            <Stethoscope className="w-3.5 h-3.5" />
-                                                            Evoluciones Día por Día ({det?.timeline?.length || 0} días)
-                                                        </div>
-                                                        {!det?.timeline?.length ? (
-                                                            <p className="text-xs text-slate-500">Sin línea de tiempo disponible.</p>
-                                                        ) : (
-                                                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
-                                                                {det.timeline.map((d, idx) => {
-                                                                    const isGap = d.status === 'GAP';
-                                                                    const isDup = d.status === 'DUPLICADO';
-                                                                    const isExento = d.status === 'EXENTO';
-                                                                    return (
-                                                                        <div
-                                                                            key={idx}
-                                                                            className={`p-2.5 rounded-lg border text-xs ${
-                                                                                isGap
-                                                                                    ? 'bg-red-50/70 border-red-200'
-                                                                                    : isDup
-                                                                                        ? 'bg-amber-50/70 border-amber-200'
-                                                                                        : isExento
-                                                                                            ? 'bg-slate-100/70 border-slate-200'
-                                                                                            : 'bg-white border-slate-200'
-                                                                            }`}
-                                                                        >
-                                                                            <div className="flex items-center justify-between gap-2">
-                                                                                <span className="font-bold text-slate-800">{d.fecha}</span>
-                                                                                <div className="flex items-center gap-1">
-                                                                                    {d.hasFoja && (
-                                                                                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-100 text-blue-800">
-                                                                                            FQ
-                                                                                        </span>
-                                                                                    )}
-                                                                                    <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
-                                                                                        isGap ? 'bg-red-200 text-red-800'
-                                                                                            : isDup ? 'bg-amber-200 text-amber-800'
-                                                                                                : isExento ? 'bg-slate-200 text-slate-700'
-                                                                                                    : 'bg-emerald-100 text-emerald-800'
-                                                                                    }`}>
-                                                                                        {d.status}
-                                                                                    </span>
-                                                                                </div>
-                                                                            </div>
-                                                                            <div className="text-[11px] text-slate-600 mt-1">
-                                                                                {d.detalle}{d.profesional ? ` · ${d.profesional}` : ''}
-                                                                            </div>
-                                                                            {d.extracto && (
-                                                                                <p className="text-[11px] text-slate-500 mt-1 line-clamp-2">
-                                                                                    {d.extracto}
-                                                                                </p>
-                                                                            )}
-                                                                        </div>
-                                                                    );
-                                                                })}
-                                                            </div>
-                                                        )}
-                                                    </div>
-
-                                                    {/* 2. Foja Quirúrgica + Alta Médica / Epicrisis */}
-                                                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-                                                        {/* Bloque Quirúrgico */}
-                                                        <div className="p-3 rounded-lg bg-white border border-slate-200 space-y-2">
-                                                            <div className="text-[11px] font-bold text-[#0D3B66] uppercase tracking-wide flex items-center gap-1.5">
-                                                                <Scissors className="w-3.5 h-3.5" />
-                                                                Foja Quirúrgica y Quirófano
-                                                            </div>
-                                                            {r.es_video_endoscopia ? (
-                                                                <div className="text-xs text-teal-800 bg-teal-50 border border-teal-200 rounded-md p-2 flex items-start gap-2">
-                                                                    <Info className="w-4 h-4 shrink-0 mt-0.5" />
-                                                                    <span>Procedimiento de <strong>Video Endoscopía</strong> ({r.proceso || det?.cirugias?.[0]?.nombre || 'Endoscopía'}). No requiere Foja Quirúrgica.</span>
-                                                                </div>
-                                                            ) : r.foja_faltante ? (
-                                                                <div className="text-xs text-red-800 bg-red-50 border border-red-200 rounded-md p-2 flex items-start gap-2">
-                                                                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                                                                    <div>
-                                                                        <strong>Falta Foja Quirúrgica</strong> para cirugía registrada en quirófano:
-                                                                        {(det?.cirugias || []).map((c, i) => (
-                                                                            <div key={i} className="text-[11px] mt-0.5">
-                                                                                • {c.fecha} — {c.nombre} (Dr/a. {c.cirujano || '—'})
-                                                                            </div>
-                                                                        ))}
-                                                                    </div>
-                                                                </div>
-                                                            ) : (det?.fojas || []).length > 0 ? (
-                                                                <div className="space-y-2">
-                                                                    {det.fojas.map((f, idx) => (
-                                                                        <div key={idx} className={`p-2 rounded-md border text-xs ${f.incompleta ? 'bg-amber-50/70 border-amber-200' : 'bg-slate-50 border-slate-200'}`}>
-                                                                            <div className="flex justify-between gap-2 font-semibold text-slate-800">
-                                                                                <span>{f.procedimiento || 'Procedimiento sin especificar'}</span>
-                                                                                <span>{f.fecha_cirugia} {f.hora_comienzo && `(${f.hora_comienzo}–${f.hora_fin || '?'})`}</span>
-                                                                            </div>
-                                                                            <div className="text-[11px] text-slate-600 mt-0.5">
-                                                                                Cirujano: {f.cirujano || '—'} · Anestesista: {f.anestesista || '—'}
-                                                                            </div>
-                                                                            {f.incompleta && (
-                                                                                <div className="text-[11px] text-amber-800 font-semibold mt-1 flex items-center gap-1">
-                                                                                    <AlertTriangle className="w-3.5 h-3.5" />
-                                                                                    Campos faltantes: {f.campos_faltantes.join(', ')}
-                                                                                </div>
-                                                                            )}
-                                                                        </div>
-                                                                    ))}
-                                                                </div>
-                                                            ) : (
-                                                                <p className="text-xs text-slate-500">Internación clínica / no quirúrgica.</p>
-                                                            )}
-                                                        </div>
-
-                                                        {/* Bloque Alta Médica / Epicrisis */}
-                                                        <div className="p-3 rounded-lg bg-white border border-slate-200 space-y-2">
-                                                            <div className="text-[11px] font-bold text-[#0D3B66] uppercase tracking-wide flex items-center gap-1.5">
-                                                                <ShieldCheck className="w-3.5 h-3.5" />
-                                                                Alta Médica y Epicrisis
-                                                            </div>
-                                                            {r.es_internado_activo ? (
-                                                                <p className="text-xs text-slate-500 flex items-center gap-1.5">
-                                                                    <Clock className="w-3.5 h-3.5 text-blue-600" />
-                                                                    Paciente actualmente internado (auditoría concurrente).
-                                                                </p>
-                                                            ) : (
-                                                                <div className="space-y-1.5 text-xs">
-                                                                    <div className="flex items-center justify-between">
-                                                                        <span className="text-slate-600 font-medium">Alta Médica:</span>
-                                                                        {det?.alta_medica ? (
-                                                                            <span className="text-emerald-700 font-semibold">
-                                                                                OK · {det.alta_medica.fecha} ({det.alta_medica.profesional})
-                                                                            </span>
-                                                                        ) : (
-                                                                            <span className={r.alta_medica_faltante ? 'text-red-700 font-bold' : 'text-slate-500'}>
-                                                                                {r.alta_medica_faltante ? 'Faltante' : 'No requerida / Exenta'}
-                                                                            </span>
-                                                                        )}
-                                                                    </div>
-                                                                    <div className="flex items-center justify-between">
-                                                                        <span className="text-slate-600 font-medium">Epicrisis:</span>
-                                                                        {det?.epicrisis ? (
-                                                                            <span className="text-emerald-700 font-semibold">
-                                                                                OK · {det.epicrisis.fecha} ({det.epicrisis.profesional})
-                                                                            </span>
-                                                                        ) : (
-                                                                            <span className={r.epicrisis_faltante ? 'text-amber-700 font-bold' : 'text-slate-500'}>
-                                                                                {r.epicrisis_faltante ? 'Sin epicrisis registrada' : '—'}
-                                                                            </span>
-                                                                        )}
-                                                                    </div>
-                                                                    {r.motivo_alta && (
-                                                                        <div className="text-[11px] text-slate-500 pt-1 border-t border-slate-100">
-                                                                            Motivo alta adm.: <strong>{r.motivo_alta}</strong>
-                                                                        </div>
-                                                                    )}
-                                                                </div>
-                                                            )}
-                                                        </div>
-                                                    </div>
-
-                                                    {/* 3. Workflow de Gestión del Auditor */}
-                                                    <div className="p-3 rounded-lg bg-white border border-slate-200 flex flex-col md:flex-row md:items-center gap-2.5">
-                                                        <select
-                                                            value={draft.estado_gestion}
-                                                            onChange={(e) => setEditDrafts((prev) => ({
-                                                                ...prev,
-                                                                [r.id_admision]: { ...draft, estado_gestion: e.target.value },
-                                                            }))}
-                                                            className="text-xs rounded-lg border border-slate-300 px-2.5 py-1.5 bg-white font-semibold text-slate-700"
-                                                        >
-                                                            {ESTADOS_GESTION.map((est) => (
-                                                                <option key={est} value={est}>{est}</option>
-                                                            ))}
-                                                        </select>
-                                                        <input
-                                                            type="text"
-                                                            value={draft.observaciones_auditor}
-                                                            onChange={(e) => setEditDrafts((prev) => ({
-                                                                ...prev,
-                                                                [r.id_admision]: { ...draft, observaciones_auditor: e.target.value },
-                                                            }))}
-                                                            placeholder="Observaciones del auditor (ej: Notificado al Dr. para completar foja)..."
-                                                            className="flex-1 text-xs rounded-lg border border-slate-300 px-3 py-1.5 focus:border-[#0D3B66] focus:outline-none"
-                                                        />
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleSaveGestion(r)}
-                                                            disabled={savingId === r.id_admision}
-                                                            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[#0D3B66] hover:bg-[#0a2d4f] text-white disabled:opacity-60"
-                                                        >
-                                                            <Save className="w-3.5 h-3.5" />
-                                                            {savingId === r.id_admision ? 'Guardando...' : 'Guardar'}
-                                                        </button>
-                                                    </div>
-                                                </>
-                                            )}
-                                        </div>
-                                    )}
-                                </div>
+                                <button
+                                    key={s.id}
+                                    type="button"
+                                    onClick={() => { setScope(s.id); setPage(1); }}
+                                    style={{
+                                        padding: '5px 11px', borderRadius: '7px', border: 'none',
+                                        background: active ? '#0D3B66' : 'transparent',
+                                        color: active ? '#FFFFFF' : '#475569',
+                                        fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer',
+                                        transition: 'all 0.15s ease',
+                                    }}
+                                >
+                                    {s.label}
+                                </button>
                             );
                         })}
                     </div>
-                )}
-            </div>
 
-            {/* Paginación compacta */}
-            {total > pageSize && (
-                <div className="flex items-center justify-between text-xs text-slate-600 pt-1">
-                    <span>
-                        Mostrando {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, total)} de {total} admisiones
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                        <button
-                            type="button"
-                            disabled={page <= 1}
-                            onClick={() => setPage((p) => Math.max(1, p - 1))}
-                            className="p-1.5 rounded-lg border border-slate-300 disabled:opacity-40 hover:bg-slate-50"
-                        >
-                            <ChevronLeft className="w-4 h-4" />
-                        </button>
-                        <span className="px-2 font-semibold">
-                            Página {page} / {totalPages}
-                        </span>
-                        <button
-                            type="button"
-                            disabled={page >= totalPages}
-                            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                            className="p-1.5 rounded-lg border border-slate-300 disabled:opacity-40 hover:bg-slate-50"
-                        >
-                            <ChevronRight className="w-4 h-4" />
-                        </button>
+                    <select value={riesgo} onChange={(e) => { setRiesgo(e.target.value); setPage(1); }} style={selectStyle}>
+                        <option value="inconsistencias">Solo con Inconsistencias</option>
+                        <option value="CRITICO">Riesgo Crítico</option>
+                        <option value="MEDIO">Riesgo Medio</option>
+                        <option value="OK">Sin Inconsistencias (OK)</option>
+                        <option value="todos">Todos los niveles</option>
+                    </select>
+
+                    <select value={inconsistenciaTipo} onChange={(e) => { setInconsistenciaTipo(e.target.value); setPage(1); }} style={selectStyle}>
+                        <option value="todas">Todas las inconsistencias</option>
+                        <option value="gaps">Días sin evolución (Gaps)</option>
+                        <option value="duplicados">Evoluciones Copy-Paste</option>
+                        <option value="foja_faltante">Falta Foja Quirúrgica</option>
+                        <option value="foja_incompleta">Foja Quirúrgica incompleta</option>
+                        <option value="alta_medica">Falta Alta Médica / Epicrisis</option>
+                        <option value="endoscopia">Video Endoscopías (Exentas)</option>
+                    </select>
+
+                    <select value={obraSocial} onChange={(e) => { setObraSocial(e.target.value); setPage(1); }} style={{ ...selectStyle, maxWidth: '220px' }}>
+                        <option value="todas">Todas las Obras Sociales</option>
+                        {obrasSociales.map((os) => (
+                            <option key={os} value={os}>{os}</option>
+                        ))}
+                    </select>
+
+                    <select value={estadoGestion} onChange={(e) => { setEstadoGestion(e.target.value); setPage(1); }} style={selectStyle}>
+                        <option value="todos">Estado: Todos</option>
+                        {ESTADOS_GESTION.map((est) => (
+                            <option key={est} value={est}>{est}</option>
+                        ))}
+                    </select>
+
+                    <div style={{ position: 'relative', flex: '1 1 220px', minWidth: '200px' }}>
+                        <Search size={14} color="#94A3B8" style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
+                        <input
+                            type="text"
+                            value={search}
+                            onChange={(e) => setSearch(e.target.value)}
+                            placeholder="Buscar paciente, DNI, admisión o médico..."
+                            style={{
+                                width: '100%', height: '34px', padding: '0 12px 0 32px',
+                                borderRadius: '8px', border: '1px solid #CBD5E1',
+                                fontSize: '0.78rem', color: '#0F172A', outline: 'none',
+                                boxSizing: 'border-box',
+                            }}
+                        />
                     </div>
                 </div>
-            )}
+
+                {/* ─── LISTADO DE ADMISIONES CON DESPLEGABLES BAJO DEMANDA ─── */}
+                <div style={{
+                    border: '1px solid #E2E8F0',
+                    borderRadius: '10px',
+                    overflow: 'hidden',
+                }}>
+                    {loading ? (
+                        <div style={{ padding: '44px 16px', textAlign: 'center', fontSize: '0.84rem', color: '#64748B' }}>
+                            Cargando auditoría de historias clínicas...
+                        </div>
+                    ) : rows.length === 0 ? (
+                        <div style={{ padding: '44px 16px', textAlign: 'center', fontSize: '0.84rem', color: '#64748B' }}>
+                            No se encontraron historias clínicas con los filtros seleccionados.
+                        </div>
+                    ) : (
+                        <div>
+                            {rows.map((r, rowIdx) => {
+                                const isOpen = expandedIds.has(r.id_admision);
+                                const det = detallesMap[r.id_admision];
+                                const loadingDet = loadingDetalleIds.has(r.id_admision);
+                                const rk = badgeRiesgo(r.nivel_riesgo);
+                                const bgGest = badgeGestion(r.estado_gestion);
+                                const draft = editDrafts[r.id_admision] || {
+                                    estado_gestion: r.estado_gestion || 'En Revisión',
+                                    observaciones_auditor: r.observaciones_auditor || '',
+                                };
+
+                                return (
+                                    <div
+                                        key={r.id_admision}
+                                        style={{
+                                            borderTop: rowIdx === 0 ? 'none' : '1px solid #E2E8F0',
+                                            background: '#FFFFFF',
+                                        }}
+                                    >
+                                        {/* Fila Resumen */}
+                                        <button
+                                            type="button"
+                                            onClick={() => handleToggleExpand(r)}
+                                            style={{
+                                                width: '100%',
+                                                padding: '12px 16px',
+                                                display: 'flex',
+                                                flexWrap: 'wrap',
+                                                alignItems: 'center',
+                                                justifyContent: 'space-between',
+                                                gap: '12px',
+                                                border: 'none',
+                                                background: isOpen ? '#F8FAFC' : '#FFFFFF',
+                                                textAlign: 'left',
+                                                cursor: 'pointer',
+                                            }}
+                                        >
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, flex: '1 1 380px' }}>
+                                                <span style={{ color: isOpen ? '#0D3B66' : '#94A3B8', flexShrink: 0, display: 'inline-flex' }}>
+                                                    {isOpen ? <ChevronDown size={17} /> : <ChevronRight size={17} />}
+                                                </span>
+                                                <div style={{ minWidth: 0 }}>
+                                                    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '7px' }}>
+                                                        <span style={{
+                                                            fontSize: '0.76rem', fontWeight: 800, color: '#0D3B66',
+                                                            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                                                            background: '#EFF6FF', padding: '2px 7px', borderRadius: '6px',
+                                                        }}>
+                                                            {r.numero_admision}
+                                                        </span>
+                                                        <span style={{ fontSize: '0.86rem', fontWeight: 800, color: '#0F172A' }}>
+                                                            {r.paciente}
+                                                        </span>
+                                                        {r.es_internado_activo && (
+                                                            <span style={{
+                                                                fontSize: '0.66rem', fontWeight: 800, padding: '2px 7px',
+                                                                borderRadius: '6px', background: '#DBEAFE', color: '#1D4ED8',
+                                                                border: '1px solid #BFDBFE',
+                                                            }}>
+                                                                INTERNADO
+                                                            </span>
+                                                        )}
+                                                        {r.es_uci && (
+                                                            <span style={{
+                                                                fontSize: '0.66rem', fontWeight: 800, padding: '2px 7px',
+                                                                borderRadius: '6px', background: '#F3E8FF', color: '#7E22CE',
+                                                                border: '1px solid #E9D5FF',
+                                                            }}>
+                                                                UCI
+                                                            </span>
+                                                        )}
+                                                        {r.es_video_endoscopia && (
+                                                            <span style={{
+                                                                fontSize: '0.67rem', fontWeight: 700, padding: '2px 7px',
+                                                                borderRadius: '6px', background: '#F0FDFA', color: '#0F766E',
+                                                                border: '1px solid #99F6E4',
+                                                            }}>
+                                                                Video Endoscopía (exenta FQ)
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    <div style={{
+                                                        fontSize: '0.75rem', color: '#64748B', marginTop: '4px',
+                                                        display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px',
+                                                    }}>
+                                                        <span style={{ fontWeight: 600, color: '#334155' }}>{r.obra_social}</span>
+                                                        <span>·</span>
+                                                        <span>Hab: <strong>{r.habitacion || '—'}</strong></span>
+                                                        <span>·</span>
+                                                        <span>Dr/a: {r.medico_cabecera || '—'}</span>
+                                                        <span>·</span>
+                                                        <span>{fmtDate(r.fecha_ingreso)} → {r.fecha_alta ? fmtDate(r.fecha_alta) : 'Actual'} ({r.dias_estadia}d)</span>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            {/* Badges de Inconsistencias + Riesgo + Estado */}
+                                            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                                                {(r.inconsistencias_resumen || []).length > 0 ? (
+                                                    r.inconsistencias_resumen.map((inc, i) => (
+                                                        <span
+                                                            key={i}
+                                                            style={{
+                                                                fontSize: '0.72rem', fontWeight: 700,
+                                                                padding: '3px 9px', borderRadius: '999px',
+                                                                background: '#FEF2F2', color: '#B91C1C',
+                                                                border: '1px solid #FECACA',
+                                                            }}
+                                                        >
+                                                            {inc}
+                                                        </span>
+                                                    ))
+                                                ) : (
+                                                    <span style={{
+                                                        fontSize: '0.72rem', fontWeight: 700,
+                                                        padding: '3px 9px', borderRadius: '999px',
+                                                        background: '#ECFDF5', color: '#047857',
+                                                        border: '1px solid #A7F3D0',
+                                                        display: 'inline-flex', alignItems: 'center', gap: '4px',
+                                                    }}>
+                                                        <CheckCircle2 size={12} /> Completa
+                                                    </span>
+                                                )}
+
+                                                <span style={{
+                                                    fontSize: '0.7rem', fontWeight: 800,
+                                                    padding: '3px 9px', borderRadius: '999px',
+                                                    background: rk.bg, color: rk.color, border: `1px solid ${rk.border}`,
+                                                }}>
+                                                    {rk.label}
+                                                </span>
+
+                                                <span style={{
+                                                    fontSize: '0.7rem', fontWeight: 700,
+                                                    padding: '3px 9px', borderRadius: '999px',
+                                                    background: bgGest.bg, color: bgGest.color, border: `1px solid ${bgGest.border}`,
+                                                }}>
+                                                    {r.estado_gestion || 'En Revisión'}
+                                                </span>
+                                            </div>
+                                        </button>
+
+                                        {/* Contenido Desplegable */}
+                                        {isOpen && (
+                                            <div style={{
+                                                padding: '16px 20px',
+                                                background: '#F8FAFC',
+                                                borderTop: '1px solid #E2E8F0',
+                                                display: 'flex',
+                                                flexDirection: 'column',
+                                                gap: '14px',
+                                            }}>
+                                                {loadingDet ? (
+                                                    <div style={{ padding: '18px 0', textAlign: 'center', fontSize: '0.8rem', color: '#64748B' }}>
+                                                        Cargando línea de tiempo, fojas quirúrgicas y evoluciones...
+                                                    </div>
+                                                ) : (
+                                                    <>
+                                                        {/* 1. Línea de tiempo día por día */}
+                                                        <div>
+                                                            <div style={{
+                                                                fontSize: '0.72rem', fontWeight: 800, color: '#0D3B66',
+                                                                textTransform: 'uppercase', letterSpacing: '0.04em',
+                                                                marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px',
+                                                            }}>
+                                                                <Stethoscope size={14} />
+                                                                <span>Evoluciones Día por Día ({det?.timeline?.length || 0} días)</span>
+                                                            </div>
+                                                            {!det?.timeline?.length ? (
+                                                                <p style={{ margin: 0, fontSize: '0.78rem', color: '#64748B' }}>Sin línea de tiempo disponible.</p>
+                                                            ) : (
+                                                                <div style={{
+                                                                    display: 'grid',
+                                                                    gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
+                                                                    gap: '8px',
+                                                                }}>
+                                                                    {det.timeline.map((d, idx) => {
+                                                                        const isGap = d.status === 'GAP';
+                                                                        const isDup = d.status === 'DUPLICADO';
+                                                                        const isExento = d.status === 'EXENTO';
+                                                                        return (
+                                                                            <div
+                                                                                key={idx}
+                                                                                style={{
+                                                                                    padding: '10px 12px',
+                                                                                    borderRadius: '9px',
+                                                                                    border: isGap ? '1px solid #FECACA' : isDup ? '1px solid #FDE68A' : '1px solid #E2E8F0',
+                                                                                    background: isGap ? '#FEF2F2' : isDup ? '#FFFBEB' : isExento ? '#F1F5F9' : '#FFFFFF',
+                                                                                }}
+                                                                            >
+                                                                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
+                                                                                    <span style={{ fontSize: '0.78rem', fontWeight: 800, color: '#0F172A' }}>{d.fecha}</span>
+                                                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                                                                        {d.hasFoja && (
+                                                                                            <span style={{ fontSize: '0.64rem', fontWeight: 800, padding: '2px 6px', borderRadius: '5px', background: '#DBEAFE', color: '#1D4ED8' }}>
+                                                                                                FQ
+                                                                                            </span>
+                                                                                        )}
+                                                                                        <span style={{
+                                                                                            fontSize: '0.65rem', fontWeight: 800, padding: '2px 6px', borderRadius: '5px',
+                                                                                            background: isGap ? '#FEE2E2' : isDup ? '#FEF3C7' : isExento ? '#E2E8F0' : '#DCFCE7',
+                                                                                            color: isGap ? '#B91C1C' : isDup ? '#92400E' : isExento ? '#475569' : '#166534',
+                                                                                        }}>
+                                                                                            {d.status}
+                                                                                        </span>
+                                                                                    </div>
+                                                                                </div>
+                                                                                <div style={{ fontSize: '0.73rem', color: '#475569', marginTop: '4px', fontWeight: 500 }}>
+                                                                                    {d.detalle}{d.profesional ? ` · ${d.profesional}` : ''}
+                                                                                </div>
+                                                                                {d.extracto && (
+                                                                                    <div style={{
+                                                                                        fontSize: '0.71rem', color: '#64748B', marginTop: '4px', lineHeight: 1.35,
+                                                                                        display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden',
+                                                                                    }}>
+                                                                                        {d.extracto}
+                                                                                    </div>
+                                                                                )}
+                                                                            </div>
+                                                                        );
+                                                                    })}
+                                                                </div>
+                                                            )}
+                                                        </div>
+
+                                                        {/* 2. Foja Quirúrgica + Alta Médica / Epicrisis */}
+                                                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '12px' }}>
+                                                            <div style={{ padding: '12px 14px', borderRadius: '10px', background: '#FFFFFF', border: '1px solid #E2E8F0' }}>
+                                                                <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#0D3B66', textTransform: 'uppercase', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                                                    <Scissors size={14} /> Foja Quirúrgica y Quirófano
+                                                                </div>
+                                                                {r.es_video_endoscopia ? (
+                                                                    <div style={{ padding: '8px 10px', borderRadius: '8px', background: '#F0FDFA', border: '1px solid #99F6E4', color: '#115E59', fontSize: '0.76rem', display: 'flex', alignItems: 'flex-start', gap: '7px' }}>
+                                                                        <Info size={15} style={{ flexShrink: 0, marginTop: '1px' }} />
+                                                                        <span>Procedimiento de <strong>Video Endoscopía</strong> ({r.proceso || det?.cirugias?.[0]?.nombre || 'Endoscopía'}). No requiere Foja Quirúrgica.</span>
+                                                                    </div>
+                                                                ) : r.foja_faltante ? (
+                                                                    <div style={{ padding: '8px 10px', borderRadius: '8px', background: '#FEF2F2', border: '1px solid #FECACA', color: '#991B1B', fontSize: '0.76rem', display: 'flex', alignItems: 'flex-start', gap: '7px' }}>
+                                                                        <AlertCircle size={15} style={{ flexShrink: 0, marginTop: '1px' }} />
+                                                                        <div>
+                                                                            <strong>Falta Foja Quirúrgica</strong> para cirugía registrada en quirófano:
+                                                                            {(det?.cirugias || []).map((c, i) => (
+                                                                                <div key={i} style={{ fontSize: '0.72rem', marginTop: '2px' }}>
+                                                                                    • {c.fecha} — {c.nombre} (Dr/a. {c.cirujano || '—'})
+                                                                                </div>
+                                                                            ))}
+                                                                        </div>
+                                                                    </div>
+                                                                ) : (det?.fojas || []).length > 0 ? (
+                                                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
+                                                                        {det.fojas.map((f, idx) => (
+                                                                            <div key={idx} style={{
+                                                                                padding: '8px 10px', borderRadius: '8px', fontSize: '0.75rem',
+                                                                                background: f.incompleta ? '#FFFBEB' : '#F8FAFC',
+                                                                                border: f.incompleta ? '1px solid #FDE68A' : '1px solid #E2E8F0',
+                                                                            }}>
+                                                                                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', fontWeight: 700, color: '#0F172A' }}>
+                                                                                    <span>{f.procedimiento || 'Procedimiento sin especificar'}</span>
+                                                                                    <span>{f.fecha_cirugia} {f.hora_comienzo && `(${f.hora_comienzo}–${f.hora_fin || '?'})`}</span>
+                                                                                </div>
+                                                                                <div style={{ fontSize: '0.72rem', color: '#475569', marginTop: '2px' }}>
+                                                                                    Cirujano: {f.cirujano || '—'} · Anestesista: {f.anestesista || '—'}
+                                                                                </div>
+                                                                                {f.incompleta && (
+                                                                                    <div style={{ fontSize: '0.72rem', color: '#B45309', fontWeight: 700, marginTop: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                                                                        <AlertTriangle size={13} /> Campos faltantes: {f.campos_faltantes.join(', ')}
+                                                                                    </div>
+                                                                                )}
+                                                                            </div>
+                                                                        ))}
+                                                                    </div>
+                                                                ) : (
+                                                                    <p style={{ margin: 0, fontSize: '0.76rem', color: '#64748B' }}>Internación clínica / no quirúrgica.</p>
+                                                                )}
+                                                            </div>
+
+                                                            <div style={{ padding: '12px 14px', borderRadius: '10px', background: '#FFFFFF', border: '1px solid #E2E8F0' }}>
+                                                                <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#0D3B66', textTransform: 'uppercase', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                                                    <ShieldCheck size={14} /> Alta Médica y Epicrisis
+                                                                </div>
+                                                                {r.es_internado_activo ? (
+                                                                    <p style={{ margin: 0, fontSize: '0.76rem', color: '#475569', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                                                        <Clock size={14} color="#2563EB" /> Paciente actualmente internado (auditoría concurrente).
+                                                                    </p>
+                                                                ) : (
+                                                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '0.76rem' }}>
+                                                                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
+                                                                            <span style={{ color: '#475569', fontWeight: 600 }}>Alta Médica:</span>
+                                                                            {det?.alta_medica ? (
+                                                                                <span style={{ color: '#047857', fontWeight: 700 }}>OK · {det.alta_medica.fecha} ({det.alta_medica.profesional})</span>
+                                                                            ) : (
+                                                                                <span style={{ color: r.alta_medica_faltante ? '#B91C1C' : '#64748B', fontWeight: r.alta_medica_faltante ? 800 : 500 }}>
+                                                                                    {r.alta_medica_faltante ? 'Faltante' : 'No requerida / Exenta'}
+                                                                                </span>
+                                                                            )}
+                                                                        </div>
+                                                                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
+                                                                            <span style={{ color: '#475569', fontWeight: 600 }}>Epicrisis:</span>
+                                                                            {det?.epicrisis ? (
+                                                                                <span style={{ color: '#047857', fontWeight: 700 }}>OK · {det.epicrisis.fecha} ({det.epicrisis.profesional})</span>
+                                                                            ) : (
+                                                                                <span style={{ color: r.epicrisis_faltante ? '#B45309' : '#64748B', fontWeight: r.epicrisis_faltante ? 700 : 500 }}>
+                                                                                    {r.epicrisis_faltante ? 'Sin epicrisis registrada' : '—'}
+                                                                                </span>
+                                                                            )}
+                                                                        </div>
+                                                                        {r.motivo_alta && (
+                                                                            <div style={{ fontSize: '0.72rem', color: '#64748B', paddingTop: '6px', borderTop: '1px solid #F1F5F9' }}>
+                                                                                Motivo alta adm.: <strong>{r.motivo_alta}</strong>
+                                                                            </div>
+                                                                        )}
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                        </div>
+
+                                                        {/* 3. Workflow de Gestión */}
+                                                        <div style={{
+                                                            padding: '10px 12px', borderRadius: '10px', background: '#FFFFFF',
+                                                            border: '1px solid #E2E8F0', display: 'flex', flexWrap: 'wrap',
+                                                            alignItems: 'center', gap: '8px',
+                                                        }}>
+                                                            <select
+                                                                value={draft.estado_gestion}
+                                                                onChange={(e) => setEditDrafts((prev) => ({
+                                                                    ...prev,
+                                                                    [r.id_admision]: { ...draft, estado_gestion: e.target.value },
+                                                                }))}
+                                                                style={selectStyle}
+                                                            >
+                                                                {ESTADOS_GESTION.map((est) => (
+                                                                    <option key={est} value={est}>{est}</option>
+                                                                ))}
+                                                            </select>
+                                                            <input
+                                                                type="text"
+                                                                value={draft.observaciones_auditor}
+                                                                onChange={(e) => setEditDrafts((prev) => ({
+                                                                    ...prev,
+                                                                    [r.id_admision]: { ...draft, observaciones_auditor: e.target.value },
+                                                                }))}
+                                                                placeholder="Observaciones del auditor (ej: Notificado al Dr. para completar foja)..."
+                                                                style={{
+                                                                    flex: '1 1 260px', height: '34px', padding: '0 12px',
+                                                                    borderRadius: '8px', border: '1px solid #CBD5E1',
+                                                                    fontSize: '0.78rem', color: '#0F172A', outline: 'none',
+                                                                }}
+                                                            />
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleSaveGestion(r)}
+                                                                disabled={savingId === r.id_admision}
+                                                                style={{
+                                                                    display: 'inline-flex', alignItems: 'center', gap: '6px',
+                                                                    height: '34px', padding: '0 14px', borderRadius: '8px',
+                                                                    border: 'none', background: '#0D3B66', color: '#FFFFFF',
+                                                                    fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer',
+                                                                    opacity: savingId === r.id_admision ? 0.65 : 1,
+                                                                }}
+                                                            >
+                                                                <Save size={14} />
+                                                                <span>{savingId === r.id_admision ? 'Guardando...' : 'Guardar'}</span>
+                                                            </button>
+                                                        </div>
+                                                    </>
+                                                )}
+                                            </div>
+                                        )}
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
+                </div>
+
+                {/* ─── PAGINACIÓN COMPACTA ─── */}
+                {total > pageSize && (
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.78rem', color: '#475569', paddingTop: '4px' }}>
+                        <span>
+                            Mostrando {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, total)} de {total} admisiones
+                        </span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                            <button
+                                type="button"
+                                disabled={page <= 1}
+                                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                                style={{
+                                    width: '32px', height: '32px', borderRadius: '8px',
+                                    border: '1px solid #CBD5E1', background: '#FFFFFF',
+                                    display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                                    cursor: page <= 1 ? 'not-allowed' : 'pointer', opacity: page <= 1 ? 0.45 : 1,
+                                }}
+                            >
+                                <ChevronLeft size={16} />
+                            </button>
+                            <span style={{ fontWeight: 700 }}>
+                                Página {page} / {totalPages}
+                            </span>
+                            <button
+                                type="button"
+                                disabled={page >= totalPages}
+                                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                                style={{
+                                    width: '32px', height: '32px', borderRadius: '8px',
+                                    border: '1px solid #CBD5E1', background: '#FFFFFF',
+                                    display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                                    cursor: page >= totalPages ? 'not-allowed' : 'pointer', opacity: page >= totalPages ? 0.45 : 1,
+                                }}
+                            >
+                                <ChevronRight size={16} />
+                            </button>
+                        </div>
+                    </div>
+                )}
+            </div>
         </div>
     );
 }
