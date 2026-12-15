@@ -206,6 +206,7 @@ export async function syncAuditoriaHC({ daysBack = 60, existingPool = null } = {
                       OR v.[Tipo Visita] LIKE '%ALTA MEDICA%'
                       OR v.[Tipo Visita] LIKE '%EPICRISIS%'
                       OR v.[Tipo Visita] LIKE '%REGMED%'
+                      OR v.[Tipo Visita] LIKE '%NOVEDADES MED GUARDIA%'
                   )
                 ORDER BY v.[Fecha Visita] ASC, v.[Fecha Hora Creacion] ASC
             `;
@@ -358,9 +359,13 @@ export async function syncAuditoriaHC({ daysBack = 60, existingPool = null } = {
             const evoluciones = [];
             let altaMedica = null;
             let epicrisis = null;
-            let esUci = cleanStr(adm.servicio).toUpperCase().includes('UCI')
-                || cleanStr(adm.servicio).toUpperCase().includes('TERAPIA')
-                || cleanStr(adm.habitacion).toUpperCase().includes('UCI');
+            const numAdmUpper = cleanStr(adm.numero_admision).toUpperCase();
+            const servUpper = cleanStr(adm.servicio).toUpperCase();
+            const habUpper = cleanStr(adm.habitacion).toUpperCase();
+            let esUci = numAdmUpper.startsWith('UCI')
+                || /\b(UCI|UTI|TERAPIA\s+INTENSIVA|CUIDADOS\s+INTENSIVOS)\b/i.test(servUpper)
+                || /\b(UCI|UTI|BOX)\b/i.test(habUpper);
+            let esNeo = numAdmUpper.startsWith('N0') || /\b(NEO|NEONATOLOGIA|CUNA)\b/i.test(`${servUpper} ${habUpper}`);
 
             for (const v of vList) {
                 const tv = v.tipo_visita.toUpperCase();
@@ -386,9 +391,11 @@ export async function syncAuditoriaHC({ daysBack = 60, existingPool = null } = {
                     }
                     continue;
                 }
-                if (tv.includes('EVOLUCION') || (tv.includes('REGMED') && textoCompleto.length >= 15)) {
-                    const isUciEv = tv.includes('UCI') || tv.includes('NEO');
+                if (tv.includes('EVOLUCION') || tv.includes('NOVEDADES MED GUARDIA') || (tv.includes('REGMED') && textoCompleto.length >= 15)) {
+                    const isUciEv = tv.includes('(UCI)') || /\bUCI\b/.test(tv);
+                    const isNeoEv = tv.includes('(NEO)') || /\bNEO\b/.test(tv);
                     if (isUciEv) esUci = true;
+                    if (isNeoEv) esNeo = true;
 
                     const tsRef = v.fecha_creacion || v.fecha_visita;
                     let fechaEf = v.fecha_visita ? new Date(v.fecha_visita.getTime()) : null;
@@ -414,6 +421,7 @@ export async function syncAuditoriaHC({ daysBack = 60, existingPool = null } = {
                         profesional: v.profesional,
                         texto: textoCompleto.slice(0, 500),
                         isUCI: isUciEv,
+                        isNeo: isNeoEv,
                         isMadrugada,
                         horaCarga,
                         isDuplicated: false,
@@ -468,15 +476,20 @@ export async function syncAuditoriaHC({ daysBack = 60, existingPool = null } = {
                     let status = 'OK';
                     let detalle = '';
                     if (ev) {
+                        const formLabel = ev.isUCI
+                            ? 'Hoja de Evolución de UCI'
+                            : ev.isNeo
+                                ? 'Evolución Terapia NEO'
+                                : 'Evolución médica diaria';
                         if (ev.isDuplicated) {
                             status = 'DUPLICADO';
-                            detalle = `Copy-paste (${ev.similarity}% similitud)`;
+                            detalle = `${formLabel} · Copy-paste (${ev.similarity}%)`;
                         } else if (ev.isMadrugada) {
                             status = 'OK';
-                            detalle = `Guardia Nocturna (${ev.horaCarga})`;
+                            detalle = `${formLabel} · Guardia Nocturna (${ev.horaCarga})`;
                         } else {
                             status = 'OK';
-                            detalle = ev.isUCI ? 'Evolución UCI' : 'Evolución diaria';
+                            detalle = formLabel;
                         }
                     } else if (dStr === ingStr) {
                         status = 'EXENTO';
@@ -489,7 +502,11 @@ export async function syncAuditoriaHC({ daysBack = 60, existingPool = null } = {
                         detalle = 'Día en curso';
                     } else {
                         status = 'GAP';
-                        detalle = 'Sin evolución médica';
+                        detalle = esUci
+                            ? 'Falta Hoja de Evolución de UCI'
+                            : esNeo
+                                ? 'Falta Evolución NEO'
+                                : 'Sin evolución médica';
                         gapsCount++;
                     }
 
@@ -530,7 +547,13 @@ export async function syncAuditoriaHC({ daysBack = 60, existingPool = null } = {
 
             // Resumen de inconsistencias
             const resumen = [];
-            if (gapsCount > 0) resumen.push(`${gapsCount} día${gapsCount > 1 ? 's' : ''} sin evolución`);
+            if (gapsCount > 0) {
+                resumen.push(
+                    esUci
+                        ? `${gapsCount} día${gapsCount > 1 ? 's' : ''} sin Hoja de Evolución de UCI`
+                        : `${gapsCount} día${gapsCount > 1 ? 's' : ''} sin evolución`
+                );
+            }
             if (duplicadosCount > 0) resumen.push(`${duplicadosCount} copy-paste`);
             if (fojaFaltante) resumen.push('Falta Foja Quirúrgica');
             if (fojaIncompleta) resumen.push('Foja Quirúrgica incompleta');
