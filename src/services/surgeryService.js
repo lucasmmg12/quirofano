@@ -350,6 +350,7 @@ export async function bulkUpsertSurgeries(mappedRecords, defaultAreaCode = '', o
         'status', 'notificado_at', 'documentacion_recibida_at', 'autorizado_at',
         'confirmado_at', 'archivos', 'whatsapp_message_id', 'ultimo_mensaje_at',
         'notas', 'operador',
+        'instrucciones_quirofano', 'instrucciones_quirofano_at', 'instrucciones_quirofano_por',
     ];
 
     const existingMap = new Map(); // key → { status, notificado_at, ... }
@@ -866,6 +867,27 @@ export async function manualOverride(surgeryId, newStatus, reason, operador) {
         extraFields: { ausente: null },
     });
     return { status: newStatus };
+}
+
+/**
+ * Actualiza el campo "INSTRUCCIONES DE ADMINISTRACIÓN PARA QUIRÓFANO" de una cirugía.
+ * Independiente de las observaciones internas (`notas`).
+ */
+export async function updateInstruccionesQuirofano(surgeryId, instruccionesText, operador = 'Administración') {
+    const cleanText = String(instruccionesText || '').trim();
+    const { data, error } = await supabase
+        .from('surgeries')
+        .update({
+            instrucciones_quirofano: cleanText || null,
+            instrucciones_quirofano_at: cleanText ? new Date().toISOString() : null,
+            instrucciones_quirofano_por: cleanText ? operador : null,
+            updated_at: new Date().toISOString(),
+        })
+        .eq('id', surgeryId)
+        .select('id, instrucciones_quirofano, instrucciones_quirofano_at, instrucciones_quirofano_por')
+        .single();
+    if (error) throw error;
+    return data;
 }
 
 /**

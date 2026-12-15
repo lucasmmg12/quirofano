@@ -42,6 +42,9 @@ export default function Sidebar({ collapsed, onToggle, activeView, onViewChange,
             if (id === 'cirugias_particularidades_os') {
                 return selectedModules.includes('cirugias_particularidades_os') || selectedModules.includes('cirugias');
             }
+            if (id === 'cirugias_quirofano') {
+                return selectedModules.includes('cirugias_quirofano') || selectedModules.includes('cirugias');
+            }
             return selectedModules.includes(id);
         }
 
@@ -121,9 +124,12 @@ export default function Sidebar({ collapsed, onToggle, activeView, onViewChange,
             return selectedModules.includes('pedidos') || selectedModules.includes('recetario') || selectedModules.includes('consultas') || selectedModules.includes('pacientes');
         }
 
-        // Particularidades OS — visible para todos los usuarios que tienen Control de Cirugías o el submódulo asignado
+        // Particularidades OS y Bloque Quirúrgico (Quirófano)
         if (id === 'cirugias_particularidades_os') {
             return selectedModules.includes('cirugias_particularidades_os') || selectedModules.includes('cirugias');
+        }
+        if (id === 'cirugias_quirofano') {
+            return selectedModules.includes('cirugias_quirofano') || selectedModules.includes('cirugias');
         }
 
         return selectedModules.includes(id);
@@ -199,6 +205,7 @@ export default function Sidebar({ collapsed, onToggle, activeView, onViewChange,
     // Sub-items dentro de "Control de Cirugías"
     const cirugiasSubItems = [
         { id: 'cirugias', label: 'Control de Cirugías', icon: Stethoscope },
+        { id: 'cirugias_quirofano', label: 'Quirófano', icon: CalendarCheck },
         { id: 'cirugias_particularidades_os', label: 'Particularidades OS', icon: BellRing },
         { id: 'pacientes', label: 'Pacientes', icon: Users },
         { id: 'metricas', label: 'Métricas', icon: BarChart3 },

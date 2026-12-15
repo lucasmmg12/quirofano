@@ -1087,6 +1087,7 @@ async function syncCirugias(db) {
     const result = await db.request().query(`
         SELECT TOP 1000
             CAST(A.Data AS DATE) AS Data_Fecha,
+            A.idVisita, A.Agenda, A.Agenda_abrv, A.HoraInici, A.HoraFi,
             A.idPaciente, A.nombre, A.telefono1, A.Descrip,
             A.mutua, A.Ausente, A.GrupoAgendas,
             COALESCE(
@@ -1140,8 +1141,26 @@ async function syncCirugias(db) {
     const FIELDS_TO_PRESERVE = [
         'status', 'notificado_at', 'documentacion_recibida_at', 'autorizado_at',
         'confirmado_at', 'archivos', 'whatsapp_message_id', 'ultimo_mensaje_at',
-        'notas', 'operador', 'telefono'
+        'notas', 'operador', 'telefono',
+        'instrucciones_quirofano', 'instrucciones_quirofano_at', 'instrucciones_quirofano_por'
     ];
+
+    const extractSalusTimeHM = (val) => {
+        if (!val) return null;
+        if (val instanceof Date && !isNaN(val.getTime())) {
+            return `${String(val.getUTCHours()).padStart(2, '0')}:${String(val.getUTCMinutes()).padStart(2, '0')}`;
+        }
+        const m = String(val).match(/(\d{2}):(\d{2})/);
+        return m ? `${m[1]}:${m[2]}` : null;
+    };
+
+    const computeSalusDurationMin = (hIni, hFin) => {
+        if (hIni instanceof Date && hFin instanceof Date && !isNaN(hIni.getTime()) && !isNaN(hFin.getTime())) {
+            const diff = Math.round((hFin.getTime() - hIni.getTime()) / 60000);
+            if (diff >= 15 && diff <= 720) return diff;
+        }
+        return 60;
+    };
 
     for (const r of result.recordset) {
         const nombre = r.nombre?.trim();
@@ -1157,8 +1176,17 @@ async function syncCirugias(db) {
         // En fechas futuras (> hoy), nunca puede estar ya realizada ('0')
         const ausente = (fechaCirugia > todayIso && rawAus === '0') ? null : rawAus;
 
+        const salaQuirofano = String(r.Agenda_abrv || r.Agenda || '').trim() || null;
+        const horaInicio = extractSalusTimeHM(r.HoraInici);
+        const duracionMinutos = computeSalusDurationMin(r.HoraInici, r.HoraFi);
+        const idVisitaSalus = r.idVisita != null && !isNaN(Number(r.idVisita)) ? Number(r.idVisita) : null;
+
         records.push({
             id_paciente: String(r.idPaciente),
+            id_visita_salus: idVisitaSalus,
+            sala_quirofano: salaQuirofano,
+            hora_inicio: horaInicio,
+            duracion_minutos: duracionMinutos,
             nombre: normalizeNameForUpsert(nombre),
             fecha_cirugia: fechaCirugia,
             telefono: phone.normalized || '',
@@ -1260,6 +1288,7 @@ async function syncCirugias(db) {
     const FIELDS_TO_PRESERVE_QUERY = FIELDS_TO_PRESERVE.join(', ');
     const existingMap = new Map();
     const existingByIdDateMap = new Map();
+    const existingByVisitaMap = new Map();
 
     if (patientIds.length > 0) {
         const FETCH_BATCH = 200;
@@ -1267,7 +1296,7 @@ async function syncCirugias(db) {
             const batch = patientIds.slice(i, i + FETCH_BATCH);
             const { data: existing } = await supabase
                 .from('surgeries')
-                .select(`id_paciente, fecha_cirugia, nombre, ${FIELDS_TO_PRESERVE_QUERY}`)
+                .select(`id_paciente, id_visita_salus, fecha_cirugia, nombre, ${FIELDS_TO_PRESERVE_QUERY}`)
                 .in('id_paciente', batch);
 
             if (existing) {
@@ -1281,6 +1310,9 @@ async function syncCirugias(db) {
                     }
                     if (Object.keys(preserved).length > 0) {
                         existingMap.set(key, preserved);
+                        if (row.id_visita_salus != null) {
+                            existingByVisitaMap.set(Number(row.id_visita_salus), preserved);
+                        }
                         if (!existingByIdDateMap.has(idDateKey)) {
                             existingByIdDateMap.set(idDateKey, preserved);
                         } else {
@@ -1390,7 +1422,9 @@ async function syncCirugias(db) {
         const batch = uniqueRows.slice(i, i + BATCH).map(row => {
             const key = `${row.id_paciente}|${row.nombre}|${row.fecha_cirugia}`;
             const idDateKey = `${row.id_paciente}|${row.fecha_cirugia}`;
-            const preserved = existingMap.get(key) || existingByIdDateMap.get(idDateKey);
+            const preserved = (row.id_visita_salus != null ? existingByVisitaMap.get(Number(row.id_visita_salus)) : null)
+                || existingMap.get(key)
+                || existingByIdDateMap.get(idDateKey);
             return preserved ? { ...row, ...preserved } : row;
         });
 

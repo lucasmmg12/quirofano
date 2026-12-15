@@ -61,6 +61,7 @@ const BetoPanel = lazy(() => import('./components/BetoPanel.jsx'));
 const PublicSimonChat = lazy(() => import('./components/simon/PublicSimonChat.jsx'));
 const AsociacionesEntregaPanel = lazy(() => import('./components/AsociacionesEntregaPanel.jsx'));
 const CirugiasOsParticularidadesPanel = lazy(() => import('./components/CirugiasOsParticularidadesPanel.jsx'));
+const QuirofanoBloquePanel = lazy(() => import('./components/QuirofanoBloquePanel.jsx'));
 const LaboratoriosPanel = lazy(() => import('./components/LaboratoriosPanel.jsx'));
 const LabPortal = lazy(() => import('./components/LabPortal.jsx'));
 const ManualProcedimientos = lazy(() => import('./components/ManualProcedimientos.jsx'));
@@ -530,6 +531,7 @@ const VIEW_LABELS = {
     beto_rules: 'Gestión de Reglas',
     asociaciones_entrega: 'Asociaciones Entrega',
     cirugias_particularidades_os: 'Particularidades OS',
+    cirugias_quirofano: 'Quirófano — Bloque Quirúrgico',
     entrega_fichas: '1. Entrega de Fichas',
     laboratorios: 'Laboratorios',
     pedidos_marcela: 'Pedidos Especiales',
@@ -894,7 +896,8 @@ function App({ currentUser, onLogout, onUserUpdated }) {
             const CC_PORTAL_ALLOWED = activeView === 'contact_center_portal' && selectedModules.some(m => CC_ALL_VIEWS.includes(m));
             const GUARDIA_OP_ALLOWED = activeView === 'guardia_operativa' && ['guardia_operativa', 'guardia_operativa_internado', 'guardia_operativa_dxi'].some(m => selectedModules.includes(m));
             const CIRUGIAS_PART_ALLOWED = activeView === 'cirugias_particularidades_os' && selectedModules.includes('cirugias');
-            const isAllowed = activeView === 'inicio' || selectedModules.includes(activeView) || CC_PARENT_ALLOWED || CC_PORTAL_ALLOWED || GUARDIA_OP_ALLOWED || CIRUGIAS_PART_ALLOWED;
+            const CIRUGIAS_QUI_ALLOWED = activeView === 'cirugias_quirofano' && (selectedModules.includes('cirugias_quirofano') || selectedModules.includes('cirugias'));
+            const isAllowed = activeView === 'inicio' || selectedModules.includes(activeView) || CC_PARENT_ALLOWED || CC_PORTAL_ALLOWED || GUARDIA_OP_ALLOWED || CIRUGIAS_PART_ALLOWED || CIRUGIAS_QUI_ALLOWED;
             if (!isAllowed) {
                 const firstRaw = selectedModules[0] || 'inicio';
                 const firstAvailable = ['guardia_operativa_internado', 'guardia_operativa_dxi'].includes(firstRaw) ? 'guardia_operativa' : firstRaw;
@@ -924,6 +927,7 @@ function App({ currentUser, onLogout, onUserUpdated }) {
             else if (activeView === 'guardia_operativa') isVisible = ['guardia_operativa', 'guardia_operativa_internado', 'guardia_operativa_dxi'].some(m => selectedModules.includes(m));
             else if (activeView === 'entrega_fichas') isVisible = selectedModules.includes('altas') || selectedModules.includes('facturacion') || selectedModules.includes('entrega_fichas');
             else if (activeView === 'cirugias_particularidades_os') isVisible = selectedModules.includes('cirugias_particularidades_os') || selectedModules.includes('cirugias');
+            else if (activeView === 'cirugias_quirofano') isVisible = selectedModules.includes('cirugias_quirofano') || selectedModules.includes('cirugias');
             else if (activeView === 'recetario') isVisible = selectedModules.includes('pedidos') || selectedModules.includes('recetario') || selectedModules.includes('consultas') || selectedModules.includes('pacientes');
             else if (ALWAYS_VISIBLE.includes(activeView)) isVisible = true;
             else isVisible = selectedModules.includes(activeView);
@@ -1990,6 +1994,10 @@ function App({ currentUser, onLogout, onUserUpdated }) {
 
                 {activeView === 'cirugias_particularidades_os' && (
                     <CirugiasOsParticularidadesPanel addToast={addToast} currentUser={currentUser} />
+                )}
+
+                {activeView === 'cirugias_quirofano' && (
+                    <QuirofanoBloquePanel />
                 )}
 
                 {(activeView === 'entrega_fichas' || activeView === 'fichas_admisiones') && (

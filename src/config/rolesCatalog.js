@@ -88,6 +88,7 @@ export const MODULE_TREE = [
         color: '#DC2626',
         items: [
             { id: 'cirugias', label: 'Control de Cirugías' },
+            { id: 'cirugias_quirofano', label: 'Quirófano (Bloque Quirúrgico — Solo lectura)' },
             { id: 'cirugias_particularidades_os', label: 'Particularidades OS' },
             { id: 'pacientes', label: 'Pacientes' },
             { id: 'metricas', label: 'Métricas Quirúrgicas' },
