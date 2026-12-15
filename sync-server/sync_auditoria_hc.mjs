@@ -82,23 +82,11 @@ function toLocalDate(val) {
     return isNaN(d.getTime()) ? null : d;
 }
 
-function jaccardSimilarity(txt1, txt2) {
-    if (!txt1 || !txt2) return 0;
-    const tokenize = (t) =>
-        String(t)
-            .toLowerCase()
-            .replace(/[.,/#!$%^&*;:{}=\-_`~()?"'\n\r]/g, ' ')
-            .split(/\s+/)
-            .filter((w) => w.length > 2);
-    const w1 = tokenize(txt1);
-    const w2 = tokenize(txt2);
-    if (w1.length < 4 || w2.length < 4) return 0;
-    const s1 = new Set(w1);
-    const s2 = new Set(w2);
-    let inter = 0;
-    for (const w of s1) if (s2.has(w)) inter++;
-    const union = s1.size + s2.size - inter;
-    return union > 0 ? inter / union : 0;
+function normalizeExactText(txt) {
+    return String(txt || '')
+        .toLowerCase()
+        .replace(/\s+/g, ' ')
+        .trim();
 }
 
 function isVideoEndoscopia(text) {
@@ -451,7 +439,7 @@ export async function syncAuditoriaHC({ daysBack = 60, existingPool = null } = {
                 }
             }
 
-            // Ordenar evoluciones y detectar Copy-Paste (> 85% Jaccard)
+            // Ordenar evoluciones y detectar Copy-Paste SOLO cuando es 100% idéntico
             evoluciones.sort((a, b) => (a.fechaObj?.getTime() || 0) - (b.fechaObj?.getTime() || 0));
             const evByDay = new Map();
             let duplicadosCount = 0;
@@ -459,10 +447,11 @@ export async function syncAuditoriaHC({ daysBack = 60, existingPool = null } = {
             for (let i = 0; i < evoluciones.length; i++) {
                 const ev = evoluciones[i];
                 if (i > 0 && ev.texto && evoluciones[i - 1].texto && ev.fechaStr !== evoluciones[i - 1].fechaStr) {
-                    const sim = jaccardSimilarity(ev.texto, evoluciones[i - 1].texto);
-                    if (sim > 0.85) {
+                    const currNorm = normalizeExactText(ev.texto);
+                    const prevNorm = normalizeExactText(evoluciones[i - 1].texto);
+                    if (currNorm.length >= 15 && currNorm === prevNorm) {
                         ev.isDuplicated = true;
-                        ev.similarity = Math.round(sim * 100);
+                        ev.similarity = 100;
                         duplicadosCount++;
                     }
                 }
