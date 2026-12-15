@@ -144,7 +144,18 @@ export async function syncAuditoriaHC({ daysBack = 60, existingPool = null } = {
         };
 
         // 2. Admisiones de internación (Activas + Altas de los últimos N días)
+        // Cruzamos con HP_AsignacionUbicaciones para saber si la cama sigue realmente ocupada
+        // o si el paciente ya liberó la cama aunque le hayan dejado Fecha alta = NULL en SALUS.
         const qAdm = `
+            WITH Ubicaciones AS (
+                SELECT
+                    idHospitalizacionNueva AS id_admision,
+                    SUM(CASE WHEN fechaFin IS NULL THEN 1 ELSE 0 END) AS camas_abiertas,
+                    MAX(fechaFin) AS ultima_salida_cama
+                FROM [SALUS].[dbo].[HP_AsignacionUbicaciones] WITH (NOLOCK)
+                WHERE idHospitalizacionNueva IS NOT NULL
+                GROUP BY idHospitalizacionNueva
+            )
             SELECT
                 a.idAdmision AS id_admision,
                 LTRIM(RTRIM(a.[Número admisión])) AS numero_admision,
@@ -160,8 +171,11 @@ export async function syncAuditoriaHC({ daysBack = 60, existingPool = null } = {
                 LTRIM(RTRIM(a.Proceso)) AS proceso,
                 a.[Fecha ingreso] AS fecha_ingreso,
                 a.[Fecha alta] AS fecha_alta,
-                LTRIM(RTRIM(a.[Motivo de alta])) AS motivo_alta
+                LTRIM(RTRIM(a.[Motivo de alta])) AS motivo_alta,
+                ISNULL(u.camas_abiertas, 0) AS camas_abiertas,
+                u.ultima_salida_cama AS ultima_salida_cama
             FROM [SALUS].[dbo].[TABLEAU_Admisiones] a WITH (NOLOCK)
+            LEFT JOIN Ubicaciones u ON u.id_admision = a.idAdmision
             WHERE ISNULL(a.Servicio, '') NOT IN ('CHEQUEO', 'LABORATORIO', 'IMAGENES')
               AND (
                   (a.[Fecha alta] IS NULL AND a.[Fecha ingreso] >= DATEADD(DAY, -120, GETDATE()))
@@ -337,7 +351,14 @@ export async function syncAuditoriaHC({ daysBack = 60, existingPool = null } = {
             const admId = Number(adm.id_admision);
             const dniClean = cleanStr(adm.dni).replace(/\D/g, '');
             const fechaIng = toLocalDate(adm.fecha_ingreso);
-            const fechaAlta = toLocalDate(adm.fecha_alta);
+            const fechaAltaAdm = toLocalDate(adm.fecha_alta);
+            const camasAbiertas = Number(adm.camas_abiertas || 0);
+            const ultimaSalidaCama = toLocalDate(adm.ultima_salida_cama);
+
+            // Si Fecha alta es NULL en SALUS pero el paciente ya liberó su cama en HP_AsignacionUbicaciones,
+            // usamos la fecha de salida de cama como fin real de la internación (evita falsos gaps de 30+ días)
+            const altaAdmSinCerrar = !fechaAltaAdm && camasAbiertas === 0 && Boolean(ultimaSalidaCama);
+            const fechaAlta = fechaAltaAdm || (altaAdmSinCerrar ? ultimaSalidaCama : null);
             const esActivo = !fechaAlta;
             const fechaFin = fechaAlta || now;
 
@@ -559,11 +580,12 @@ export async function syncAuditoriaHC({ daysBack = 60, existingPool = null } = {
             if (fojaIncompleta) resumen.push('Foja Quirúrgica incompleta');
             if (altaMedicaFaltante) resumen.push('Falta Alta Médica');
             else if (epicrisisFaltante) resumen.push('Falta Epicrisis');
+            if (altaAdmSinCerrar) resumen.push('Alta adm. sin cerrar en SALUS');
 
-            const totalInconsistencias = gapsCount + duplicadosCount + (fojaFaltante ? 1 : 0) + (fojaIncompleta ? 1 : 0) + (altaMedicaFaltante ? 1 : 0);
+            const totalInconsistencias = gapsCount + duplicadosCount + (fojaFaltante ? 1 : 0) + (fojaIncompleta ? 1 : 0) + (altaMedicaFaltante ? 1 : 0) + (altaAdmSinCerrar ? 1 : 0);
             let nivelRiesgo = 'OK';
             if (gapsCount > 0 || fojaFaltante || altaMedicaFaltante) nivelRiesgo = 'CRITICO';
-            else if (duplicadosCount > 0 || fojaIncompleta || epicrisisFaltante) nivelRiesgo = 'MEDIO';
+            else if (duplicadosCount > 0 || fojaIncompleta || epicrisisFaltante || altaAdmSinCerrar) nivelRiesgo = 'MEDIO';
 
             recordsToUpsert.push({
                 id_admision: admId,
