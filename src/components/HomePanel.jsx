@@ -12,6 +12,7 @@ import {
 import { fetchUserPersonalCopilot } from '../services/dashboardService';
 import { canUserAccessContactCenter, isContactCenterExclusiveAgent, MASTER_ADMINS } from '../services/contactCenterService';
 import RickyScaleCard from './RickyScaleCard';
+import ParedesScaleCard from './ParedesScaleCard';
 
 const FRASES_MOTIVADORAS = [
     {
@@ -557,8 +558,9 @@ export default function HomePanel({
                 </div>
             </div>
 
-            {/* ═══════ 1B. ESCALA DE RICKY FORT (EXCLUSIVO FROJO) ═══════ */}
+            {/* ═══════ 1B. ESCALA DE RICKY FORT (EXCLUSIVO FROJO) Y ESCALA DE PAREDES (EXCLUSIVO LSOTO) ═══════ */}
             <RickyScaleCard currentUser={currentUser} />
+            <ParedesScaleCard currentUser={currentUser} />
 
             {/* ═══════ 2. HERRAMIENTAS PERSONALES DEL USUARIO: CHECKLIST DEL DÍA + NOTAS RÁPIDAS + CENTRO DE AYUDA ═══════ */}
             <div style={{

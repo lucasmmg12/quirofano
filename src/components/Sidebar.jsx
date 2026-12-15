@@ -18,6 +18,7 @@ export default function Sidebar({ collapsed, onToggle, activeView, onViewChange,
     const isGobernanzaOnly = isGobernanzaStrictOnly || ['gobernanza', 'gobernanza@sanatorioargentino.com.ar', 'mjpavia', 'mjpavia@sanatorioargentino.com.ar'].includes(username) || currentUser?.rol === 'gobernanza';
     const isLMarinero = ['lmarinero', 'lucas marinero'].includes(username) || MASTER_ADMINS.includes(username);
     const isRickyUser = ['frojo'].includes(username);
+    const isLeandritoUser = ['lsoto', 'lsoto@sanatorioargentino.com.ar'].includes(username) || username.startsWith('lsoto@');
     const isCustomRole = currentUser?.rol === 'personalizado' && Array.isArray(selectedModules);
 
     // Module visibility: null/empty = show all, array = only show listed + always-visible
@@ -776,6 +777,16 @@ export default function Sidebar({ collapsed, onToggle, activeView, onViewChange,
                                             pointerEvents: 'none',
                                         }}
                                     />
+                                ) : isLeandritoUser ? (
+                                    <img
+                                        src="/paredes-4.webp"
+                                        alt="Leandrito IA"
+                                        style={{
+                                            width: '100%', height: '100%', objectFit: 'cover',
+                                            objectPosition: 'center top',
+                                            pointerEvents: 'none',
+                                        }}
+                                    />
                                 ) : (
                                     <video
                                         src="/the_avatar_is_greetings_202606091123.mp4"
@@ -810,11 +821,11 @@ export default function Sidebar({ collapsed, onToggle, activeView, onViewChange,
                                     margin: 0, fontSize: '0.72rem', fontWeight: 700,
                                     color: 'rgba(255,255,255,0.9)',
                                     letterSpacing: '0.5px',
-                                }}>{isRickyUser ? 'RICKY' : 'BETO'} <span style={{ fontWeight: 400, opacity: 0.7 }}>IA</span></p>
+                                }}>{isRickyUser ? 'RICKY' : isLeandritoUser ? 'LEANDRITO' : 'BETO'} <span style={{ fontWeight: 400, opacity: 0.7 }}>IA</span></p>
                                 <p style={{
                                     margin: '2px 0 0', fontSize: '0.6rem',
                                     color: 'rgba(255,255,255,0.45)',
-                                }}>{isRickyUser ? 'Tu Comandante personal' : 'Tu asistente personal'}</p>
+                                }}>{isRickyUser ? 'Tu Comandante personal' : isLeandritoUser ? 'Tu 5 de confianza' : 'Tu asistente personal'}</p>
                             </div>
                         )}
                     </>

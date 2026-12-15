@@ -35,6 +35,8 @@ const BETO_AVATAR = '/beto.jpg';
 const BETO_GIF = '/The_avatar_is_greetings.gif';
 const RICKY_AVATAR = '/ricardo-fort-asistente.webp';
 const RICKY_USERS = ['frojo'];
+const LEANDRITO_AVATAR = '/paredes-4.webp';
+const LEANDRITO_USERS = ['lsoto', 'lsoto@sanatorioargentino.com.ar'];
 
 const SIMON_VOICES = [
     { id: 'XrExE9yKIg1WjnnlVkGX', name: 'Matilda (Femenina · Cálida y Ejecutiva — Acento Argentino)', short: 'Matilda (AR)' },
@@ -245,11 +247,14 @@ export default function BetoWidget({
     onExternalClose
 }) {
     const effectiveUser = currentUser || getCurrentUser();
-    const isRickyUser = RICKY_USERS.includes((effectiveUser?.usuario || '').toLowerCase().trim());
-    const assistantName = isRickyUser ? 'Ricky' : 'Beto';
-    const assistantUpperName = isRickyUser ? 'RICKY' : 'BETO';
-    const assistantAvatar = isRickyUser ? RICKY_AVATAR : BETO_AVATAR;
-    const assistantLoadingAvatar = isRickyUser ? RICKY_AVATAR : BETO_GIF;
+    const effectiveUsername = (effectiveUser?.usuario || effectiveUser?.email || '').toLowerCase().trim();
+    const isRickyUser = RICKY_USERS.includes(effectiveUsername);
+    const isLeandritoUser = LEANDRITO_USERS.includes(effectiveUsername) || effectiveUsername.startsWith('lsoto@');
+    const isCustomAvatar = isRickyUser || isLeandritoUser;
+    const assistantName = isRickyUser ? 'Ricky' : isLeandritoUser ? 'Leandrito' : 'Beto';
+    const assistantUpperName = isRickyUser ? 'RICKY' : isLeandritoUser ? 'LEANDRITO' : 'BETO';
+    const assistantAvatar = isRickyUser ? RICKY_AVATAR : isLeandritoUser ? LEANDRITO_AVATAR : BETO_AVATAR;
+    const assistantLoadingAvatar = isRickyUser ? RICKY_AVATAR : isLeandritoUser ? LEANDRITO_AVATAR : BETO_GIF;
     const [isOpen, setIsOpen] = useState(false);
     const [isFullscreen, setIsFullscreen] = useState(false);
     const [messages, setMessages] = useState([]);
@@ -427,10 +432,13 @@ export default function BetoWidget({
             content: isRickyUser
                 ? `¡Hola **${userName}**! Soy **Ricky**, tu asistente clínico y guía visual en pantalla.\n\n` +
                   `¡Basta, chicos! Consultame sobre cualquier número, tabla o botón que estés viendo ahora mismo y lo resolvemos a nivel Rolls-Royce.`
-                : `¡Hola **${userName}**! Soy **Beto**, tu asistente clínico y guía visual en pantalla.\n\n` +
-                  `Podés consultarme sobre cualquier número, tabla o botón que estés viendo ahora mismo.`
+                : isLeandritoUser
+                    ? `¡Hola **${userName}**! Soy **Leandrito**, tu 5 de confianza y asistente en pantalla.\n\n` +
+                      `Consultame sobre cualquier número, tabla o gestión que estés viendo ahora mismo y la sacamos jugando a un toque.`
+                    : `¡Hola **${userName}**! Soy **Beto**, tu asistente clínico y guía visual en pantalla.\n\n` +
+                      `Podés consultarme sobre cualquier número, tabla o botón que estés viendo ahora mismo.`
         }]);
-    }, [effectiveUser, isRickyUser]);
+    }, [effectiveUser, isRickyUser, isLeandritoUser]);
 
     const handleOpen = useCallback(() => {
         setHasNewMessage(false);
@@ -1017,7 +1025,7 @@ export default function BetoWidget({
                     <img
                         src={assistantAvatar}
                         alt={`${assistantName} IA`}
-                        style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: isRickyUser ? 'center top' : 'center' }}
+                        style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: isCustomAvatar ? 'center top' : 'center' }}
                     />
                 </button>
             </div>
@@ -1102,7 +1110,7 @@ export default function BetoWidget({
                         boxShadow: '0 0 12px rgba(56, 189, 248, 0.4)',
                         overflow: 'hidden', flexShrink: 0, position: 'relative'
                     }}>
-                        <img src={assistantAvatar} alt={assistantName} style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: isRickyUser ? 'center top' : 'center' }} />
+                        <img src={assistantAvatar} alt={assistantName} style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: isCustomAvatar ? 'center top' : 'center' }} />
                     </div>
                     <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{
