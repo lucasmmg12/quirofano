@@ -110,9 +110,9 @@ export default function Sidebar({ collapsed, onToggle, activeView, onViewChange,
             return selectedModules.includes('gobernanza') || selectedModules.includes('gobernanza_indicadores');
         }
 
-        // Entrega de Fichas — visible para todos los usuarios de administración (altas / facturación)
-        if (id === 'entrega_fichas') {
-            return selectedModules.includes('altas') || selectedModules.includes('facturacion') || selectedModules.includes('entrega_fichas');
+        // Entrega de Fichas y Auditoría de HC — visible para todos los usuarios de administración (altas / facturación)
+        if (id === 'entrega_fichas' || id === 'auditoria_historias') {
+            return selectedModules.includes('altas') || selectedModules.includes('facturacion') || selectedModules.includes('entrega_fichas') || selectedModules.includes('auditoria_historias');
         }
 
         // Recetario Electrónico — visible para todos los que tienen Pedidos o Consultas
@@ -177,6 +177,7 @@ export default function Sidebar({ collapsed, onToggle, activeView, onViewChange,
         { id: 'facturacion', label: '3. Facturación', icon: Receipt },
         { id: 'txt_provincia', label: 'Txt Provincia', icon: FileText },
         { id: 'asignaciones', label: 'Asignaciones', icon: Users },
+        { id: 'auditoria_historias', label: 'Auditoría de HC', icon: FileCheck },
     ].filter(i => isModuleVisible(i.id));
 
     // Sub-items dentro de "Emisión de Pedidos"
