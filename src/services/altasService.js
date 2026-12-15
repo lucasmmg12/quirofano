@@ -104,17 +104,18 @@ export async function fetchAltas({ fromDate, toDate, search } = {}) {
         const hasGlobalSearch = search && search.trim().length >= 2;
 
         if (!hasGlobalSearch) {
-            if (toDate) query = query.lte('fecha_ingreso', toDate);
-            if (fromDate) {
-                // Incluir admisiones que: ingresaron en el mes, O tienen alta en el mes,
-                // O siguen internadas (sin alta) PERO ingresaron antes del fin del mes seleccionado.
-                // La cláusula and(fecha_alta.is.null,...) evita traer admisiones antiguas sin alta
-                // de meses muy anteriores al rango seleccionado.
-                if (toDate) {
-                    query = query.or(`fecha_ingreso.gte.${fromDate},fecha_alta.gte.${fromDate},and(fecha_alta.is.null,fecha_ingreso.lte.${toDate})`);
-                } else {
-                    query = query.or(`fecha_ingreso.gte.${fromDate},fecha_alta.gte.${fromDate},fecha_alta.is.null`);
-                }
+            if (fromDate && toDate) {
+                // Mostrar únicamente admisiones que ingresaron en el mes seleccionado
+                // O que tuvieron alta dentro del mes seleccionado.
+                // Los pacientes sin fecha_alta (internados o altas sin cerrar) aparecen SOLO en su mes de ingreso
+                // y no se arrastran a todos los meses posteriores.
+                query = query.or(
+                    `and(fecha_ingreso.gte.${fromDate},fecha_ingreso.lte.${toDate}),and(fecha_alta.gte.${fromDate},fecha_alta.lte.${toDate})`
+                );
+            } else if (fromDate) {
+                query = query.or(`fecha_ingreso.gte.${fromDate},fecha_alta.gte.${fromDate}`);
+            } else if (toDate) {
+                query = query.lte('fecha_ingreso', toDate);
             }
         }
         if (search) {
