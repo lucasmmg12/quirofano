@@ -33,6 +33,7 @@ import { getIncentivosContactCenter, getTurnosDiariosContactCenter } from './inc
 import { processQueueWaitingAlerts } from './sync_queue_auto_replies.mjs';
 import { syncTurnosContactCenter, syncWhatsAppCancellations } from './sync_turnos_contact_center.mjs';
 import { syncGuardiaInternado } from './sync_guardia_internado.mjs';
+import { syncAuditoriaHC } from './sync_auditoria_hc.mjs';
 import { syncGuardiaAdmisionesPaola } from './sync_guardia_admisiones_paola.mjs';
 import { syncGuardiaGGO } from './sync_guardia_ggo.mjs';
 import { getDxIAnalytics, getDxICasosNominales } from './sync_dxi.mjs';
@@ -4922,6 +4923,14 @@ async function processSyncRequestsQueue() {
                 syncResult = {
                     elapsed: `${((Date.now() - t0) / 1000).toFixed(1)}s`,
                     results: { altas: aRes }
+                };
+            } else if (reqItem.mode === 'auditoria_hc') {
+                await updateServerTask('Sincronizando Auditoría de Historias Clínicas (SALUS)');
+                const t0 = Date.now();
+                const hcRes = await syncAuditoriaHC({ daysBack: 60, existingPool: await getPool() });
+                syncResult = {
+                    elapsed: `${((Date.now() - t0) / 1000).toFixed(1)}s`,
+                    results: { auditoria_hc: hcRes }
                 };
             } else if (reqItem.mode === 'gobernanza') {
                 await updateServerTask('Sincronizando Gobernanza (UCI, Guardia, VLISE, Camas)');
