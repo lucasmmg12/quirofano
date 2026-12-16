@@ -203,7 +203,7 @@ export default function GobernanzaPanel({ currentUser }) {
                         </div>
                     </div>
                     <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
-                        <button
+                        {false && <button
                             onClick={() => setViewMode('sectores')}
                             style={{
                                 background: 'linear-gradient(135deg, #003B73 0%, #0B4F8A 100%)',
@@ -220,7 +220,7 @@ export default function GobernanzaPanel({ currentUser }) {
                             }}
                         >
                             <ClipboardCheck size={19} /> Matriz 39 Sectores (Informes · Obj 2027 · Word 2026)
-                        </button>
+                        </button>}
                         <button
                             onClick={() => setViewMode('rendicion_gobierno')}
                             style={{

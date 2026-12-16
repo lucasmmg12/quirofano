@@ -3899,8 +3899,8 @@ export default function DiasOcupacionDashboard({ onOpenInfografia, onMetricsUpda
                                 </div>
                             )}
 
-                            {/* ── MATRIZ CONSOLIDADA 39 SECTORES + TODOS LOS SERVICIOS ── */}
-                            {!isUciOnly && (
+                            {/* ── MATRIZ CONSOLIDADA 39 SECTORES + TODOS LOS SERVICIOS (OCULTO TEMPORALMENTE) ── */}
+                            {false && !isUciOnly && (
                                 <div style={{ marginTop: '6px', paddingTop: '8px', borderTop: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: '6px' }}>
                                     <button
                                         type="button"
