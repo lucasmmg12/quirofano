@@ -19,6 +19,7 @@ import {
     formatPeriodoLabel,
     getSectorMeta,
     autocompletarIndicadoresDesdeSalus,
+    saveResumenWord2026,
     uploadFotoInforme,
     upsertInformeMensual,
     upsertObjetivoSector,
@@ -28,6 +29,7 @@ import {
     exportInformeMensualPptx,
     exportInformesRdir04Excel,
     exportObjetivos2027Excel,
+    exportResumenWord2026Doc,
     exportRevisionDireccionPptx,
 } from '../../utils/reunionesServicioExporters';
 
@@ -176,6 +178,86 @@ export default function ReunionesServicioPanel({ sectorId = 'DXI', addToast }) {
     const [revisiones, setRevisiones] = useState([]);
     const [draftRevision, setDraftRevision] = useState(null);
     const [editingRevision, setEditingRevision] = useState(false);
+
+    // Pilar 4: Resumen Ejecutivo Word 2026
+    const [editingWord2026, setEditingWord2026] = useState(false);
+    const [savingWord2026, setSavingWord2026] = useState(false);
+    const [wordDraft, setWordDraft] = useState({ titulo: '', texto: '', contenido: [], archivo_origen: '' });
+
+    useEffect(() => {
+        if (!draftRevision) return;
+        setWordDraft({
+            titulo: draftRevision.resumen_word_2026_titulo || `Resumen Ejecutivo 2026 — ${sectorMeta.nombre}`,
+            texto: draftRevision.resumen_word_2026_texto || '',
+            contenido: Array.isArray(draftRevision.resumen_word_2026_contenido) ? draftRevision.resumen_word_2026_contenido : [],
+            archivo_origen: draftRevision.resumen_word_2026_archivo_origen || '',
+        });
+        setEditingWord2026(false);
+    }, [draftRevision, sectorMeta.nombre]);
+
+    const handleSaveWord2026 = async () => {
+        setSavingWord2026(true);
+        try {
+            const paras = String(wordDraft.texto || '').split(/\n\n+/).map(s => s.trim()).filter(Boolean);
+            const contenidoStruct = wordDraft.contenido?.length > 0 && !editingWord2026
+                ? wordDraft.contenido
+                : [{ titulo: 'Resumen Ejecutivo 2026', parrafos: paras }];
+            const saved = await saveResumenWord2026(sectorMeta.id, {
+                titulo: wordDraft.titulo,
+                texto: wordDraft.texto,
+                contenido: contenidoStruct,
+                archivo_origen: wordDraft.archivo_origen || 'Editado en Plataforma',
+            });
+            setDraftRevision(prev => ({ ...(prev || {}), ...saved }));
+            setEditingWord2026(false);
+            if (addToast) addToast('Resumen Word 2026 guardado correctamente.', 'success');
+        } catch (err) {
+            console.error('[ReunionesServicio] Error guardando Resumen Word 2026:', err);
+            if (addToast) addToast('Error al guardar Resumen Word 2026.', 'error');
+        } finally {
+            setSavingWord2026(false);
+        }
+    };
+
+    const handleImportWordDocx = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+            const JSZipMod = await import('jszip');
+            const JSZip = JSZipMod.default || JSZipMod;
+            const buf = await file.arrayBuffer();
+            const zip = await JSZip.loadAsync(buf);
+            const xmlFile = zip.file('word/document.xml');
+            if (!xmlFile) throw new Error('Archivo .docx inválido');
+            const xml = await xmlFile.async('string');
+            const rawParas = xml.split(/<\/w:p>/);
+            const paras = [];
+            for (const p of rawParas) {
+                const texts = [];
+                const re = /<w:t[^>]*>([\s\S]*?)<\/w:t>/g;
+                let m;
+                while ((m = re.exec(p)) !== null) texts.push(m[1]);
+                const line = texts.join('')
+                    .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+                    .replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/\s+/g, ' ').trim();
+                if (line) paras.push(line);
+            }
+            setWordDraft(prev => ({
+                ...prev,
+                titulo: prev.titulo || `Resumen Ejecutivo 2026 — ${sectorMeta.nombre}`,
+                texto: paras.join('\n\n'),
+                contenido: [{ titulo: 'Contenido Importado (.docx)', parrafos: paras }],
+                archivo_origen: file.name,
+            }));
+            setEditingWord2026(true);
+            if (addToast) addToast(`Importado ${file.name} (${paras.length} párrafos). Presioná Guardar para confirmar.`, 'info');
+        } catch (err) {
+            console.error('[ReunionesServicio] Error importando .docx:', err);
+            if (addToast) addToast('No se pudo leer el archivo .docx seleccionado.', 'error');
+        } finally {
+            e.target.value = '';
+        }
+    };
 
     const [objetivos, setObjetivos] = useState([]);
     const [editingObjId, setEditingObjId] = useState(null);
@@ -667,12 +749,13 @@ export default function ReunionesServicioPanel({ sectorId = 'DXI', addToast }) {
                         </div>
                     </div>
 
-                    {/* Navegación de los 3 Pilares */}
+                    {/* Navegación de los 4 Pilares */}
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', background: '#F1F5F9', padding: '4px', borderRadius: '10px', border: '1px solid #E2E8F0' }}>
                         {[
                             { id: 'informes', label: `1. Informes Mensuales (${informes.length})`, icon: FileText },
                             { id: 'revision', label: '2. Revisión por la Dirección', icon: Award },
                             { id: 'objetivos', label: `3. Objetivos 2027 (${objetivos.length})`, icon: Target },
+                            { id: 'word2026', label: '4. Resumen Word 2026', icon: BookOpen },
                         ].map(tab => {
                             const Icon = tab.icon;
                             const active = activePilar === tab.id;
@@ -2415,6 +2498,171 @@ export default function ReunionesServicioPanel({ sectorId = 'DXI', addToast }) {
                                     </div>
                                 );
                             })}
+                        </div>
+                    )}
+                </div>
+            )}
+
+            {/* =====================================================================
+                PILAR 4: RESUMEN EJECUTIVO 2026 EN WORD
+               ===================================================================== */}
+            {activePilar === 'word2026' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                    <div style={{
+                        background: '#FFFFFF', border: '1px solid #CBD5E1', borderRadius: '12px',
+                        padding: '16px 20px', display: 'flex', justifyContent: 'space-between',
+                        alignItems: 'center', flexWrap: 'wrap', gap: '12px',
+                        boxShadow: '0 2px 6px rgba(15, 23, 42, 0.04)'
+                    }}>
+                        <div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 800, color: COLOR_NAVY }}>
+                                    {wordDraft.titulo || `Resumen Ejecutivo 2026 — ${sectorMeta.nombre}`}
+                                </h3>
+                                {wordDraft.archivo_origen && (
+                                    <span style={{
+                                        padding: '2px 8px', borderRadius: '999px', fontSize: '0.7rem', fontWeight: 700,
+                                        background: '#EFF6FF', color: '#1E40AF', border: '1px solid #BFDBFE'
+                                    }}>
+                                        Origen: {wordDraft.archivo_origen}
+                                    </span>
+                                )}
+                            </div>
+                            <p style={{ margin: '4px 0 0', fontSize: '0.76rem', color: '#64748B' }}>
+                                Consolidado anual 2026 del servicio (importado desde S:\Reuniones de Servicio\INFORMES EJECUTIVOS\Resumenes en Word).
+                            </p>
+                        </div>
+
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                            <label style={{
+                                display: 'inline-flex', alignItems: 'center', gap: '6px',
+                                padding: '7px 12px', borderRadius: '8px', border: '1px solid #CBD5E1',
+                                background: '#FFFFFF', color: '#334155', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer'
+                            }}>
+                                <FileText size={14} /> Importar .docx
+                                <input type="file" accept=".docx" onChange={handleImportWordDocx} style={{ display: 'none' }} />
+                            </label>
+                            <button
+                                type="button"
+                                onClick={() => exportResumenWord2026Doc(sectorMeta.nombre, wordDraft)}
+                                disabled={!wordDraft.texto}
+                                style={{
+                                    display: 'inline-flex', alignItems: 'center', gap: '6px',
+                                    padding: '7px 12px', borderRadius: '8px', border: '1px solid #BFDBFE',
+                                    background: '#EFF6FF', color: '#1E40AF', fontSize: '0.76rem', fontWeight: 700,
+                                    cursor: wordDraft.texto ? 'pointer' : 'not-allowed', opacity: wordDraft.texto ? 1 : 0.5
+                                }}
+                            >
+                                <Download size={14} /> Exportar Word (.doc)
+                            </button>
+                            {!editingWord2026 ? (
+                                <button
+                                    type="button"
+                                    onClick={() => setEditingWord2026(true)}
+                                    style={{
+                                        display: 'inline-flex', alignItems: 'center', gap: '6px',
+                                        padding: '7px 14px', borderRadius: '8px', border: 'none',
+                                        background: COLOR_NAVY, color: '#FFFFFF', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer'
+                                    }}
+                                >
+                                    <Edit3 size={14} /> Editar Resumen
+                                </button>
+                            ) : (
+                                <>
+                                    <button
+                                        type="button"
+                                        onClick={() => setEditingWord2026(false)}
+                                        style={{
+                                            padding: '7px 12px', borderRadius: '8px', border: '1px solid #CBD5E1',
+                                            background: '#FFFFFF', color: '#475569', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer'
+                                        }}
+                                    >
+                                        Cancelar
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={handleSaveWord2026}
+                                        disabled={savingWord2026}
+                                        style={{
+                                            display: 'inline-flex', alignItems: 'center', gap: '6px',
+                                            padding: '7px 14px', borderRadius: '8px', border: 'none',
+                                            background: '#059669', color: '#FFFFFF', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer'
+                                        }}
+                                    >
+                                        {savingWord2026 ? <Loader2 size={14} className="spin" /> : <Save size={14} />}
+                                        Guardar Resumen
+                                    </button>
+                                </>
+                            )}
+                        </div>
+                    </div>
+
+                    {editingWord2026 ? (
+                        <div style={{
+                            background: '#FFFFFF', border: '1px solid #CBD5E1', borderRadius: '12px',
+                            padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: '12px'
+                        }}>
+                            <div>
+                                <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
+                                    Título del Documento
+                                </label>
+                                <input
+                                    type="text"
+                                    value={wordDraft.titulo}
+                                    onChange={e => setWordDraft(prev => ({ ...prev, titulo: e.target.value }))}
+                                    style={{ ...inputStyle, fontWeight: 700 }}
+                                />
+                            </div>
+                            <div>
+                                <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
+                                    Contenido del Resumen Ejecutivo 2026
+                                </label>
+                                <textarea
+                                    rows={18}
+                                    value={wordDraft.texto}
+                                    onChange={e => setWordDraft(prev => ({ ...prev, texto: e.target.value }))}
+                                    placeholder="Escribí o importá el Resumen Ejecutivo 2026 del servicio..."
+                                    style={{ ...inputStyle, fontFamily: 'inherit', lineHeight: 1.55, resize: 'vertical' }}
+                                />
+                            </div>
+                        </div>
+                    ) : !wordDraft.texto ? (
+                        <div style={{
+                            background: '#FFFFFF', border: '1px dashed #CBD5E1', borderRadius: '12px',
+                            padding: '36px 24px', textAlign: 'center', color: '#64748B'
+                        }}>
+                            <BookOpen size={32} color="#94A3B8" style={{ marginBottom: '8px' }} />
+                            <div style={{ fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
+                                Este sector aún no tiene un Resumen Word 2026 cargado
+                            </div>
+                            <div style={{ fontSize: '0.8rem', marginBottom: '14px' }}>
+                                Podés importar el archivo `.docx` directamente o redactarlo aquí.
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setEditingWord2026(true)}
+                                style={{
+                                    padding: '8px 16px', borderRadius: '8px', border: 'none',
+                                    background: COLOR_NAVY, color: '#FFFFFF', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer'
+                                }}
+                            >
+                                + Redactar Resumen 2026
+                            </button>
+                        </div>
+                    ) : (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                            {(wordDraft.contenido && wordDraft.contenido.length > 0
+                                ? wordDraft.contenido
+                                : [{ titulo: 'Resumen Ejecutivo 2026', parrafos: wordDraft.texto.split(/\n\n+/).filter(Boolean) }]
+                            ).map((sec, sIdx) => (
+                                <CardBlock key={sIdx} title={sec.titulo || `Sección ${sIdx + 1}`} defaultOpen={sIdx < 3}>
+                                    {(sec.parrafos || []).map((p, pIdx) => (
+                                        <p key={pIdx} style={{ margin: 0, fontSize: '0.84rem', lineHeight: 1.6, color: '#1E293B', whiteSpace: 'pre-wrap' }}>
+                                            {p}
+                                        </p>
+                                    ))}
+                                </CardBlock>
+                            ))}
                         </div>
                     )}
                 </div>

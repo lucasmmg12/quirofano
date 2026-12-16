@@ -13,6 +13,7 @@ import GobernanzaDocumentos from './GobernanzaDocumentos';
 import GobernanzaTareas from './GobernanzaTareas';
 import GobernanzaGantt from './GobernanzaGantt';
 import ReunionesServicioPanel from './Gobernanza/ReunionesServicioPanel';
+import GobernanzaSectoresDirectory from './Gobernanza/GobernanzaSectoresDirectory';
 import {
     GOBERNANZA_PROJECTS_DOSSIER_DATA,
     resolveServiceKeyFromProject,
@@ -184,6 +185,10 @@ export default function GobernanzaPanel({ currentUser }) {
         }
     };
 
+    if (viewMode === 'sectores') {
+        return <GobernanzaSectoresDirectory onBack={() => setViewMode('lista')} />;
+    }
+
     if (viewMode === 'lista') {
         return (
             <div style={{ padding: '40px', width: '100%', fontFamily: "'Inter', sans-serif", background: 'linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%)', minHeight: '100vh' }}>
@@ -198,6 +203,24 @@ export default function GobernanzaPanel({ currentUser }) {
                         </div>
                     </div>
                     <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+                        <button
+                            onClick={() => setViewMode('sectores')}
+                            style={{
+                                background: 'linear-gradient(135deg, #003B73 0%, #0B4F8A 100%)',
+                                color: 'white',
+                                border: 'none',
+                                borderRadius: '12px',
+                                padding: '12px 20px',
+                                fontWeight: 700,
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '8px',
+                                cursor: 'pointer',
+                                boxShadow: '0 6px 14px rgba(0, 59, 115, 0.28)'
+                            }}
+                        >
+                            <ClipboardCheck size={19} /> Matriz 39 Sectores (Informes · Obj 2027 · Word 2026)
+                        </button>
                         <button
                             onClick={() => setViewMode('rendicion_gobierno')}
                             style={{

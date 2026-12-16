@@ -34,6 +34,7 @@ import { syncInternacionGobernanza } from './sync_internacion_gobernanza.mjs';
 import { syncComprasConsumoStock } from './sync_compras_consumo_stock.mjs';
 import { syncGuardiaGGO } from './sync_guardia_ggo.mjs';
 import { syncChequeoGobernanza } from './sync_chequeo_gobernanza.mjs';
+import { syncGobIndicadoresMensuales } from './sync_gob_indicadores_mensuales.mjs';
 
 const supabaseUrl = process.env.VITE_SUPABASE_URL || 'https://hakysnqiryimxbwdslwe.supabase.co';
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY;
@@ -612,6 +613,17 @@ export async function runDailySync({ skipDoctors = false } = {}) {
         log('Paso 15 completado: Mayores de Chequeo Preventivo actualizados.');
     } catch (eChq) {
         log(`⚠️ Error no bloqueante en Paso 15 (Chequeo Preventivo): ${eChq.message}`);
+    }
+
+    // ──────────────────────────────────────────────────────────
+    // PASO 16: Caché Mensual de KPIs para Informes Ejecutivos (39 Sectores)
+    // ──────────────────────────────────────────────────────────
+    log('PASO 16/16: Sincronizando caché mensual de indicadores Gobernanza (gob_indicadores_salus_mensual)...');
+    try {
+        await syncGobIndicadoresMensuales();
+        log('Paso 16 completado: Indicadores mensuales Gobernanza actualizados.');
+    } catch (eGobKpi) {
+        log(`⚠️ Error no bloqueante en Paso 16 (Indicadores Gobernanza): ${eGobKpi.message}`);
     }
 
     const elapsed = ((Date.now() - t0) / 1000).toFixed(1);

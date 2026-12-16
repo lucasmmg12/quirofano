@@ -134,7 +134,37 @@ export const SECTOR_METADATA = {
             { codigo_salus: 'CHQ_ASISTENCIA', indicador: 'Tasa de Asistencia Efectiva (%)', unidad: '%', meta: '≥ 80%' },
             { codigo_salus: 'CHQ_NPS', indicador: 'NPS Calidad Post-Chequeo', unidad: 'Puntos', meta: '≥ 75' },
         ]
-    }
+    },
+    NEO: { id: 'NEO', nombre: 'Neonatología (UCIN)', responsableDefault: 'Jefatura Neonatología', tutorDefault: 'Dirección Médica', participantesDefault: 'Equipo Médico y Enfermería Neonatal', plantillaIndicadores: [] },
+    UTIP: { id: 'UTIP', nombre: 'UTIP / Internación Pediátrica', responsableDefault: 'Jefatura Pediatría / UTIP', tutorDefault: 'Dirección Médica', participantesDefault: 'Equipo Pediatría y UTIP', plantillaIndicadores: [] },
+    INT_SR: { id: 'INT_SR', nombre: 'Internado y Shock Room', responsableDefault: 'Jefatura Internado', tutorDefault: 'Dirección Médica', participantesDefault: 'Enfermería y Coordinación de Piso', plantillaIndicadores: [] },
+    ANEST: { id: 'ANEST', nombre: 'Anestesiología', responsableDefault: 'Jefatura Anestesia', tutorDefault: 'Dirección Médica', participantesDefault: 'Equipo Anestesiología', plantillaIndicadores: [] },
+    CARDIO: { id: 'CARDIO', nombre: 'Cardiología', responsableDefault: 'Jefatura Cardiología', tutorDefault: 'Dirección Médica', participantesDefault: 'Equipo Cardiología', plantillaIndicadores: [] },
+    LAB: { id: 'LAB', nombre: 'Laboratorio', responsableDefault: 'Jefatura Laboratorio', tutorDefault: 'Dirección', participantesDefault: 'Equipo Bioquímico y Técnico', plantillaIndicadores: [] },
+    HEMO: { id: 'HEMO', nombre: 'Hemodinamia', responsableDefault: 'Jefatura Hemodinamia', tutorDefault: 'Dirección Médica', participantesDefault: 'Equipo Hemodinamia', plantillaIndicadores: [] },
+    HEMOT: { id: 'HEMOT', nombre: 'Hemoterapia', responsableDefault: 'Jefatura Hemoterapia', tutorDefault: 'Dirección Médica', participantesDefault: 'Equipo Hemoterapia', plantillaIndicadores: [] },
+    FERT: { id: 'FERT', nombre: 'Centro de Fertilidad', responsableDefault: 'Dirección Fertilidad', tutorDefault: 'Dirección Médica', participantesDefault: 'Equipo Medicina Reproductiva', plantillaIndicadores: [] },
+    KINESIO: { id: 'KINESIO', nombre: 'Kinesiología (UCI e Intermedia)', responsableDefault: 'Coordinación Kinesiología', tutorDefault: 'Dirección Médica', participantesDefault: 'Equipo Kinesiología', plantillaIndicadores: [] },
+    NUT: { id: 'NUT', nombre: 'Alimentación y Nutrición', responsableDefault: 'Jefatura Nutrición', tutorDefault: 'Dirección', participantesDefault: 'Equipo Nutrición', plantillaIndicadores: [] },
+    APS: { id: 'APS', nombre: 'Asistencia Psicológica', responsableDefault: 'Coordinación Psicología', tutorDefault: 'Dirección', participantesDefault: 'Equipo Asistencia Psicológica', plantillaIndicadores: [] },
+    CCI: { id: 'CCI', nombre: 'Comité de Control de Infecciones (CCI)', responsableDefault: 'Comité Control de Infecciones', tutorDefault: 'Dirección Médica', participantesDefault: 'Equipo CCI', plantillaIndicadores: [] },
+    RESI: { id: 'RESI', nombre: 'Residencias Médicas', responsableDefault: 'Coordinación Residencias', tutorDefault: 'Dirección Médica', participantesDefault: 'Instructores y Residentes', plantillaIndicadores: [] },
+    ADM: { id: 'ADM', nombre: 'Administración', responsableDefault: 'Jefatura Administración', tutorDefault: 'Dirección', participantesDefault: 'Equipo Administración', plantillaIndicadores: [] },
+    CONTACT: { id: 'CONTACT', nombre: 'Contact Center', responsableDefault: 'Supervisión Contact Center', tutorDefault: 'Dirección', participantesDefault: 'Equipo Contact Center', plantillaIndicadores: [] },
+    REC_AMB: { id: 'REC_AMB', nombre: 'Recepciones Ambulatorias', responsableDefault: 'Coordinación Recepciones Ambulatorias', tutorDefault: 'Dirección', participantesDefault: 'Recepción San Luis y Santa Fe', plantillaIndicadores: [] },
+    REC_INT: { id: 'REC_INT', nombre: 'Recepción de Internado', responsableDefault: 'Coordinación Recepción Internado', tutorDefault: 'Dirección', participantesDefault: 'Equipo Admisión e Internado', plantillaIndicadores: [] },
+    FACT_AMB: { id: 'FACT_AMB', nombre: 'Facturación Ambulatoria', responsableDefault: 'Jefatura Facturación Ambulatoria', tutorDefault: 'Dirección', participantesDefault: 'Equipo Facturación Ambulatoria', plantillaIndicadores: [] },
+    FACT_INT: { id: 'FACT_INT', nombre: 'Facturación de Internados', responsableDefault: 'Jefatura Facturación Internados', tutorDefault: 'Dirección', participantesDefault: 'Equipo Facturación Internados', plantillaIndicadores: [] },
+    LYC: { id: 'LYC', nombre: 'Convenios, Liquidaciones y Débitos', responsableDefault: 'Jefatura Convenios y Liquidaciones', tutorDefault: 'Dirección', participantesDefault: 'Equipo Convenios y Débitos', plantillaIndicadores: [] },
+    PYT: { id: 'PYT', nombre: 'Pagos y Tesorería', responsableDefault: 'Jefatura Pagos y Tesorería', tutorDefault: 'Dirección', participantesDefault: 'Equipo Tesorería', plantillaIndicadores: [] },
+    FARM: { id: 'FARM', nombre: 'Farmacia', responsableDefault: 'Jefatura Farmacia', tutorDefault: 'Dirección', participantesDefault: 'Equipo Farmacia', plantillaIndicadores: [] },
+    SGC: { id: 'SGC', nombre: 'Calidad y Seguridad del Paciente (SGC)', responsableDefault: 'Claudia Cortez', tutorDefault: 'Dirección', participantesDefault: 'Equipo Calidad', plantillaIndicadores: [] },
+    RRHH: { id: 'RRHH', nombre: 'Recursos Humanos', responsableDefault: 'Jefatura RRHH', tutorDefault: 'Dirección', participantesDefault: 'Equipo RRHH', plantillaIndicadores: [] },
+    TYS: { id: 'TYS', nombre: 'Tecnología y Sistemas (T&S)', responsableDefault: 'Jefatura Sistemas', tutorDefault: 'Dirección', participantesDefault: 'Equipo Tecnología y Sistemas', plantillaIndicadores: [] },
+    MAN: { id: 'MAN', nombre: 'Mantenimiento Edilicio', responsableDefault: 'Jefatura Mantenimiento', tutorDefault: 'Dirección', participantesDefault: 'Equipo Mantenimiento', plantillaIndicadores: [] },
+    AGC: { id: 'AGC', nombre: 'AGC – Ingeniería Clínica', responsableDefault: 'Ingeniería Clínica', tutorDefault: 'Dirección', participantesDefault: 'Equipo AGC', plantillaIndicadores: [] },
+    AUX_HOT: { id: 'AUX_HOT', nombre: 'Auxiliares de Hotelería', responsableDefault: 'Coordinación Hotelería', tutorDefault: 'Dirección', participantesDefault: 'Equipo Hotelería', plantillaIndicadores: [] },
+    FUNDAC: { id: 'FUNDAC', nombre: 'Fundación Sanatorio Argentino', responsableDefault: 'Coordinación Fundación', tutorDefault: 'Dirección', participantesDefault: 'Equipo Fundación', plantillaIndicadores: [] },
 };
 
 export function getSectorMeta(sectorId) {
@@ -356,14 +386,197 @@ export async function deleteObjetivoSector(id) {
 }
 
 // ============================================================================
-// 4. AUTOCOMPLETADO INTELIGENTE DE INDICADORES DESDE SALUS / MAYORES
+// 3B. DIRECTORIO CONSOLIDADO DE LOS 39 SECTORES + RESUMEN WORD 2026
+// ============================================================================
+export async function fetchAllSectoresResumen() {
+    const [catRes, infRes, objRes, revRes, kpiRes] = await Promise.all([
+        supabase.from('gob_sectores_catalogo').select('*').eq('activo', true).order('orden', { ascending: true }),
+        supabase.from('gob_reuniones_informes').select('sector_id, periodo, estado_general, indicadores'),
+        supabase.from('gob_reuniones_objetivos').select('sector_id, anio_ejercicio, progreso_pct, estado'),
+        supabase.from('gob_reuniones_revision').select('sector_id, periodo_evaluado, resumen_word_2026_titulo, resumen_word_2026_archivo_origen, resumen_word_2026_texto'),
+        supabase.from('gob_indicadores_salus_mensual').select('sector_id, periodo, codigo_indicador, fuente'),
+    ]);
+
+    const catalogo = catRes.data || [];
+    const informes = infRes.data || [];
+    const objetivos = objRes.data || [];
+    const revisiones = revRes.data || [];
+    const kpis = kpiRes.data || [];
+
+    return catalogo.map(sec => {
+        const sInf = informes.filter(i => i.sector_id === sec.sector_id).sort((a, b) => String(b.periodo).localeCompare(String(a.periodo)));
+        const latestInf = sInf[0] || null;
+        const sObj = objetivos.filter(o => o.sector_id === sec.sector_id);
+        const avgProgreso = sObj.length > 0
+            ? Math.round(sObj.reduce((acc, o) => acc + (Number(o.progreso_pct) || 0), 0) / sObj.length)
+            : 0;
+        const sRev = revisiones.find(r => r.sector_id === sec.sector_id) || null;
+        const sKpiCodes = new Set(kpis.filter(k => k.sector_id === sec.sector_id).map(k => k.codigo_indicador));
+
+        return {
+            ...sec,
+            informesCount: sInf.length,
+            ultimoPeriodo: latestInf?.periodo || null,
+            ultimoEstado: latestInf?.estado_general || null,
+            indicadoresCount: Array.isArray(latestInf?.indicadores) ? latestInf.indicadores.length : (Array.isArray(sec.plantilla_indicadores) ? sec.plantilla_indicadores.length : 0),
+            objetivosCount: sObj.length,
+            objetivosProgresoPct: avgProgreso,
+            tieneRevision: Boolean(sRev),
+            tieneResumenWord2026: Boolean(sRev?.resumen_word_2026_texto && sRev.resumen_word_2026_texto.trim().length > 20),
+            resumenWordArchivo: sRev?.resumen_word_2026_archivo_origen || null,
+            kpisAutomatizadosCount: sKpiCodes.size,
+        };
+    });
+}
+
+export async function saveResumenWord2026(sectorId, { titulo, texto, contenido, archivo_origen }) {
+    const sKey = String(sectorId || 'DXI').toUpperCase();
+    const meta = getSectorMeta(sKey);
+    const { data: existing } = await supabase
+        .from('gob_reuniones_revision')
+        .select('id')
+        .eq('sector_id', sKey)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+    const nowIso = new Date().toISOString();
+    const wordPayload = {
+        resumen_word_2026_titulo: titulo || `Resumen Ejecutivo 2026 — ${meta.nombre}`,
+        resumen_word_2026_texto: texto || '',
+        resumen_word_2026_contenido: Array.isArray(contenido) ? contenido : [],
+        resumen_word_2026_archivo_origen: archivo_origen || 'Editado en Plataforma',
+        resumen_word_2026_updated_at: nowIso,
+        updated_at: nowIso,
+    };
+
+    if (existing?.id) {
+        const { data, error } = await supabase
+            .from('gob_reuniones_revision')
+            .update(wordPayload)
+            .eq('id', existing.id)
+            .select()
+            .single();
+        if (error) throw error;
+        return data;
+    }
+
+    const { data, error } = await supabase
+        .from('gob_reuniones_revision')
+        .insert({
+            sector_id: sKey,
+            servicio_nombre: meta.nombre,
+            periodo_evaluado: 'Julio – Octubre 2026',
+            periodos_incluidos: ['2026-07', '2026-08', '2026-09', '2026-10'],
+            sintesis_ejecutiva: (texto || '').slice(0, 1200),
+            ...wordPayload,
+        })
+        .select()
+        .single();
+    if (error) throw error;
+    return data;
+}
+
+// ============================================================================
+// 4. AUTOCOMPLETADO INTELIGENTE DE INDICADORES DESDE SALUS / MAYORES / CACHÉ KPI
 // ============================================================================
 const ESTADOS_EFECTIVOS_DXI = new Set(['Presente', 'Internado', 'Urgencia', 'Sobreturno']);
+
+function normTextMatch(s) {
+    return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+}
 
 export async function autocompletarIndicadoresDesdeSalus(sectorId, periodo, currentIndicadores = []) {
     const sKey = String(sectorId || 'DXI').toUpperCase();
     const prevPeriodo = getPreviousPeriodo(periodo);
     const mesNombre = formatPeriodoLabel(periodo);
+
+    // ── 0. CACHÉ UNIFICADA DE INDICADORES (gob_indicadores_salus_mensual — 19 sectores) ──
+    try {
+        const { data: cachedKpis } = await supabase
+            .from('gob_indicadores_salus_mensual')
+            .select('*')
+            .eq('sector_id', sKey)
+            .in('periodo', [prevPeriodo, periodo]);
+
+        if (Array.isArray(cachedKpis) && cachedKpis.length > 0) {
+            const curMap = new Map();
+            const prevMap = new Map();
+            for (const row of cachedKpis) {
+                if (row.periodo === periodo) curMap.set(row.codigo_indicador, row);
+                else if (row.periodo === prevPeriodo) prevMap.set(row.codigo_indicador, row);
+            }
+
+            const allCodes = Array.from(new Set([...curMap.keys(), ...prevMap.keys()]));
+            const baseList = currentIndicadores.length > 0
+                ? currentIndicadores
+                : allCodes.map(code => {
+                    const sample = curMap.get(code) || prevMap.get(code);
+                    return {
+                        codigo_salus: code,
+                        indicador: sample?.nombre_indicador || code,
+                        unidad: sample?.unidad || 'Cantidad',
+                        meta: 'Seguimiento mensual',
+                        fuente_dato: sample?.fuente || 'SALUS',
+                    };
+                });
+
+            let updatedCount = 0;
+            const fuentesUsadas = new Set();
+            const nextIndicadores = baseList.map(ind => {
+                let matchedCode = ind.codigo_salus && (curMap.has(ind.codigo_salus) || prevMap.has(ind.codigo_salus))
+                    ? ind.codigo_salus
+                    : null;
+
+                if (!matchedCode) {
+                    const indNorm = normTextMatch(ind.indicador);
+                    for (const code of allCodes) {
+                        const sample = curMap.get(code) || prevMap.get(code);
+                        const kNorm = normTextMatch(sample?.nombre_indicador || code);
+                        const words = kNorm.split(' ').filter(w => w.length >= 4);
+                        const hits = words.filter(w => indNorm.includes(w)).length;
+                        if (indNorm && kNorm && (indNorm.includes(kNorm) || kNorm.includes(indNorm) || (words.length >= 2 && hits >= 2))) {
+                            matchedCode = code;
+                            break;
+                        }
+                    }
+                }
+
+                if (!matchedCode) return ind;
+                const curRow = curMap.get(matchedCode);
+                const prevRow = prevMap.get(matchedCode);
+                if (!curRow && !prevRow) return ind;
+
+                updatedCount++;
+                const fuente = curRow?.fuente || prevRow?.fuente || 'SALUS';
+                fuentesUsadas.add(fuente);
+                const antVal = prevRow?.valor_numerico ?? ind.resultado_anterior;
+                const actVal = curRow?.valor_numerico ?? ind.resultado_actual;
+                const { variacion, tendencia } = calcVariacionYTendencia(antVal, actVal);
+
+                return {
+                    ...ind,
+                    codigo_salus: matchedCode,
+                    fuente_dato: fuente,
+                    resultado_anterior: antVal,
+                    resultado_actual: actVal,
+                    variacion,
+                    tendencia,
+                    comentario: ind.comentario || `${mesNombre}: dato calculado automáticamente desde ${fuente}.`,
+                };
+            });
+
+            if (updatedCount > 0) {
+                return {
+                    indicadores: nextIndicadores,
+                    updatedCount,
+                    fuente: Array.from(fuentesUsadas).join(' + ') + ' · Motor Gobernanza',
+                };
+            }
+        }
+    } catch (e) {
+        console.warn('[ReunionesServicio] Fallback a consulta directa SALUS:', e?.message || e);
+    }
 
     // ── A. DIAGNÓSTICO POR IMÁGENES (lee dxi_analytics_cache oficial de SALUS en app_config) ──
     if (sKey === 'DXI') {

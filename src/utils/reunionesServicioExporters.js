@@ -1087,3 +1087,47 @@ export async function exportObjetivos2027Excel(objetivos = [], { servicioNombre 
         `Propuesta_Objetivos_${anio}_${safeName}.xlsx`
     );
 }
+
+// ============================================================================
+// 5. EXPORTADOR WORD (.DOC) DE RESUMEN EJECUTIVO 2026 POR SECTOR
+// ============================================================================
+function escapeHtmlWord(str) {
+    return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+export function exportResumenWord2026Doc(servicioNombre, { titulo, texto, contenido, archivo_origen }) {
+    const safeServ = String(servicioNombre || 'Servicio').replace(/[^a-zA-Z0-9_-]+/g, '_');
+    const titleStr = titulo || `Resumen Ejecutivo 2026 — ${servicioNombre}`;
+    const sections = Array.isArray(contenido) && contenido.length > 0
+        ? contenido
+        : [{ titulo: 'Resumen Ejecutivo 2026', parrafos: String(texto || '').split(/\n\n+/).filter(Boolean) }];
+
+    const bodyHtml = sections.map(sec => `
+        <h2 style="color:#003B73; font-size:13pt; border-bottom:1.5pt solid #CBD5E1; padding-bottom:4pt; margin-top:16pt; margin-bottom:8pt;">
+            ${escapeHtmlWord(sec.titulo)}
+        </h2>
+        ${(sec.parrafos || []).map(p => `<p style="font-size:10.5pt; line-height:1.5; color:#1E293B; margin:0 0 8pt 0; text-align:justify;">${escapeHtmlWord(p)}</p>`).join('')}
+    `).join('');
+
+    const html = `<!DOCTYPE html>
+<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
+<head><meta charset="utf-8"><title>${escapeHtmlWord(titleStr)}</title></head>
+<body style="font-family:Calibri, Arial, sans-serif; margin:2cm; color:#0F172A;">
+    <div style="border-bottom:3pt solid #003B73; padding-bottom:10pt; margin-bottom:16pt;">
+        <div style="font-size:9pt; font-weight:bold; color:#0B4F8A; letter-spacing:1pt;">SANATORIO ARGENTINO S.A. · DIRECCIÓN MÉDICA Y CALIDAD</div>
+        <h1 style="font-size:18pt; color:#003B73; margin:4pt 0 2pt 0;">${escapeHtmlWord(titleStr)}</h1>
+        <div style="font-size:9.5pt; color:#64748B;">Servicio: ${escapeHtmlWord(servicioNombre)} · Período: 2026 ${archivo_origen ? `· Origen: ${escapeHtmlWord(archivo_origen)}` : ''}</div>
+    </div>
+    ${bodyHtml}
+</body>
+</html>`;
+
+    triggerDownloadBlob(
+        new Blob(['\ufeff', html], { type: 'application/msword;charset=utf-8' }),
+        `Resumen_Ejecutivo_2026_${safeServ}.doc`
+    );
+}
