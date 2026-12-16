@@ -305,10 +305,10 @@ export default function PortalDoctorsDirectoryPanel({
                             </div>
 
                             {/* Aranceles y Obras Sociales */}
-                            {(doc.consultaParticular || doc.adicionalPlus || doc.obrasSociales.length > 0) && (
+                            {(doc.consultaParticular || doc.adicionalPlus || doc.obrasSociales.length > 0 || (doc.obrasSocialesNoAceptadas?.length > 0) || (doc.practicasList?.length > 0)) && (
                                 <div style={{
-                                    background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '10px',
-                                    padding: '9px 11px', display: 'flex', flexDirection: 'column', gap: '5px', fontSize: '0.76rem', color: '#334155',
+                                    background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '12px',
+                                    padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: '7px', fontSize: '0.76rem', color: '#334155',
                                 }}>
                                     {doc.consultaParticular && (
                                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -317,37 +317,91 @@ export default function PortalDoctorsDirectoryPanel({
                                         </div>
                                     )}
                                     {doc.adicionalPlus && (
-                                        <div style={{ display: 'flex', alignItems: 'flex-start', gap: '6px' }}>
+                                        <div style={{ display: 'flex', alignItems: 'flex-start', gap: '6px', lineHeight: 1.4 }}>
                                             <ShieldCheck size={13} color="#0D3B66" style={{ flexShrink: 0, marginTop: '2px' }} />
                                             <span>{doc.adicionalPlus}</span>
                                         </div>
                                     )}
-                                    {doc.obrasSociales
-                                        .filter((l) => l !== doc.adicionalPlus)
-                                        .slice(0, 3)
-                                        .map((line, i) => (
-                                            <div key={i} style={{ color: '#475569', lineHeight: 1.35 }}>• {line}</div>
-                                        ))}
+                                    {doc.obrasSociales.length > 0 && (
+                                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px', marginTop: '2px' }}>
+                                            {doc.obrasSociales
+                                                .filter((l) => l !== doc.adicionalPlus)
+                                                .slice(0, 5)
+                                                .map((os, i) => (
+                                                    <span key={i} style={{
+                                                        padding: '3px 8px', borderRadius: '999px', fontSize: '0.7rem', fontWeight: 600,
+                                                        background: '#EFF6FF', color: '#1E40AF', border: '1px solid #DBEAFE',
+                                                    }}>
+                                                        ✓ {os}
+                                                    </span>
+                                                ))}
+                                        </div>
+                                    )}
+                                    {doc.obrasSocialesNoAceptadas?.length > 0 && (
+                                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
+                                            {doc.obrasSocialesNoAceptadas.slice(0, 4).map((os, i) => (
+                                                <span key={i} style={{
+                                                    padding: '2px 8px', borderRadius: '999px', fontSize: '0.69rem', fontWeight: 600,
+                                                    background: '#FEF2F2', color: '#B91C1C', border: '1px solid #FECACA',
+                                                }}>
+                                                    ✕ No recibe: {os}
+                                                </span>
+                                            ))}
+                                        </div>
+                                    )}
+                                    {doc.practicasList?.length > 0 && (
+                                        <div style={{ borderTop: '1px dashed #E2E8F0', paddingTop: '6px', display: 'flex', flexDirection: 'column', gap: '3px' }}>
+                                            <div style={{ fontSize: '0.68rem', fontWeight: 700, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                                                Prácticas y estudios
+                                            </div>
+                                            {doc.practicasList.slice(0, 3).map((pr, i) => (
+                                                <div key={i} style={{ fontSize: '0.74rem', color: '#0F172A' }}>• {pr}</div>
+                                            ))}
+                                        </div>
+                                    )}
                                 </div>
                             )}
 
                             {/* Sede, Horarios y Edades */}
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '0.74rem', color: '#475569' }}>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '0.74rem', color: '#475569' }}>
                                 {doc.sedes && (
                                     <div style={{ display: 'flex', alignItems: 'flex-start', gap: '6px' }}>
-                                        <MapPin size={13} color="#64748B" style={{ flexShrink: 0, marginTop: '2px' }} />
-                                        <span>{doc.sedes}</span>
+                                        <MapPin size={13} color="#0D3B66" style={{ flexShrink: 0, marginTop: '2px' }} />
+                                        <span style={{ fontWeight: 600, color: '#334155' }}>{doc.sedes}</span>
                                     </div>
                                 )}
-                                {doc.horarios && (
+                                {doc.horariosList?.length > 0 ? (
+                                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: '6px' }}>
+                                        <Clock size={13} color="#64748B" style={{ flexShrink: 0, marginTop: '4px' }} />
+                                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+                                            {doc.horariosList.map((h, i) => (
+                                                <span key={i} style={{
+                                                    padding: '2px 7px', borderRadius: '6px', fontSize: '0.7rem',
+                                                    background: '#F1F5F9', color: '#334155', fontWeight: 500,
+                                                }}>
+                                                    {h}
+                                                </span>
+                                            ))}
+                                        </div>
+                                    </div>
+                                ) : doc.horarios ? (
                                     <div style={{ display: 'flex', alignItems: 'flex-start', gap: '6px' }}>
                                         <Clock size={13} color="#64748B" style={{ flexShrink: 0, marginTop: '2px' }} />
                                         <span>{doc.horarios}</span>
                                     </div>
-                                )}
+                                ) : null}
                                 {doc.edadesCondiciones && (
-                                    <div style={{ fontSize: '0.72rem', color: '#0369A1', fontWeight: 600, marginTop: '2px' }}>
+                                    <div style={{
+                                        display: 'inline-flex', alignItems: 'center', gap: '5px', alignSelf: 'flex-start',
+                                        padding: '3px 9px', borderRadius: '999px', fontSize: '0.71rem', fontWeight: 600,
+                                        background: '#F0F9FF', color: '#0369A1', border: '1px solid #BAE6FD', marginTop: '2px',
+                                    }}>
                                         ℹ️ {doc.edadesCondiciones}
+                                    </div>
+                                )}
+                                {doc.notasPublicas?.length > 0 && (
+                                    <div style={{ fontSize: '0.72rem', color: '#64748B', lineHeight: 1.4 }}>
+                                        {doc.notasPublicas[0]}
                                     </div>
                                 )}
                             </div>

@@ -1595,6 +1595,33 @@ Deno.serve(async (req) => {
             const SENSITIVE_LINE_RE = /contrase[ñn]a|\bclave\b|\bpass(word)?\b|usuario\s*y\s*contrase|cod\.\s*con|c[oó]digo\s*(de\s*)?prestador|\bpin\b|alias|\bcbu\b|\bcvu\b|mercado\s*pago|\bm\.?\s*p\.?\s*[:/]|cuenta\s+a\s+nombre|ambas\s+cuentas|\btel[eé]?f?\.?\s*[:\d]|\bcel\.?\s*[:\d]|whatsapp\s*personal|\b264[\s-]?\d{6,7}\b|factura\s*(x|por)\s*(aclisa|sarmiento|sanatorio)|no\s+hace\s+factura|imprimir\s*doble|planilla\s*interna|sancor\s+\d{4,}/i;
 
             const sanitizeDoctorRow = (row: any) => {
+                // Si ya tiene ficha curada por IA (portal_public_card), usarla prioritariamente
+                const ai = row.portal_public_card && typeof row.portal_public_card === 'object' ? row.portal_public_card : null;
+                if (ai && (ai.nombre_limpio || ai.sede_legible || ai.horarios_legibles?.length || ai.consulta_particular || ai.obras_sociales_aceptadas?.length)) {
+                    const horariosList = Array.isArray(ai.horarios_legibles) ? ai.horarios_legibles.filter(Boolean) : [];
+                    return {
+                        id: row.id,
+                        nombre: String(ai.nombre_limpio || row.profesional_nombre || '').trim(),
+                        nombreOriginal: String(row.profesional_nombre || '').trim(),
+                        especialidad: String(row.especialidad || 'Sin especificar').trim(),
+                        consultorio: '',
+                        sedes: String(ai.sede_legible || '').trim(),
+                        horarios: horariosList.join(' · '),
+                        horariosList,
+                        practicas: Array.isArray(ai.practicas_aranceles) ? ai.practicas_aranceles.join(' · ') : '',
+                        practicasList: Array.isArray(ai.practicas_aranceles) ? ai.practicas_aranceles.filter(Boolean) : [],
+                        consultaParticular: String(ai.consulta_particular || '').trim(),
+                        adicionalPlus: String(ai.adicional_resumen || '').trim(),
+                        soloParticular: Boolean(ai.solo_particular),
+                        obrasSociales: Array.isArray(ai.obras_sociales_aceptadas) ? ai.obras_sociales_aceptadas.filter(Boolean) : [],
+                        obrasSocialesNoAceptadas: Array.isArray(ai.obras_sociales_no_aceptadas) ? ai.obras_sociales_no_aceptadas.filter(Boolean) : [],
+                        edadesCondiciones: String(ai.edades_atencion || '').trim(),
+                        notasPublicas: ai.notas_paciente ? [String(ai.notas_paciente).trim()] : [],
+                        curatedByAi: true,
+                        updatedAt: row.portal_public_updated_at || row.updated_at || null,
+                    };
+                }
+
                 const rawText = String(row.condiciones_consulta || '');
                 const lines = rawText
                     .split(/\r?\n/)
@@ -1676,7 +1703,7 @@ Deno.serve(async (req) => {
 
             const { data: rows, error: docErr } = await supabase
                 .from('contact_center_doctor_parameters')
-                .select('id, profesional_nombre, especialidad, consultorio_actual, condiciones_consulta, updated_at')
+                .select('id, profesional_nombre, especialidad, consultorio_actual, condiciones_consulta, portal_public_card, portal_public_updated_at, updated_at')
                 .order('profesional_nombre', { ascending: true })
                 .limit(700);
 

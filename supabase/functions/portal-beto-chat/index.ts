@@ -114,7 +114,7 @@ Deno.serve(async (req) => {
             const SENSITIVE_LINE_RE = /contrase[ñn]a|\bclave\b|\bpass(word)?\b|usuario\s*y\s*contrase|cod\.\s*con|c[oó]digo\s*(de\s*)?prestador|\bpin\b|alias|\bcbu\b|\bcvu\b|mercado\s*pago|\bm\.?\s*p\.?\s*[:/]|cuenta\s+a\s+nombre|ambas\s+cuentas|\btel[eé]?f?\.?\s*[:\d]|\bcel\.?\s*[:\d]|whatsapp\s*personal|\b264[\s-]?\d{6,7}\b|factura\s*(x|por)\s*(aclisa|sarmiento|sanatorio)|no\s+hace\s+factura|imprimir\s*doble|planilla\s*interna|sancor\s+\d{4,}/i;
             const { data: docRows } = await supabase
                 .from('contact_center_doctor_parameters')
-                .select('profesional_nombre, especialidad, consultorio_actual, condiciones_consulta')
+                .select('profesional_nombre, especialidad, consultorio_actual, condiciones_consulta, portal_public_card')
                 .limit(600);
 
             const normQ = low.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -125,26 +125,40 @@ Deno.serve(async (req) => {
                 .filter((w) => w.length >= 3 && !stopWords.has(w));
 
             const scored = (docRows || []).map((row: any) => {
-                const safeLines = String(row.condiciones_consulta || '')
-                    .split(/\r?\n/)
-                    .map((l) => l.replace(/^[•♠\-*]+\s*/, '').trim())
-                    .filter((l) => l && !/^\[Datos Operativos|^Especialidad SALUS|^Matr[ií]cula|^Duraci[oó]n/i.test(l) && !SENSITIVE_LINE_RE.test(l));
-                const safeText = safeLines.join(' · ');
-                const hay = `${row.profesional_nombre || ''} ${row.especialidad || ''} ${row.consultorio_actual || ''} ${safeText}`
+                const ai = row.portal_public_card && typeof row.portal_public_card === 'object' ? row.portal_public_card : null;
+                let safeText = '';
+                if (ai && (ai.nombre_limpio || ai.consulta_particular || ai.adicional_resumen || ai.obras_sociales_aceptadas?.length)) {
+                    safeText = [
+                        ai.consulta_particular ? `Particular: ${ai.consulta_particular}` : '',
+                        ai.adicional_resumen || '',
+                        ai.obras_sociales_aceptadas?.length ? `Acepta: ${ai.obras_sociales_aceptadas.join(', ')}` : '',
+                        ai.obras_sociales_no_aceptadas?.length ? `No recibe: ${ai.obras_sociales_no_aceptadas.join(', ')}` : '',
+                        ai.practicas_aranceles?.length ? `Prácticas: ${ai.practicas_aranceles.join(', ')}` : '',
+                        ai.edades_atencion || '',
+                        ai.sede_legible ? `Sede: ${ai.sede_legible}` : '',
+                        ai.horarios_legibles?.length ? `Horarios: ${ai.horarios_legibles.join(', ')}` : '',
+                    ].filter(Boolean).join(' · ');
+                } else {
+                    const safeLines = String(row.condiciones_consulta || '')
+                        .split(/\r?\n/)
+                        .map((l) => l.replace(/^[•♠\-*]+\s*/, '').trim())
+                        .filter((l) => l && !/^\[Datos Operativos|^Especialidad SALUS|^Matr[ií]cula|^Duraci[oó]n/i.test(l) && !SENSITIVE_LINE_RE.test(l));
+                    safeText = safeLines.join(' · ');
+                }
+                const hay = `${ai?.nombre_limpio || row.profesional_nombre || ''} ${row.especialidad || ''} ${safeText}`
                     .toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
                 let score = 0;
                 for (const t of searchTokens) {
-                    if (String(row.profesional_nombre || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(t)) score += 5;
+                    if (String(ai?.nombre_limpio || row.profesional_nombre || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(t)) score += 5;
                     else if (String(row.especialidad || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(t)) score += 3;
                     else if (hay.includes(t)) score += 1;
                 }
                 return {
                     score,
-                    profesional: row.profesional_nombre,
+                    profesional: ai?.nombre_limpio || row.profesional_nombre,
                     especialidad: row.especialidad,
-                    consultorio: row.consultorio_actual,
-                    condicionesSanitizadas: safeText.slice(0, 420),
+                    condicionesSanitizadas: safeText.slice(0, 480),
                 };
             });
 
