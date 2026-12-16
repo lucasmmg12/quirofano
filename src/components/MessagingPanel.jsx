@@ -578,7 +578,7 @@ export default function MessagingPanel({ addToast, currentUser }) {
                 if (idPac) {
                     const { data } = await supabase
                         .from('surgeries')
-                        .select('id_paciente, nombre, obra_social, fecha_cirugia, medico, modulo, status, nhc, descripcion')
+                        .select('id_paciente, nombre, obra_social, fecha_cirugia, medico, modulo, status, dni, descripcion')
                         .eq('id_paciente', String(idPac))
                         .order('fecha_cirugia', { ascending: false })
                         .limit(1);
@@ -587,7 +587,7 @@ export default function MessagingPanel({ addToast, currentUser }) {
                     const phoneDigits = selectedPhone.replace(/\D/g, '').slice(-8);
                     const { data } = await supabase
                         .from('surgeries')
-                        .select('id_paciente, nombre, obra_social, fecha_cirugia, medico, modulo, status, nhc, descripcion')
+                        .select('id_paciente, nombre, obra_social, fecha_cirugia, medico, modulo, status, dni, descripcion')
                         .ilike('telefono', `%${phoneDigits}%`)
                         .order('fecha_cirugia', { ascending: false })
                         .limit(1);
