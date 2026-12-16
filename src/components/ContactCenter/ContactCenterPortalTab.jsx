@@ -81,6 +81,8 @@ export default function ContactCenterPortalTab({
     const [closingModal, setClosingModal] = useState(false);
     const [closeReason, setCloseReason] = useState(RESOLUTION_REASONS[0]);
     const bottomRef = useRef(null);
+    const isNearBottomRef = useRef(true);
+    const prevSelectedIdRef = useRef(null);
     const selectedIdRef = useRef(selectedId);
     selectedIdRef.current = selectedId;
 
@@ -146,8 +148,13 @@ export default function ContactCenterPortalTab({
     }, [selectedId, loadMessages]);
 
     useEffect(() => {
-        if (bottomRef.current) {
-            bottomRef.current.scrollIntoView({ behavior: 'smooth' });
+        const chatChanged = selectedId !== prevSelectedIdRef.current;
+        if (chatChanged) {
+            prevSelectedIdRef.current = selectedId;
+            isNearBottomRef.current = true;
+        }
+        if (bottomRef.current && (chatChanged || isNearBottomRef.current)) {
+            bottomRef.current.scrollIntoView({ behavior: chatChanged ? 'auto' : 'smooth' });
         }
     }, [messages.length, selectedId]);
 
@@ -672,7 +679,13 @@ export default function ContactCenterPortalTab({
                             </div>
 
                             {/* Mensajes */}
-                            <div style={{
+                            <div
+                                onScroll={(e) => {
+                                    const el = e.currentTarget;
+                                    if (!el) return;
+                                    isNearBottomRef.current = (el.scrollHeight - el.scrollTop - el.clientHeight) <= 120;
+                                }}
+                                style={{
                                 flex: 1,
                                 overflowY: 'auto',
                                 padding: '16px',
