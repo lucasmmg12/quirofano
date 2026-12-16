@@ -83,6 +83,45 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
     const [selectedSpecialty, setSelectedSpecialty] = useState('');
     const [selectedCenter, setSelectedCenter] = useState('');
     const [selectedVg, setSelectedVg] = useState(null);
+    const [selectedVgParams, setSelectedVgParams] = useState(null);
+    const [loadingVgParams, setLoadingVgParams] = useState(false);
+
+    useEffect(() => {
+        if (!selectedVg?.name) {
+            setSelectedVgParams(null);
+            return;
+        }
+        let cancelled = false;
+        const cleanName = String(selectedVg.name)
+            .replace(/\([^)]*\)/g, ' ')
+            .replace(/^(dr\.?|dra\.?)\s+/i, '')
+            .replace(/,/g, ' ')
+            .trim();
+        const tokens = cleanName.split(/\s+/).filter((t) => t.length >= 3);
+        const searchKey = tokens.slice(0, 2).join(' ') || cleanName;
+        if (!searchKey) {
+            setSelectedVgParams(null);
+            return;
+        }
+        setLoadingVgParams(true);
+        portalDataApi.getDoctorsDirectory({ query: searchKey })
+            .then((res) => {
+                if (cancelled) return;
+                const list = res?.doctors || [];
+                // Buscar mejor coincidencia por apellido + especialidad
+                const surname = (tokens[0] || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+                const espLow = String(selectedVg.specialityName || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+                const best = list.find((d) => {
+                    const dn = `${d.nombre} ${d.nombreOriginal || ''}`.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+                    const de = String(d.especialidad || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+                    return dn.includes(surname) && (!espLow || de.includes(espLow.split(/\s+/)[0]));
+                }) || list[0] || null;
+                setSelectedVgParams(best);
+            })
+            .catch(() => { if (!cancelled) setSelectedVgParams(null); })
+            .finally(() => { if (!cancelled) setLoadingVgParams(false); });
+        return () => { cancelled = true; };
+    }, [selectedVg?.id, selectedVg?.name, selectedVg?.specialityName]);
     const [selectedVisitTypeId, setSelectedVisitTypeId] = useState('');
     const [selectedInsuranceId, setSelectedInsuranceId] = useState('');
     const [slots, setSlots] = useState([]);
@@ -1437,6 +1476,63 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
                                                                         ℹ️ <strong>Indicación del profesional:</strong> {parsedSel.note}
                                                                     </div>
                                                                 )}
+
+                                                                {/* Parámetros IA del profesional (aranceles, obras sociales, edades) */}
+                                                                {loadingVgParams ? (
+                                                                    <div style={{ fontSize: '0.74rem', color: '#64748B' }}>
+                                                                        Consultando condiciones y aranceles del profesional...
+                                                                    </div>
+                                                                ) : selectedVgParams && (selectedVgParams.consultaParticular || selectedVgParams.adicionalPlus || selectedVgParams.obrasSociales?.length > 0 || selectedVgParams.obrasSocialesNoAceptadas?.length > 0 || selectedVgParams.edadesCondiciones || selectedVgParams.practicasList?.length > 0) ? (
+                                                                    <div style={{
+                                                                        padding: '10px 12px',
+                                                                        borderRadius: '10px',
+                                                                        background: '#FFFFFF',
+                                                                        border: '1px solid #CBD5E1',
+                                                                        display: 'flex',
+                                                                        flexDirection: 'column',
+                                                                        gap: '6px',
+                                                                        fontSize: '0.76rem',
+                                                                        color: '#334155',
+                                                                    }}>
+                                                                        <div style={{ fontSize: '0.68rem', fontWeight: 800, color: '#0D3B66', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                                                                            Condiciones y Aranceles Orientativos
+                                                                        </div>
+                                                                        {selectedVgParams.consultaParticular && (
+                                                                            <div>💵 <strong>Consulta particular:</strong> {selectedVgParams.consultaParticular}</div>
+                                                                        )}
+                                                                        {selectedVgParams.adicionalPlus && (
+                                                                            <div>🛡️ {selectedVgParams.adicionalPlus}</div>
+                                                                        )}
+                                                                        {selectedVgParams.obrasSociales?.length > 0 && (
+                                                                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+                                                                                {selectedVgParams.obrasSociales.slice(0, 4).map((os, i) => (
+                                                                                    <span key={i} style={{ padding: '2px 7px', borderRadius: '999px', fontSize: '0.69rem', fontWeight: 600, background: '#EFF6FF', color: '#1E40AF', border: '1px solid #DBEAFE' }}>
+                                                                                        ✓ {os}
+                                                                                    </span>
+                                                                                ))}
+                                                                            </div>
+                                                                        )}
+                                                                        {selectedVgParams.obrasSocialesNoAceptadas?.length > 0 && (
+                                                                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+                                                                                {selectedVgParams.obrasSocialesNoAceptadas.slice(0, 3).map((os, i) => (
+                                                                                    <span key={i} style={{ padding: '2px 7px', borderRadius: '999px', fontSize: '0.69rem', fontWeight: 600, background: '#FEF2F2', color: '#B91C1C', border: '1px solid #FECACA' }}>
+                                                                                        ✕ No recibe: {os}
+                                                                                    </span>
+                                                                                ))}
+                                                                            </div>
+                                                                        )}
+                                                                        {selectedVgParams.practicasList?.length > 0 && (
+                                                                            <div style={{ fontSize: '0.73rem', color: '#0F172A' }}>
+                                                                                • {selectedVgParams.practicasList.slice(0, 2).join(' · ')}
+                                                                            </div>
+                                                                        )}
+                                                                        {selectedVgParams.edadesCondiciones && (
+                                                                            <div style={{ fontSize: '0.72rem', color: '#0369A1', fontWeight: 600 }}>
+                                                                                ℹ️ {selectedVgParams.edadesCondiciones}
+                                                                            </div>
+                                                                        )}
+                                                                    </div>
+                                                                ) : null}
 
                                                                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                                                                     <span style={{ fontSize: '0.72rem', fontWeight: 600, padding: '4px 10px', borderRadius: '999px', background: '#FFFFFF', border: '1px solid #E2E8F0', color: '#334155' }}>

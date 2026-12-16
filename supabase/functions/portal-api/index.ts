@@ -1739,6 +1739,19 @@ Deno.serve(async (req) => {
                 return true;
             });
 
+            const richnessScore = (d: any) =>
+                (d.consultaParticular ? 4 : 0) +
+                (d.adicionalPlus ? 3 : 0) +
+                (d.obrasSociales?.length ? 2 : 0) +
+                (d.practicasList?.length ? 2 : 0) +
+                (d.edadesCondiciones ? 1 : 0);
+
+            filtered.sort((a: any, b: any) => {
+                const diff = richnessScore(b) - richnessScore(a);
+                if (diff !== 0) return diff;
+                return a.nombre.localeCompare(b.nombre, 'es');
+            });
+
             const especialidades = Array.from(
                 new Set(sanitized.map((d) => d.especialidad).filter((e) => e && e !== 'Sin especificar'))
             ).sort((a, b) => a.localeCompare(b, 'es'));
