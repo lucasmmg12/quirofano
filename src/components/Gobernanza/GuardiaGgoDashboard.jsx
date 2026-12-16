@@ -3,7 +3,7 @@ import {
     Activity, Clock, AlertTriangle, CheckCircle2, RefreshCw, Download, Search,
     TrendingUp, ShieldCheck, Layers, Scissors, Stethoscope, Users, Calendar,
     Filter, ArrowRight, HeartPulse, BarChart3, FileSpreadsheet, Info, RotateCcw,
-    Sparkles, ChevronLeft, ChevronRight
+    Sparkles, ChevronLeft, ChevronRight, ChevronDown, ChevronUp
 } from 'lucide-react';
 import {
     ResponsiveContainer, ComposedChart, BarChart, Bar, Line, XAxis, YAxis,
@@ -134,8 +134,13 @@ export default function GuardiaGgoDashboard({
 }) {
     const validTabIds = useMemo(() => TABS.map(t => t.id), []);
     const [activeTab, setActiveTab] = useState(() =>
-        currentTab && validTabIds.includes(currentTab) ? currentTab : 'cuello_botella'
+        currentTab && validTabIds.includes(currentTab) ? currentTab : 'resumen'
     );
+
+    // Controles de lectura progresiva para evitar saturación visual
+    const [resumenChartView, setResumenChartView] = useState('evolucion'); // 'evolucion' | 'tiempos' | 'flujo'
+    const [showTablaMensual, setShowTablaMensual] = useState(false);
+    const [showDetalleCuello, setShowDetalleCuello] = useState(false);
 
     useEffect(() => {
         if (currentTab && validTabIds.includes(currentTab) && currentTab !== activeTab) {
@@ -723,7 +728,46 @@ export default function GuardiaGgoDashboard({
                 </div>
             </div>
 
-            {/* ── BARRA DE PULSO ANIMADA (Estándar DxI) ── */}
+            {/* ── NAVEGACIÓN DE PESTAÑAS (ARRIBA PARA LECTURA ORDENADA) ── */}
+            <div style={{
+                display: 'flex', flexWrap: 'wrap', gap: '6px',
+                background: '#FFFFFF', padding: '6px 8px', borderRadius: '10px',
+                border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(15, 23, 42, 0.04)'
+            }}>
+                {TABS.map(tab => {
+                    const Icon = tab.icon;
+                    const isActive = activeTab === tab.id;
+                    return (
+                        <button
+                            key={tab.id}
+                            onClick={() => handleSelectTab(tab.id)}
+                            style={{
+                                display: 'inline-flex', alignItems: 'center', gap: '7px',
+                                padding: '7px 13px', borderRadius: '8px', fontSize: '12.5px',
+                                fontWeight: isActive ? 700 : 600, cursor: 'pointer',
+                                border: isActive ? '1px solid #003B73' : '1px solid transparent',
+                                background: isActive ? '#003B73' : 'transparent',
+                                color: isActive ? '#FFFFFF' : '#475569',
+                                transition: 'all 0.15s ease',
+                            }}
+                        >
+                            <Icon size={14} />
+                            {tab.label}
+                            {tab.id === 'cuello_botella' && (
+                                <span style={{
+                                    fontSize: '10px', fontWeight: 800, padding: '1px 6px', borderRadius: '999px',
+                                    background: isActive ? 'rgba(255,255,255,0.22)' : '#FCE7F3',
+                                    color: isActive ? '#FFFFFF' : '#BE185D'
+                                }}>
+                                    CLAVE
+                                </span>
+                            )}
+                        </button>
+                    );
+                })}
+            </div>
+
+            {/* ── BARRA DE PULSO ANIMADA (4 INDICADORES PRINCIPALES) ── */}
             <GobernanzaBarraPulso
                 loading={loading}
                 items={[
@@ -759,130 +803,77 @@ export default function GuardiaGgoDashboard({
                 ]}
             />
 
-            {/* ── HERO #1 ANILLO 3D + FLUJO ANIMADO EN TAB RESUMEN ── */}
-            {activeTab === 'resumen' && (Number(kpis.totalConsultas) || 0) > 0 && (
-                <>
-                    <AnilloToroidal3D
-                        segments={[
-                            {
-                                label: 'Obstetricia',
-                                value: Number(kpis.totalObst) || 0,
-                                valueLabel: fmtNum(kpis.totalObst),
-                                rgb: [0, 59, 115],
-                                detail: `${((Number(kpis.totalObst || 0) * 100) / Math.max(1, Number(kpis.totalConsultas || 1))).toFixed(1)}% del total`,
-                                narrative: `Obstetricia representa ${fmtNum(kpis.totalObst)} consultas en Guardia GGO durante el período analizado, concentrando el principal volumen asistencial materno-fetal.`,
-                                onFilterBoard: () => handleSelectTab('cuello_botella'),
-                            },
-                            {
-                                label: 'Ginecología',
-                                value: Number(kpis.totalGine) || 0,
-                                valueLabel: fmtNum(kpis.totalGine),
-                                rgb: [2, 132, 199],
-                                detail: `${((Number(kpis.totalGine || 0) * 100) / Math.max(1, Number(kpis.totalConsultas || 1))).toFixed(1)}% del total`,
-                                narrative: `Ginecología registra ${fmtNum(kpis.totalGine)} consultas de urgencia en el período, con derivación selectiva a Ecografía de Guardia y Quirófano según severidad.`,
-                                onFilterBoard: () => handleSelectTab('severidad'),
-                            },
-                        ].filter(s => s.value > 0)}
-                    />
-                    <GobernanzaFlujoAnimado
-                        title="Flujo de Resolución GGO → Eco Guardia · Internación · Quirófano"
-                        originLabel="CONSULTAS GGO"
-                        originValue={Number(kpis.totalConsultas) || 0}
-                        branches={[
-                            { key: 'eco', label: 'Derivación a Ecografía de Guardia', count: Number(kpis.totalEco) || 0, color: '#0284C7' },
-                            { key: 'int', label: 'Internaciones desde GGO', count: Number(kpis.totalInt) || 0, color: '#1E40AF' },
-                            { key: 'qx', label: 'Cirugías de Urgencia (≤48h)', count: Number(kpis.totalQxUrg) || 0, color: '#003B73' },
-                            { key: 'alta', label: 'Resolución Ambulatoria Directa', count: Math.max(0, (Number(kpis.totalConsultas) || 0) - (Number(kpis.totalInt) || 0) - (Number(kpis.totalQxUrg) || 0)), color: '#64748B' },
-                        ]}
-                    />
-                </>
-            )}
-
-            {/* ── NAVEGACIÓN DE PESTAÑAS ── */}
-            <div style={{
-                display: 'flex', flexWrap: 'wrap', gap: '6px',
-                background: '#FFFFFF', padding: '8px', borderRadius: '10px',
-                border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(15, 23, 42, 0.04)'
-            }}>
-                {TABS.map(tab => {
-                    const Icon = tab.icon;
-                    const isActive = activeTab === tab.id;
-                    return (
-                        <button
-                            key={tab.id}
-                            onClick={() => handleSelectTab(tab.id)}
-                            style={{
-                                display: 'inline-flex', alignItems: 'center', gap: '7px',
-                                padding: '8px 14px', borderRadius: '8px', fontSize: '13px',
-                                fontWeight: isActive ? 700 : 600, cursor: 'pointer',
-                                border: isActive ? '1px solid #003B73' : '1px solid transparent',
-                                background: isActive ? '#003B73' : 'transparent',
-                                color: isActive ? '#FFFFFF' : '#475569',
-                                transition: 'all 0.15s ease',
-                            }}
-                        >
-                            <Icon size={15} />
-                            {tab.label}
-                            {tab.id === 'cuello_botella' && (
-                                <span style={{
-                                    fontSize: '10px', fontWeight: 800, padding: '1px 6px', borderRadius: '999px',
-                                    background: isActive ? 'rgba(255,255,255,0.22)' : '#FCE7F3',
-                                    color: isActive ? '#FFFFFF' : '#BE185D'
-                                }}>
-                                    CLAVE
-                                </span>
-                            )}
-                        </button>
-                    );
-                })}
-            </div>
-
             {/* ═══════════════════════════════════════════════════════════════ */}
-            {/* TAB 1: RESUMEN EJECUTIVO                                        */}
+            {/* TAB 1: RESUMEN EJECUTIVO (ORDENADO POR BLOQUES LIMPIOS)         */}
             {/* ═══════════════════════════════════════════════════════════════ */}
             {activeTab === 'resumen' && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                    {/* Banner Veredicto Cuello de Botella */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                    {/* 1. Conclusión Ejecutiva */}
                     <div style={{
                         background: veredicto.tipo === 'post_ggo' ? '#FFFBEB' : veredicto.tipo === 'ggo' ? '#FEF2F2' : '#F8FAFC',
                         border: `1px solid ${veredicto.tipo === 'post_ggo' ? '#FCD34D' : veredicto.tipo === 'ggo' ? '#FCA5A5' : '#CBD5E1'}`,
-                        borderRadius: '10px', padding: '16px 20px',
-                        display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '14px'
+                        borderRadius: '10px', padding: '14px 18px',
+                        display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '12px'
                     }}>
-                        <div style={{ flex: '1 1 500px' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
-                                <AlertTriangle size={18} style={{ color: veredicto.tipo === 'ggo' ? '#DC2626' : '#D97706' }} />
-                                <span style={{ fontSize: '14px', fontWeight: 800, color: '#0F172A' }}>{veredicto.titulo}</span>
+                        <div style={{ flex: '1 1 480px' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '3px' }}>
+                                <AlertTriangle size={17} style={{ color: veredicto.tipo === 'ggo' ? '#DC2626' : '#D97706' }} />
+                                <span style={{ fontSize: '13.5px', fontWeight: 800, color: '#0F172A' }}>{veredicto.titulo}</span>
                             </div>
-                            <p style={{ margin: 0, fontSize: '13px', color: '#334155', lineHeight: 1.5 }}>{veredicto.detalle}</p>
+                            <p style={{ margin: 0, fontSize: '12.5px', color: '#334155', lineHeight: 1.45 }}>{veredicto.detalle}</p>
                         </div>
                         <button
                             onClick={() => handleSelectTab('cuello_botella')}
                             style={{
                                 display: 'inline-flex', alignItems: 'center', gap: '6px',
                                 background: '#003B73', color: '#FFFFFF', border: 'none',
-                                borderRadius: '8px', padding: '9px 14px', fontSize: '12px', fontWeight: 700, cursor: 'pointer'
+                                borderRadius: '8px', padding: '8px 14px', fontSize: '12px', fontWeight: 700, cursor: 'pointer'
                             }}
                         >
-                            Ver Auditoría Cuello de Botella
+                            Ver Cuello de Botella
                             <ArrowRight size={14} />
                         </button>
                     </div>
 
-                    {/* Gráficos lado a lado */}
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(440px, 1fr))', gap: '16px' }}>
-                        <div style={{ background: '#FFFFFF', borderRadius: '10px', border: '1px solid #E2E8F0', padding: '18px' }}>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-                                <div>
-                                    <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 700, color: '#0F172A' }}>
-                                        Evolución Mensual: Consultas GGO vs Eco Guardia y Quirófano
-                                    </h3>
-                                    <p style={{ margin: '2px 0 0', fontSize: '12px', color: '#64748B' }}>
-                                        Barras apiladas (Ginecología + Obstetricia) y líneas de derivación
-                                    </p>
-                                </div>
+                    {/* 2. Panel Visual Principal (1 vista limpia a la vez) */}
+                    <div style={{ background: '#FFFFFF', borderRadius: '10px', border: '1px solid #E2E8F0', padding: '18px' }}>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '10px', marginBottom: '16px' }}>
+                            <div>
+                                <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 800, color: '#0F172A' }}>
+                                    {resumenChartView === 'evolucion' && 'Evolución Mensual: Consultas GGO vs Derivaciones'}
+                                    {resumenChartView === 'tiempos' && 'Tiempos Puerta GGO → Quirófano (Mediana en minutos)'}
+                                    {resumenChartView === 'flujo' && 'Distribución por Rama y Flujo de Resolución'}
+                                </h3>
+                                <p style={{ margin: '2px 0 0', fontSize: '12px', color: '#64748B' }}>
+                                    {resumenChartView === 'evolucion' && 'Ginecología + Obstetricia (barras) y derivaciones a Eco Guardia / Quirófano (líneas)'}
+                                    {resumenChartView === 'tiempos' && 'Tiempo en Guardia GGO (Azul/Rosa) vs Post-GGO Admisión y Quirófano (Ámbar/Rojo)'}
+                                    {resumenChartView === 'flujo' && 'Proporción Obstetricia vs Ginecología y destino clínico de los pacientes'}
+                                </p>
                             </div>
-                            <div style={{ height: 290 }}>
+                            <div style={{ display: 'inline-flex', background: '#F1F5F9', borderRadius: '8px', padding: '3px', border: '1px solid #E2E8F0', gap: '3px' }}>
+                                {[
+                                    { id: 'evolucion', label: 'Evolución Mensual' },
+                                    { id: 'tiempos', label: 'Tiempos → Qx' },
+                                    { id: 'flujo', label: 'Distribución y Flujo' },
+                                ].map(v => (
+                                    <button
+                                        key={v.id}
+                                        type="button"
+                                        onClick={() => setResumenChartView(v.id)}
+                                        style={{
+                                            padding: '6px 11px', borderRadius: '6px', border: 'none', fontSize: '12px', fontWeight: 700, cursor: 'pointer',
+                                            background: resumenChartView === v.id ? '#003B73' : 'transparent',
+                                            color: resumenChartView === v.id ? '#FFFFFF' : '#475569',
+                                        }}
+                                    >
+                                        {v.label}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+
+                        {resumenChartView === 'evolucion' && (
+                            <div style={{ height: 320 }}>
                                 <ResponsiveContainer width="100%" height="100%">
                                     <ComposedChart data={chartMensualData} margin={{ top: 10, right: 12, left: -10, bottom: 0 }}>
                                         <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
@@ -898,18 +889,10 @@ export default function GuardiaGgoDashboard({
                                     </ComposedChart>
                                 </ResponsiveContainer>
                             </div>
-                        </div>
+                        )}
 
-                        <div style={{ background: '#FFFFFF', borderRadius: '10px', border: '1px solid #E2E8F0', padding: '18px' }}>
-                            <div style={{ marginBottom: '12px' }}>
-                                <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 700, color: '#0F172A' }}>
-                                    Descomposición Mensual Puerta GGO → Quirófano (Mediana min)
-                                </h3>
-                                <p style={{ margin: '2px 0 0', fontSize: '12px', color: '#64748B' }}>
-                                    Tiempo en GGO (Azul/Rosa) vs Post-GGO Admisión y Quirófano (Ámbar/Rojo)
-                                </p>
-                            </div>
-                            <div style={{ height: 290 }}>
+                        {resumenChartView === 'tiempos' && (
+                            <div style={{ height: 320 }}>
                                 <ResponsiveContainer width="100%" height="100%">
                                     <BarChart data={chartMensualData} margin={{ top: 10, right: 12, left: -10, bottom: 0 }}>
                                         <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
@@ -924,82 +907,138 @@ export default function GuardiaGgoDashboard({
                                     </BarChart>
                                 </ResponsiveContainer>
                             </div>
-                        </div>
+                        )}
+
+                        {resumenChartView === 'flujo' && (Number(kpis.totalConsultas) || 0) > 0 && (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                                <AnilloToroidal3D
+                                    segments={[
+                                        {
+                                            label: 'Obstetricia',
+                                            value: Number(kpis.totalObst) || 0,
+                                            valueLabel: fmtNum(kpis.totalObst),
+                                            rgb: [0, 59, 115],
+                                            detail: `${((Number(kpis.totalObst || 0) * 100) / Math.max(1, Number(kpis.totalConsultas || 1))).toFixed(1)}% del total`,
+                                            narrative: `Obstetricia representa ${fmtNum(kpis.totalObst)} consultas en Guardia GGO durante el período analizado.`,
+                                            onFilterBoard: () => handleSelectTab('cuello_botella'),
+                                        },
+                                        {
+                                            label: 'Ginecología',
+                                            value: Number(kpis.totalGine) || 0,
+                                            valueLabel: fmtNum(kpis.totalGine),
+                                            rgb: [2, 132, 199],
+                                            detail: `${((Number(kpis.totalGine || 0) * 100) / Math.max(1, Number(kpis.totalConsultas || 1))).toFixed(1)}% del total`,
+                                            narrative: `Ginecología registra ${fmtNum(kpis.totalGine)} consultas de urgencia en el período.`,
+                                            onFilterBoard: () => handleSelectTab('severidad'),
+                                        },
+                                    ].filter(s => s.value > 0)}
+                                />
+                                <GobernanzaFlujoAnimado
+                                    title="Flujo de Resolución GGO → Eco Guardia · Internación · Quirófano"
+                                    originLabel="CONSULTAS GGO"
+                                    originValue={Number(kpis.totalConsultas) || 0}
+                                    branches={[
+                                        { key: 'eco', label: 'Derivación a Ecografía de Guardia', count: Number(kpis.totalEco) || 0, color: '#0284C7' },
+                                        { key: 'int', label: 'Internaciones desde GGO', count: Number(kpis.totalInt) || 0, color: '#1E40AF' },
+                                        { key: 'qx', label: 'Cirugías de Urgencia (≤48h)', count: Number(kpis.totalQxUrg) || 0, color: '#003B73' },
+                                        { key: 'alta', label: 'Resolución Ambulatoria Directa', count: Math.max(0, (Number(kpis.totalConsultas) || 0) - (Number(kpis.totalInt) || 0) - (Number(kpis.totalQxUrg) || 0)), color: '#64748B' },
+                                    ]}
+                                />
+                            </div>
+                        )}
                     </div>
 
-                    {/* Tabla Consolidada Mensual */}
-                    <div style={{ background: '#FFFFFF', borderRadius: '10px', border: '1px solid #E2E8F0', padding: '18px' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
-                            <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 700, color: '#0F172A' }}>
-                                Matriz Mensual Consolidada — Guardia GGO
-                            </h3>
+                    {/* 3. Tabla Consolidada Mensual (Colapsable para no saturar) */}
+                    <div style={{ background: '#FFFFFF', borderRadius: '10px', border: '1px solid #E2E8F0', overflow: 'hidden' }}>
+                        <div
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => setShowTablaMensual(v => !v)}
+                            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setShowTablaMensual(v => !v); } }}
+                            style={{
+                                display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                                padding: '14px 18px', cursor: 'pointer', userSelect: 'none',
+                                background: showTablaMensual ? '#F8FAFC' : '#FFFFFF',
+                                borderBottom: showTablaMensual ? '1px solid #E2E8F0' : 'none',
+                                flexWrap: 'wrap', gap: '8px'
+                            }}
+                        >
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                {showTablaMensual ? <ChevronUp size={16} color="#003B73" /> : <ChevronDown size={16} color="#003B73" />}
+                                <h3 style={{ margin: 0, fontSize: '14px', fontWeight: 700, color: '#0F172A' }}>
+                                    Matriz Mensual Consolidada ({resumenPeriodo.length} meses)
+                                </h3>
+                            </div>
                             <button
-                                onClick={handleExportResumenMensual}
+                                type="button"
+                                onClick={(e) => { e.stopPropagation(); handleExportResumenMensual(); }}
                                 style={{
                                     display: 'inline-flex', alignItems: 'center', gap: '6px',
                                     background: '#F1F5F9', color: '#0F172A', border: '1px solid #CBD5E1',
                                     borderRadius: '8px', padding: '6px 12px', fontSize: '12px', fontWeight: 600, cursor: 'pointer'
                                 }}
                             >
-                                <Download size={14} /> Exportar Resumen
+                                <Download size={14} /> Exportar Excel
                             </button>
                         </div>
-                        <div style={{ overflowX: 'auto' }}>
-                            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
-                                <thead>
-                                    <tr style={{ background: '#F8FAFC', borderBottom: '2px solid #E2E8F0', color: '#334155' }}>
-                                        <th style={{ padding: '10px 8px', textAlign: 'left' }}>Período</th>
-                                        <th style={{ padding: '10px 8px', textAlign: 'right' }}>Consultas</th>
-                                        <th style={{ padding: '10px 8px', textAlign: 'right' }}>Obst / Gine</th>
-                                        <th style={{ padding: '10px 8px', textAlign: 'right' }}>Eco Guardia</th>
-                                        <th style={{ padding: '10px 8px', textAlign: 'right' }}>Internación</th>
-                                        <th style={{ padding: '10px 8px', textAlign: 'right' }}>Qx Urgencia</th>
-                                        <th style={{ padding: '10px 8px', textAlign: 'right' }}>T. GGO (Qx)</th>
-                                        <th style={{ padding: '10px 8px', textAlign: 'right' }}>T. Post-GGO (Qx)</th>
-                                        <th style={{ padding: '10px 8px', textAlign: 'right' }}>Med. Puerta→Qx</th>
-                                        <th style={{ padding: '10px 8px', textAlign: 'right' }}>Recons. 72h</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {[...resumenPeriodo].reverse().map(r => {
-                                        const ggoMin = Number(r.mediana_qx_tramo1_espera_ggo_min || 0) + Number(r.mediana_qx_tramo2_atencion_ggo_min || 0);
-                                        const postMin = Number(r.mediana_qx_tramo3_post_ggo_adm_min || 0) + Number(r.mediana_qx_tramo4_adm_qx_min || 0);
-                                        return (
-                                            <tr key={r.periodo} style={{ borderBottom: '1px solid #F1F5F9' }}>
-                                                <td style={{ padding: '9px 8px', fontWeight: 700, color: '#003B73' }}>{formatPeriodoLabel(r.periodo)}</td>
-                                                <td style={{ padding: '9px 8px', textAlign: 'right', fontWeight: 700 }}>{fmtNum(r.total_consultas)}</td>
-                                                <td style={{ padding: '9px 8px', textAlign: 'right', color: '#475569' }}>
-                                                    {fmtNum(r.consultas_obstetricia)} / {fmtNum(r.consultas_ginecologia)}
-                                                </td>
-                                                <td style={{ padding: '9px 8px', textAlign: 'right' }}>
-                                                    <span style={{ background: '#F3E8FF', color: '#6D28D9', padding: '2px 7px', borderRadius: '6px', fontWeight: 700 }}>
-                                                        {fmtNum(r.derivaciones_eco_guardia)} ({fmtNum(r.pct_eco_guardia, 1)}%)
-                                                    </span>
-                                                </td>
-                                                <td style={{ padding: '9px 8px', textAlign: 'right' }}>
-                                                    {fmtNum(r.pases_internacion)} ({fmtNum(r.pct_internacion, 1)}%)
-                                                </td>
-                                                <td style={{ padding: '9px 8px', textAlign: 'right', fontWeight: 700, color: '#1E40AF' }}>
-                                                    {fmtNum(r.derivaciones_quirofano_urgencia)}
-                                                </td>
-                                                <td style={{ padding: '9px 8px', textAlign: 'right', color: '#BE185D', fontWeight: 600 }}>
-                                                    {fmtMin(ggoMin)}
-                                                </td>
-                                                <td style={{ padding: '9px 8px', textAlign: 'right', color: '#DC2626', fontWeight: 700 }}>
-                                                    {fmtMin(postMin)}
-                                                </td>
-                                                <td style={{ padding: '9px 8px', textAlign: 'right', fontWeight: 800, color: '#0F172A' }}>
-                                                    {fmtMin(r.mediana_qx_total_puerta_qx_min)}
-                                                </td>
-                                                <td style={{ padding: '9px 8px', textAlign: 'right', color: Number(r.pct_reconsultas_72h) > 7 ? '#DC2626' : '#059669', fontWeight: 700 }}>
-                                                    {fmtNum(r.pct_reconsultas_72h, 1)}%
-                                                </td>
-                                            </tr>
-                                        );
-                                    })}
-                                </tbody>
-                            </table>
-                        </div>
+                        {showTablaMensual && (
+                            <div style={{ overflowX: 'auto', padding: '14px 18px' }}>
+                                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
+                                    <thead>
+                                        <tr style={{ background: '#F8FAFC', borderBottom: '2px solid #E2E8F0', color: '#334155' }}>
+                                            <th style={{ padding: '10px 8px', textAlign: 'left' }}>Período</th>
+                                            <th style={{ padding: '10px 8px', textAlign: 'right' }}>Consultas</th>
+                                            <th style={{ padding: '10px 8px', textAlign: 'right' }}>Obst / Gine</th>
+                                            <th style={{ padding: '10px 8px', textAlign: 'right' }}>Eco Guardia</th>
+                                            <th style={{ padding: '10px 8px', textAlign: 'right' }}>Internación</th>
+                                            <th style={{ padding: '10px 8px', textAlign: 'right' }}>Qx Urgencia</th>
+                                            <th style={{ padding: '10px 8px', textAlign: 'right' }}>T. GGO (Qx)</th>
+                                            <th style={{ padding: '10px 8px', textAlign: 'right' }}>T. Post-GGO (Qx)</th>
+                                            <th style={{ padding: '10px 8px', textAlign: 'right' }}>Med. Puerta→Qx</th>
+                                            <th style={{ padding: '10px 8px', textAlign: 'right' }}>Recons. 72h</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {[...resumenPeriodo].reverse().map(r => {
+                                            const ggoMin = Number(r.mediana_qx_tramo1_espera_ggo_min || 0) + Number(r.mediana_qx_tramo2_atencion_ggo_min || 0);
+                                            const postMin = Number(r.mediana_qx_tramo3_post_ggo_adm_min || 0) + Number(r.mediana_qx_tramo4_adm_qx_min || 0);
+                                            return (
+                                                <tr key={r.periodo} style={{ borderBottom: '1px solid #F1F5F9' }}>
+                                                    <td style={{ padding: '9px 8px', fontWeight: 700, color: '#003B73' }}>{formatPeriodoLabel(r.periodo)}</td>
+                                                    <td style={{ padding: '9px 8px', textAlign: 'right', fontWeight: 700 }}>{fmtNum(r.total_consultas)}</td>
+                                                    <td style={{ padding: '9px 8px', textAlign: 'right', color: '#475569' }}>
+                                                        {fmtNum(r.consultas_obstetricia)} / {fmtNum(r.consultas_ginecologia)}
+                                                    </td>
+                                                    <td style={{ padding: '9px 8px', textAlign: 'right' }}>
+                                                        <span style={{ background: '#F3E8FF', color: '#6D28D9', padding: '2px 7px', borderRadius: '6px', fontWeight: 700 }}>
+                                                            {fmtNum(r.derivaciones_eco_guardia)} ({fmtNum(r.pct_eco_guardia, 1)}%)
+                                                        </span>
+                                                    </td>
+                                                    <td style={{ padding: '9px 8px', textAlign: 'right' }}>
+                                                        {fmtNum(r.pases_internacion)} ({fmtNum(r.pct_internacion, 1)}%)
+                                                    </td>
+                                                    <td style={{ padding: '9px 8px', textAlign: 'right', fontWeight: 700, color: '#1E40AF' }}>
+                                                        {fmtNum(r.derivaciones_quirofano_urgencia)}
+                                                    </td>
+                                                    <td style={{ padding: '9px 8px', textAlign: 'right', color: '#BE185D', fontWeight: 600 }}>
+                                                        {fmtMin(ggoMin)}
+                                                    </td>
+                                                    <td style={{ padding: '9px 8px', textAlign: 'right', color: '#DC2626', fontWeight: 700 }}>
+                                                        {fmtMin(postMin)}
+                                                    </td>
+                                                    <td style={{ padding: '9px 8px', textAlign: 'right', fontWeight: 800, color: '#0F172A' }}>
+                                                        {fmtMin(r.mediana_qx_total_puerta_qx_min)}
+                                                    </td>
+                                                    <td style={{ padding: '9px 8px', textAlign: 'right', color: Number(r.pct_reconsultas_72h) > 7 ? '#DC2626' : '#059669', fontWeight: 700 }}>
+                                                        {fmtNum(r.pct_reconsultas_72h, 1)}%
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
                     </div>
                 </div>
             )}
@@ -1043,19 +1082,7 @@ export default function GuardiaGgoDashboard({
                                 </button>
                             </div>
                         </div>
-                        <p style={{ margin: '0 0 12px', fontSize: '13px', color: '#334155', lineHeight: 1.5 }}>{veredicto.detalle}</p>
-
-                        {/* Embudo 3D Giratorio Interactivo de proporción GGO vs Post-GGO */}
-                        {(kpis.medT1 + kpis.medT2 + kpis.medT3 + kpis.medT4) > 0 && (
-                            <GgoEmbudo3D
-                                t1={kpis.medT1}
-                                t2={kpis.medT2}
-                                t3={kpis.medT3}
-                                t4={kpis.medT4}
-                                pctGgo={kpis.pctGgoEnCuello}
-                                pctPostGgo={kpis.pctPostGgoEnCuello}
-                            />
-                        )}
+                        <p style={{ margin: 0, fontSize: '13px', color: '#334155', lineHeight: 1.5 }}>{veredicto.detalle}</p>
                     </div>
 
                     {/* 4 Tarjetas de Tramos */}
@@ -1079,8 +1106,44 @@ export default function GuardiaGgoDashboard({
                         ))}
                     </div>
 
-                    {/* Impacto Eco Guardia + Desglose SLA N1/N2/N3 + Rama */}
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '16px' }}>
+                    {/* Acordeón Colapsable: Embudo 3D + Eco Guardia + SLA + Comparativa por Rama */}
+                    <div style={{ background: '#FFFFFF', borderRadius: '10px', border: '1px solid #E2E8F0', overflow: 'hidden' }}>
+                        <div
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => setShowDetalleCuello(v => !v)}
+                            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setShowDetalleCuello(v => !v); } }}
+                            style={{
+                                display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                                padding: '13px 18px', cursor: 'pointer', userSelect: 'none',
+                                background: showDetalleCuello ? '#F8FAFC' : '#FFFFFF',
+                                borderBottom: showDetalleCuello ? '1px solid #E2E8F0' : 'none',
+                            }}
+                        >
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                {showDetalleCuello ? <ChevronUp size={16} color="#003B73" /> : <ChevronDown size={16} color="#003B73" />}
+                                <span style={{ fontSize: '14px', fontWeight: 700, color: '#0F172A' }}>
+                                    Análisis Detallado: Embudo 3D, Impacto Eco Guardia, Metas SLA y Rama
+                                </span>
+                            </div>
+                            <span style={{ fontSize: '12px', fontWeight: 600, color: '#003B73' }}>
+                                {showDetalleCuello ? 'Ocultar' : 'Desplegar'}
+                            </span>
+                        </div>
+                        {showDetalleCuello && (
+                            <div style={{ padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                                {(kpis.medT1 + kpis.medT2 + kpis.medT3 + kpis.medT4) > 0 && (
+                                    <GgoEmbudo3D
+                                        t1={kpis.medT1}
+                                        t2={kpis.medT2}
+                                        t3={kpis.medT3}
+                                        t4={kpis.medT4}
+                                        pctGgo={kpis.pctGgoEnCuello}
+                                        pctPostGgo={kpis.pctPostGgoEnCuello}
+                                    />
+                                )}
+                                {/* Impacto Eco Guardia + Desglose SLA N1/N2/N3 + Rama */}
+                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '16px' }}>
                         {/* Impacto Ecografía de Guardia en Quirófano */}
                         <div style={{ background: '#FFFFFF', borderRadius: '10px', border: '1px solid #E2E8F0', padding: '16px' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
@@ -1175,10 +1238,13 @@ export default function GuardiaGgoDashboard({
                                             <span>Post-GGO: <b>{fmtMin(r.medPost)}</b></span>
                                             <span>Total: <b style={{ color: '#0F172A' }}>{fmtMin(r.medTotal)}</b></span>
                                         </div>
-                                    </div>
-                                ))}
+                                        </div>
+                                    ))}
+                                </div>
                             </div>
                         </div>
+                            </div>
+                        )}
                     </div>
 
                     {/* Tabla Nominal Auditable */}
