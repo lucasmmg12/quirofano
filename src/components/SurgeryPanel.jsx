@@ -1630,84 +1630,6 @@ export default function SurgeryPanel({ addToast, currentUser }) {
                                     })}
                                 </div>
 
-                                {/* INSTRUCCIONES DE ADMINISTRACIÓN PARA QUIRÓFANO (Canal directo ADM -> Quirófano) */}
-                                <div style={{
-                                    marginTop: '12px',
-                                    background: '#EFF6FF',
-                                    borderRadius: 'var(--radius-md)',
-                                    border: '1.5px solid #93C5FD',
-                                    padding: '12px',
-                                }}>
-                                    <div style={{
-                                        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                                        gap: '8px', marginBottom: '6px', flexWrap: 'wrap',
-                                    }}>
-                                        <span style={{
-                                            fontSize: '0.73rem', fontWeight: 800, color: '#0D3B66',
-                                            textTransform: 'uppercase', letterSpacing: '0.4px',
-                                        }}>
-                                            🏥 INSTRUCCIONES DE ADMINISTRACIÓN PARA QUIRÓFANO
-                                        </span>
-                                        {surgery.instrucciones_quirofano_at && (
-                                            <span style={{ fontSize: '0.67rem', color: '#1E40AF', fontWeight: 600 }}>
-                                                Actualizado por {surgery.instrucciones_quirofano_por || 'ADM'} · {new Date(surgery.instrucciones_quirofano_at).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
-                                            </span>
-                                        )}
-                                    </div>
-                                    <textarea
-                                        defaultValue={surgery.instrucciones_quirofano || ''}
-                                        key={`iq-${surgery.id}-${surgery.instrucciones_quirofano_at || ''}`}
-                                        id={`iq-textarea-${surgery.id}`}
-                                        rows={2}
-                                        placeholder="Escribí indicaciones específicas visibles en el monitor del Bloque Quirúrgico (independiente de las notas internas de ADM)..."
-                                        style={{
-                                            width: '100%', boxSizing: 'border-box',
-                                            padding: '8px 10px', borderRadius: '8px',
-                                            border: '1px solid #BFDBFE', background: '#FFFFFF',
-                                            fontSize: '0.78rem', color: '#0F172A', resize: 'vertical',
-                                            outline: 'none',
-                                        }}
-                                    />
-                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '6px', gap: '8px' }}>
-                                        <span style={{ fontSize: '0.68rem', color: '#475569' }}>
-                                            Visible en solo lectura para el servicio de Quirófano. Se conserva ante nuevas importaciones de SALUS.
-                                        </span>
-                                        <button
-                                            type="button"
-                                            onClick={async () => {
-                                                const el = document.getElementById(`iq-textarea-${surgery.id}`);
-                                                const val = el ? el.value : '';
-                                                try {
-                                                    const updated = await updateInstruccionesQuirofano(
-                                                        surgery.id,
-                                                        val,
-                                                        currentUser?.nombre || currentUser?.usuario || 'Administración'
-                                                    );
-                                                    setSurgeries((prev) => prev.map((s) => (
-                                                        s.id === surgery.id
-                                                            ? {
-                                                                ...s,
-                                                                instrucciones_quirofano: updated.instrucciones_quirofano,
-                                                                instrucciones_quirofano_at: updated.instrucciones_quirofano_at,
-                                                                instrucciones_quirofano_por: updated.instrucciones_quirofano_por,
-                                                            }
-                                                            : s
-                                                    )));
-                                                    addToast?.(val.trim() ? 'Instrucciones para Quirófano guardadas' : 'Instrucciones para Quirófano eliminadas', 'success');
-                                                } catch (err) {
-                                                    addToast?.('Error guardando instrucciones: ' + err.message, 'error');
-                                                }
-                                            }}
-                                            style={{
-                                                padding: '6px 12px', borderRadius: '7px', border: 'none',
-                                                background: '#0D3B66', color: '#FFFFFF',
-                                                fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer', flexShrink: 0,
-                                            }}
-                                        >
-                                            Guardar para Quirófano
-                                        </button>
-                                    </div>
-                                </div>
                                 {/* Event history */}
                                 {surgery.surgery_events?.length > 0 && (
                                     <>
@@ -1873,6 +1795,85 @@ export default function SurgeryPanel({ addToast, currentUser }) {
                                         </div>
                                     </div>
                                 )}
+
+                                {/* INSTRUCCIONES DE ADMINISTRACIÓN PARA QUIRÓFANO (Canal directo ADM -> Quirófano) */}
+                                <div style={{
+                                    marginTop: '10px',
+                                    background: '#EFF6FF',
+                                    borderRadius: 'var(--radius-md)',
+                                    border: '1.5px solid #93C5FD',
+                                    padding: '12px',
+                                }}>
+                                    <div style={{
+                                        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                                        gap: '8px', marginBottom: '6px', flexWrap: 'wrap',
+                                    }}>
+                                        <span style={{
+                                            fontSize: '0.73rem', fontWeight: 800, color: '#0D3B66',
+                                            textTransform: 'uppercase', letterSpacing: '0.4px',
+                                        }}>
+                                            🏥 INSTRUCCIONES DE ADMINISTRACIÓN PARA QUIRÓFANO
+                                        </span>
+                                        {surgery.instrucciones_quirofano_at && (
+                                            <span style={{ fontSize: '0.67rem', color: '#1E40AF', fontWeight: 600 }}>
+                                                Actualizado por {surgery.instrucciones_quirofano_por || 'ADM'} · {new Date(surgery.instrucciones_quirofano_at).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                                            </span>
+                                        )}
+                                    </div>
+                                    <textarea
+                                        defaultValue={surgery.instrucciones_quirofano || ''}
+                                        key={`iq-${surgery.id}-${surgery.instrucciones_quirofano_at || ''}`}
+                                        id={`iq-textarea-${surgery.id}`}
+                                        rows={2}
+                                        placeholder="Escribí indicaciones específicas visibles en el monitor del Bloque Quirúrgico (independiente de las notas internas de ADM)..."
+                                        style={{
+                                            width: '100%', boxSizing: 'border-box',
+                                            padding: '8px 10px', borderRadius: '8px',
+                                            border: '1px solid #BFDBFE', background: '#FFFFFF',
+                                            fontSize: '0.78rem', color: '#0F172A', resize: 'vertical',
+                                            outline: 'none',
+                                        }}
+                                    />
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '6px', gap: '8px' }}>
+                                        <span style={{ fontSize: '0.68rem', color: '#475569' }}>
+                                            Visible en solo lectura para el servicio de Quirófano. Se conserva ante nuevas importaciones de SALUS.
+                                        </span>
+                                        <button
+                                            type="button"
+                                            onClick={async () => {
+                                                const el = document.getElementById(`iq-textarea-${surgery.id}`);
+                                                const val = el ? el.value : '';
+                                                try {
+                                                    const updated = await updateInstruccionesQuirofano(
+                                                        surgery.id,
+                                                        val,
+                                                        currentUser?.nombre || currentUser?.usuario || 'Administración'
+                                                    );
+                                                    setSurgeries((prev) => prev.map((s) => (
+                                                        s.id === surgery.id
+                                                            ? {
+                                                                ...s,
+                                                                instrucciones_quirofano: updated.instrucciones_quirofano,
+                                                                instrucciones_quirofano_at: updated.instrucciones_quirofano_at,
+                                                                instrucciones_quirofano_por: updated.instrucciones_quirofano_por,
+                                                            }
+                                                            : s
+                                                    )));
+                                                    addToast?.(val.trim() ? 'Instrucciones para Quirófano guardadas' : 'Instrucciones para Quirófano eliminadas', 'success');
+                                                } catch (err) {
+                                                    addToast?.('Error guardando instrucciones: ' + err.message, 'error');
+                                                }
+                                            }}
+                                            style={{
+                                                padding: '6px 12px', borderRadius: '7px', border: 'none',
+                                                background: '#0D3B66', color: '#FFFFFF',
+                                                fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer', flexShrink: 0,
+                                            }}
+                                        >
+                                            Guardar para Quirófano
+                                        </button>
+                                    </div>
+                                </div>
 
                                 {/* Comentarios Internos */}
                                 <div style={{
