@@ -45,6 +45,16 @@ const ComprasConsumoStockDashboard = lazy(() => import('./ComprasConsumoStockDas
 const GuardiaGgoDashboard = lazy(() => import('./GuardiaGgoDashboard'));
 const ChequeoGobernanzaDashboard = lazy(() => import('./ChequeoGobernanzaDashboard'));
 const ReunionesServicioPanel = lazy(() => import('./ReunionesServicioPanel'));
+const GobernanzaSectoresDirectory = lazy(() => import('./GobernanzaSectoresDirectory'));
+import { SECTOR_METADATA, getSectorMeta } from '../../services/reunionesServicioService';
+
+const PRIMARY_SIDEBAR_SECTOR_IDS = new Set([
+    'UCI', 'GUARDIA', 'QUIROFANO', 'EPIDEMIOLOGIA', 'DXI',
+    'GUARDIA_GGO', 'INTERNACION', 'COMPRAS_STOCK', 'CHEQUEO'
+]);
+const EXTRA_SIDEBAR_SECTORES = Object.values(SECTOR_METADATA)
+    .filter(s => !PRIMARY_SIDEBAR_SECTOR_IDS.has(s.id))
+    .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
 
 const SIDEBAR_INDICATOR_GROUPS = [
     {
@@ -244,6 +254,8 @@ export default function DiasOcupacionDashboard({ onOpenInfografia, onMetricsUpda
     // === ESTADOS DE NAVEGACIÓN Y SECTOR ===
     const [sidebarOpen, setSidebarOpen] = useState(false); // Colapsado por defecto a solicitud
     const [sectorId, setSectorId] = useState(() => routeSectorId || 'UCI');
+    const [sidebarSectorSearch, setSidebarSectorSearch] = useState('');
+    const [showExtraSectores, setShowExtraSectores] = useState(true);
     const [uciSubNivel, setUciSubNivel] = useState('CONSOLIDADO');
     const [uciActiveTab, setUciActiveTab] = useState(() => (routeSectorId === 'UCI' && routeTabId ? routeTabId : 'censo')); // 'censo' | 'camas' | 'demografia' | 'mortalidad' | 'diagnostico'
     const [isUciOpen, setIsUciOpen] = useState(() => {
@@ -782,14 +794,21 @@ export default function DiasOcupacionDashboard({ onOpenInfografia, onMetricsUpda
 
     // Configuración del sector activo
     const activeSectorConfig = useMemo(() => {
-        return SECTORES_CONFIG.find(s => s.id === sectorId) || SECTORES_CONFIG[0];
+        if (sectorId === 'TODOS_SECTORES') {
+            return { id: 'TODOS_SECTORES', label: 'Matriz 39 Sectores (Informes · Obj 2027 · Word 2026)', shortLabel: '39 Sectores', icon: '📋', camasDefault: 0 };
+        }
+        const found = SECTORES_CONFIG.find(s => s.id === sectorId);
+        if (found) return found;
+        const meta = getSectorMeta(sectorId);
+        return { id: meta.id, label: meta.nombre, shortLabel: meta.id, icon: '🏥', camasDefault: 0 };
     }, [sectorId]);
 
     // Cuando cambia el sector, actualizar camas por defecto y sincronizar URL
     const handleSelectSector = (sId) => {
         if (isUciOnly && sId !== 'UCI') return;
         setSectorId(sId);
-        setSectorSubModulo('tablero');
+        const isExtraSector = !PRIMARY_SIDEBAR_SECTOR_IDS.has(sId) && sId !== 'TODOS_SECTORES';
+        setSectorSubModulo(isExtraSector ? 'reuniones' : 'tablero');
         setSelectedEspecialidades(null);
         setBoxFiltro('TODOS');
         const cfg = SECTORES_CONFIG.find(s => s.id === sId);
@@ -3879,6 +3898,113 @@ export default function DiasOcupacionDashboard({ onOpenInfografia, onMetricsUpda
                                     {renderSectorSubmodulo('CHEQUEO')}
                                 </div>
                             )}
+
+                            {/* ── MATRIZ CONSOLIDADA 39 SECTORES + TODOS LOS SERVICIOS ── */}
+                            {!isUciOnly && (
+                                <div style={{ marginTop: '6px', paddingTop: '8px', borderTop: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                                    <button
+                                        type="button"
+                                        onClick={() => handleSelectSector('TODOS_SECTORES')}
+                                        style={{
+                                            width: '100%',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'space-between',
+                                            padding: '9px 11px',
+                                            borderRadius: '10px',
+                                            border: `1.5px solid ${sectorId === 'TODOS_SECTORES' ? '#003B73' : '#BFDBFE'}`,
+                                            background: sectorId === 'TODOS_SECTORES' ? '#003B73' : '#EFF6FF',
+                                            color: sectorId === 'TODOS_SECTORES' ? '#FFFFFF' : '#003B73',
+                                            fontSize: '0.8rem',
+                                            fontWeight: 800,
+                                            cursor: 'pointer',
+                                            textAlign: 'left',
+                                        }}
+                                    >
+                                        <span>📋 Matriz 39 Sectores</span>
+                                        <span style={{
+                                            fontSize: '0.68rem', fontWeight: 700, padding: '2px 6px', borderRadius: '999px',
+                                            background: sectorId === 'TODOS_SECTORES' ? 'rgba(255,255,255,0.2)' : '#DBEAFE',
+                                            color: sectorId === 'TODOS_SECTORES' ? '#FFFFFF' : '#1E40AF'
+                                        }}>
+                                            Todos
+                                        </span>
+                                    </button>
+
+                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '4px 4px 0' }}>
+                                        <span style={{ fontSize: '0.68rem', fontWeight: 800, color: '#64748B', letterSpacing: '0.04em', textTransform: 'uppercase' }}>
+                                            Más Servicios ({EXTRA_SIDEBAR_SECTORES.length})
+                                        </span>
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowExtraSectores(v => !v)}
+                                            style={{ border: 'none', background: 'transparent', color: '#003B73', fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer', padding: '2px 4px' }}
+                                        >
+                                            {showExtraSectores ? 'Ocultar' : 'Mostrar'}
+                                        </button>
+                                    </div>
+
+                                    {showExtraSectores && (
+                                        <>
+                                            <input
+                                                type="text"
+                                                value={sidebarSectorSearch}
+                                                onChange={e => setSidebarSectorSearch(e.target.value)}
+                                                placeholder="Filtrar sector..."
+                                                style={{
+                                                    width: '100%', padding: '6px 9px', borderRadius: '8px',
+                                                    border: '1px solid #CBD5E1', fontSize: '0.75rem',
+                                                    boxSizing: 'border-box', outline: 'none', background: '#FFFFFF'
+                                                }}
+                                            />
+                                            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                                                {EXTRA_SIDEBAR_SECTORES
+                                                    .filter(s => {
+                                                        const q = sidebarSectorSearch.trim().toLowerCase();
+                                                        if (!q) return true;
+                                                        return s.nombre.toLowerCase().includes(q) || s.id.toLowerCase().includes(q);
+                                                    })
+                                                    .map(sec => {
+                                                        const isSel = sectorId === sec.id;
+                                                        return (
+                                                            <button
+                                                                key={sec.id}
+                                                                type="button"
+                                                                onClick={() => handleSelectSector(sec.id)}
+                                                                style={{
+                                                                    width: '100%',
+                                                                    textAlign: 'left',
+                                                                    padding: '7px 10px',
+                                                                    borderRadius: '8px',
+                                                                    border: `1px solid ${isSel ? '#003B73' : '#E2E8F0'}`,
+                                                                    background: isSel ? '#003B73' : '#FFFFFF',
+                                                                    color: isSel ? '#FFFFFF' : '#334155',
+                                                                    fontSize: '0.77rem',
+                                                                    fontWeight: isSel ? 800 : 600,
+                                                                    cursor: 'pointer',
+                                                                    display: 'flex',
+                                                                    alignItems: 'center',
+                                                                    justifyContent: 'space-between',
+                                                                    gap: '6px',
+                                                                }}
+                                                            >
+                                                                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                                                    {sec.nombre}
+                                                                </span>
+                                                                <span style={{
+                                                                    fontSize: '0.64rem', fontWeight: 700, flexShrink: 0,
+                                                                    color: isSel ? '#BFDBFE' : '#94A3B8'
+                                                                }}>
+                                                                    {sec.id}
+                                                                </span>
+                                                            </button>
+                                                        );
+                                                    })}
+                                            </div>
+                                        </>
+                                    )}
+                                </div>
+                            )}
                         </div>
                     </div>
                 )}
@@ -3893,7 +4019,9 @@ export default function DiasOcupacionDashboard({ onOpenInfografia, onMetricsUpda
                             </span>
                         </div>
                     }>
-                        {sectorSubModulo === 'reuniones' ? (
+                        {sectorId === 'TODOS_SECTORES' ? (
+                            <GobernanzaSectoresDirectory addToast={addToast} />
+                        ) : sectorSubModulo === 'reuniones' ? (
                             <ReunionesServicioPanel
                                 sectorId={sectorId}
                                 addToast={addToast}
