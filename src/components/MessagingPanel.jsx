@@ -727,19 +727,21 @@ export default function MessagingPanel({ addToast, currentUser }) {
         });
     }, []);
 
-    // === Load WhatsApp lines ===
+    // === Load WhatsApp lines (excluir line_a que es exclusiva para autenticación) ===
     useEffect(() => {
-        fetchWhatsAppLines().then(setWhatsappLines).catch(console.error);
+        fetchWhatsAppLines()
+            .then(lines => setWhatsappLines((lines || []).filter(l => l.id !== 'line_a')))
+            .catch(console.error);
     }, []);
 
     // === Load assigned line for selected conversation ===
     useEffect(() => {
         if (!selectedPhone) { setAssignedLineId(null); return; }
         getAssignedLine(selectedPhone, 'line_b').then(lineId => {
-            const finalLineId = lineId || 'line_b';
+            const finalLineId = (!lineId || lineId === 'line_a') ? 'line_b' : lineId;
             setAssignedLineId(finalLineId);
             setShowLineSelector(false);
-            if (!lineId) {
+            if (!lineId || lineId === 'line_a') {
                 assignLine(selectedPhone, 'line_b').catch(console.warn);
             }
         }).catch(console.error);

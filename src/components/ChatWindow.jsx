@@ -466,15 +466,22 @@ export default function ChatWindow({ open, onClose, patientName, patientPhone, d
                     assignLine(patientPhone, 'contact_center').catch(err =>
                         console.warn('[ChatWindow] Contact Center assign error:', err)
                     );
+                } else if (lockLineId && lockLineId !== 'line_a') {
+                    // Línea fija obligatoria según módulo (ej: Deudas -> line_c)
+                    lineId = lockLineId;
+                    assignLine(patientPhone, lockLineId).catch(err =>
+                        console.warn('[ChatWindow] Locked line assign error:', err)
+                    );
                 } else {
-                    const fallback = defaultLineId || 'contact_center';
+                    const fallback = (defaultLineId && defaultLineId !== 'line_a') ? defaultLineId : 'contact_center';
                     lineId = await getAssignedLine(patientPhone, fallback);
                     if (cancelled) return;
 
-                    const available = lines.filter(l => l.id !== 'line_recepciones');
+                    // line_a (c3fd918b) es exclusiva para mensajes de autenticación, nunca para chats
+                    const available = lines.filter(l => l.id !== 'line_recepciones' && l.id !== 'line_a');
 
-                    // Si no tiene línea válida asignada, asignar la línea por defecto
-                    if (!lineId || !available.some(l => l.id === lineId)) {
+                    // Si no tiene línea válida asignada (o tenía la vieja line_a), asignar la línea por defecto
+                    if (!lineId || lineId === 'line_a' || !available.some(l => l.id === lineId)) {
                         lineId = available.some(l => l.id === fallback) ? fallback : (available[0]?.id || 'contact_center');
                         assignLine(patientPhone, lineId).catch(err =>
                             console.warn('[ChatWindow] Default assign error:', err)
@@ -547,15 +554,15 @@ export default function ChatWindow({ open, onClose, patientName, patientPhone, d
         });
     }, [isMetaLine, open, assignedLineId]);
 
-    // Lines available for this system (exclude recepciones y autorizaciones line_b)
-    const availableLines = whatsappLines.filter(l => l.id !== 'line_recepciones' && l.id !== 'line_b');
+    // Lines available for this system (exclude recepciones, autorizaciones line_b y line_a exclusiva de autenticación)
+    const availableLines = whatsappLines.filter(l => l.id !== 'line_recepciones' && l.id !== 'line_b' && l.id !== 'line_a');
 
-    // Whether the composer should be blocked (no line assigned) - never blocked in surgery or contact center
-    const composerBlocked = !isSurgery && !isContactCenter && !assignedLineId && !linesLoading;
+    // Whether the composer should be blocked (no line assigned) - never blocked in surgery, contact center or locked line
+    const composerBlocked = !isSurgery && !isContactCenter && !lockLineId && !assignedLineId && !linesLoading;
 
     // Handle line selection
     const handleSelectLine = async (lineId) => {
-        if (isSurgery || isContactCenter) return; // En cirugías y contact center las líneas son fijas
+        if (isSurgery || isContactCenter || lockLineId || lineId === 'line_a') return; // Líneas fijas o exclusivas de auth
         setAssignedLineId(lineId);
         setShowLineSelector(false);
         setShowChangeLineModal(false);
@@ -873,14 +880,14 @@ export default function ChatWindow({ open, onClose, patientName, patientPhone, d
     const handleSendImageFromModal = async () => {
         if (!imagePreviewModal.file || !patientPhone) return;
 
-        let targetLine = isSurgery ? 'line_b' : (isContactCenter ? 'contact_center' : assignedLineId);
-        if (!targetLine) {
-            targetLine = defaultLineId || (isContactCenter ? 'contact_center' : (isSurgery ? 'line_b' : 'contact_center'));
+        let targetLine = isSurgery ? 'line_b' : (isContactCenter ? 'contact_center' : (lockLineId || assignedLineId));
+        if (!targetLine || targetLine === 'line_a') {
+            targetLine = (lockLineId && lockLineId !== 'line_a') ? lockLineId : ((defaultLineId && defaultLineId !== 'line_a') ? defaultLineId : (isContactCenter ? 'contact_center' : (isSurgery ? 'line_b' : 'contact_center')));
             setAssignedLineId(targetLine);
             assignLine(patientPhone, targetLine).catch(err => console.warn('[ChatWindow] Auto-assign on send error:', err));
         }
 
-        const effectiveLine = isSurgery ? 'line_b' : (isContactCenter ? 'contact_center' : (targetLine || assignedLineId || defaultLineId || 'contact_center'));
+        const effectiveLine = isSurgery ? 'line_b' : (isContactCenter ? 'contact_center' : ((lockLineId && lockLineId !== 'line_a') ? lockLineId : (targetLine !== 'line_a' ? targetLine : (defaultLineId || 'contact_center'))));
 
         setUploadingMedia(true);
         try {
@@ -1064,10 +1071,10 @@ export default function ChatWindow({ open, onClose, patientName, patientPhone, d
     // ==========================================
     const handleSend = useCallback(async () => {
         if ((!inputText.trim() && !selectedFile) || sending || !patientPhone) return;
-        // Asegurar línea asignada antes de enviar
-        let targetLine = isSurgery ? 'line_b' : (isContactCenter ? 'contact_center' : assignedLineId);
-        if (!targetLine) {
-            targetLine = defaultLineId || (isContactCenter ? 'contact_center' : (isSurgery ? 'line_b' : 'contact_center'));
+        // Asegurar línea asignada antes de enviar (nunca permitir line_a que es solo para autenticación)
+        let targetLine = isSurgery ? 'line_b' : (isContactCenter ? 'contact_center' : (lockLineId || assignedLineId));
+        if (!targetLine || targetLine === 'line_a') {
+            targetLine = (lockLineId && lockLineId !== 'line_a') ? lockLineId : ((defaultLineId && defaultLineId !== 'line_a') ? defaultLineId : (isContactCenter ? 'contact_center' : (isSurgery ? 'line_b' : 'contact_center')));
             setAssignedLineId(targetLine);
             assignLine(patientPhone, targetLine).catch(err => console.warn('[ChatWindow] Auto-assign on send error:', err));
         }
@@ -1077,7 +1084,7 @@ export default function ChatWindow({ open, onClose, patientName, patientPhone, d
             return;
         }
 
-        const effectiveLine = isSurgery ? 'line_b' : (isContactCenter ? 'contact_center' : (targetLine || assignedLineId || defaultLineId || 'contact_center'));
+        const effectiveLine = isSurgery ? 'line_b' : (isContactCenter ? 'contact_center' : ((lockLineId && lockLineId !== 'line_a') ? lockLineId : (targetLine !== 'line_a' ? targetLine : (defaultLineId || 'contact_center'))));
 
         // Si hay un archivo adjunto seleccionado (documento, audio u otro archivo)
         if (selectedFile) {
@@ -1207,7 +1214,8 @@ export default function ChatWindow({ open, onClose, patientName, patientPhone, d
     };
 
     const sendAudioBlob = async (blob) => {
-        const effectiveLine = isSurgery ? 'line_b' : (isContactCenter ? 'contact_center' : (assignedLineId || defaultLineId || 'contact_center'));
+        const rawLine = isSurgery ? 'line_b' : (isContactCenter ? 'contact_center' : (lockLineId || assignedLineId || defaultLineId || 'contact_center'));
+        const effectiveLine = rawLine === 'line_a' ? (defaultLineId && defaultLineId !== 'line_a' ? defaultLineId : 'contact_center') : rawLine;
         setUploadingMedia(true);
         try {
             const file = new File([blob], `audio_${Date.now()}.webm`, { type: 'audio/webm' });

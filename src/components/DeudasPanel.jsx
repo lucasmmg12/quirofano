@@ -3412,6 +3412,8 @@ export default function DeudasPanel({ addToast, currentUser }) {
                         }}
                         patientName={selectedDeudor.nombre}
                         patientPhone={selectedDeudor.telefono}
+                        defaultLineId="line_c"
+                        lockLineId="line_c"
                         patientContext={{
                             deudaTotal: formatMoney(selectedDeudor.deuda_total),
                             cantidadFacturas: selectedDeudor.cantidad_facturas,
