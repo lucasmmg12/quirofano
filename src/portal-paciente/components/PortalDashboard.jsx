@@ -18,6 +18,7 @@ import PortalAgentChatDrawer from './PortalAgentChatDrawer';
 import PortalConsentModal from './PortalConsentModal';
 import PortalPrivacyPanel from './PortalPrivacyPanel';
 import PortalGuidePanel from './PortalGuidePanel';
+import PortalDoctorsDirectoryPanel from './PortalDoctorsDirectoryPanel';
 import '../styles/portal.css';
 
 function prettyName(raw) {
@@ -524,12 +525,15 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
             setActiveTab('medico');
         } else if (actionId === 'open_turnos') {
             setActiveTab('turnos');
+        } else if (actionId === 'open_cartilla') {
+            setActiveTab('cartilla');
         }
     };
 
     const navItems = [
         { id: 'inicio', label: 'Inicio', icon: HeartPulse },
         { id: 'turnos', label: 'Turnos', icon: Calendar },
+        { id: 'cartilla', label: 'Cartilla y Aranceles', icon: Stethoscope },
         { id: 'hc', label: 'Historia y Estudios', icon: FileText },
         { id: 'billetera', label: 'Billetera', icon: Wallet },
         { id: 'guia', label: 'Guía y Sedes', icon: MapPin },
@@ -817,6 +821,9 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
                             </button>
 
                             {/* Botones rápidos Mobile */}
+                            <button type="button" className="portal-topbar__mobile-only" onClick={() => setActiveTab('cartilla')} style={{ padding: '6px 8px', borderRadius: '8px', border: '1px solid #E2E8F0', background: '#FFFFFF', color: '#0D3B66' }} title="Cartilla y Aranceles">
+                                <Stethoscope size={15} />
+                            </button>
                             <button type="button" className="portal-topbar__mobile-only" onClick={() => setActiveTab('guia')} style={{ padding: '6px 8px', borderRadius: '8px', border: '1px solid #E2E8F0', background: '#FFFFFF', color: '#0071E3' }} title="Guía y Sedes">
                                 <MapPin size={15} />
                             </button>
@@ -2448,6 +2455,19 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
                                     </div>
                                 </div>
                             )}
+                            {/* ═══ TAB: CARTILLA MÉDICA, OBRAS SOCIALES Y ARANCELES ═══ */}
+                            {activeTab === 'cartilla' && (
+                                <PortalDoctorsDirectoryPanel
+                                    patientObraSocial={profile?.obraSocial || ''}
+                                    onBookDoctor={(doc) => {
+                                        const apellido = String(doc?.nombre || '').replace(/^\([^)]+\)\s*/i, '').replace(/^(dr\.?|dra\.?)\s*/i, '').split(/\s+/)[0] || '';
+                                        if (apellido) setDocSearch(apellido);
+                                        setActiveTab('turnos');
+                                    }}
+                                    onAskBeto={() => setBetoOpen(true)}
+                                />
+                            )}
+
                             {/* ═══ TAB: GUÍA DE SEDES, GUARDIA 24 HS Y PREPARACIÓN DE ESTUDIOS ═══ */}
                             {activeTab === 'guia' && (
                                 <PortalGuidePanel />

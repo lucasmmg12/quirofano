@@ -26,9 +26,10 @@ export default function PortalBetoDrawer({ open, onClose, activeProfile, onActio
         if (open) {
             setMessages([{
                 role: 'assistant',
-                content: `¡Hola! Soy *Beto*, tu asistente personal de salud en Sanatorio Argentino.\n\nEstoy viendo el perfil de **${activeProfile?.nombre || 'tu cuenta'}**. Podés preguntarme sobre tus turnos, cirugías, estudios, o pedirme que te prepare tu **resumen de historia clínica en PDF**.`,
+                content: `¡Hola! Soy *Beto*, tu asistente personal de salud en Sanatorio Argentino.\n\nEstoy viendo el perfil de **${activeProfile?.nombre || 'tu cuenta'}**. Podés preguntarme sobre tus turnos, cirugías, estudios, **qué obras sociales recibe un médico o cuánto sale una consulta particular**, o pedirme tu **resumen de historia clínica en PDF**.`,
                 suggestedActions: [
                     { id: 'download_hc_pdf', label: 'Descargar Resumen de HC (PDF)' },
+                    { id: 'open_cartilla', label: 'Ver Cartilla y Aranceles' },
                     { id: 'open_doctor_qr', label: 'Generar QR Modo Médico' },
                 ],
             }]);

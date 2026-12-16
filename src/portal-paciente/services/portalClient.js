@@ -102,6 +102,7 @@ export const portalDataApi = {
     downloadSalusPdf: (targetDni, idImagen) => callPortalFunction('portal-api', { action: 'download_salus_pdf', targetDni, idImagen }),
     getAgentChat: (targetDni, markRead = false) => callPortalFunction('portal-api', { action: 'agent_chat_status', targetDni, markRead }),
     sendAgentChatMessage: (targetDni, content) => callPortalFunction('portal-api', { action: 'agent_chat_send', targetDni, content }),
+    getDoctorsDirectory: (params = {}) => callPortalFunction('portal-api', { action: 'doctors_directory', ...params }),
 };
 
 export const portalBetoApi = {

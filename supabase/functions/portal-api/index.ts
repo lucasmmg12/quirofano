@@ -1588,6 +1588,143 @@ Deno.serve(async (req) => {
             return json({ ok: true, schedule, conversation: conv, message: msgRow, autoSystemMsg });
         }
 
+        // =========================================================================
+        // 8. CARTILLA MÉDICA, OBRAS SOCIALES Y ARANCELES (SANITIZADO PARA PACIENTES)
+        // =========================================================================
+        if (action === 'doctors_directory') {
+            const SENSITIVE_LINE_RE = /contrase[ñn]a|\bclave\b|\bpass(word)?\b|usuario\s*y\s*contrase|cod\.\s*con|c[oó]digo\s*(de\s*)?prestador|\bpin\b|\balias\b|\bcbu\b|\bcvu\b|mercado\s*pago|\bm\.?\s*p\.?\s*[:/]|cuenta\s+a\s+nombre|ambas\s+cuentas|\btel[eé]?f?\.?\s*[:\d]|\bcel\.?\s*[:\d]|whatsapp\s*personal|\b264[\s-]?\d{6,7}\b|factura\s*(x|por)\s*(aclisa|sarmiento|sanatorio)|imprimir\s*doble|planilla\s*interna|sancor\s+\d{4,}/i;
+
+            const sanitizeDoctorRow = (row: any) => {
+                const rawText = String(row.condiciones_consulta || '');
+                const lines = rawText
+                    .split(/\r?\n/)
+                    .map((l) => l.replace(/^[•♠\-*]+\s*/, '').trim())
+                    .filter(Boolean);
+
+                let consultaParticular = '';
+                let adicionalPlus = '';
+                let horarios = '';
+                let sedes = '';
+                let practicas = '';
+                let edadesCondiciones = '';
+                const obrasSocialesLines: string[] = [];
+                const notasPublicas: string[] = [];
+
+                for (const line of lines) {
+                    if (/^\[Datos Operativos SALUS/i.test(line)) continue;
+                    if (/^Especialidad SALUS:/i.test(line)) continue;
+                    if (/^Matr[ií]cula\s*\(MP\):/i.test(line)) continue;
+                    if (/^Duraci[oó]n est[aá]ndar/i.test(line)) continue;
+                    if (/^Consultorio\s*\/\s*Sector:/i.test(line)) continue;
+
+                    if (/^D[ií]as y Horarios habituales en SALUS:/i.test(line)) {
+                        horarios = line.replace(/^D[ií]as y Horarios habituales en SALUS:\s*/i, '').trim();
+                        continue;
+                    }
+                    if (/^Sedes de Atenci[oó]n:/i.test(line)) {
+                        sedes = line.replace(/^Sedes de Atenci[oó]n:\s*/i, '').trim();
+                        continue;
+                    }
+                    if (/^Pr[aá]cticas\s*\/\s*Tipos de turno frecuentes:/i.test(line)) {
+                        practicas = line.replace(/^Pr[aá]cticas\s*\/\s*Tipos de turno frecuentes:\s*/i, '').trim();
+                        continue;
+                    }
+
+                    // Bloqueo estricto de líneas con datos internos, contraseñas, teléfonos o alias bancarios
+                    if (SENSITIVE_LINE_RE.test(line)) continue;
+                    // Descartar líneas que son solo matrícula suelta (ej: "MP 5034" o "4584MP")
+                    if (/^(m\.?p\.?\s*[:.]?\s*\d+|\d+\s*m\.?p\.?)$/i.test(line)) continue;
+
+                    // Extraer campos estructurados útiles para el paciente
+                    if (!consultaParticular && /particular\s*[:=]?\s*\$?\s*[\d.,]+/i.test(line)) {
+                        const m = line.match(/particular\s*[:=]?\s*(\$?\s*[\d.,]+(?:\s*mil)?)/i);
+                        if (m) consultaParticular = m[1].startsWith('$') ? m[1] : `$${m[1]}`;
+                    }
+                    if (!adicionalPlus && /(adicional|plus|coseguro|cobra\s*\$)/i.test(line)) {
+                        adicionalPlus = line.slice(0, 140);
+                    }
+                    if (/(obra\s*social|obras\s*sociales|osde|swiss|provincia|\bosp\b|damsu|sancor|medife|galeno|jer[aá]rquic|boreal|sin\s+plus|no\s+trabaja|solo\s+particular|recibe\s+todas)/i.test(line)) {
+                        obrasSocialesLines.push(line.slice(0, 160));
+                    } else if (/(menores|mayores|a[ñn]os|ni[ñn]os|pediatr|embaraz|adultos|sobreturno)/i.test(line)) {
+                        edadesCondiciones = edadesCondiciones ? `${edadesCondiciones} · ${line}` : line;
+                    } else if (line.length >= 6 && notasPublicas.length < 4) {
+                        notasPublicas.push(line.slice(0, 160));
+                    }
+                }
+
+                const soloParticular = /no\s+trabaja\s+con\s+(ninguna\s+)?obra\s+social|solo\s+particular/i.test(
+                    obrasSocialesLines.join(' ') + ' ' + notasPublicas.join(' ')
+                );
+
+                return {
+                    id: row.id,
+                    nombre: String(row.profesional_nombre || '').trim(),
+                    especialidad: String(row.especialidad || 'Sin especificar').trim(),
+                    consultorio: String(row.consultorio_actual || '').trim(),
+                    sedes: sedes || String(row.consultorio_actual || '').split('·')[0]?.trim() || '',
+                    horarios,
+                    practicas,
+                    consultaParticular,
+                    adicionalPlus,
+                    soloParticular,
+                    obrasSociales: Array.from(new Set(obrasSocialesLines)).slice(0, 4),
+                    edadesCondiciones: edadesCondiciones.slice(0, 160),
+                    notasPublicas,
+                    updatedAt: row.updated_at || null,
+                };
+            };
+
+            const { data: rows, error: docErr } = await supabase
+                .from('contact_center_doctor_parameters')
+                .select('id, profesional_nombre, especialidad, consultorio_actual, condiciones_consulta, updated_at')
+                .order('profesional_nombre', { ascending: true })
+                .limit(700);
+
+            if (docErr) return json({ error: docErr.message }, 500);
+
+            const sanitized = (rows || [])
+                .map(sanitizeDoctorRow)
+                .filter((d) => d.nombre && d.nombre.length >= 3);
+
+            const q = String(body.query || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+            const espFilter = String(body.especialidad || '').trim().toLowerCase();
+            const osFilter = String(body.obraSocial || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+            const filtered = sanitized.filter((d) => {
+                if (espFilter && espFilter !== 'todas' && !d.especialidad.toLowerCase().includes(espFilter)) return false;
+                if (osFilter && osFilter !== 'todas') {
+                    const hayOs = `${d.obrasSociales.join(' ')} ${d.adicionalPlus} ${d.notasPublicas.join(' ')}`
+                        .toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+                    if (osFilter === 'particular') {
+                        if (!d.consultaParticular && !d.soloParticular) return false;
+                    } else {
+                        if (d.soloParticular) return false;
+                        const matchDirect = hayOs.includes(osFilter) || hayOs.includes('todas');
+                        if (!matchDirect) return false;
+                    }
+                }
+                if (q) {
+                    const hay = `${d.nombre} ${d.especialidad} ${d.sedes} ${d.horarios} ${d.practicas} ${d.obrasSociales.join(' ')} ${d.adicionalPlus} ${d.consultaParticular} ${d.notasPublicas.join(' ')}`
+                        .toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+                    const tokens = q.split(/\s+/).filter(Boolean);
+                    if (!tokens.every((t) => hay.includes(t))) return false;
+                }
+                return true;
+            });
+
+            const especialidades = Array.from(
+                new Set(sanitized.map((d) => d.especialidad).filter((e) => e && e !== 'Sin especificar'))
+            ).sort((a, b) => a.localeCompare(b, 'es'));
+
+            return json({
+                ok: true,
+                total: filtered.length,
+                especialidades,
+                doctors: filtered.slice(0, 120),
+                disclaimer: 'Valores y coberturas orientativos sujetos a confirmación en recepción al momento de la atención.',
+            });
+        }
+
         return json({ error: 'Acción no reconocida.' }, 400);
     } catch (err: any) {
         console.error('[portal-api] Error:', err);
