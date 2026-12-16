@@ -1592,7 +1592,7 @@ Deno.serve(async (req) => {
         // 8. CARTILLA MÉDICA, OBRAS SOCIALES Y ARANCELES (SANITIZADO PARA PACIENTES)
         // =========================================================================
         if (action === 'doctors_directory') {
-            const SENSITIVE_LINE_RE = /contrase[ñn]a|\bclave\b|\bpass(word)?\b|usuario\s*y\s*contrase|cod\.\s*con|c[oó]digo\s*(de\s*)?prestador|\bpin\b|\balias\b|\bcbu\b|\bcvu\b|mercado\s*pago|\bm\.?\s*p\.?\s*[:/]|cuenta\s+a\s+nombre|ambas\s+cuentas|\btel[eé]?f?\.?\s*[:\d]|\bcel\.?\s*[:\d]|whatsapp\s*personal|\b264[\s-]?\d{6,7}\b|factura\s*(x|por)\s*(aclisa|sarmiento|sanatorio)|imprimir\s*doble|planilla\s*interna|sancor\s+\d{4,}/i;
+            const SENSITIVE_LINE_RE = /contrase[ñn]a|\bclave\b|\bpass(word)?\b|usuario\s*y\s*contrase|cod\.\s*con|c[oó]digo\s*(de\s*)?prestador|\bpin\b|alias|\bcbu\b|\bcvu\b|mercado\s*pago|\bm\.?\s*p\.?\s*[:/]|cuenta\s+a\s+nombre|ambas\s+cuentas|\btel[eé]?f?\.?\s*[:\d]|\bcel\.?\s*[:\d]|whatsapp\s*personal|\b264[\s-]?\d{6,7}\b|factura\s*(x|por)\s*(aclisa|sarmiento|sanatorio)|no\s+hace\s+factura|imprimir\s*doble|planilla\s*interna|sancor\s+\d{4,}/i;
 
             const sanitizeDoctorRow = (row: any) => {
                 const rawText = String(row.condiciones_consulta || '');

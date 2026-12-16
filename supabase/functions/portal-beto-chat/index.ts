@@ -111,7 +111,7 @@ Deno.serve(async (req) => {
         const isDirectoryQuery = /cu[aá]nto|sale|valor|precio|arancel|particular|plus|adicional|coseguro|obra\s*social|osde|swiss|provincia|\bosp\b|damsu|sancor|medife|galeno|jer[aá]rquic|boreal|recibe|atiende|doctor|doctora|\bdr\.?|\bdra\.?|cardio|gineco|obstet|pediatr|urolog|nutri|psico|trauma|cl[ií]nic|dermato|oftalmo|otorrino|endocrino|gastro|neuro|kine|horario|sede|cartilla|especialidad/i.test(low);
         let cartillaMatches: any[] = [];
         if (isDirectoryQuery) {
-            const SENSITIVE_LINE_RE = /contrase[ñn]a|\bclave\b|\bpass(word)?\b|usuario\s*y\s*contrase|cod\.\s*con|c[oó]digo\s*(de\s*)?prestador|\bpin\b|\balias\b|\bcbu\b|\bcvu\b|mercado\s*pago|\bm\.?\s*p\.?\s*[:/]|cuenta\s+a\s+nombre|ambas\s+cuentas|\btel[eé]?f?\.?\s*[:\d]|\bcel\.?\s*[:\d]|whatsapp\s*personal|\b264[\s-]?\d{6,7}\b|factura\s*(x|por)\s*(aclisa|sarmiento|sanatorio)|imprimir\s*doble|planilla\s*interna|sancor\s+\d{4,}/i;
+            const SENSITIVE_LINE_RE = /contrase[ñn]a|\bclave\b|\bpass(word)?\b|usuario\s*y\s*contrase|cod\.\s*con|c[oó]digo\s*(de\s*)?prestador|\bpin\b|alias|\bcbu\b|\bcvu\b|mercado\s*pago|\bm\.?\s*p\.?\s*[:/]|cuenta\s+a\s+nombre|ambas\s+cuentas|\btel[eé]?f?\.?\s*[:\d]|\bcel\.?\s*[:\d]|whatsapp\s*personal|\b264[\s-]?\d{6,7}\b|factura\s*(x|por)\s*(aclisa|sarmiento|sanatorio)|no\s+hace\s+factura|imprimir\s*doble|planilla\s*interna|sancor\s+\d{4,}/i;
             const { data: docRows } = await supabase
                 .from('contact_center_doctor_parameters')
                 .select('profesional_nombre, especialidad, consultorio_actual, condiciones_consulta')
