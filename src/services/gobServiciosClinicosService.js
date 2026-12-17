@@ -5,7 +5,10 @@
  */
 import { supabase } from '../lib/supabase';
 
-const loadExcelJS = async () => (await import('exceljs')).default;
+const loadExcelJS = async () => {
+    const mod = await import('exceljs');
+    return mod?.default?.Workbook ? mod.default : (mod?.Workbook ? mod : mod?.default);
+};
 
 const EXCEL_PALETTE = {
     headerNavy: 'FF0D3B66',
@@ -340,6 +343,19 @@ function styleDataRow(row, rowIndex, { numericCols = new Set(), statusCols = new
     });
 }
 
+function setColumnWidths(ws, widths = []) {
+    widths.forEach((w, idx) => {
+        ws.getColumn(idx + 1).width = w;
+    });
+}
+
+function sanitizeCellValue(v) {
+    if (v === null || v === undefined) return '';
+    if (typeof v === 'number') return Number.isFinite(v) ? v : '';
+    // Quitar caracteres de control XML inválidos para Excel (.xlsx)
+    return String(v).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '');
+}
+
 /**
  * Exporta un archivo Excel institucional con ExcelJS (formato oficial Sanatorio Argentino Calidad-QOAG)
  * de 4 hojas: 1. Resumen, 2. Base Prestadores, 3. Indicadores, 4. Metodología.
@@ -354,66 +370,70 @@ export async function exportServicioExcel({
     metodologiaRows = [],
 }) {
     const ExcelJS = await loadExcelJS();
+    if (!ExcelJS || !ExcelJS.Workbook) {
+        throw new Error('No se pudo inicializar el motor ExcelJS. Recargá la página (Ctrl+Shift+R) e intentá nuevamente.');
+    }
     const wb = new ExcelJS.Workbook();
     wb.creator = 'Sanatorio Argentino · Gobernanza de Datos';
     wb.created = new Date();
 
-    const bannerText = periodoBanner || `PERÍODO ANALIZADO · ${tituloServicio}`;
+    const bannerText = sanitizeCellValue(periodoBanner || `PERÍODO ANALIZADO · ${tituloServicio}`);
+    const safeTitle = sanitizeCellValue(tituloServicio);
 
     // ─── HOJA 1: RESUMEN EJECUTIVO ───
     const ws1 = wb.addWorksheet('1. Resumen Ejecutivo', { views: [{ state: 'frozen', ySplit: 6 }] });
-    applyInstitutionalBanner(ws1, { title: tituloServicio, subtitle: 'Resumen Ejecutivo', periodoBanner: bannerText, numCols: 3 });
-    ws1.columns = [{ width: 42 }, { width: 22 }, { width: 48 }];
+    applyInstitutionalBanner(ws1, { title: safeTitle, subtitle: 'Resumen Ejecutivo', periodoBanner: bannerText, numCols: 3 });
+    setColumnWidths(ws1, [42, 22, 48]);
     const h1 = ws1.addRow(['Indicador Clave', 'Valor', 'Referencia / Lectura']);
     styleTableHeader(h1);
     const cleanResumen = resumenRows.filter(r => Array.isArray(r) && r.length >= 2 && r[0] !== 'Indicador' && !String(r[0]).startsWith('Servicio de ') && r[0] !== 'Período analizado');
     cleanResumen.forEach((r, idx) => {
-        const row = ws1.addRow([r[0] ?? '', r[1] ?? '', r[2] ?? '']);
+        const row = ws1.addRow([sanitizeCellValue(r[0]), sanitizeCellValue(r[1]), sanitizeCellValue(r[2])]);
         styleDataRow(row, idx, { numericCols: new Set([2]), boldFirst: true });
     });
 
     // ─── HOJA 2: BASE PRESTADORES ───
     const ws2 = wb.addWorksheet('2. Base Prestadores', { views: [{ state: 'frozen', ySplit: 6 }] });
     const pHeaders = Object.keys(prestadoresRows[0] || { Prestador: '' });
-    applyInstitutionalBanner(ws2, { title: tituloServicio, subtitle: 'Base de Prestadores', periodoBanner: bannerText, numCols: pHeaders.length });
-    ws2.columns = pHeaders.map((h, i) => ({
-        width: i === 0 ? 34 : (h === 'Sede' || h === 'Alerta' ? 24 : 15),
-    }));
+    applyInstitutionalBanner(ws2, { title: safeTitle, subtitle: 'Base de Prestadores', periodoBanner: bannerText, numCols: pHeaders.length });
+    setColumnWidths(ws2, pHeaders.map((h, i) => (i === 0 ? 34 : (h === 'Sede' || h === 'Alerta' ? 24 : 15))));
     const h2 = ws2.addRow(pHeaders);
     styleTableHeader(h2);
     const pStatusCols = new Set(pHeaders.map((h, i) => (h === 'Alerta' ? i + 1 : -1)).filter(x => x > 0));
-    const pNumericCols = new Set(pHeaders.map((h, i) => (i > 1 && h !== 'Alerta' ? i + 1 : -1)).filter(x => x > 0));
+    const pNumericCols = new Set(pHeaders.map((h, i) => (i > 1 && h !== 'Alerta' && h !== 'Ámbito' ? i + 1 : -1)).filter(x => x > 0));
     prestadoresRows.forEach((obj, idx) => {
-        const row = ws2.addRow(pHeaders.map(k => obj[k] ?? ''));
+        const row = ws2.addRow(pHeaders.map(k => sanitizeCellValue(obj[k])));
         styleDataRow(row, idx, { numericCols: pNumericCols, statusCols: pStatusCols, boldFirst: true });
     });
-    ws2.autoFilter = { from: { row: 6, column: 1 }, to: { row: 6 + prestadoresRows.length, column: pHeaders.length } };
+    if (prestadoresRows.length > 0 && pHeaders.length > 0) {
+        ws2.autoFilter = { from: { row: 6, column: 1 }, to: { row: 6 + prestadoresRows.length, column: pHeaders.length } };
+    }
 
     // ─── HOJA 3: INDICADORES ───
     const ws3 = wb.addWorksheet('3. Indicadores', { views: [{ state: 'frozen', ySplit: 6 }] });
     const iHeaders = Object.keys(indicadoresRows[0] || { Categoría: '', Indicador: '' });
-    applyInstitutionalBanner(ws3, { title: tituloServicio, subtitle: 'Matriz de Indicadores', periodoBanner: bannerText, numCols: iHeaders.length });
-    ws3.columns = iHeaders.map((h) => ({
-        width: h === 'Fórmula' ? 38 : (h === 'Indicador' ? 32 : (h === 'Objetivo Inicial' ? 26 : 20)),
-    }));
+    applyInstitutionalBanner(ws3, { title: safeTitle, subtitle: 'Matriz de Indicadores', periodoBanner: bannerText, numCols: iHeaders.length });
+    setColumnWidths(ws3, iHeaders.map((h) => (h === 'Fórmula' ? 38 : (h === 'Indicador' ? 32 : (h === 'Objetivo Inicial' ? 26 : 20)))));
     const h3 = ws3.addRow(iHeaders);
     styleTableHeader(h3);
     const iStatusCols = new Set(iHeaders.map((h, i) => (h === 'Estado' ? i + 1 : -1)).filter(x => x > 0));
     indicadoresRows.forEach((obj, idx) => {
-        const row = ws3.addRow(iHeaders.map(k => obj[k] ?? ''));
+        const row = ws3.addRow(iHeaders.map(k => sanitizeCellValue(obj[k])));
         styleDataRow(row, idx, { statusCols: iStatusCols, boldFirst: true });
     });
-    ws3.autoFilter = { from: { row: 6, column: 1 }, to: { row: 6 + indicadoresRows.length, column: iHeaders.length } };
+    if (indicadoresRows.length > 0 && iHeaders.length > 0) {
+        ws3.autoFilter = { from: { row: 6, column: 1 }, to: { row: 6 + indicadoresRows.length, column: iHeaders.length } };
+    }
 
     // ─── HOJA 4: METODOLOGÍA ───
     const ws4 = wb.addWorksheet('4. Metodología', { views: [{ state: 'frozen', ySplit: 6 }] });
     const mHeaderRow = metodologiaRows[0] || ['Tema', 'Definición', 'Uso práctico', 'Alerta'];
-    applyInstitutionalBanner(ws4, { title: tituloServicio, subtitle: 'Metodología y Criterios Clínicos', periodoBanner: bannerText, numCols: mHeaderRow.length });
-    ws4.columns = [{ width: 28 }, { width: 48 }, { width: 40 }, { width: 42 }];
+    applyInstitutionalBanner(ws4, { title: safeTitle, subtitle: 'Metodología y Criterios Clínicos', periodoBanner: bannerText, numCols: mHeaderRow.length });
+    setColumnWidths(ws4, [28, 48, 40, 42]);
     const h4 = ws4.addRow(mHeaderRow);
     styleTableHeader(h4);
     metodologiaRows.slice(1).forEach((r, idx) => {
-        const row = ws4.addRow(r);
+        const row = ws4.addRow(r.map(sanitizeCellValue));
         styleDataRow(row, idx, { boldFirst: true });
     });
 
