@@ -38,14 +38,15 @@ CREATE TABLE IF NOT EXISTS public.gob_servicio_franjas_config (
     CONSTRAINT uq_gob_serv_franjas UNIQUE (servicio, prestador)
 );
 
--- RLS consistente con el resto de tablas de Gobernanza (lectura/escritura autenticada)
+-- RLS consistente con el resto de tablas de Gobernanza (acceso vía cliente app anon/authenticated)
 ALTER TABLE public.gob_servicio_produccion_mensual ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.gob_servicio_franjas_config ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "gob_serv_prod_select_auth" ON public.gob_servicio_produccion_mensual;
-CREATE POLICY "gob_serv_prod_select_auth"
+DROP POLICY IF EXISTS "gob_serv_prod_select_all" ON public.gob_servicio_produccion_mensual;
+CREATE POLICY "gob_serv_prod_select_all"
     ON public.gob_servicio_produccion_mensual
-    FOR SELECT TO authenticated USING (true);
+    FOR SELECT TO anon, authenticated USING (true);
 
 DROP POLICY IF EXISTS "gob_serv_prod_all_service" ON public.gob_servicio_produccion_mensual;
 CREATE POLICY "gob_serv_prod_all_service"
@@ -53,14 +54,11 @@ CREATE POLICY "gob_serv_prod_all_service"
     FOR ALL TO service_role USING (true) WITH CHECK (true);
 
 DROP POLICY IF EXISTS "gob_serv_franjas_select_auth" ON public.gob_servicio_franjas_config;
-CREATE POLICY "gob_serv_franjas_select_auth"
-    ON public.gob_servicio_franjas_config
-    FOR SELECT TO authenticated USING (true);
-
 DROP POLICY IF EXISTS "gob_serv_franjas_write_auth" ON public.gob_servicio_franjas_config;
-CREATE POLICY "gob_serv_franjas_write_auth"
+DROP POLICY IF EXISTS "gob_serv_franjas_all_public" ON public.gob_servicio_franjas_config;
+CREATE POLICY "gob_serv_franjas_all_public"
     ON public.gob_servicio_franjas_config
-    FOR ALL TO authenticated USING (true) WITH CHECK (true);
+    FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
 
 DROP POLICY IF EXISTS "gob_serv_franjas_all_service" ON public.gob_servicio_franjas_config;
 CREATE POLICY "gob_serv_franjas_all_service"
