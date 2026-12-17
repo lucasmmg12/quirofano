@@ -1034,7 +1034,8 @@ export default function TurnoAdminPanel({ addToast, currentUser }) {
                                         <span style={{ flex: '0 0 110px' }}>Atendido por</span>
                                         <span style={{ flex: '0 0 75px' }}>Espera</span>
                                         <span style={{ flex: '0 0 75px' }}>Atención</span>
-                                        <span style={{ flex: '0 0 60px' }}>Hora</span>
+                                        <span style={{ flex: '0 0 92px' }}>Fecha</span>
+                                        <span style={{ flex: '0 0 72px' }}>Hora</span>
                                     </div>
                                     {atendidos.map(t => {
                                         const cfg = getCfgForType(t.tipo_tramite);
@@ -1046,6 +1047,10 @@ export default function TurnoAdminPanel({ addToast, currentUser }) {
                                             : null;
                                         const esperaColor = esperaMins > 10 ? '#EF4444' : esperaMins > 5 ? '#F59E0B' : '#16A34A';
                                         const atencionColor = atencionMins > 15 ? '#EF4444' : atencionMins > 8 ? '#F59E0B' : '#3B82F6';
+                                        const fechaRef = t.finalizado_at || t.llamado_at || t.created_at;
+                                        const fechaStr = fechaRef
+                                            ? new Date(fechaRef).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' })
+                                            : '—';
                                         return (
                                             <div key={t.id} style={s.atTableRow}>
                                                 <span style={{ flex: '0 0 70px', fontWeight: 700, color: cfg.color }}>{t.numero_turno}</span>
@@ -1058,7 +1063,8 @@ export default function TurnoAdminPanel({ addToast, currentUser }) {
                                                 <span style={{ flex: '0 0 75px', fontWeight: 700, color: atencionColor, fontSize: '0.8rem' }}>
                                                     {atencionMins != null ? `${atencionMins}m` : '—'}
                                                 </span>
-                                                <span style={{ flex: '0 0 60px', color: '#94A3B8', fontSize: '0.75rem' }}>{formatTime(t.finalizado_at)}</span>
+                                                <span style={{ flex: '0 0 92px', color: '#334155', fontWeight: 600, fontSize: '0.78rem' }}>{fechaStr}</span>
+                                                <span style={{ flex: '0 0 72px', color: '#94A3B8', fontSize: '0.75rem' }}>{formatTime(t.finalizado_at)}</span>
                                             </div>
                                         );
                                     })}
