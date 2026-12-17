@@ -31,24 +31,41 @@ const TOOLTIP_STYLE = {
 
 const VALID_TABS = ['resumen', 'prestadores', 'indicadores'];
 
-function KpiCard({ label, value, sub, badge, badgeBg = '#EFF6FF', badgeColor = NAVY, accent = NAVY }) {
+function KpiCard({ label, value, sub, badge, badgeBg = '#EFF6FF', badgeColor = NAVY, accent = NAVY, active = false, onClick }) {
     return (
-        <div style={{
-            background: '#FFFFFF',
-            border: '1px solid #E2E8F0',
-            borderTop: `3px solid ${accent}`,
-            borderRadius: '10px',
-            padding: '14px 16px',
-            boxShadow: '0 1px 3px rgba(15, 23, 42, 0.04)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '6px',
-        }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-                <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+        <button
+            type="button"
+            onClick={onClick}
+            title={active ? 'Clic para quitar filtro' : `Clic para filtrar por ${label}`}
+            style={{
+                background: active ? '#F8FAFF' : '#FFFFFF',
+                border: active ? `2px solid ${accent}` : '1px solid #E2E8F0',
+                borderTop: `3px solid ${accent}`,
+                borderRadius: '10px',
+                padding: '14px 16px',
+                boxShadow: active ? `0 6px 16px -4px ${accent}33` : '0 1px 3px rgba(15, 23, 42, 0.04)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '6px',
+                textAlign: 'left',
+                cursor: onClick ? 'pointer' : 'default',
+                transition: 'all 0.16s ease',
+                transform: active ? 'translateY(-1px)' : 'none',
+                width: '100%',
+            }}
+        >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', width: '100%' }}>
+                <span style={{ fontSize: '0.72rem', fontWeight: 700, color: active ? accent : '#64748B', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
                     {label}
                 </span>
-                {badge && (
+                {active ? (
+                    <span style={{
+                        fontSize: '0.66rem', fontWeight: 800, padding: '2px 8px',
+                        borderRadius: '999px', background: accent, color: '#FFFFFF', whiteSpace: 'nowrap'
+                    }}>
+                        ✓ Filtrado
+                    </span>
+                ) : badge && (
                     <span style={{
                         fontSize: '0.68rem', fontWeight: 700, padding: '2px 8px',
                         borderRadius: '999px', background: badgeBg, color: badgeColor, whiteSpace: 'nowrap'
@@ -61,7 +78,7 @@ function KpiCard({ label, value, sub, badge, badgeBg = '#EFF6FF', badgeColor = N
                 {value}
             </div>
             {sub && <div style={{ fontSize: '0.73rem', color: '#64748B' }}>{sub}</div>}
-        </div>
+        </button>
     );
 }
 
@@ -83,6 +100,9 @@ export default function TraumatologiaDashboard({
     const [expandedPrestador, setExpandedPrestador] = useState(null);
     const [editingFranja, setEditingFranja] = useState(null); // { prestador, val }
     const [savingFranja, setSavingFranja] = useState(false);
+    const [selectedKpiFilter, setSelectedKpiFilter] = useState(null); // null | 'CONSULTAS' | 'CIRUGIAS' | 'CONVERSION' | 'FRANJAS' | 'AUSENTISMO'
+
+    const toggleKpiFilter = (key) => setSelectedKpiFilter(prev => (prev === key ? null : key));
 
     useEffect(() => {
         if (currentTab && VALID_TABS.includes(String(currentTab).toLowerCase())) {
@@ -540,7 +560,24 @@ export default function TraumatologiaDashboard({
             ) : (
                 <>
                     {/* ═══ TAB 1: RESUMEN Y EVOLUCIÓN ═══ */}
-                    {activeTab === 'resumen' && (
+                    {activeTab === 'resumen' && (() => {
+                        const KPI_META = {
+                            CONSULTAS: { title: 'Consultas Ambulatorias por Prestador', color: NAVY, getVal: p => p.consultas, fmt: v => v.toLocaleString('es-AR'), total: analytics.totalConsultas },
+                            CIRUGIAS: { title: 'Cirugías Realizadas por Prestador', color: '#0284C7', getVal: p => p.cirugias, fmt: v => `${v} cx`, total: analytics.totalCxReal },
+                            CONVERSION: { title: 'Conversión Quirúrgica (%) por Prestador', color: '#10B981', getVal: p => (p.consultas >= 10 ? p.conversion : 0), fmt: v => `${v.toFixed(2)}%`, total: null },
+                            FRANJAS: { title: 'Consultas / Franja / Mes', color: '#6366F1', getVal: p => p.consultasFranjaMes || 0, fmt: v => `${v.toFixed(1)}/fr.`, total: null },
+                            AUSENTISMO: { title: 'Ausentismo (%) por Prestador', color: '#F59E0B', getVal: p => (p.consultas >= 10 ? p.ausentismoPct : 0), fmt: v => `${v.toFixed(1)}%`, total: null },
+                        };
+                        const activeMeta = selectedKpiFilter ? KPI_META[selectedKpiFilter] : null;
+                        const kpiRanking = activeMeta
+                            ? analytics.prestadores
+                                .map(p => ({ ...p, kpiVal: activeMeta.getVal(p) }))
+                                .filter(p => p.kpiVal > 0)
+                                .sort((a, b) => b.kpiVal - a.kpiVal)
+                            : [];
+                        const maxRankVal = kpiRanking[0]?.kpiVal || 1;
+
+                        return (
                         <>
                             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px' }}>
                                 <KpiCard
@@ -549,6 +586,8 @@ export default function TraumatologiaDashboard({
                                     sub={`Prom: ${analytics.consultasMesProm.toFixed(1)}/mes · Sobreturno: ${analytics.tasaSobreturno.toFixed(1)}%`}
                                     badge={`${monthsCount} mes${monthsCount > 1 ? 'es' : ''}`}
                                     accent={NAVY}
+                                    active={selectedKpiFilter === 'CONSULTAS'}
+                                    onClick={() => toggleKpiFilter('CONSULTAS')}
                                 />
                                 <KpiCard
                                     label="Cirugías Realizadas"
@@ -558,6 +597,8 @@ export default function TraumatologiaDashboard({
                                     badgeBg={analytics.tasaSuspension > 10 ? '#FEF2F2' : '#ECFDF5'}
                                     badgeColor={analytics.tasaSuspension > 10 ? '#B91C1C' : '#047857'}
                                     accent="#0284C7"
+                                    active={selectedKpiFilter === 'CIRUGIAS'}
+                                    onClick={() => toggleKpiFilter('CIRUGIAS')}
                                 />
                                 <KpiCard
                                     label="Conversión Quirúrgica"
@@ -567,6 +608,8 @@ export default function TraumatologiaDashboard({
                                     badgeBg={analytics.convGeneral >= 6 ? '#ECFDF5' : '#FFFBEB'}
                                     badgeColor={analytics.convGeneral >= 6 ? '#047857' : '#B45309'}
                                     accent="#10B981"
+                                    active={selectedKpiFilter === 'CONVERSION'}
+                                    onClick={() => toggleKpiFilter('CONVERSION')}
                                 />
                                 <KpiCard
                                     label="Consultas / Franja / Mes"
@@ -574,6 +617,8 @@ export default function TraumatologiaDashboard({
                                     sub={`${analytics.totalFranjas} franjas configuradas · Meta: 40–55`}
                                     badge="Agenda"
                                     accent="#6366F1"
+                                    active={selectedKpiFilter === 'FRANJAS'}
+                                    onClick={() => toggleKpiFilter('FRANJAS')}
                                 />
                                 <KpiCard
                                     label="Ausentismo Pacientes"
@@ -583,63 +628,123 @@ export default function TraumatologiaDashboard({
                                     badgeBg={analytics.tasaAusentismo < 15 ? '#ECFDF5' : '#FEF2F2'}
                                     badgeColor={analytics.tasaAusentismo < 15 ? '#047857' : '#B91C1C'}
                                     accent="#F59E0B"
+                                    active={selectedKpiFilter === 'AUSENTISMO'}
+                                    onClick={() => toggleKpiFilter('AUSENTISMO')}
                                 />
                             </div>
 
-                            {/* Alertas Iniciales + Gráfico Evolutivo */}
+                            {activeMeta && (
+                                <div style={{
+                                    display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px',
+                                    padding: '9px 14px', borderRadius: '10px',
+                                    background: '#EFF6FF', border: `1px solid ${activeMeta.color}55`,
+                                    fontSize: '0.78rem', color: '#0F172A',
+                                }}>
+                                    <div>
+                                        <strong>Filtro activo:</strong> <span style={{ color: activeMeta.color, fontWeight: 800 }}>{activeMeta.title}</span>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => setSelectedKpiFilter(null)}
+                                        style={{
+                                            display: 'inline-flex', alignItems: 'center', gap: '4px',
+                                            padding: '4px 10px', borderRadius: '6px',
+                                            border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#334155',
+                                            fontSize: '0.73rem', fontWeight: 700, cursor: 'pointer',
+                                        }}
+                                    >
+                                        <X size={13} /> Ver vista general
+                                    </button>
+                                </div>
+                            )}
+
+                            {/* Alertas Iniciales o Ranking Filtrado + Gráfico Evolutivo */}
                             <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 1fr) minmax(420px, 2fr)', gap: '16px', alignItems: 'start' }}>
                                 <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '12px', padding: '16px' }}>
-                                    <div style={{ fontSize: '0.86rem', fontWeight: 800, color: NAVY, marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                        <AlertTriangle size={16} /> Alertas Clave del Período
-                                    </div>
-                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', fontSize: '0.78rem' }}>
-                                        {analytics.topConsultas && (
-                                            <div style={{ padding: '10px', borderRadius: '8px', background: '#F8FAFC', border: '1px solid #E2E8F0' }}>
-                                                <div style={{ fontWeight: 700, color: '#0F172A' }}>Mayor volumen de consultas</div>
-                                                <div style={{ color: NAVY, fontWeight: 800, marginTop: '2px' }}>
-                                                    {analytics.topConsultas.prestador} ({analytics.topConsultas.consultas})
-                                                </div>
-                                                <div style={{ color: '#64748B', fontSize: '0.72rem' }}>
-                                                    Concentra {analytics.topConsultas.pctConsultas.toFixed(1)}% de las consultas
+                                    {activeMeta ? (
+                                        <>
+                                            <div style={{ fontSize: '0.86rem', fontWeight: 800, color: activeMeta.color, marginBottom: '10px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                                                <span>{activeMeta.title}</span>
+                                                <span style={{ fontSize: '0.72rem', color: '#64748B', fontWeight: 700 }}>{kpiRanking.length}</span>
+                                            </div>
+                                            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '300px', overflowY: 'auto', paddingRight: '4px' }}>
+                                                {kpiRanking.map((p, idx) => {
+                                                    const barPct = activeMeta.total ? (p.kpiVal / activeMeta.total) * 100 : (p.kpiVal / maxRankVal) * 100;
+                                                    return (
+                                                        <div key={p.prestador} style={{
+                                                            padding: '8px 10px', borderRadius: '8px',
+                                                            background: idx % 2 === 0 ? '#F8FAFC' : '#FFFFFF',
+                                                            border: '1px solid #E2E8F0',
+                                                        }}>
+                                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', fontSize: '0.75rem' }}>
+                                                                <span style={{ fontWeight: 700, color: '#0F172A' }}>{idx + 1}. {p.prestador}</span>
+                                                                <span style={{ fontWeight: 800, color: activeMeta.color, whiteSpace: 'nowrap' }}>
+                                                                    {activeMeta.fmt(p.kpiVal)}
+                                                                </span>
+                                                            </div>
+                                                            <div style={{ height: '4px', borderRadius: '999px', background: '#E2E8F0', marginTop: '5px', overflow: 'hidden' }}>
+                                                                <div style={{ width: `${Math.min(100, barPct)}%`, height: '100%', background: activeMeta.color }} />
+                                                            </div>
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <div style={{ fontSize: '0.86rem', fontWeight: 800, color: NAVY, marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                                <AlertTriangle size={16} /> Alertas Clave del Período
+                                            </div>
+                                            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', fontSize: '0.78rem' }}>
+                                                {analytics.topConsultas && (
+                                                    <div style={{ padding: '10px', borderRadius: '8px', background: '#F8FAFC', border: '1px solid #E2E8F0' }}>
+                                                        <div style={{ fontWeight: 700, color: '#0F172A' }}>Mayor volumen de consultas</div>
+                                                        <div style={{ color: NAVY, fontWeight: 800, marginTop: '2px' }}>
+                                                            {analytics.topConsultas.prestador} ({analytics.topConsultas.consultas})
+                                                        </div>
+                                                        <div style={{ color: '#64748B', fontSize: '0.72rem' }}>
+                                                            Concentra {analytics.topConsultas.pctConsultas.toFixed(1)}% de las consultas · Tocá cualquier KPI arriba para filtrar
+                                                        </div>
+                                                    </div>
+                                                )}
+                                                {analytics.topCirugias && analytics.topCirugias.cirugias > 0 && (
+                                                    <div style={{ padding: '10px', borderRadius: '8px', background: '#F0FDF4', border: '1px solid #BBF7D0' }}>
+                                                        <div style={{ fontWeight: 700, color: '#065F46' }}>Mayor volumen quirúrgico</div>
+                                                        <div style={{ color: '#047857', fontWeight: 800, marginTop: '2px' }}>
+                                                            {analytics.topCirugias.prestador} ({analytics.topCirugias.cirugias} cx)
+                                                        </div>
+                                                        <div style={{ color: '#065F46', fontSize: '0.72rem' }}>
+                                                            Concentra {analytics.topCirugias.pctCirugias.toFixed(1)}% de cirugías (Conv: {analytics.topCirugias.conversion.toFixed(1)}%)
+                                                        </div>
+                                                    </div>
+                                                )}
+                                                {analytics.sinCirugias.length > 0 && (
+                                                    <div style={{ padding: '10px', borderRadius: '8px', background: '#FEF2F2', border: '1px solid #FECACA' }}>
+                                                        <div style={{ fontWeight: 700, color: '#991B1B' }}>Prestadores sin cirugías ({analytics.sinCirugias.length})</div>
+                                                        <div style={{ color: '#B91C1C', fontWeight: 700, marginTop: '2px', fontSize: '0.74rem' }}>
+                                                            {analytics.sinCirugias.map(s => s.prestador).slice(0, 4).join(', ')}
+                                                        </div>
+                                                        <div style={{ color: '#7F1D1D', fontSize: '0.72rem' }}>
+                                                            Revisar causa clínica / derivación antes de concluir
+                                                        </div>
+                                                    </div>
+                                                )}
+                                                <div style={{ padding: '10px', borderRadius: '8px', background: '#EFF6FF', border: '1px solid #BFDBFE' }}>
+                                                    <div style={{ fontWeight: 700, color: NAVY }}>Producción derivada captada (0–45d)</div>
+                                                    <div style={{ display: 'flex', gap: '10px', marginTop: '4px', fontSize: '0.75rem', fontWeight: 700, color: '#1E3A8A' }}>
+                                                        <span>RX: {analytics.rxCada100.toFixed(1)} c/100</span>
+                                                        <span>TAC: {analytics.tacCada100.toFixed(1)} c/100</span>
+                                                        <span>Kine: {analytics.kineCada100.toFixed(1)} c/100</span>
+                                                    </div>
                                                 </div>
                                             </div>
-                                        )}
-                                        {analytics.topCirugias && analytics.topCirugias.cirugias > 0 && (
-                                            <div style={{ padding: '10px', borderRadius: '8px', background: '#F0FDF4', border: '1px solid #BBF7D0' }}>
-                                                <div style={{ fontWeight: 700, color: '#065F46' }}>Mayor volumen quirúrgico</div>
-                                                <div style={{ color: '#047857', fontWeight: 800, marginTop: '2px' }}>
-                                                    {analytics.topCirugias.prestador} ({analytics.topCirugias.cirugias} cx)
-                                                </div>
-                                                <div style={{ color: '#065F46', fontSize: '0.72rem' }}>
-                                                    Concentra {analytics.topCirugias.pctCirugias.toFixed(1)}% de cirugías (Conv: {analytics.topCirugias.conversion.toFixed(1)}%)
-                                                </div>
-                                            </div>
-                                        )}
-                                        {analytics.sinCirugias.length > 0 && (
-                                            <div style={{ padding: '10px', borderRadius: '8px', background: '#FEF2F2', border: '1px solid #FECACA' }}>
-                                                <div style={{ fontWeight: 700, color: '#991B1B' }}>Prestadores sin cirugías ({analytics.sinCirugias.length})</div>
-                                                <div style={{ color: '#B91C1C', fontWeight: 700, marginTop: '2px', fontSize: '0.74rem' }}>
-                                                    {analytics.sinCirugias.map(s => s.prestador).slice(0, 4).join(', ')}
-                                                </div>
-                                                <div style={{ color: '#7F1D1D', fontSize: '0.72rem' }}>
-                                                    Revisar causa clínica / derivación antes de concluir
-                                                </div>
-                                            </div>
-                                        )}
-                                        <div style={{ padding: '10px', borderRadius: '8px', background: '#EFF6FF', border: '1px solid #BFDBFE' }}>
-                                            <div style={{ fontWeight: 700, color: NAVY }}>Producción derivada captada (0–45d)</div>
-                                            <div style={{ display: 'flex', gap: '10px', marginTop: '4px', fontSize: '0.75rem', fontWeight: 700, color: '#1E3A8A' }}>
-                                                <span>RX: {analytics.rxCada100.toFixed(1)} c/100</span>
-                                                <span>TAC: {analytics.tacCada100.toFixed(1)} c/100</span>
-                                                <span>Kine: {analytics.kineCada100.toFixed(1)} c/100</span>
-                                            </div>
-                                        </div>
-                                    </div>
+                                        </>
+                                    )}
                                 </div>
 
                                 <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '12px', padding: '16px' }}>
-                                    <div style={{ fontSize: '0.86rem', fontWeight: 800, color: NAVY, marginBottom: '12px' }}>
-                                        Evolución Mensual: Consultas Ambulatorias vs Cirugías Realizadas
+                                    <div style={{ fontSize: '0.86rem', fontWeight: 800, color: activeMeta ? activeMeta.color : NAVY, marginBottom: '12px' }}>
+                                        {activeMeta ? `Evolución Mensual — ${activeMeta.title}` : 'Evolución Mensual: Consultas Ambulatorias vs Cirugías Realizadas'}
                                     </div>
                                     <div style={{ width: '100%', height: '300px' }}>
                                         <ResponsiveContainer width="100%" height="100%">
@@ -647,19 +752,41 @@ export default function TraumatologiaDashboard({
                                                 <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
                                                 <XAxis dataKey="ym" tick={{ fontSize: 11, fill: '#475569' }} />
                                                 <YAxis yAxisId="left" tick={{ fontSize: 11, fill: '#475569' }} />
-                                                <YAxis yAxisId="right" orientation="right" tick={{ fontSize: 11, fill: '#10B981' }} />
+                                                {(!selectedKpiFilter || selectedKpiFilter === 'CONVERSION') && (
+                                                    <YAxis yAxisId="right" orientation="right" tick={{ fontSize: 11, fill: '#10B981' }} />
+                                                )}
                                                 <Tooltip contentStyle={TOOLTIP_STYLE} />
                                                 <Legend wrapperStyle={{ fontSize: '0.75rem' }} />
-                                                <Bar yAxisId="left" dataKey="presente" name="Consultas Presente" stackId="c" fill={NAVY} radius={[0, 0, 0, 0]} />
-                                                <Bar yAxisId="left" dataKey="sobreturno" name="Sobreturno" stackId="c" fill="#38BDF8" radius={[4, 4, 0, 0]} />
-                                                <Line yAxisId="right" type="monotone" dataKey="cirugias" name="Cirugías Realizadas" stroke="#10B981" strokeWidth={2.5} dot={{ r: 4 }} />
+                                                {(!selectedKpiFilter || selectedKpiFilter === 'CONVERSION') && (
+                                                    <>
+                                                        <Bar yAxisId="left" dataKey="presente" name="Consultas Presente" stackId="c" fill={NAVY} />
+                                                        <Bar yAxisId="left" dataKey="sobreturno" name="Sobreturno" stackId="c" fill="#38BDF8" radius={[4, 4, 0, 0]} />
+                                                        <Line yAxisId="right" type="monotone" dataKey="cirugias" name="Cirugías Realizadas" stroke="#10B981" strokeWidth={2.5} dot={{ r: 4 }} />
+                                                    </>
+                                                )}
+                                                {(selectedKpiFilter === 'CONSULTAS' || selectedKpiFilter === 'FRANJAS') && (
+                                                    <>
+                                                        <Bar yAxisId="left" dataKey="presente" name="Consultas Presente" stackId="c" fill={NAVY} />
+                                                        <Bar yAxisId="left" dataKey="sobreturno" name="Sobreturno" stackId="c" fill="#38BDF8" radius={[4, 4, 0, 0]} />
+                                                    </>
+                                                )}
+                                                {selectedKpiFilter === 'CIRUGIAS' && (
+                                                    <>
+                                                        <Bar yAxisId="left" dataKey="cirugias" name="Cirugías Realizadas" fill="#0284C7" radius={[4, 4, 0, 0]} />
+                                                        <Bar yAxisId="left" dataKey="suspendidas" name="Cirugías Suspendidas" fill="#F87171" radius={[4, 4, 0, 0]} />
+                                                    </>
+                                                )}
+                                                {selectedKpiFilter === 'AUSENTISMO' && (
+                                                    <Bar yAxisId="left" dataKey="ausentes" name="Turnos Ausentes" fill="#F59E0B" radius={[4, 4, 0, 0]} />
+                                                )}
                                             </ComposedChart>
                                         </ResponsiveContainer>
                                     </div>
                                 </div>
                             </div>
                         </>
-                    )}
+                        );
+                    })()}
 
                     {/* ═══ TAB 2: BASE PRESTADORES ═══ */}
                     {activeTab === 'prestadores' && (

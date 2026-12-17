@@ -31,24 +31,41 @@ const TOOLTIP_STYLE = {
 
 const VALID_TABS = ['resumen', 'prestadores', 'indicadores'];
 
-function KpiCard({ label, value, sub, badge, badgeBg = '#EFF6FF', badgeColor = NAVY, accent = NAVY }) {
+function KpiCard({ label, value, sub, badge, badgeBg = '#EFF6FF', badgeColor = NAVY, accent = NAVY, active = false, onClick }) {
     return (
-        <div style={{
-            background: '#FFFFFF',
-            border: '1px solid #E2E8F0',
-            borderTop: `3px solid ${accent}`,
-            borderRadius: '10px',
-            padding: '14px 16px',
-            boxShadow: '0 1px 3px rgba(15, 23, 42, 0.04)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '6px',
-        }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-                <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+        <button
+            type="button"
+            onClick={onClick}
+            title={active ? 'Clic para quitar filtro' : `Clic para filtrar por ${label}`}
+            style={{
+                background: active ? '#F8FAFF' : '#FFFFFF',
+                border: active ? `2px solid ${accent}` : '1px solid #E2E8F0',
+                borderTop: `3px solid ${accent}`,
+                borderRadius: '10px',
+                padding: '14px 16px',
+                boxShadow: active ? `0 6px 16px -4px ${accent}33` : '0 1px 3px rgba(15, 23, 42, 0.04)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '6px',
+                textAlign: 'left',
+                cursor: onClick ? 'pointer' : 'default',
+                transition: 'all 0.16s ease',
+                transform: active ? 'translateY(-1px)' : 'none',
+                width: '100%',
+            }}
+        >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', width: '100%' }}>
+                <span style={{ fontSize: '0.72rem', fontWeight: 700, color: active ? accent : '#64748B', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
                     {label}
                 </span>
-                {badge && (
+                {active ? (
+                    <span style={{
+                        fontSize: '0.66rem', fontWeight: 800, padding: '2px 8px',
+                        borderRadius: '999px', background: accent, color: '#FFFFFF', whiteSpace: 'nowrap'
+                    }}>
+                        ✓ Filtrado
+                    </span>
+                ) : badge && (
                     <span style={{
                         fontSize: '0.68rem', fontWeight: 700, padding: '2px 8px',
                         borderRadius: '999px', background: badgeBg, color: badgeColor, whiteSpace: 'nowrap'
@@ -61,7 +78,7 @@ function KpiCard({ label, value, sub, badge, badgeBg = '#EFF6FF', badgeColor = N
                 {value}
             </div>
             {sub && <div style={{ fontSize: '0.73rem', color: '#64748B' }}>{sub}</div>}
-        </div>
+        </button>
     );
 }
 
@@ -84,6 +101,9 @@ export default function CardiologiaDashboard({
     const [expandedPrestador, setExpandedPrestador] = useState(null);
     const [editingFranja, setEditingFranja] = useState(null);
     const [savingFranja, setSavingFranja] = useState(false);
+    const [selectedKpiFilter, setSelectedKpiFilter] = useState(null); // null | 'CONSULTORIO' | 'GUARDIA' | 'ECG' | 'ECODOPPLER' | 'FUNCIONALES' | 'ALTA_COMPL'
+
+    const toggleKpiFilter = (key) => setSelectedKpiFilter(prev => (prev === key ? null : key));
 
     useEffect(() => {
         if (currentTab && VALID_TABS.includes(String(currentTab).toLowerCase())) {
@@ -607,7 +627,54 @@ export default function CardiologiaDashboard({
             ) : (
                 <>
                     {/* ═══ TAB 1: RESUMEN Y EVOLUCIÓN ═══ */}
-                    {activeTab === 'resumen' && (
+                    {activeTab === 'resumen' && (() => {
+                        const KPI_META = {
+                            CONSULTORIO: {
+                                title: 'Consultas Externas (Consultorio)',
+                                color: NAVY,
+                                getVal: p => p.consultasConsultorio,
+                                total: analytics.totalConsultasConsultorio,
+                            },
+                            GUARDIA: {
+                                title: 'Guardia Cardiológica (Consultas + ECG)',
+                                color: '#D97706',
+                                getVal: p => p.consultasGuardia + p.ecgGuardia,
+                                total: analytics.totalConsultasGuardia + analytics.totalEcgGuardia,
+                            },
+                            ECG: {
+                                title: includeChequeoEcg ? 'ECG Consultorio + Chequeo' : 'ECG Consultorio',
+                                color: CARDIO_ACCENT,
+                                getVal: p => (p.isGuardia ? 0 : p.ecg) + (includeChequeoEcg ? p.ecgChequeo : 0),
+                                total: analytics.totalEcgSoloConsultorio + (includeChequeoEcg ? analytics.totalEcgChequeo : 0),
+                            },
+                            ECODOPPLER: {
+                                title: 'Ecodoppler Cardiológico y Vascular',
+                                color: '#0284C7',
+                                getVal: p => p.ecodoppler,
+                                total: analytics.totalEcodoppler,
+                            },
+                            FUNCIONALES: {
+                                title: 'Ergometrías + Holter / MAPA',
+                                color: '#7C3AED',
+                                getVal: p => p.ergometria + p.holterMapa,
+                                total: analytics.totalErgometria + analytics.totalHolterMapa,
+                            },
+                            ALTA_COMPL: {
+                                title: 'Interconsultas UCI/Piso + Hemodinamia/Cx',
+                                color: '#10B981',
+                                getVal: p => p.interconsultas + p.hemodinamia,
+                                total: analytics.totalInterconsultas + analytics.totalHemoReal,
+                            },
+                        };
+                        const activeMeta = selectedKpiFilter ? KPI_META[selectedKpiFilter] : null;
+                        const kpiRanking = activeMeta
+                            ? analytics.prestadores
+                                .map(p => ({ ...p, kpiVal: activeMeta.getVal(p) }))
+                                .filter(p => p.kpiVal > 0)
+                                .sort((a, b) => b.kpiVal - a.kpiVal)
+                            : [];
+
+                        return (
                         <>
                             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '12px' }}>
                                 <KpiCard
@@ -616,6 +683,8 @@ export default function CardiologiaDashboard({
                                     sub={`Prom: ${(analytics.totalConsultasConsultorio / monthsCount).toFixed(1)}/mes · Total c/Guardia: ${analytics.totalConsultas.toLocaleString('es-AR')}`}
                                     badge={`${monthsCount} mes${monthsCount > 1 ? 'es' : ''}`}
                                     accent={NAVY}
+                                    active={selectedKpiFilter === 'CONSULTORIO'}
+                                    onClick={() => toggleKpiFilter('CONSULTORIO')}
                                 />
                                 <KpiCard
                                     label="Consultas Guardia"
@@ -625,6 +694,8 @@ export default function CardiologiaDashboard({
                                     badgeBg="#FFFBEB"
                                     badgeColor="#B45309"
                                     accent="#D97706"
+                                    active={selectedKpiFilter === 'GUARDIA'}
+                                    onClick={() => toggleKpiFilter('GUARDIA')}
                                 />
                                 <KpiCard
                                     label="ECG Consultorio"
@@ -634,6 +705,8 @@ export default function CardiologiaDashboard({
                                     badgeBg="#FFF1F2"
                                     badgeColor={CARDIO_ACCENT}
                                     accent={CARDIO_ACCENT}
+                                    active={selectedKpiFilter === 'ECG'}
+                                    onClick={() => toggleKpiFilter('ECG')}
                                 />
                                 <KpiCard
                                     label="Ecodoppler Cardio"
@@ -643,6 +716,8 @@ export default function CardiologiaDashboard({
                                     badgeBg="#EFF6FF"
                                     badgeColor="#0369A1"
                                     accent="#0284C7"
+                                    active={selectedKpiFilter === 'ECODOPPLER'}
+                                    onClick={() => toggleKpiFilter('ECODOPPLER')}
                                 />
                                 <KpiCard
                                     label="Ergometrías + Holter"
@@ -652,6 +727,8 @@ export default function CardiologiaDashboard({
                                     badgeBg="#F5F3FF"
                                     badgeColor="#6D28D9"
                                     accent="#7C3AED"
+                                    active={selectedKpiFilter === 'FUNCIONALES'}
+                                    onClick={() => toggleKpiFilter('FUNCIONALES')}
                                 />
                                 <KpiCard
                                     label="Interconsultas + Hemo"
@@ -661,58 +738,126 @@ export default function CardiologiaDashboard({
                                     badgeBg="#ECFDF5"
                                     badgeColor="#047857"
                                     accent="#10B981"
+                                    active={selectedKpiFilter === 'ALTA_COMPL'}
+                                    onClick={() => toggleKpiFilter('ALTA_COMPL')}
                                 />
                             </div>
 
+                            {activeMeta && (
+                                <div style={{
+                                    display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px',
+                                    padding: '9px 14px', borderRadius: '10px',
+                                    background: '#EFF6FF', border: `1px solid ${activeMeta.color}55`,
+                                    fontSize: '0.78rem', color: '#0F172A',
+                                }}>
+                                    <div>
+                                        <strong>Filtro activo:</strong> <span style={{ color: activeMeta.color, fontWeight: 800 }}>{activeMeta.title}</span>
+                                        <span style={{ color: '#64748B', marginLeft: '8px' }}>
+                                            ({kpiRanking.length} prestador{kpiRanking.length === 1 ? '' : 'es'} · {activeMeta.total.toLocaleString('es-AR')} prestaciones en el período)
+                                        </span>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => setSelectedKpiFilter(null)}
+                                        style={{
+                                            display: 'inline-flex', alignItems: 'center', gap: '4px',
+                                            padding: '4px 10px', borderRadius: '6px',
+                                            border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#334155',
+                                            fontSize: '0.73rem', fontWeight: 700, cursor: 'pointer',
+                                        }}
+                                    >
+                                        <X size={13} /> Ver vista general
+                                    </button>
+                                </div>
+                            )}
+
                             <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 1fr) minmax(420px, 2fr)', gap: '16px', alignItems: 'start' }}>
                                 <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '12px', padding: '16px' }}>
-                                    <div style={{ fontSize: '0.86rem', fontWeight: 800, color: NAVY, marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                        <Activity size={16} color={CARDIO_ACCENT} /> Síntesis del Servicio
-                                    </div>
-                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', fontSize: '0.78rem' }}>
-                                        <div style={{ padding: '10px', borderRadius: '8px', background: '#F8FAFC', border: '1px solid #E2E8F0' }}>
-                                            <div style={{ fontWeight: 700, color: '#0F172A' }}>Producción Integral Total</div>
-                                            <div style={{ fontSize: '1.15rem', fontWeight: 800, color: NAVY, marginTop: '2px' }}>
-                                                {analytics.totalProduccionIntegral.toLocaleString('es-AR')} prestaciones
+                                    {activeMeta ? (
+                                        <>
+                                            <div style={{ fontSize: '0.86rem', fontWeight: 800, color: activeMeta.color, marginBottom: '10px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                                                <span>Ranking: {activeMeta.title}</span>
+                                                <span style={{ fontSize: '0.72rem', color: '#64748B', fontWeight: 700 }}>{kpiRanking.length}</span>
                                             </div>
-                                            <div style={{ color: '#64748B', fontSize: '0.72rem' }}>
-                                                Ratio estudios/consulta: <strong>{analytics.ratioEstudiosPorConsulta.toFixed(2)}x</strong>
+                                            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '300px', overflowY: 'auto', paddingRight: '4px' }}>
+                                                {kpiRanking.map((p, idx) => {
+                                                    const pct = activeMeta.total > 0 ? (p.kpiVal / activeMeta.total) * 100 : 0;
+                                                    return (
+                                                        <div key={p.prestador} style={{
+                                                            padding: '8px 10px', borderRadius: '8px',
+                                                            background: idx % 2 === 0 ? '#F8FAFC' : '#FFFFFF',
+                                                            border: '1px solid #E2E8F0',
+                                                        }}>
+                                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', fontSize: '0.75rem' }}>
+                                                                <span style={{ fontWeight: 700, color: '#0F172A' }}>{idx + 1}. {p.prestador}</span>
+                                                                <span style={{ fontWeight: 800, color: activeMeta.color, whiteSpace: 'nowrap' }}>
+                                                                    {p.kpiVal.toLocaleString('es-AR')} <span style={{ fontSize: '0.68rem', color: '#64748B', fontWeight: 600 }}>({pct.toFixed(1)}%)</span>
+                                                                </span>
+                                                            </div>
+                                                            <div style={{ height: '4px', borderRadius: '999px', background: '#E2E8F0', marginTop: '5px', overflow: 'hidden' }}>
+                                                                <div style={{ width: `${Math.min(100, pct)}%`, height: '100%', background: activeMeta.color }} />
+                                                            </div>
+                                                        </div>
+                                                    );
+                                                })}
+                                                {kpiRanking.length === 0 && (
+                                                    <div style={{ color: '#64748B', fontSize: '0.78rem', padding: '16px 0', textAlign: 'center' }}>
+                                                        Sin registros en esta categoría para el período.
+                                                    </div>
+                                                )}
                                             </div>
-                                        </div>
-                                        <div style={{ padding: '10px', borderRadius: '8px', background: '#FFFBEB', border: '1px solid #FDE68A' }}>
-                                            <div style={{ fontWeight: 700, color: '#92400E' }}>Guardia Cardiológica (separado)</div>
-                                            <div style={{ fontWeight: 800, color: '#B45309', marginTop: '2px' }}>
-                                                {analytics.totalConsultasGuardia.toLocaleString('es-AR')} consultas · {analytics.totalEcgGuardia.toLocaleString('es-AR')} ECG
+                                        </>
+                                    ) : (
+                                        <>
+                                            <div style={{ fontSize: '0.86rem', fontWeight: 800, color: NAVY, marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                                <Activity size={16} color={CARDIO_ACCENT} /> Síntesis del Servicio
                                             </div>
-                                            <div style={{ color: '#92400E', fontSize: '0.72rem' }}>
-                                                Representa {analytics.totalConsultas > 0 ? ((analytics.totalConsultasGuardia / analytics.totalConsultas) * 100).toFixed(1) : '0.0'}% de las consultas cardiológicas
-                                            </div>
-                                        </div>
-                                        {analytics.topIntegral && (
-                                            <div style={{ padding: '10px', borderRadius: '8px', background: '#EFF6FF', border: '1px solid #BFDBFE' }}>
-                                                <div style={{ fontWeight: 700, color: NAVY }}>Mayor producción (profesional)</div>
-                                                <div style={{ fontWeight: 800, color: '#1E3A8A', marginTop: '2px' }}>
-                                                    {analytics.topIntegral.prestador} ({analytics.topIntegral.totalIntegral.toLocaleString('es-AR')})
+                                            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', fontSize: '0.78rem' }}>
+                                                <div style={{ padding: '10px', borderRadius: '8px', background: '#F8FAFC', border: '1px solid #E2E8F0' }}>
+                                                    <div style={{ fontWeight: 700, color: '#0F172A' }}>Producción Integral Total</div>
+                                                    <div style={{ fontSize: '1.15rem', fontWeight: 800, color: NAVY, marginTop: '2px' }}>
+                                                        {analytics.totalProduccionIntegral.toLocaleString('es-AR')} prestaciones
+                                                    </div>
+                                                    <div style={{ color: '#64748B', fontSize: '0.72rem' }}>
+                                                        Ratio estudios/consulta: <strong>{analytics.ratioEstudiosPorConsulta.toFixed(2)}x</strong> · Tocá cualquier KPI arriba para filtrar
+                                                    </div>
                                                 </div>
-                                                <div style={{ color: '#1E40AF', fontSize: '0.72rem' }}>
-                                                    {analytics.topIntegral.pctIntegral.toFixed(1)}% del volumen cardiológico
+                                                <div style={{ padding: '10px', borderRadius: '8px', background: '#FFFBEB', border: '1px solid #FDE68A' }}>
+                                                    <div style={{ fontWeight: 700, color: '#92400E' }}>Guardia Cardiológica (separado)</div>
+                                                    <div style={{ fontWeight: 800, color: '#B45309', marginTop: '2px' }}>
+                                                        {analytics.totalConsultasGuardia.toLocaleString('es-AR')} consultas · {analytics.totalEcgGuardia.toLocaleString('es-AR')} ECG
+                                                    </div>
+                                                    <div style={{ color: '#92400E', fontSize: '0.72rem' }}>
+                                                        Representa {analytics.totalConsultas > 0 ? ((analytics.totalConsultasGuardia / analytics.totalConsultas) * 100).toFixed(1) : '0.0'}% de las consultas cardiológicas
+                                                    </div>
                                                 </div>
+                                                {analytics.topIntegral && (
+                                                    <div style={{ padding: '10px', borderRadius: '8px', background: '#EFF6FF', border: '1px solid #BFDBFE' }}>
+                                                        <div style={{ fontWeight: 700, color: NAVY }}>Mayor producción (profesional)</div>
+                                                        <div style={{ fontWeight: 800, color: '#1E3A8A', marginTop: '2px' }}>
+                                                            {analytics.topIntegral.prestador} ({analytics.topIntegral.totalIntegral.toLocaleString('es-AR')})
+                                                        </div>
+                                                        <div style={{ color: '#1E40AF', fontSize: '0.72rem' }}>
+                                                            {analytics.topIntegral.pctIntegral.toFixed(1)}% del volumen cardiológico
+                                                        </div>
+                                                    </div>
+                                                )}
+                                                {analytics.topEcodoppler && analytics.topEcodoppler.ecodoppler > 0 && (
+                                                    <div style={{ padding: '10px', borderRadius: '8px', background: '#F0FDF4', border: '1px solid #BBF7D0' }}>
+                                                        <div style={{ fontWeight: 700, color: '#065F46' }}>Referente Ecodoppler Cardiológico</div>
+                                                        <div style={{ fontWeight: 800, color: '#047857', marginTop: '2px' }}>
+                                                            {analytics.topEcodoppler.prestador} ({analytics.topEcodoppler.ecodoppler})
+                                                        </div>
+                                                    </div>
+                                                )}
                                             </div>
-                                        )}
-                                        {analytics.topEcodoppler && analytics.topEcodoppler.ecodoppler > 0 && (
-                                            <div style={{ padding: '10px', borderRadius: '8px', background: '#F0FDF4', border: '1px solid #BBF7D0' }}>
-                                                <div style={{ fontWeight: 700, color: '#065F46' }}>Referente Ecodoppler Cardiológico</div>
-                                                <div style={{ fontWeight: 800, color: '#047857', marginTop: '2px' }}>
-                                                    {analytics.topEcodoppler.prestador} ({analytics.topEcodoppler.ecodoppler})
-                                                </div>
-                                            </div>
-                                        )}
-                                    </div>
+                                        </>
+                                    )}
                                 </div>
 
                                 <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '12px', padding: '16px' }}>
-                                    <div style={{ fontSize: '0.86rem', fontWeight: 800, color: NAVY, marginBottom: '12px' }}>
-                                        Evolución Mensual: Consultas, ECG, Ecodoppler y Ergometrías
+                                    <div style={{ fontSize: '0.86rem', fontWeight: 800, color: activeMeta ? activeMeta.color : NAVY, marginBottom: '12px' }}>
+                                        {activeMeta ? `Evolución Mensual — ${activeMeta.title}` : 'Evolución Mensual: Consultas, ECG, Ecodoppler y Ergometrías'}
                                     </div>
                                     <div style={{ width: '100%', height: '300px' }}>
                                         <ResponsiveContainer width="100%" height="100%">
@@ -720,21 +865,56 @@ export default function CardiologiaDashboard({
                                                 <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
                                                 <XAxis dataKey="ym" tick={{ fontSize: 11, fill: '#475569' }} />
                                                 <YAxis yAxisId="left" tick={{ fontSize: 11, fill: '#475569' }} />
-                                                <YAxis yAxisId="right" orientation="right" tick={{ fontSize: 11, fill: '#0284C7' }} />
+                                                {!selectedKpiFilter && <YAxis yAxisId="right" orientation="right" tick={{ fontSize: 11, fill: '#0284C7' }} />}
                                                 <Tooltip contentStyle={TOOLTIP_STYLE} />
                                                 <Legend wrapperStyle={{ fontSize: '0.75rem' }} />
-                                                <Bar yAxisId="left" dataKey="consultasConsultorio" name="Consultas Consultorio" stackId="cons" fill={NAVY} radius={[0, 0, 0, 0]} />
-                                                <Bar yAxisId="left" dataKey="consultasGuardia" name="Consultas Guardia" stackId="cons" fill="#F59E0B" radius={[4, 4, 0, 0]} />
-                                                <Bar yAxisId="left" dataKey="ecg" name="ECG Total" fill="#FB7185" radius={[4, 4, 0, 0]} />
-                                                <Line yAxisId="right" type="monotone" dataKey="ecodoppler" name="Ecodoppler Cardio" stroke="#0284C7" strokeWidth={2.5} dot={{ r: 3.5 }} />
-                                                <Line yAxisId="right" type="monotone" dataKey="ergometria" name="Ergometrías" stroke="#7C3AED" strokeWidth={2} dot={{ r: 3 }} />
+                                                {!selectedKpiFilter && (
+                                                    <>
+                                                        <Bar yAxisId="left" dataKey="consultasConsultorio" name="Consultas Consultorio" stackId="cons" fill={NAVY} />
+                                                        <Bar yAxisId="left" dataKey="consultasGuardia" name="Consultas Guardia" stackId="cons" fill="#F59E0B" radius={[4, 4, 0, 0]} />
+                                                        <Bar yAxisId="left" dataKey="ecg" name="ECG Total" fill="#FB7185" radius={[4, 4, 0, 0]} />
+                                                        <Line yAxisId="right" type="monotone" dataKey="ecodoppler" name="Ecodoppler Cardio" stroke="#0284C7" strokeWidth={2.5} dot={{ r: 3.5 }} />
+                                                        <Line yAxisId="right" type="monotone" dataKey="ergometria" name="Ergometrías" stroke="#7C3AED" strokeWidth={2} dot={{ r: 3 }} />
+                                                    </>
+                                                )}
+                                                {selectedKpiFilter === 'CONSULTORIO' && (
+                                                    <Bar yAxisId="left" dataKey="consultasConsultorio" name="Consultas Consultorio" fill={NAVY} radius={[4, 4, 0, 0]} />
+                                                )}
+                                                {selectedKpiFilter === 'GUARDIA' && (
+                                                    <>
+                                                        <Bar yAxisId="left" dataKey="consultasGuardia" name="Consultas Guardia" fill="#D97706" radius={[4, 4, 0, 0]} />
+                                                        <Bar yAxisId="left" dataKey="ecgGuardia" name="ECG Guardia" fill="#F59E0B" radius={[4, 4, 0, 0]} />
+                                                    </>
+                                                )}
+                                                {selectedKpiFilter === 'ECG' && (
+                                                    <>
+                                                        <Bar yAxisId="left" dataKey="ecgConsultorio" name="ECG Consultorio" fill={CARDIO_ACCENT} radius={[4, 4, 0, 0]} />
+                                                        {includeChequeoEcg && <Bar yAxisId="left" dataKey="ecgChequeo" name="ECG Chequeo" fill="#FDA4AF" radius={[4, 4, 0, 0]} />}
+                                                    </>
+                                                )}
+                                                {selectedKpiFilter === 'ECODOPPLER' && (
+                                                    <Bar yAxisId="left" dataKey="ecodoppler" name="Ecodoppler Cardiológico y Vascular" fill="#0284C7" radius={[4, 4, 0, 0]} />
+                                                )}
+                                                {selectedKpiFilter === 'FUNCIONALES' && (
+                                                    <>
+                                                        <Bar yAxisId="left" dataKey="ergometria" name="Ergometrías" fill="#7C3AED" radius={[4, 4, 0, 0]} />
+                                                        <Bar yAxisId="left" dataKey="holterMapa" name="Holter / MAPA" fill="#A78BFA" radius={[4, 4, 0, 0]} />
+                                                    </>
+                                                )}
+                                                {selectedKpiFilter === 'ALTA_COMPL' && (
+                                                    <>
+                                                        <Bar yAxisId="left" dataKey="interconsultas" name="Interconsultas UCI/Piso" fill="#10B981" radius={[4, 4, 0, 0]} />
+                                                        <Bar yAxisId="left" dataKey="hemodinamia" name="Hemodinamia / Cx Cardiovascular" fill="#047857" radius={[4, 4, 0, 0]} />
+                                                    </>
+                                                )}
                                             </ComposedChart>
                                         </ResponsiveContainer>
                                     </div>
                                 </div>
                             </div>
                         </>
-                    )}
+                        );
+                    })()}
 
                     {/* ═══ TAB 2: BASE PRESTADORES ═══ */}
                     {activeTab === 'prestadores' && (
