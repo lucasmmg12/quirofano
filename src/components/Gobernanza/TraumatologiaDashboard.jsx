@@ -371,12 +371,8 @@ export default function TraumatologiaDashboard({
         { cat: 'Kinesiología', ind: 'Kinesiología captada cada 100 consultas', formula: 'Sesiones/turnos Kinesio (0–45d) / Consultas × 100', fuente: 'Cruce SALUS por Paciente', actual: `${analytics.kineCada100.toFixed(1)} c/100 (${analytics.totalKinesio})`, objetivo: '15 a 30 c/100 consultas', ok: analytics.kineCada100 >= 15 },
     ]), [analytics]);
 
-    const handleExportExcel = () => {
+    const handleExportExcel = async () => {
         const resumenRows = [
-            ['Servicio de Traumatología y Ortopedia — Tablero Gobernanza de Datos (Sanatorio Argentino)'],
-            ['Período analizado', `${effectiveDesde} a ${effectiveHasta}`, `${monthsCount} mes(es)`],
-            [],
-            ['Indicador', 'Valor', 'Referencia / Lectura'],
             ['Consultas totales', analytics.totalConsultas, `Presente: ${analytics.totalPresente} | Sobreturno: ${analytics.totalSobreturno}`],
             ['Cirugías realizadas', analytics.totalCxReal, `Suspendidas: ${analytics.totalCxSusp} (${analytics.tasaSuspension.toFixed(1)}%)`],
             ['Franjas horarias configuradas', analytics.totalFranjas, 'Editables desde Gobernanza'],
@@ -430,14 +426,20 @@ export default function TraumatologiaDashboard({
             ['Cadena de valor (RX / TAC / Kinesio)', 'Estudios realizados en Sanatorio por el mismo paciente dentro de los 45 días posteriores a su consulta', 'Medir producción derivada real captada internamente', 'No incluye indicaciones realizadas en centros externos'],
         ];
 
-        exportServicioExcel({
-            filename: `Informe_Indicadores_Traumatologia_${effectiveDesde}_${effectiveHasta}.xlsx`,
-            resumenRows,
-            prestadoresRows,
-            indicadoresRows,
-            metodologiaRows,
-        });
-        addToast?.('Excel de Traumatología generado (4 hojas)', 'success');
+        try {
+            await exportServicioExcel({
+                filename: `Informe_Indicadores_Traumatologia_${effectiveDesde}_${effectiveHasta}.xlsx`,
+                tituloServicio: 'Servicio de Traumatología y Ortopedia',
+                periodoBanner: `PERÍODO ANALIZADO: ${effectiveDesde} AL ${effectiveHasta} (${monthsCount} MESES)  |  CONSULTAS: ${analytics.totalConsultas.toLocaleString('es-AR')}  |  CIRUGÍAS: ${analytics.totalCxReal}  |  CONVERSIÓN: ${analytics.convGeneral.toFixed(2)}%`,
+                resumenRows,
+                prestadoresRows,
+                indicadoresRows,
+                metodologiaRows,
+            });
+            addToast?.('Excel institucional de Traumatología generado (4 hojas)', 'success');
+        } catch (err) {
+            addToast?.('Error al exportar Excel: ' + err.message, 'error');
+        }
     };
 
     return (

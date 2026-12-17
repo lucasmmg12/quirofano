@@ -389,12 +389,8 @@ export default function CardiologiaDashboard({
         { cat: 'Producción Integral', ind: 'Estudios complementarios por consulta', formula: '(ECG + Ecodoppler + Ergometría + Holter) / Consultas', fuente: 'Tablero Integrado', actual: `${analytics.ratioEstudiosPorConsulta.toFixed(2)} est./cons.`, objetivo: 'Construir línea base 2026', ok: analytics.ratioEstudiosPorConsulta >= 1 },
     ]), [analytics, monthsCount]);
 
-    const handleExportExcel = () => {
+    const handleExportExcel = async () => {
         const resumenRows = [
-            ['Servicio de Cardiología, Ecodoppler y Estudios Complementarios — Gobernanza de Datos'],
-            ['Período analizado', `${effectiveDesde} a ${effectiveHasta}`, `${monthsCount} mes(es)`],
-            [],
-            ['Indicador', 'Valor', 'Referencia / Lectura'],
             ['Producción Integral Cardiológica', analytics.totalProduccionIntegral, 'Consultas + Estudios + Interconsultas + Hemodinamia'],
             ['Consultas de Cardiología', analytics.totalConsultas, `Prom: ${(analytics.totalConsultas / monthsCount).toFixed(1)}/mes`],
             ['ECG Consultorio', analytics.totalEcgConsultorio, `Prom: ${(analytics.totalEcgConsultorio / monthsCount).toFixed(1)}/mes`],
@@ -443,14 +439,20 @@ export default function CardiologiaDashboard({
             ['Hemodinamia / Cardiovascular', 'Cruce directo con surgeries (grupo_agendas HEMODINAMIA y procedimientos cardiovasculares)', 'Visibilidad de conversión a alta complejidad', 'Conciliado al 100% con tablero de Quirófano'],
         ];
 
-        exportServicioExcel({
-            filename: `Informe_Indicadores_Cardiologia_${effectiveDesde}_${effectiveHasta}.xlsx`,
-            resumenRows,
-            prestadoresRows,
-            indicadoresRows,
-            metodologiaRows,
-        });
-        addToast?.('Excel de Cardiología generado (4 hojas)', 'success');
+        try {
+            await exportServicioExcel({
+                filename: `Informe_Indicadores_Cardiologia_${effectiveDesde}_${effectiveHasta}.xlsx`,
+                tituloServicio: 'Servicio de Cardiología, Ecodoppler y Estudios',
+                periodoBanner: `PERÍODO ANALIZADO: ${effectiveDesde} AL ${effectiveHasta} (${monthsCount} MESES)  |  PRODUCCIÓN TOTAL: ${analytics.totalProduccionIntegral.toLocaleString('es-AR')}  |  CONSULTAS: ${analytics.totalConsultas.toLocaleString('es-AR')}  |  ECODOPPLER: ${analytics.totalEcodoppler.toLocaleString('es-AR')}`,
+                resumenRows,
+                prestadoresRows,
+                indicadoresRows,
+                metodologiaRows,
+            });
+            addToast?.('Excel institucional de Cardiología generado (4 hojas)', 'success');
+        } catch (err) {
+            addToast?.('Error al exportar Excel: ' + err.message, 'error');
+        }
     };
 
     return (

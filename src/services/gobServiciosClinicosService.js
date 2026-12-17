@@ -4,7 +4,28 @@
  * - CARDIOLOGIA (Consultas, ECG, ECG Chequeo, Ecodoppler Cardiológico/Vascular, Ergometría, Holter/MAPA, Interconsultas, Hemodinamia/Cardiovascular)
  */
 import { supabase } from '../lib/supabase';
-import * as XLSX from 'xlsx';
+
+const loadExcelJS = async () => (await import('exceljs')).default;
+
+const EXCEL_PALETTE = {
+    headerNavy: 'FF0D3B66',
+    headerBlue: 'FF1E40AF',
+    periodBannerBg: 'FFFEF3C7',
+    periodBannerText: 'FF92400E',
+    periodBannerBorder: 'FFF59E0B',
+    white: 'FFFFFFFF',
+    textMain: 'FF0F172A',
+    textMuted: 'FF64748B',
+    zebraBg: 'FFF8FAFC',
+    borderLight: 'FFE2E8F0',
+    borderMedium: 'FFCBD5E1',
+    okBg: 'FFECFDF5',
+    okText: 'FF065F46',
+    warnBg: 'FFFFFBEB',
+    warnText: 'FFB45309',
+    dangerBg: 'FFFEF2F2',
+    dangerText: 'FFB91C1C',
+};
 
 export function normalizeProviderKey(name) {
     return String(name || '')
@@ -214,28 +235,196 @@ export function isCardioOrHemoSurgery(s) {
     );
 }
 
+function applyInstitutionalBanner(ws, { title, subtitle, periodoBanner, numCols }) {
+    const safeCols = Math.max(3, numCols);
+    const r1 = ws.addRow(['SANATORIO ARGENTINO · DIRECCIÓN MÉDICA & GOBERNANZA DE DATOS']);
+    r1.height = 28;
+    ws.mergeCells(1, 1, 1, safeCols);
+    const c1 = ws.getCell(1, 1);
+    c1.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: EXCEL_PALETTE.headerNavy } };
+    c1.font = { name: 'Calibri', size: 13, bold: true, color: { argb: EXCEL_PALETTE.white } };
+    c1.alignment = { vertical: 'middle', horizontal: 'center' };
+
+    const r2 = ws.addRow([`${title.toUpperCase()} — ${subtitle.toUpperCase()}`]);
+    r2.height = 22;
+    ws.mergeCells(2, 1, 2, safeCols);
+    const c2 = ws.getCell(2, 1);
+    c2.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: EXCEL_PALETTE.headerBlue } };
+    c2.font = { name: 'Calibri', size: 10.5, bold: true, color: { argb: EXCEL_PALETTE.white } };
+    c2.alignment = { vertical: 'middle', horizontal: 'center' };
+
+    const r3 = ws.addRow([periodoBanner]);
+    r3.height = 25;
+    ws.mergeCells(3, 1, 3, safeCols);
+    const c3 = ws.getCell(3, 1);
+    c3.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: EXCEL_PALETTE.periodBannerBg } };
+    c3.font = { name: 'Calibri', size: 10, bold: true, color: { argb: EXCEL_PALETTE.periodBannerText } };
+    c3.alignment = { vertical: 'middle', horizontal: 'center' };
+    c3.border = {
+        top: { style: 'medium', color: { argb: EXCEL_PALETTE.periodBannerBorder } },
+        bottom: { style: 'medium', color: { argb: EXCEL_PALETTE.periodBannerBorder } },
+        left: { style: 'thin', color: { argb: EXCEL_PALETTE.periodBannerBorder } },
+        right: { style: 'thin', color: { argb: EXCEL_PALETTE.periodBannerBorder } },
+    };
+
+    const fechaEmision = new Date().toLocaleString('es-AR');
+    const r4 = ws.addRow([`Emitido: ${fechaEmision}  |  Fuente: SALUS (VLISE_Visitas) + Quirófano (Supabase)  |  Sistema ADM-QUI · Calidad-QOAG`]);
+    r4.height = 18;
+    ws.mergeCells(4, 1, 4, safeCols);
+    const c4 = ws.getCell(4, 1);
+    c4.font = { name: 'Calibri', size: 9, italic: true, color: { argb: EXCEL_PALETTE.textMuted } };
+    c4.alignment = { vertical: 'middle', horizontal: 'center' };
+
+    ws.addRow([]); // fila 5 vacía separadora
+}
+
+function styleTableHeader(row) {
+    row.height = 24;
+    row.eachCell((cell) => {
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: EXCEL_PALETTE.headerNavy } };
+        cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: EXCEL_PALETTE.white } };
+        cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+        cell.border = {
+            top: { style: 'thin', color: { argb: EXCEL_PALETTE.borderMedium } },
+            bottom: { style: 'thin', color: { argb: EXCEL_PALETTE.borderMedium } },
+            left: { style: 'thin', color: { argb: EXCEL_PALETTE.borderMedium } },
+            right: { style: 'thin', color: { argb: EXCEL_PALETTE.borderMedium } },
+        };
+    });
+}
+
+function styleDataRow(row, rowIndex, { numericCols = new Set(), statusCols = new Set(), boldFirst = false } = {}) {
+    row.height = 20;
+    const isZebra = rowIndex % 2 === 1;
+    row.eachCell({ includeEmpty: true }, (cell, colNum) => {
+        cell.font = {
+            name: 'Calibri',
+            size: 10,
+            bold: boldFirst && colNum === 1,
+            color: { argb: EXCEL_PALETTE.textMain },
+        };
+        if (isZebra) {
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: EXCEL_PALETTE.zebraBg } };
+        }
+        cell.border = {
+            top: { style: 'thin', color: { argb: EXCEL_PALETTE.borderLight } },
+            bottom: { style: 'thin', color: { argb: EXCEL_PALETTE.borderLight } },
+            left: { style: 'thin', color: { argb: EXCEL_PALETTE.borderLight } },
+            right: { style: 'thin', color: { argb: EXCEL_PALETTE.borderLight } },
+        };
+
+        const val = cell.value;
+        if (typeof val === 'number' || numericCols.has(colNum)) {
+            cell.alignment = { vertical: 'middle', horizontal: 'right' };
+            if (typeof val === 'number') {
+                cell.numFmt = Number.isInteger(val) ? '#,##0' : '#,##0.0';
+            }
+        } else {
+            cell.alignment = { vertical: 'middle', horizontal: 'left', wrapText: true };
+        }
+
+        if (statusCols.has(colNum) && typeof val === 'string') {
+            const u = val.toUpperCase();
+            cell.alignment = { vertical: 'middle', horizontal: 'center' };
+            if (u.includes('OK') || u.includes('META')) {
+                cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: EXCEL_PALETTE.okBg } };
+                cell.font = { name: 'Calibri', size: 9.5, bold: true, color: { argb: EXCEL_PALETTE.okText } };
+            } else if (u.includes('SIN CIRUG') || u.includes('AUSENTISMO')) {
+                cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: EXCEL_PALETTE.dangerBg } };
+                cell.font = { name: 'Calibri', size: 9.5, bold: true, color: { argb: EXCEL_PALETTE.dangerText } };
+            } else if (u.includes('BAJO') || u.includes('SEGUIMIENTO') || u.includes('MEJORAR')) {
+                cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: EXCEL_PALETTE.warnBg } };
+                cell.font = { name: 'Calibri', size: 9.5, bold: true, color: { argb: EXCEL_PALETTE.warnText } };
+            }
+        }
+    });
+}
+
 /**
- * Exporta un archivo Excel profesional de 4 hojas (Resumen, Base Prestadores, Indicadores, Metodologia)
- * replicando la estructura institucional de Sanatorio Argentino.
+ * Exporta un archivo Excel institucional con ExcelJS (formato oficial Sanatorio Argentino Calidad-QOAG)
+ * de 4 hojas: 1. Resumen, 2. Base Prestadores, 3. Indicadores, 4. Metodología.
  */
-export function exportServicioExcel({ filename, resumenRows, prestadoresRows, indicadoresRows, metodologiaRows }) {
-    const wb = XLSX.utils.book_new();
+export async function exportServicioExcel({
+    filename,
+    tituloServicio = 'Servicio Clínico',
+    periodoBanner = '',
+    resumenRows = [],
+    prestadoresRows = [],
+    indicadoresRows = [],
+    metodologiaRows = [],
+}) {
+    const ExcelJS = await loadExcelJS();
+    const wb = new ExcelJS.Workbook();
+    wb.creator = 'Sanatorio Argentino · Gobernanza de Datos';
+    wb.created = new Date();
 
-    const ws1 = XLSX.utils.aoa_to_sheet(resumenRows);
-    ws1['!cols'] = [{ wch: 40 }, { wch: 18 }, { wch: 38 }];
-    XLSX.utils.book_append_sheet(wb, ws1, 'Resumen');
+    const bannerText = periodoBanner || `PERÍODO ANALIZADO · ${tituloServicio}`;
 
-    const ws2 = XLSX.utils.json_to_sheet(prestadoresRows);
-    ws2['!cols'] = Object.keys(prestadoresRows[0] || {}).map((k, i) => ({ wch: i === 0 ? 34 : 18 }));
-    XLSX.utils.book_append_sheet(wb, ws2, 'Base Prestadores');
+    // ─── HOJA 1: RESUMEN EJECUTIVO ───
+    const ws1 = wb.addWorksheet('1. Resumen Ejecutivo', { views: [{ state: 'frozen', ySplit: 6 }] });
+    applyInstitutionalBanner(ws1, { title: tituloServicio, subtitle: 'Resumen Ejecutivo', periodoBanner: bannerText, numCols: 3 });
+    ws1.columns = [{ width: 42 }, { width: 22 }, { width: 48 }];
+    const h1 = ws1.addRow(['Indicador Clave', 'Valor', 'Referencia / Lectura']);
+    styleTableHeader(h1);
+    const cleanResumen = resumenRows.filter(r => Array.isArray(r) && r.length >= 2 && r[0] !== 'Indicador' && !String(r[0]).startsWith('Servicio de ') && r[0] !== 'Período analizado');
+    cleanResumen.forEach((r, idx) => {
+        const row = ws1.addRow([r[0] ?? '', r[1] ?? '', r[2] ?? '']);
+        styleDataRow(row, idx, { numericCols: new Set([2]), boldFirst: true });
+    });
 
-    const ws3 = XLSX.utils.json_to_sheet(indicadoresRows);
-    ws3['!cols'] = [{ wch: 22 }, { wch: 28 }, { wch: 36 }, { wch: 22 }, { wch: 18 }, { wch: 24 }, { wch: 16 }];
-    XLSX.utils.book_append_sheet(wb, ws3, 'Indicadores');
+    // ─── HOJA 2: BASE PRESTADORES ───
+    const ws2 = wb.addWorksheet('2. Base Prestadores', { views: [{ state: 'frozen', ySplit: 6 }] });
+    const pHeaders = Object.keys(prestadoresRows[0] || { Prestador: '' });
+    applyInstitutionalBanner(ws2, { title: tituloServicio, subtitle: 'Base de Prestadores', periodoBanner: bannerText, numCols: pHeaders.length });
+    ws2.columns = pHeaders.map((h, i) => ({
+        width: i === 0 ? 34 : (h === 'Sede' || h === 'Alerta' ? 24 : 15),
+    }));
+    const h2 = ws2.addRow(pHeaders);
+    styleTableHeader(h2);
+    const pStatusCols = new Set(pHeaders.map((h, i) => (h === 'Alerta' ? i + 1 : -1)).filter(x => x > 0));
+    const pNumericCols = new Set(pHeaders.map((h, i) => (i > 1 && h !== 'Alerta' ? i + 1 : -1)).filter(x => x > 0));
+    prestadoresRows.forEach((obj, idx) => {
+        const row = ws2.addRow(pHeaders.map(k => obj[k] ?? ''));
+        styleDataRow(row, idx, { numericCols: pNumericCols, statusCols: pStatusCols, boldFirst: true });
+    });
+    ws2.autoFilter = { from: { row: 6, column: 1 }, to: { row: 6 + prestadoresRows.length, column: pHeaders.length } };
 
-    const ws4 = XLSX.utils.aoa_to_sheet(metodologiaRows);
-    ws4['!cols'] = [{ wch: 26 }, { wch: 46 }, { wch: 38 }, { wch: 40 }];
-    XLSX.utils.book_append_sheet(wb, ws4, 'Metodologia');
+    // ─── HOJA 3: INDICADORES ───
+    const ws3 = wb.addWorksheet('3. Indicadores', { views: [{ state: 'frozen', ySplit: 6 }] });
+    const iHeaders = Object.keys(indicadoresRows[0] || { Categoría: '', Indicador: '' });
+    applyInstitutionalBanner(ws3, { title: tituloServicio, subtitle: 'Matriz de Indicadores', periodoBanner: bannerText, numCols: iHeaders.length });
+    ws3.columns = iHeaders.map((h) => ({
+        width: h === 'Fórmula' ? 38 : (h === 'Indicador' ? 32 : (h === 'Objetivo Inicial' ? 26 : 20)),
+    }));
+    const h3 = ws3.addRow(iHeaders);
+    styleTableHeader(h3);
+    const iStatusCols = new Set(iHeaders.map((h, i) => (h === 'Estado' ? i + 1 : -1)).filter(x => x > 0));
+    indicadoresRows.forEach((obj, idx) => {
+        const row = ws3.addRow(iHeaders.map(k => obj[k] ?? ''));
+        styleDataRow(row, idx, { statusCols: iStatusCols, boldFirst: true });
+    });
+    ws3.autoFilter = { from: { row: 6, column: 1 }, to: { row: 6 + indicadoresRows.length, column: iHeaders.length } };
 
-    XLSX.writeFile(wb, filename);
+    // ─── HOJA 4: METODOLOGÍA ───
+    const ws4 = wb.addWorksheet('4. Metodología', { views: [{ state: 'frozen', ySplit: 6 }] });
+    const mHeaderRow = metodologiaRows[0] || ['Tema', 'Definición', 'Uso práctico', 'Alerta'];
+    applyInstitutionalBanner(ws4, { title: tituloServicio, subtitle: 'Metodología y Criterios Clínicos', periodoBanner: bannerText, numCols: mHeaderRow.length });
+    ws4.columns = [{ width: 28 }, { width: 48 }, { width: 40 }, { width: 42 }];
+    const h4 = ws4.addRow(mHeaderRow);
+    styleTableHeader(h4);
+    metodologiaRows.slice(1).forEach((r, idx) => {
+        const row = ws4.addRow(r);
+        styleDataRow(row, idx, { boldFirst: true });
+    });
+
+    const buffer = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
