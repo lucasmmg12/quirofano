@@ -1120,26 +1120,193 @@ const CHART_HELP_CATALOGO = {
     }
 };
 
-// ─── CLASIFICADOR CLÍNICO DE ESPECIALIDADES MÉDICAS SEGÚN NOMENCLADOR Y PROCEDIMIENTO ───
-export function getEspecialidadMedica(descripcion, modulo) {
-    const d = `${descripcion || ''} ${modulo || ''}`.toUpperCase();
-    
+// ─── NORMALIZADOR DE NOMBRES Y PADRÓN DE ESPECIALIDADES DE CIRUJANOS (SALUS) ───
+const CIRUJANOS_ESPECIALIDAD_EXACTA = {
+    'MEDARD PABLO DANIEL': 'CIRUGIA PEDIATRICA',
+    'MEDARD PABLO': 'CIRUGIA PEDIATRICA',
+    'GUERRA MARIANA': 'CIRUGIA PEDIATRICA',
+    'NIEVA CRISTIAN': 'CIRUGIA PEDIATRICA',
+    'LOPEZ SERGIO': 'CIRUGIA PEDIATRICA',
+    'SILVA MAIRA YANINA': 'CIRUGIA PEDIATRICA',
+    'SILVA MAIRA': 'CIRUGIA PEDIATRICA',
+    'CHIAPPERO CECILIA MERCEDES': 'CIRUGIA PLASTICA',
+    'CHIAPPERO MIRA CECILIA': 'CIRUGIA PLASTICA',
+    'QUIROGA NATALIA IVANA': 'CIRUGIA PLASTICA'
+};
+
+const ESPECIALIDADES_EXCLUSIVAS_CIRUJANO = new Set([
+    'CIRUGIA PEDIATRICA',
+    'CIRUGIA PLASTICA',
+    'TRAUMATOLOGIA Y ORTOPEDIA',
+    'UROLOGIA',
+    'OTORRINOLARINGOLOGIA',
+    'CIRUGIA CARDIOVASCULAR',
+    'CIRUGIA VASCULAR / FLEBOLOGIA',
+    'NEUROCIRUGIA',
+    'OFTALMOLOGIA'
+]);
+
+function normalizeDoctorName(name) {
+    return String(name || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toUpperCase()
+        .replace(/\([^)]*\)/g, ' ')
+        .replace(/\b(DR|DRA|LIC|PROF)\.?\b/g, ' ')
+        .replace(/\b(SEDE\s*\d+|SSL\d+|SSFS|CHEQUEO|CARDIOLOGIA)\b/g, ' ')
+        .replace(/[^A-Z0-9\s]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+function mapSalusSpecialtyToCanonical(rawEspecialidad) {
+    if (!rawEspecialidad) return null;
+    // Ignorar agendas de salas multipropósito (ej. Qx 1, ECO_1, HEMOTERAPIA)
+    const parts = String(rawEspecialidad).split('/').map(p => p.trim()).filter(Boolean);
+    if (parts.length === 0 || parts.length > 3) return null;
+
+    const e = String(rawEspecialidad)
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toUpperCase();
+
+    if (e.includes('CIRUGIA PEDIATRICA')) return 'CIRUGIA PEDIATRICA';
+    if (e.includes('CIRUGIA PLASTICA')) return 'CIRUGIA PLASTICA';
+    if (e.includes('TRAUMATOLOGIA') || e.includes('ORTOPEDIA')) return 'TRAUMATOLOGIA Y ORTOPEDIA';
+    if (e.includes('UROLOGIA')) return 'UROLOGIA';
+    if (e.includes('OTORRINOLARINGOLOGIA') || e.includes('ORL')) return 'OTORRINOLARINGOLOGIA';
+    if (e.includes('CIRUGIA CARDIOVASCULAR')) return 'CIRUGIA CARDIOVASCULAR';
+    if (e.includes('VASCULAR') || e.includes('FLEBOLOGIA')) return 'CIRUGIA VASCULAR / FLEBOLOGIA';
+    if (e.includes('NEUROCIRUGIA')) return 'NEUROCIRUGIA';
+    if (e.includes('OFTALMOLOGIA')) return 'OFTALMOLOGIA';
+    if (e.includes('GASTROENTEROLOGIA')) return 'GASTROENTEROLOGIA / ENDOSCOPIA';
+    if (e.includes('MASTOLOGIA')) return 'MASTOLOGIA / PATOLOGIA MAMARIA';
+    if (e.includes('FERTILIDAD') && !e.includes('GINECOLOGIA')) return 'REPRODUCCION ASISTIDA / FERTILIDAD';
+    if (e.includes('OBSTETRICIA') && !e.includes('GINECOLOGIA')) return 'OBSTETRICIA';
+    if (e.includes('GINECOLOGIA')) return 'GINECOLOGIA';
+    if (e.includes('CIRUGIA')) return 'CIRUGIA GENERAL';
+    return null;
+}
+
+export function buildDoctorSpecialtyIndex(rows = []) {
+    const exactMap = new Map();
+    const bySurname = new Map();
+
+    for (const r of rows) {
+        const canonicalEsp = mapSalusSpecialtyToCanonical(r?.especialidad);
+        if (!canonicalEsp) continue;
+        const normFull = normalizeDoctorName(r?.profesional_nombre);
+        if (!normFull) continue;
+
+        exactMap.set(normFull, canonicalEsp);
+
+        const tokens = normFull.split(' ').filter(t => t.length >= 2);
+        if (tokens.length < 2) continue;
+        const firstSurname = tokens[0];
+        const entry = { normFull, firstSurname, tokens: new Set(tokens), canonicalEsp };
+        if (!bySurname.has(firstSurname)) bySurname.set(firstSurname, []);
+        bySurname.get(firstSurname).push(entry);
+    }
+
+    return { exactMap, bySurname };
+}
+
+export function resolveSurgeonOfficialSpecialty(medico, doctorSpecialtyIndex = null) {
+    if (!medico) return null;
+    const raw = String(medico).trim();
+    if (!raw) return null;
+
+    const normFull = normalizeDoctorName(raw);
+    if (!normFull) return null;
+
+    // 1. Mapa explícito institucional (cirujanos pediátricos y especialistas exclusivos confirmados)
+    if (CIRUJANOS_ESPECIALIDAD_EXACTA[normFull]) {
+        return CIRUJANOS_ESPECIALIDAD_EXACTA[normFull];
+    }
+    const tokens = normFull.split(' ').filter(t => t.length >= 2);
+    if (tokens.length >= 2) {
+        const twoTokenKey = `${tokens[0]} ${tokens[1]}`;
+        if (CIRUJANOS_ESPECIALIDAD_EXACTA[twoTokenKey]) {
+            return CIRUJANOS_ESPECIALIDAD_EXACTA[twoTokenKey];
+        }
+    }
+
+    // 2. Cruce contra padrón SALUS (contact_center_doctor_parameters)
+    if (!doctorSpecialtyIndex) return null;
+    if (doctorSpecialtyIndex.exactMap?.has(normFull)) {
+        return doctorSpecialtyIndex.exactMap.get(normFull);
+    }
+
+    const firstSurname = tokens[0];
+    if (!firstSurname || !doctorSpecialtyIndex.bySurname?.has(firstSurname)) return null;
+
+    // Extraer tokens de nombre propio (luego de la coma en formato "APELLIDO, NOMBRE" o resto de tokens)
+    const commaIdx = raw.indexOf(',');
+    const givenTokens = commaIdx >= 0
+        ? normalizeDoctorName(raw.slice(commaIdx + 1)).split(' ').filter(t => t.length >= 2)
+        : tokens.slice(1);
+
+    if (givenTokens.length === 0) return null;
+
+    const candidates = doctorSpecialtyIndex.bySurname.get(firstSurname) || [];
+    let bestScore = 0;
+    let bestEsp = null;
+    let ambiguous = false;
+
+    for (const c of candidates) {
+        let givenMatches = 0;
+        for (const gt of givenTokens) {
+            if (c.tokens.has(gt)) givenMatches++;
+        }
+        if (givenMatches === 0) continue;
+
+        let totalMatches = 0;
+        for (const tk of tokens) {
+            if (c.tokens.has(tk)) totalMatches++;
+        }
+        const score = givenMatches * 10 + totalMatches;
+        if (score > bestScore) {
+            bestScore = score;
+            bestEsp = c.canonicalEsp;
+            ambiguous = false;
+        } else if (score === bestScore && bestEsp && bestEsp !== c.canonicalEsp) {
+            ambiguous = true;
+        }
+    }
+
+    return ambiguous ? null : bestEsp;
+}
+
+// ─── CLASIFICADOR CLÍNICO HÍBRIDO DE ESPECIALIDADES MÉDICAS (PADRÓN CIRUJANO + NOMENCLADOR) ───
+export function getEspecialidadMedica(descripcion, modulo, medico = '', doctorSpecialtyIndex = null) {
+    // PASO 1: Especialidad oficial del cirujano (prioritaria para especialidades exclusivas como Cirugía Pediátrica, Plástica, Traumatología, etc.)
+    const surgeonOfficialEsp = resolveSurgeonOfficialSpecialty(medico, doctorSpecialtyIndex);
+    if (surgeonOfficialEsp && ESPECIALIDADES_EXCLUSIVAS_CIRUJANO.has(surgeonOfficialEsp)) {
+        return surgeonOfficialEsp;
+    }
+
+    // PASO 2: Clasificador depurado por nomenclador/procedimiento (para especialidades compartidas como Ginecología/Obstetricia o cirujanos sin padrón)
+    const d = `${descripcion || ''} ${modulo || ''}`
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toUpperCase();
+
     // 1. Obstetricia (Cesáreas, Partos, Cerclajes y procedimientos del parto/embarazo)
     if (
-        d.includes('CESAREA') || d.includes('PARTO') || d.includes('AMNIOCENTESIS') || 
+        d.includes('CESAREA') || d.includes('PARTO') || d.includes('AMNIOCENTESIS') ||
         d.includes('MONITOREO FETAL') || d.includes('CERCLAJE') || d.includes('EPISIOTOMIA') ||
         d.includes('EPISIORRAFIA') || d.includes('ALUMBRAMIENTO') || d.includes('FORCEPS') ||
         d.includes('PUERPERIO') || d.includes('REVISION DE PARTO')
     ) {
         return 'OBSTETRICIA';
     }
-    
+
     // 2. Ginecología (Intervenciones en aparato reproductor femenino)
     if (
-        d.includes('HISTERECTOMIA') || d.includes('HISTEROSCOPIA') || d.includes('LEEP') || 
-        d.includes('CONIZACION') || d.includes('RASPADO') || d.includes('LEGRADO') || 
-        d.includes('MIOMECTOMIA') || d.includes('COLPORRAFIA') || d.includes('VAGIN') || 
-        d.includes('OVARIO') || d.includes('TROMPA') || d.includes('BARTHOLINO') || 
+        d.includes('HISTERECTOMIA') || d.includes('HISTEROSCOPIA') || d.includes('LEEP') ||
+        d.includes('CONIZACION') || d.includes('RASPADO') || d.includes('LEGRADO') ||
+        d.includes('MIOMECTOMIA') || d.includes('COLPORRAFIA') || d.includes('VAGIN') ||
+        d.includes('OVARIO') || d.includes('TROMPA') || d.includes('BARTHOLINO') ||
         d.includes('CERVIX') || d.includes('FONDO DE SACO') || d.includes('LABIOS MAYORES') ||
         d.includes('LABIOS MENORES') || d.includes('VULVECTOMIA') || d.includes('ANEXECTOMIA') ||
         d.includes('SALPINGECTOMIA') || d.includes('OOFORECTOMIA') || d.includes('LIGADURA TUBARIA') ||
@@ -1149,9 +1316,20 @@ export function getEspecialidadMedica(descripcion, modulo) {
         return 'GINECOLOGIA';
     }
 
-    // 3. Mastología / Patología Mamaria
+    // 3. Cirugía Plástica y Reparadora (evaluada ANTES de Mastología y Traumatología para evitar falsos positivos con PROTESIS MAMARIA / REDUCCION MAMARIA)
     if (
-        d.includes('CUADRANTECTOMIA') || d.includes('MASTECTOMIA') || d.includes('GANGLIO CENTINELA') || 
+        d.includes('PROTESIS MAMARIA') || d.includes('IMPLANTES MAMARIOS') || d.includes('IMPLANTE MAMARIO') ||
+        d.includes('REDUCCION MAMARIA') || d.includes('MASTOPLASTIA') || d.includes('DERMOLIPECTOMIA') ||
+        d.includes('LIPOASPIRACION') || d.includes('RINOPLASTIA') || d.includes('BLEFAROPLASTIA') ||
+        d.includes('OTOPLASTIA') || d.includes('LIFTING') || d.includes('ABDOMINOPLASTIA') ||
+        d.includes('LIPOESCULTURA') || d.includes('COLGAJO') || d.includes('INJERTO')
+    ) {
+        return 'CIRUGIA PLASTICA';
+    }
+
+    // 4. Mastología / Patología Mamaria
+    if (
+        d.includes('CUADRANTECTOMIA') || d.includes('MASTECTOMIA') || d.includes('GANGLIO CENTINELA') ||
         d.includes('TUMORECTOMIA MAMARIA') || d.includes('TUMOR DE MAMA') || d.includes('BIOPSIA MAMARIA') ||
         d.includes('VACIAMIENTO AXILAR') || d.includes('MAMA') || d.includes('ROLL') || d.includes('MAGSEED') ||
         d.includes('MICROCALCIFICACIONES')
@@ -1159,10 +1337,10 @@ export function getEspecialidadMedica(descripcion, modulo) {
         return 'MASTOLOGIA / PATOLOGIA MAMARIA';
     }
 
-    // 4. Gastroenterología / Endoscopía Digestiva
+    // 5. Gastroenterología / Endoscopía Digestiva
     if (
-        d.includes('FIBROENDOSCOPIA') || d.includes('COLONOSCOPIA') || d.includes('ENDOSCOP') || 
-        d.includes('COLANGIO') || d.includes('GASTRO') || d.includes('ESOFAG') || 
+        d.includes('FIBROENDOSCOPIA') || d.includes('COLONOSCOPIA') || d.includes('ENDOSCOP') ||
+        d.includes('COLANGIO') || d.includes('GASTRO') || d.includes('ESOFAG') ||
         d.includes('DILATACION ESOFAGICA') || d.includes('POLIPECTOMIA') ||
         d.includes('CPRE') || d.includes('BALON INTRAGASTRICO') || d.includes('VEDA') ||
         d.includes('VCC') || d.includes('GASTROSTOMIA')
@@ -1170,36 +1348,46 @@ export function getEspecialidadMedica(descripcion, modulo) {
         return 'GASTROENTEROLOGIA / ENDOSCOPIA';
     }
 
-    // 5. Traumatología y Ortopedia
+    // 6. Cirugía Pediátrica por procedimiento (excluyendo explícitamente "NO NEONATAL")
+    const isNeonatalPositivo = d.includes('NEONAT') && !d.includes('NO NEONAT');
     if (
-        d.includes('ARTROSCOPIA') || d.includes('FRACTURA') || d.includes('OSTEOTOMIA') || 
-        d.includes('HALLUX') || d.includes('RODILLA') || d.includes('HOMBRO') || 
-        d.includes('CADERA') || d.includes('COLUMNA') || d.includes('LIGAMENTO') || 
-        d.includes('MENISCO') || d.includes('ESCOLIOSIS') || d.includes('LORDOSIS') || 
+        d.includes('PEDIATR') || d.includes('INFANTIL') ||
+        d.includes('MENOR A 1 A') || d.includes('RECIEN NACIDO') || isNeonatalPositivo
+    ) {
+        return 'CIRUGIA PEDIATRICA';
+    }
+
+    // 7. Traumatología y Ortopedia (excluyendo prótesis/reducciones mamarias, hernias o ginecológicas)
+    const isNonTraumaKeyword = d.includes('MAMA') || d.includes('HERNIA') || d.includes('CUELLO') || d.includes('UTER') || d.includes('CERVIX');
+    if (
+        d.includes('ARTROSCOPIA') || d.includes('ARTRODESIS') || d.includes('FRACTURA') || d.includes('OSTEOTOMIA') ||
+        d.includes('HALLUX') || d.includes('RODILLA') || d.includes('HOMBRO') ||
+        d.includes('CADERA') || d.includes('COLUMNA') || d.includes('LIGAMENTO') ||
+        d.includes('MENISCO') || d.includes('ESCOLIOSIS') || d.includes('LORDOSIS') ||
         d.includes('CIFOSIS') || d.includes('PIE O TIBIA') || d.includes('TENDON') ||
-        d.includes('REDUCCION') || d.includes('OSTEOSINTESIS') || d.includes('AMPUTACION') ||
-        d.includes('PROTESIS') || d.includes('MANGUITO') || d.includes('TUNEL CARPIANO') ||
+        d.includes('OSTEOSINTESIS') || d.includes('MANGUITO') || d.includes('TUNEL CARPIANO') ||
         d.includes('E.M.O.') || d.includes('EXTRACCION DE MATERIAL') || d.includes('TENORRAFIA') ||
         d.includes('CLAVICULA') || d.includes('FEMUR') || d.includes('TOBILLO') || d.includes('CODO') ||
-        d.includes('MUÑECA')
+        d.includes('MUNECA') || d.includes('LUXACION') ||
+        (!isNonTraumaKeyword && (d.includes('REDUCCION') || d.includes('AMPUTACION') || d.includes('PROTESIS')))
     ) {
         return 'TRAUMATOLOGIA Y ORTOPEDIA';
     }
 
-    // 6. Urología
+    // 8. Urología
     if (
-        d.includes('CATETER DOBLE J') || d.includes('PROSTATA') || d.includes('VASECTOMIA') || 
-        d.includes('FIMOSIS') || d.includes('POSTIOPLASTIA') || d.includes('ORQUID') || 
-        d.includes('VARICOCELE') || d.includes('LITOTRICIA') || d.includes('URETERO') || 
+        d.includes('CATETER DOBLE J') || d.includes('PROSTATA') || d.includes('VASECTOMIA') ||
+        d.includes('FIMOSIS') || d.includes('POSTIOPLASTIA') || d.includes('ORQUID') ||
+        d.includes('VARICOCELE') || d.includes('LITOTRICIA') || d.includes('URETERO') ||
         d.includes('CISTO') || d.includes('NEFRECTOMIA') || d.includes('RTU-P') || d.includes('RTUP') ||
         d.includes('RESECCION TRANSURETRAL') || d.includes('HIDROCELE') || d.includes('CIRCUNCISION')
     ) {
         return 'UROLOGIA';
     }
 
-    // 7. Cirugía Vascular y Flebología
+    // 9. Cirugía Vascular y Flebología
     if (
-        d.includes('SAFENECTOMIA') || d.includes('VARICES') || d.includes('FLEBO') || 
+        d.includes('SAFENECTOMIA') || d.includes('VARICES') || d.includes('FLEBO') ||
         d.includes('VASCULAR') || d.includes('FISTULA ARTERIOVENOSA') || d.includes('FAV') ||
         d.includes('BYPASS VASCULAR') || d.includes('TROMBECTOMIA') || d.includes('EMBOLECTOMIA') ||
         d.includes('PORT-A-CATH') || d.includes('CATETER IMPLANTABLE') || d.includes('ENDARTERECTOMIA')
@@ -1207,60 +1395,49 @@ export function getEspecialidadMedica(descripcion, modulo) {
         return 'CIRUGIA VASCULAR / FLEBOLOGIA';
     }
 
-    // 8. Reproducción Asistida / Fertilidad
+    // 10. Reproducción Asistida / Fertilidad
     if (
-        d.includes('REPRODUCCION') || d.includes('TRANSFERENCIA') || 
+        d.includes('REPRODUCCION') || d.includes('TRANSFERENCIA') ||
         d.includes('ASPIRACION FOLICULAR') || d.includes('DESCONGELACION') ||
         d.includes('FERTILIDAD') || d.includes('PUNCION FOLICULAR')
     ) {
         return 'REPRODUCCION ASISTIDA / FERTILIDAD';
     }
 
-    // 9. Cirugía Plástica y Reparadora
+    // 11. Otorrinolaringología (ORL)
     if (
-        d.includes('MASTOPLASTIA') || d.includes('DERMOLIPECTOMIA') || d.includes('LIPOASPIRACION') || 
-        d.includes('RINOPLASTIA') || d.includes('IMPLANTES MAMARIOS') || d.includes('PROTESIS MAMARIA') ||
-        d.includes('BLEFAROPLASTIA') || d.includes('OTOPLASTIA') || d.includes('LIFTING') ||
-        d.includes('ABDOMINOPLASTIA') || d.includes('LIPOESCULTURA') || d.includes('COLGAJO') ||
-        d.includes('INJERTO')
-    ) {
-        return 'CIRUGIA PLASTICA';
-    }
-
-    // 10. Otorrinolaringología (ORL)
-    if (
-        d.includes('AMIGDAL') || d.includes('ADENOID') || d.includes('TIMPANO') || 
+        d.includes('AMIGDAL') || d.includes('ADENOID') || d.includes('TIMPANO') ||
         d.includes('SEPTOPLASTIA') || d.includes('LARINGE') || d.includes('RINOSEPTOPLASTIA') ||
         d.includes('MIRINGOTOMIA') || d.includes('DIABOLO')
     ) {
         return 'OTORRINOLARINGOLOGIA';
     }
 
-    // 11. Cirugía Cardiovascular
+    // 12. Cirugía Cardiovascular
     if (
-        d.includes('BYPASS CORONARIO') || d.includes('CARDIO') || d.includes('VALVULA') || 
+        d.includes('BYPASS CORONARIO') || d.includes('CARDIO') || d.includes('VALVULA') ||
         d.includes('MARCAPASO') || d.includes('ANGIOPLASTIA')
     ) {
         return 'CIRUGIA CARDIOVASCULAR';
     }
 
-    // 12. Cirugía Pediátrica
-    if (d.includes('PEDIATR') || d.includes('NEONAT')) {
-        return 'CIRUGIA PEDIATRICA';
-    }
-
     // 13. Cirugía General y Digestiva
     if (
-        d.includes('COLECISTECTOMIA') || d.includes('HERNIO') || d.includes('EVENTRO') || 
-        d.includes('APENDIC') || d.includes('LAPAROTOMIA') || d.includes('HEMORROID') || 
+        d.includes('COLECISTECTOMIA') || d.includes('HERNIO') || d.includes('EVENTRO') ||
+        d.includes('APENDIC') || d.includes('LAPAROTOMIA') || d.includes('HEMORROID') ||
         d.includes('FISTULA') || d.includes('QUISTE PILONIDAL') || d.includes('SACROCOCCIGEO') ||
         d.includes('LIPOMA') || d.includes('BYPASS GASTRICO') || d.includes('MANGA GASTRICA') ||
         d.includes('SLEEVE') || d.includes('COLECTOMIA') || d.includes('ABSCESO') ||
         d.includes('ESPLENECTOMIA') || d.includes('TIROIDES') || d.includes('TIROIDECTOMIA') ||
-        d.includes('PARATIROIDECTOMIA') || d.includes('PIEL') || d.includes('TUMOR') || 
+        d.includes('PARATIROIDECTOMIA') || d.includes('PIEL') || d.includes('TUMOR') ||
         d.includes('BIOPSIA') || d.includes('GASTRECTOMIA')
     ) {
         return 'CIRUGIA GENERAL';
+    }
+
+    // Respaldo final: si el nomenclador no matcheó nada pero conocemos la especialidad del cirujano en SALUS
+    if (surgeonOfficialEsp) {
+        return surgeonOfficialEsp;
     }
 
     return 'OTRAS ESPECIALIDADES';
@@ -1302,7 +1479,7 @@ function isExcludedNonSurgicalRow(s) {
 }
 
 // ─── COMPILADOR EN UN SOLO PASE (STREAM REDUCER) PARA AHORRO DE MEMORIA RAM ───
-function compileQuirofanoMetrics(rawAllRows, ambitoFilter = 'TODOS') {
+function compileQuirofanoMetrics(rawAllRows, ambitoFilter = 'TODOS', doctorSpecialtyIndex = null) {
     if (!rawAllRows || rawAllRows.length === 0) return null;
     const allRows = rawAllRows.filter(s => !isExcludedNonSurgicalRow(s));
     if (allRows.length === 0) return null;
@@ -1448,10 +1625,10 @@ function compileQuirofanoMetrics(rawAllRows, ambitoFilter = 'TODOS') {
             urgencias++;
         }
 
-        // Clasificación de especialidad médica real según procedimiento
+        // Clasificación de especialidad médica híbrida (1. Padrón oficial del cirujano en SALUS -> 2. Nomenclador depurado)
         // CRITERIO DE PRODUCCIÓN: Solo contabilizar cirugías efectivamente realizadas (!isSusp),
         // descontando suspendidas, reprogramadas (Causal #1) y "ya fue realizada" (Causal #3).
-        const espReal = getEspecialidadMedica(s.descripcion, s.modulo);
+        const espReal = getEspecialidadMedica(s.descripcion, s.modulo, s.medico, doctorSpecialtyIndex);
         if (!isSusp) {
             especialidadesMap[espReal] = (especialidadesMap[espReal] || 0) + 1;
         }
@@ -1459,14 +1636,18 @@ function compileQuirofanoMetrics(rawAllRows, ambitoFilter = 'TODOS') {
         // Médico Cirujano (incluyendo guardias médicas para que el totalizador concilie al 100% con Total Cirugías Realizadas)
         const rawMedico = (s.medico && s.medico.trim()) ? s.medico.trim() : 'GUARDIA / SIN ESPECIFICAR';
         if (!medicosMap[rawMedico]) {
+            const officialDocEsp = resolveSurgeonOfficialSpecialty(rawMedico, doctorSpecialtyIndex);
             medicosMap[rawMedico] = {
                 nombre: rawMedico,
-                especialidad: espReal,
+                especialidad: officialDocEsp || espReal,
+                officialEsp: officialDocEsp,
+                espCounts: {},
                 programadas: 0,
                 realizadas: 0,
                 suspendidas: 0
             };
         }
+        medicosMap[rawMedico].espCounts[espReal] = (medicosMap[rawMedico].espCounts[espReal] || 0) + 1;
         medicosMap[rawMedico].programadas++;
         if (isSusp) medicosMap[rawMedico].suspendidas++;
         else medicosMap[rawMedico].realizadas++;
@@ -1499,11 +1680,21 @@ function compileQuirofanoMetrics(rawAllRows, ambitoFilter = 'TODOS') {
     const tasaSusp = total > 0 ? ((suspendidas / total) * 100).toFixed(2) : '0.00';
 
     const cirujanos = Object.values(medicosMap)
-        .map(c => ({
-            ...c,
-            pctTotal: realizadas > 0 ? Number(((c.realizadas / realizadas) * 100).toFixed(2)) : 0,
-            pctSuspension: c.programadas > 0 ? Number(((c.suspendidas / c.programadas) * 100).toFixed(1)) : 0
-        }))
+        .map(c => {
+            // Si el cirujano no tiene especialidad exclusiva en padrón SALUS, usar su especialidad predominante en el período
+            let resolvedEsp = c.especialidad;
+            if (!c.officialEsp || !ESPECIALIDADES_EXCLUSIVAS_CIRUJANO.has(c.officialEsp)) {
+                const topEntry = Object.entries(c.espCounts || {}).sort((a, b) => b[1] - a[1])[0];
+                if (topEntry && topEntry[0]) resolvedEsp = topEntry[0];
+            }
+            const { espCounts, officialEsp, ...cleanDoc } = c;
+            return {
+                ...cleanDoc,
+                especialidad: resolvedEsp,
+                pctTotal: realizadas > 0 ? Number(((c.realizadas / realizadas) * 100).toFixed(2)) : 0,
+                pctSuspension: c.programadas > 0 ? Number(((c.suspendidas / c.programadas) * 100).toFixed(1)) : 0
+            };
+        })
         .sort((a, b) => b.realizadas - a.realizadas);
 
     const osColors = ['#1E40AF', '#2563EB', '#3B82F6', '#059669', '#10B981', '#D97706', '#F59E0B', '#8B5CF6', '#EC4899', '#64748B'];
@@ -1798,6 +1989,7 @@ export default function QuirofanoDashboard({
     const [showSqlModal, setShowSqlModal] = useState(false);
     const [sortMotivosBy, setSortMotivosBy] = useState('codigo'); // 'codigo' | 'cantidad'
     const [allSurgeriesRows, setAllSurgeriesRows] = useState([]);
+    const [doctorSpecialtyIndex, setDoctorSpecialtyIndex] = useState(null);
     const [ambitoFilter, setAmbitoFilter] = useState('TODOS'); // 'TODOS' | 'CENTRALES' | 'HDD'
     const [selectedCrossFilter, setSelectedCrossFilter] = useState(null); // { type: 'OBRA_SOCIAL'|'CIRUJANO'|'ESPECIALIDAD', value: string, label: string }
     const [loadingSurgeries, setLoadingSurgeries] = useState(false);
@@ -2148,6 +2340,26 @@ export default function QuirofanoDashboard({
     const effectiveDesde = fechaDesde || defaultDesde;
     const effectiveHasta = fechaHasta || defaultHasta;
 
+    // Cargar padrón de especialidades médicas oficiales desde SALUS (contact_center_doctor_parameters)
+    useEffect(() => {
+        let isCancelled = false;
+        const loadDoctorSpecialties = async () => {
+            try {
+                const { data, error } = await supabase
+                    .from('contact_center_doctor_parameters')
+                    .select('profesional_nombre, especialidad')
+                    .limit(2000);
+                if (!error && data && !isCancelled) {
+                    setDoctorSpecialtyIndex(buildDoctorSpecialtyIndex(data));
+                }
+            } catch (err) {
+                console.warn('No se pudo cargar padrón de especialidades de cirujanos:', err);
+            }
+        };
+        loadDoctorSpecialties();
+        return () => { isCancelled = true; };
+    }, []);
+
     // Cargar cirugías dinámicas desde Supabase según el rango de fechas seleccionado en la barra superior
     useEffect(() => {
         if (!effectiveDesde || !effectiveHasta) return;
@@ -2237,7 +2449,7 @@ export default function QuirofanoDashboard({
             return allSurgeriesRows.filter(s => (s.medico || '').trim().toUpperCase() === filterVal);
         }
         if (selectedCrossFilter.type === 'ESPECIALIDAD') {
-            return allSurgeriesRows.filter(s => getEspecialidadMedica(s.descripcion, s.modulo) === filterVal);
+            return allSurgeriesRows.filter(s => getEspecialidadMedica(s.descripcion, s.modulo, s.medico, doctorSpecialtyIndex) === filterVal);
         }
         if (selectedCrossFilter.type === 'PROCEDIMIENTO') {
             return allSurgeriesRows.filter(s => {
@@ -2246,7 +2458,7 @@ export default function QuirofanoDashboard({
             });
         }
         return allSurgeriesRows;
-    }, [allSurgeriesRows, selectedCrossFilter]);
+    }, [allSurgeriesRows, selectedCrossFilter, doctorSpecialtyIndex]);
 
     // Filas supeditadas al filtro cruzado activo y al ámbito seleccionado (Quirófano Central vs HdD vs Hemodinamia)
     const scopedSurgeriesRows = useMemo(() => {
@@ -2275,14 +2487,14 @@ export default function QuirofanoDashboard({
     // Métricas globales sin filtros cruzados (para mantener opciones visibles en las tarjetas)
     const unfilteredCompiledData = useMemo(() => {
         if (!allSurgeriesRows || allSurgeriesRows.length === 0) return null;
-        return compileQuirofanoMetrics(allSurgeriesRows, ambitoFilter);
-    }, [allSurgeriesRows, ambitoFilter]);
+        return compileQuirofanoMetrics(allSurgeriesRows, ambitoFilter, doctorSpecialtyIndex);
+    }, [allSurgeriesRows, ambitoFilter, doctorSpecialtyIndex]);
 
     // Métricas supeditadas al filtro cruzado (recalcula KPIs, salas, procedimientos, suspensiones)
     const compiledData = useMemo(() => {
         if (!crossFilteredSurgeriesRows || crossFilteredSurgeriesRows.length === 0) return null;
-        return compileQuirofanoMetrics(crossFilteredSurgeriesRows, ambitoFilter);
-    }, [crossFilteredSurgeriesRows, ambitoFilter]);
+        return compileQuirofanoMetrics(crossFilteredSurgeriesRows, ambitoFilter, doctorSpecialtyIndex);
+    }, [crossFilteredSurgeriesRows, ambitoFilter, doctorSpecialtyIndex]);
 
     const dynamicMetrics = compiledData ? compiledData.dynamicMetrics : null;
     const activeSalasData = dynamicMetrics ? dynamicMetrics.salasData : SALAS_DATA;
