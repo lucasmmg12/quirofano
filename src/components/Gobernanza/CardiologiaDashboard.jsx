@@ -1,0 +1,906 @@
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import {
+    Activity, AlertTriangle, BarChart3, ChevronDown, ChevronRight,
+    Download, Edit3, HeartPulse, RefreshCw, Save, Search, Target, Users, X
+} from 'lucide-react';
+import {
+    ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis,
+    CartesianGrid, Tooltip, Legend, BarChart
+} from 'recharts';
+import {
+    fetchServicioProduccionMensual,
+    fetchServicioFranjasConfig,
+    upsertServicioFranjaConfig,
+    fetchServicioSurgeries,
+    isSurgerySuspended,
+    isCardioOrHemoSurgery,
+    matchProviderName,
+    getMonthListBetween,
+    exportServicioExcel,
+} from '../../services/gobServiciosClinicosService';
+
+const NAVY = '#003B73';
+const CARDIO_ACCENT = '#E11D48';
+const TOOLTIP_STYLE = {
+    backgroundColor: '#FFFFFF',
+    border: '1px solid #CBD5E1',
+    borderRadius: '10px',
+    boxShadow: '0 8px 20px rgba(15, 23, 42, 0.08)',
+    fontSize: '0.78rem',
+};
+
+const VALID_TABS = ['resumen', 'prestadores', 'indicadores'];
+
+function KpiCard({ label, value, sub, badge, badgeBg = '#EFF6FF', badgeColor = NAVY, accent = NAVY }) {
+    return (
+        <div style={{
+            background: '#FFFFFF',
+            border: '1px solid #E2E8F0',
+            borderTop: `3px solid ${accent}`,
+            borderRadius: '10px',
+            padding: '14px 16px',
+            boxShadow: '0 1px 3px rgba(15, 23, 42, 0.04)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '6px',
+        }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                    {label}
+                </span>
+                {badge && (
+                    <span style={{
+                        fontSize: '0.68rem', fontWeight: 700, padding: '2px 8px',
+                        borderRadius: '999px', background: badgeBg, color: badgeColor, whiteSpace: 'nowrap'
+                    }}>
+                        {badge}
+                    </span>
+                )}
+            </div>
+            <div style={{ fontSize: '1.55rem', fontWeight: 800, color: '#0F172A', lineHeight: 1.15 }}>
+                {value}
+            </div>
+            {sub && <div style={{ fontSize: '0.73rem', color: '#64748B' }}>{sub}</div>}
+        </div>
+    );
+}
+
+export default function CardiologiaDashboard({
+    fechaDesde,
+    fechaHasta,
+    currentTab,
+    onTabChange,
+    addToast,
+}) {
+    const [activeTab, setActiveTab] = useState(() =>
+        VALID_TABS.includes(String(currentTab || '').toLowerCase()) ? String(currentTab).toLowerCase() : 'resumen'
+    );
+    const [loading, setLoading] = useState(true);
+    const [prodRows, setProdRows] = useState([]);
+    const [franjasRows, setFranjasRows] = useState([]);
+    const [surgeriesRows, setSurgeriesRows] = useState([]);
+    const [includeChequeoEcg, setIncludeChequeoEcg] = useState(false);
+    const [searchPrestador, setSearchPrestador] = useState('');
+    const [expandedPrestador, setExpandedPrestador] = useState(null);
+    const [editingFranja, setEditingFranja] = useState(null);
+    const [savingFranja, setSavingFranja] = useState(false);
+
+    useEffect(() => {
+        if (currentTab && VALID_TABS.includes(String(currentTab).toLowerCase())) {
+            setActiveTab(String(currentTab).toLowerCase());
+        }
+    }, [currentTab]);
+
+    const handleSelectTab = (t) => {
+        setActiveTab(t);
+        if (onTabChange) onTabChange(t);
+    };
+
+    const effectiveDesde = fechaDesde || '2026-01-01';
+    const effectiveHasta = fechaHasta || new Date().toISOString().slice(0, 10);
+
+    const loadAll = useCallback(async () => {
+        setLoading(true);
+        try {
+            const [prod, franjas, surgs] = await Promise.all([
+                fetchServicioProduccionMensual('CARDIOLOGIA', effectiveDesde, effectiveHasta),
+                fetchServicioFranjasConfig('CARDIOLOGIA'),
+                fetchServicioSurgeries(effectiveDesde, effectiveHasta),
+            ]);
+            setProdRows(prod);
+            setFranjasRows(franjas);
+            setSurgeriesRows(surgs);
+        } catch (err) {
+            console.error('[CardiologiaDashboard] Error cargando datos:', err);
+            addToast?.('Error al cargar datos de Cardiología: ' + err.message, 'error');
+        } finally {
+            setLoading(false);
+        }
+    }, [effectiveDesde, effectiveHasta, addToast]);
+
+    useEffect(() => {
+        loadAll();
+    }, [loadAll]);
+
+    const monthsList = useMemo(() => getMonthListBetween(effectiveDesde, effectiveHasta), [effectiveDesde, effectiveHasta]);
+    const monthsCount = Math.max(1, monthsList.length);
+
+    const analytics = useMemo(() => {
+        const franjasMap = new Map();
+        for (const f of franjasRows) {
+            franjasMap.set(String(f.prestador || '').trim().toUpperCase(), Number(f.franjas_semanales) || 0);
+        }
+
+        const providerMap = new Map();
+        const monthlyMap = new Map();
+        for (const ym of monthsList) {
+            monthlyMap.set(ym, {
+                ym, consultas: 0, ecg: 0, ecgChequeo: 0, ecodoppler: 0,
+                ergometria: 0, holterMapa: 0, interconsultas: 0, hemodinamia: 0, ausentes: 0,
+            });
+        }
+
+        const ensureProvider = (name) => {
+            const k = String(name || 'EQUIPO CARDIOLOGIA').trim().toUpperCase();
+            if (!providerMap.has(k)) {
+                providerMap.set(k, {
+                    prestador: k,
+                    consultas: 0,
+                    presente: 0,
+                    sobreturno: 0,
+                    ausentes: 0,
+                    ecg: 0,
+                    ecgChequeo: 0,
+                    ecodoppler: 0,
+                    ergometria: 0,
+                    holterMapa: 0,
+                    interconsultas: 0,
+                    hemodinamia: 0,
+                    hemoSusp: 0,
+                    sedes: new Set(),
+                    byMonth: new Map(),
+                });
+            }
+            return providerMap.get(k);
+        };
+
+        for (const r of prodRows) {
+            const p = ensureProvider(r.prestador);
+            const ym = r.anio_mes;
+            if (r.sede) p.sedes.add(r.sede);
+            const mBucket = monthlyMap.get(ym) || {
+                ym, consultas: 0, ecg: 0, ecgChequeo: 0, ecodoppler: 0,
+                ergometria: 0, holterMapa: 0, interconsultas: 0, hemodinamia: 0, ausentes: 0,
+            };
+            if (!monthlyMap.has(ym)) monthlyMap.set(ym, mBucket);
+
+            if (!p.byMonth.has(ym)) {
+                p.byMonth.set(ym, { ym, consultas: 0, ecg: 0, ecodoppler: 0, ergometria: 0, holterMapa: 0, interconsultas: 0, hemodinamia: 0 });
+            }
+            const pm = p.byMonth.get(ym);
+
+            const pres = Number(r.asistidos_presente) || 0;
+            const sob = Number(r.asistidos_sobreturno) || 0;
+            const aus = Number(r.ausentes) || 0;
+            const sinReg = Number(r.sin_registrar) || 0;
+            const asist = pres + sob;
+            // En interconsultas de UCI muchas veces SALUS no marca Asistencia='Presente', se contabiliza el total registrado
+            const valInter = asist > 0 ? asist : (asist + sinReg);
+
+            if (r.categoria === 'CONSULTA') {
+                p.consultas += asist;
+                p.presente += pres;
+                p.sobreturno += sob;
+                p.ausentes += aus;
+                mBucket.consultas += asist;
+                mBucket.ausentes += aus;
+                pm.consultas += asist;
+            } else if (r.categoria === 'ECG') {
+                p.ecg += asist;
+                p.ausentes += aus;
+                mBucket.ecg += asist;
+                pm.ecg += asist;
+            } else if (r.categoria === 'ECG_CHEQUEO') {
+                p.ecgChequeo += asist;
+                mBucket.ecgChequeo += asist;
+            } else if (r.categoria === 'ECODOPPLER_CARDIO') {
+                p.ecodoppler += asist;
+                p.ausentes += aus;
+                mBucket.ecodoppler += asist;
+                pm.ecodoppler += asist;
+            } else if (r.categoria === 'ERGOMETRIA') {
+                p.ergometria += asist;
+                p.ausentes += aus;
+                mBucket.ergometria += asist;
+                pm.ergometria += asist;
+            } else if (r.categoria === 'HOLTER_MAPA') {
+                p.holterMapa += asist;
+                mBucket.holterMapa += asist;
+                pm.holterMapa += asist;
+            } else if (r.categoria === 'INTERCONSULTA') {
+                p.interconsultas += valInter;
+                mBucket.interconsultas += valInter;
+                pm.interconsultas += valInter;
+            }
+        }
+
+        // Cruzar Hemodinamia / Cirugía Cardiovascular desde `surgeries`
+        const knownProviders = Array.from(providerMap.keys());
+        let totalHemoReal = 0;
+        let totalHemoSusp = 0;
+
+        for (const s of surgeriesRows) {
+            if (!isCardioOrHemoSurgery(s)) continue;
+            const susp = isSurgerySuspended(s);
+            const ym = String(s.fecha_cirugia || '').slice(0, 7);
+            const matched = matchProviderName(s.medico, knownProviders);
+            const targetKey = matched || String(s.medico || 'HEMODINAMIA / CARDIOVASCULAR').trim().toUpperCase();
+            const p = ensureProvider(targetKey);
+            if (!p.byMonth.has(ym)) {
+                p.byMonth.set(ym, { ym, consultas: 0, ecg: 0, ecodoppler: 0, ergometria: 0, holterMapa: 0, interconsultas: 0, hemodinamia: 0 });
+            }
+            const pm = p.byMonth.get(ym);
+            const mBucket = monthlyMap.get(ym);
+
+            if (susp) {
+                totalHemoSusp++;
+                p.hemoSusp++;
+            } else {
+                totalHemoReal++;
+                p.hemodinamia++;
+                pm.hemodinamia++;
+                if (mBucket) mBucket.hemodinamia++;
+            }
+        }
+
+        const allArr = Array.from(providerMap.values());
+        const totalConsultas = allArr.reduce((acc, p) => acc + p.consultas, 0);
+        const totalAusentes = allArr.reduce((acc, p) => acc + p.ausentes, 0);
+        const totalEcgConsultorio = allArr.reduce((acc, p) => acc + p.ecg, 0);
+        const totalEcgChequeo = allArr.reduce((acc, p) => acc + p.ecgChequeo, 0);
+        const totalEcgEfectivo = totalEcgConsultorio + (includeChequeoEcg ? totalEcgChequeo : 0);
+        const totalEcodoppler = allArr.reduce((acc, p) => acc + p.ecodoppler, 0);
+        const totalErgometria = allArr.reduce((acc, p) => acc + p.ergometria, 0);
+        const totalHolterMapa = allArr.reduce((acc, p) => acc + p.holterMapa, 0);
+        const totalInterconsultas = allArr.reduce((acc, p) => acc + p.interconsultas, 0);
+
+        const totalEstudiosComp = totalEcgEfectivo + totalEcodoppler + totalErgometria + totalHolterMapa;
+        const totalProduccionIntegral = totalConsultas + totalEstudiosComp + totalInterconsultas + totalHemoReal;
+        const tasaAusentismo = (totalConsultas + totalEstudiosComp + totalAusentes) > 0
+            ? (totalAusentes / (totalConsultas + totalEstudiosComp + totalAusentes)) * 100
+            : 0;
+        const ratioEstudiosPorConsulta = totalConsultas > 0 ? totalEstudiosComp / totalConsultas : 0;
+        const convHemoPct = totalConsultas > 0 ? (totalHemoReal / totalConsultas) * 100 : 0;
+
+        let totalFranjas = 0;
+        const prestadores = allArr
+            .map(p => {
+                const ecgEff = p.ecg + (includeChequeoEcg ? p.ecgChequeo : 0);
+                const totalEstudios = ecgEff + p.ecodoppler + p.ergometria + p.holterMapa;
+                const totalIntegral = p.consultas + totalEstudios + p.interconsultas + p.hemodinamia;
+                if (totalIntegral === 0) return null;
+
+                let franjas = franjasMap.get(p.prestador) || 0;
+                if (!franjas) {
+                    const mk = matchProviderName(p.prestador, Array.from(franjasMap.keys()));
+                    if (mk) franjas = franjasMap.get(mk) || 0;
+                }
+                totalFranjas += franjas;
+
+                const pctIntegral = totalProduccionIntegral > 0 ? (totalIntegral / totalProduccionIntegral) * 100 : 0;
+                const estudiosPorConsulta = p.consultas > 0 ? totalEstudios / p.consultas : null;
+                const consultasMes = p.consultas / monthsCount;
+                const consultasFranjaMes = franjas > 0 ? consultasMes / franjas : null;
+                const ausentismoPct = (p.consultas + totalEstudios + p.ausentes) > 0
+                    ? (p.ausentes / (p.consultas + totalEstudios + p.ausentes)) * 100
+                    : 0;
+
+                let alerta = '';
+                let alertaTipo = 'ok';
+                if (ausentismoPct > 15 && totalIntegral >= 40) {
+                    alerta = 'Ausentismo > 15%';
+                    alertaTipo = 'warning';
+                } else if (p.consultas >= 50 && p.ecodoppler === 0 && p.ergometria === 0) {
+                    alerta = 'Solo consulta / ECG';
+                    alertaTipo = 'info';
+                }
+
+                return {
+                    ...p,
+                    ecgEff,
+                    totalEstudios,
+                    totalIntegral,
+                    pctIntegral,
+                    estudiosPorConsulta,
+                    consultasMes,
+                    franjas,
+                    consultasFranjaMes,
+                    ausentismoPct,
+                    sedesLabel: Array.from(p.sedes).join(' · ') || '—',
+                    alerta,
+                    alertaTipo,
+                    monthlySeries: Array.from(p.byMonth.values()).sort((a, b) => a.ym.localeCompare(b.ym)),
+                };
+            })
+            .filter(Boolean)
+            .sort((a, b) => b.totalIntegral - a.totalIntegral);
+
+        const monthlySeries = Array.from(monthlyMap.values()).sort((a, b) => a.ym.localeCompare(b.ym));
+
+        return {
+            totalConsultas,
+            totalEcgConsultorio,
+            totalEcgChequeo,
+            totalEcgEfectivo,
+            totalEcodoppler,
+            totalErgometria,
+            totalHolterMapa,
+            totalInterconsultas,
+            totalHemoReal,
+            totalHemoSusp,
+            totalEstudiosComp,
+            totalProduccionIntegral,
+            totalAusentes,
+            totalFranjas,
+            tasaAusentismo,
+            ratioEstudiosPorConsulta,
+            convHemoPct,
+            prestadores,
+            monthlySeries,
+            topIntegral: prestadores[0] || null,
+            topEcodoppler: [...prestadores].sort((a, b) => b.ecodoppler - a.ecodoppler)[0] || null,
+        };
+    }, [prodRows, franjasRows, surgeriesRows, monthsList, monthsCount, includeChequeoEcg]);
+
+    const filteredPrestadores = useMemo(() => {
+        if (!searchPrestador.trim()) return analytics.prestadores;
+        const q = searchPrestador.trim().toUpperCase();
+        return analytics.prestadores.filter(p => p.prestador.includes(q) || p.sedesLabel.includes(q));
+    }, [analytics.prestadores, searchPrestador]);
+
+    const handleSaveFranja = async (prestador, val) => {
+        setSavingFranja(true);
+        try {
+            await upsertServicioFranjaConfig({
+                servicio: 'CARDIOLOGIA',
+                prestador,
+                franjas_semanales: Number(val) || 0,
+            });
+            addToast?.(`Franjas actualizadas para ${prestador}`, 'success');
+            setEditingFranja(null);
+            await loadAll();
+        } catch (err) {
+            addToast?.('Error al guardar franja: ' + err.message, 'error');
+        } finally {
+            setSavingFranja(false);
+        }
+    };
+
+    const indicadoresMatriz = useMemo(() => ([
+        { cat: 'Producción ambulatoria', ind: 'Consultas de Cardiología', formula: 'Turnos Presente + Sobreturno', fuente: 'SALUS (VLISE_Visitas)', actual: `${analytics.totalConsultas.toLocaleString('es-AR')} (${(analytics.totalConsultas / monthsCount).toFixed(1)}/mes)`, objetivo: 'Tendencia creciente trimestral', ok: analytics.totalConsultas > 0 },
+        { cat: 'Electrocardiografía', ind: 'ECG en Consultorio', formula: 'ECG asistidos (excluyendo Chequeo)', fuente: 'SALUS', actual: `${analytics.totalEcgConsultorio.toLocaleString('es-AR')} (${(analytics.totalEcgConsultorio / monthsCount).toFixed(1)}/mes)`, objetivo: 'Cobertura integral consultorio', ok: analytics.totalEcgConsultorio > 0 },
+        { cat: 'Electrocardiografía', ind: 'ECG de Chequeo Preventivo', formula: '(CHQ) Electrocardiograma Chequeo', fuente: 'SALUS (Chequeo)', actual: `${analytics.totalEcgChequeo.toLocaleString('es-AR')} (${(analytics.totalEcgChequeo / monthsCount).toFixed(1)}/mes)`, objetivo: 'Línea separada de control', ok: true },
+        { cat: 'Ecodoppler', ind: 'Ecodoppler Cardiológico y Vascular', formula: 'Ecocardiogramas + Doppler Cardiopatías / Vascular', fuente: 'SALUS (filtrando no cardio)', actual: `${analytics.totalEcodoppler.toLocaleString('es-AR')} (${(analytics.totalEcodoppler / monthsCount).toFixed(1)}/mes)`, objetivo: 'Crecer captación interna >80%', ok: analytics.totalEcodoppler > 0 },
+        { cat: 'Pruebas Funcionales', ind: 'Ergometrías realizadas', formula: '(CARD) Ergometría asistidas', fuente: 'SALUS', actual: `${analytics.totalErgometria.toLocaleString('es-AR')} (${(analytics.totalErgometria / monthsCount).toFixed(1)}/mes)`, objetivo: 'Optimizar ocupación de sala', ok: analytics.totalErgometria > 0 },
+        { cat: 'Monitoreo Ambulatorio', ind: 'Holter / MAPA / Presurometría', formula: 'Estudios de monitoreo 24hs', fuente: 'SALUS', actual: `${analytics.totalHolterMapa.toLocaleString('es-AR')}`, objetivo: 'Ampliar disponibilidad de equipos', ok: analytics.totalHolterMapa > 0 },
+        { cat: 'Internación / UCI', ind: 'Interconsultas Cardiológicas', formula: '(UCI) Interconsulta Cardiología + Piso', fuente: 'SALUS', actual: `${analytics.totalInterconsultas.toLocaleString('es-AR')}`, objetivo: 'Respuesta < 24hs en internación', ok: true },
+        { cat: 'Hemodinamia / Cx', ind: 'Procedimientos Hemodinamia y Cardiovascular', formula: 'Procedimientos realizados (sin suspendidos)', fuente: 'Quirófano / Hemodinamia', actual: `${analytics.totalHemoReal} (${analytics.convHemoPct.toFixed(2)}% s/cons.)`, objetivo: 'Monitoreo de conversión', ok: true },
+        { cat: 'Eficiencia Agenda', ind: 'Ausentismo Cardiología', formula: 'Ausentes / Total turnos × 100', fuente: 'SALUS (Asistencia)', actual: `${analytics.tasaAusentismo.toFixed(1)}%`, objetivo: '< 15% (ideal < 10%)', ok: analytics.tasaAusentismo < 15 },
+        { cat: 'Producción Integral', ind: 'Estudios complementarios por consulta', formula: '(ECG + Ecodoppler + Ergometría + Holter) / Consultas', fuente: 'Tablero Integrado', actual: `${analytics.ratioEstudiosPorConsulta.toFixed(2)} est./cons.`, objetivo: 'Construir línea base 2026', ok: analytics.ratioEstudiosPorConsulta >= 1 },
+    ]), [analytics, monthsCount]);
+
+    const handleExportExcel = () => {
+        const resumenRows = [
+            ['Servicio de Cardiología, Ecodoppler y Estudios Complementarios — Gobernanza de Datos'],
+            ['Período analizado', `${effectiveDesde} a ${effectiveHasta}`, `${monthsCount} mes(es)`],
+            [],
+            ['Indicador', 'Valor', 'Referencia / Lectura'],
+            ['Producción Integral Cardiológica', analytics.totalProduccionIntegral, 'Consultas + Estudios + Interconsultas + Hemodinamia'],
+            ['Consultas de Cardiología', analytics.totalConsultas, `Prom: ${(analytics.totalConsultas / monthsCount).toFixed(1)}/mes`],
+            ['ECG Consultorio', analytics.totalEcgConsultorio, `Prom: ${(analytics.totalEcgConsultorio / monthsCount).toFixed(1)}/mes`],
+            ['ECG Chequeo Preventivo', analytics.totalEcgChequeo, includeChequeoEcg ? 'Incluido en totales' : 'Separado (toggle desactivado)'],
+            ['Ecodoppler Cardiológico y Vascular', analytics.totalEcodoppler, `Prom: ${(analytics.totalEcodoppler / monthsCount).toFixed(1)}/mes`],
+            ['Ergometrías', analytics.totalErgometria, `Prom: ${(analytics.totalErgometria / monthsCount).toFixed(1)}/mes`],
+            ['Holter / MAPA / Presurometría', analytics.totalHolterMapa, 'Monitoreo ambulatorio'],
+            ['Interconsultas UCI / Piso', analytics.totalInterconsultas, 'Cobertura en internación'],
+            ['Hemodinamia y Cx Cardiovascular', analytics.totalHemoReal, `Suspendidos: ${analytics.totalHemoSusp}`],
+            ['Ausentismo general', `${analytics.tasaAusentismo.toFixed(1)}%`, 'Meta < 15%'],
+        ];
+
+        const prestadoresRows = analytics.prestadores.map(p => ({
+            'Prestador / Agenda': p.prestador,
+            'Sede': p.sedesLabel,
+            'Producción Total': p.totalIntegral,
+            '% Total': `${p.pctIntegral.toFixed(1)}%`,
+            'Consultas': p.consultas,
+            'ECG Consultorio': p.ecg,
+            'ECG Chequeo': p.ecgChequeo,
+            'Ecodoppler Cardio': p.ecodoppler,
+            'Ergometrías': p.ergometria,
+            'Holter / MAPA': p.holterMapa,
+            'Interconsultas': p.interconsultas,
+            'Hemodinamia / Cx': p.hemodinamia,
+            'Estudios / Consulta': p.estudiosPorConsulta != null ? Number(p.estudiosPorConsulta.toFixed(2)) : '',
+            'Franjas': p.franjas,
+            'Ausentismo %': `${p.ausentismoPct.toFixed(1)}%`,
+            'Alerta': p.alerta || 'OK',
+        }));
+
+        const indicadoresRows = indicadoresMatriz.map(m => ({
+            'Categoría': m.cat,
+            'Indicador': m.ind,
+            'Fórmula': m.formula,
+            'Fuente': m.fuente,
+            'Actual': m.actual,
+            'Objetivo Inicial': m.objetivo,
+            'Estado': m.ok ? 'En meta / OK' : 'Seguimiento',
+        }));
+
+        const metodologiaRows = [
+            ['Tema', 'Definición', 'Uso práctico', 'Alerta'],
+            ['Ecodoppler Cardiológico/Vascular', 'Incluye Ecocardiogramas, Doppler Cardiopatías, Cardio Fetal y Doppler Vascular periférico/cuello', 'Mide capacidad diagnóstica cardiológica real', 'Excluye dopplers obstétricos/ginecológicos/testiculares de ecografía general'],
+            ['ECG Consultorio vs Chequeo', 'Separación explícita entre (CARD) ECG en consultorio y (CHQ) ECG Chequeo', 'Evita distorsionar los ratios de demanda clínica de consultorio', 'Toggle superior permite unificar o separar ambos volúmenes'],
+            ['Hemodinamia / Cardiovascular', 'Cruce directo con surgeries (grupo_agendas HEMODINAMIA y procedimientos cardiovasculares)', 'Visibilidad de conversión a alta complejidad', 'Conciliado al 100% con tablero de Quirófano'],
+        ];
+
+        exportServicioExcel({
+            filename: `Informe_Indicadores_Cardiologia_${effectiveDesde}_${effectiveHasta}.xlsx`,
+            resumenRows,
+            prestadoresRows,
+            indicadoresRows,
+            metodologiaRows,
+        });
+        addToast?.('Excel de Cardiología generado (4 hojas)', 'success');
+    };
+
+    return (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            {/* Header + Tabs */}
+            <div style={{
+                background: '#FFFFFF',
+                border: '1px solid #E2E8F0',
+                borderRadius: '12px',
+                padding: '14px 18px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: '12px',
+                boxShadow: '0 1px 3px rgba(15,23,42,0.04)',
+            }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <div style={{
+                        width: '36px', height: '36px', borderRadius: '10px',
+                        background: '#FFF1F2', color: CARDIO_ACCENT,
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    }}>
+                        <HeartPulse size={20} />
+                    </div>
+                    <div>
+                        <div style={{ fontSize: '1.02rem', fontWeight: 800, color: '#0F172A' }}>
+                            Servicio de Cardiología, Ecodoppler y Estudios
+                        </div>
+                        <div style={{ fontSize: '0.75rem', color: '#64748B' }}>
+                            Consultas · ECG · Ecodoppler Cardiológico/Vascular · Ergometría · Holter/MAPA · Interconsultas · Hemodinamia
+                        </div>
+                    </div>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    {/* Toggle ECG Chequeo */}
+                    <label style={{
+                        display: 'inline-flex', alignItems: 'center', gap: '6px',
+                        padding: '6px 10px', borderRadius: '8px',
+                        background: includeChequeoEcg ? '#EFF6FF' : '#F8FAFC',
+                        border: `1px solid ${includeChequeoEcg ? '#93C5FD' : '#CBD5E1'}`,
+                        fontSize: '0.73rem', fontWeight: 700, color: includeChequeoEcg ? NAVY : '#475569',
+                        cursor: 'pointer',
+                    }}>
+                        <input
+                            type="checkbox"
+                            checked={includeChequeoEcg}
+                            onChange={e => setIncludeChequeoEcg(e.target.checked)}
+                            style={{ accentColor: NAVY }}
+                        />
+                        Incluir ECG Chequeo ({analytics.totalEcgChequeo.toLocaleString('es-AR')})
+                    </label>
+
+                    <div style={{ display: 'inline-flex', background: '#F1F5F9', padding: '3px', borderRadius: '9px', border: '1px solid #E2E8F0', gap: '2px' }}>
+                        {[
+                            { id: 'resumen', label: '1. Resumen y Evolución', icon: BarChart3 },
+                            { id: 'prestadores', label: '2. Base Prestadores', icon: Users },
+                            { id: 'indicadores', label: '3. Estudios e Indicadores', icon: Target },
+                        ].map(t => {
+                            const Icon = t.icon;
+                            const active = activeTab === t.id;
+                            return (
+                                <button
+                                    key={t.id}
+                                    type="button"
+                                    onClick={() => handleSelectTab(t.id)}
+                                    style={{
+                                        display: 'inline-flex', alignItems: 'center', gap: '6px',
+                                        padding: '7px 12px', borderRadius: '7px', border: 'none', cursor: 'pointer',
+                                        fontSize: '0.77rem', fontWeight: 700,
+                                        background: active ? NAVY : 'transparent',
+                                        color: active ? '#FFFFFF' : '#475569',
+                                    }}
+                                >
+                                    <Icon size={14} /> {t.label}
+                                </button>
+                            );
+                        })}
+                    </div>
+
+                    <button
+                        type="button"
+                        onClick={handleExportExcel}
+                        disabled={loading || analytics.prestadores.length === 0}
+                        style={{
+                            display: 'inline-flex', alignItems: 'center', gap: '6px',
+                            padding: '8px 13px', borderRadius: '8px',
+                            border: '1px solid #059669', background: '#ECFDF5', color: '#065F46',
+                            fontSize: '0.77rem', fontWeight: 700, cursor: 'pointer',
+                        }}
+                    >
+                        <Download size={14} /> Exportar Excel
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={loadAll}
+                        title="Recargar datos"
+                        style={{
+                            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                            width: '34px', height: '34px', borderRadius: '8px',
+                            border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#334155', cursor: 'pointer',
+                        }}
+                    >
+                        <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
+                    </button>
+                </div>
+            </div>
+
+            {loading ? (
+                <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '12px', padding: '48px', textAlign: 'center', color: '#64748B' }}>
+                    <RefreshCw size={22} className="animate-spin" style={{ color: CARDIO_ACCENT, marginBottom: '8px' }} />
+                    <div style={{ fontSize: '0.88rem', fontWeight: 600 }}>Compilando producción de Cardiología y Ecodoppler ({effectiveDesde} al {effectiveHasta})...</div>
+                </div>
+            ) : (
+                <>
+                    {/* ═══ TAB 1: RESUMEN Y EVOLUCIÓN ═══ */}
+                    {activeTab === 'resumen' && (
+                        <>
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(185px, 1fr))', gap: '12px' }}>
+                                <KpiCard
+                                    label="Consultas Cardiología"
+                                    value={analytics.totalConsultas.toLocaleString('es-AR')}
+                                    sub={`Prom: ${(analytics.totalConsultas / monthsCount).toFixed(1)}/mes · Ausent: ${analytics.tasaAusentismo.toFixed(1)}%`}
+                                    badge={`${monthsCount} mes${monthsCount > 1 ? 'es' : ''}`}
+                                    accent={NAVY}
+                                />
+                                <KpiCard
+                                    label="ECG Consultorio"
+                                    value={analytics.totalEcgEfectivo.toLocaleString('es-AR')}
+                                    sub={includeChequeoEcg ? `Incluye ${analytics.totalEcgChequeo.toLocaleString('es-AR')} de Chequeo` : `Aparte: ${analytics.totalEcgChequeo.toLocaleString('es-AR')} ECG Chequeo`}
+                                    badge="ECG"
+                                    badgeBg="#FFF1F2"
+                                    badgeColor={CARDIO_ACCENT}
+                                    accent={CARDIO_ACCENT}
+                                />
+                                <KpiCard
+                                    label="Ecodoppler Cardio"
+                                    value={analytics.totalEcodoppler.toLocaleString('es-AR')}
+                                    sub={`Prom: ${(analytics.totalEcodoppler / monthsCount).toFixed(1)}/mes · Ecocardio y Vascular`}
+                                    badge="Doppler"
+                                    badgeBg="#EFF6FF"
+                                    badgeColor="#0369A1"
+                                    accent="#0284C7"
+                                />
+                                <KpiCard
+                                    label="Ergometrías + Holter"
+                                    value={(analytics.totalErgometria + analytics.totalHolterMapa).toLocaleString('es-AR')}
+                                    sub={`Ergom: ${analytics.totalErgometria} · Holter/MAPA: ${analytics.totalHolterMapa}`}
+                                    badge="Funcionales"
+                                    badgeBg="#F5F3FF"
+                                    badgeColor="#6D28D9"
+                                    accent="#7C3AED"
+                                />
+                                <KpiCard
+                                    label="Interconsultas + Hemo"
+                                    value={(analytics.totalInterconsultas + analytics.totalHemoReal).toLocaleString('es-AR')}
+                                    sub={`IC UCI/Piso: ${analytics.totalInterconsultas} · Hemodinamia/Cx: ${analytics.totalHemoReal}`}
+                                    badge="Alta Compl."
+                                    badgeBg="#ECFDF5"
+                                    badgeColor="#047857"
+                                    accent="#10B981"
+                                />
+                            </div>
+
+                            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 1fr) minmax(420px, 2fr)', gap: '16px', alignItems: 'start' }}>
+                                <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '12px', padding: '16px' }}>
+                                    <div style={{ fontSize: '0.86rem', fontWeight: 800, color: NAVY, marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                        <Activity size={16} color={CARDIO_ACCENT} /> Síntesis del Servicio
+                                    </div>
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', fontSize: '0.78rem' }}>
+                                        <div style={{ padding: '10px', borderRadius: '8px', background: '#F8FAFC', border: '1px solid #E2E8F0' }}>
+                                            <div style={{ fontWeight: 700, color: '#0F172A' }}>Producción Integral Total</div>
+                                            <div style={{ fontSize: '1.15rem', fontWeight: 800, color: NAVY, marginTop: '2px' }}>
+                                                {analytics.totalProduccionIntegral.toLocaleString('es-AR')} prestaciones
+                                            </div>
+                                            <div style={{ color: '#64748B', fontSize: '0.72rem' }}>
+                                                Ratio estudios/consulta: <strong>{analytics.ratioEstudiosPorConsulta.toFixed(2)}x</strong>
+                                            </div>
+                                        </div>
+                                        {analytics.topIntegral && (
+                                            <div style={{ padding: '10px', borderRadius: '8px', background: '#EFF6FF', border: '1px solid #BFDBFE' }}>
+                                                <div style={{ fontWeight: 700, color: NAVY }}>Mayor producción integral</div>
+                                                <div style={{ fontWeight: 800, color: '#1E3A8A', marginTop: '2px' }}>
+                                                    {analytics.topIntegral.prestador} ({analytics.topIntegral.totalIntegral.toLocaleString('es-AR')})
+                                                </div>
+                                                <div style={{ color: '#1E40AF', fontSize: '0.72rem' }}>
+                                                    {analytics.topIntegral.pctIntegral.toFixed(1)}% del volumen cardiológico
+                                                </div>
+                                            </div>
+                                        )}
+                                        {analytics.topEcodoppler && analytics.topEcodoppler.ecodoppler > 0 && (
+                                            <div style={{ padding: '10px', borderRadius: '8px', background: '#F0FDF4', border: '1px solid #BBF7D0' }}>
+                                                <div style={{ fontWeight: 700, color: '#065F46' }}>Referente Ecodoppler Cardiológico</div>
+                                                <div style={{ fontWeight: 800, color: '#047857', marginTop: '2px' }}>
+                                                    {analytics.topEcodoppler.prestador} ({analytics.topEcodoppler.ecodoppler})
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+
+                                <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '12px', padding: '16px' }}>
+                                    <div style={{ fontSize: '0.86rem', fontWeight: 800, color: NAVY, marginBottom: '12px' }}>
+                                        Evolución Mensual: Consultas, ECG, Ecodoppler y Ergometrías
+                                    </div>
+                                    <div style={{ width: '100%', height: '300px' }}>
+                                        <ResponsiveContainer width="100%" height="100%">
+                                            <ComposedChart data={analytics.monthlySeries} margin={{ top: 10, right: 16, left: 0, bottom: 0 }}>
+                                                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                                                <XAxis dataKey="ym" tick={{ fontSize: 11, fill: '#475569' }} />
+                                                <YAxis yAxisId="left" tick={{ fontSize: 11, fill: '#475569' }} />
+                                                <YAxis yAxisId="right" orientation="right" tick={{ fontSize: 11, fill: '#0284C7' }} />
+                                                <Tooltip contentStyle={TOOLTIP_STYLE} />
+                                                <Legend wrapperStyle={{ fontSize: '0.75rem' }} />
+                                                <Bar yAxisId="left" dataKey="consultas" name="Consultas" fill={NAVY} radius={[4, 4, 0, 0]} />
+                                                <Bar yAxisId="left" dataKey="ecg" name="ECG Consultorio" fill="#FB7185" radius={[4, 4, 0, 0]} />
+                                                <Line yAxisId="right" type="monotone" dataKey="ecodoppler" name="Ecodoppler Cardio" stroke="#0284C7" strokeWidth={2.5} dot={{ r: 3.5 }} />
+                                                <Line yAxisId="right" type="monotone" dataKey="ergometria" name="Ergometrías" stroke="#7C3AED" strokeWidth={2} dot={{ r: 3 }} />
+                                            </ComposedChart>
+                                        </ResponsiveContainer>
+                                    </div>
+                                </div>
+                            </div>
+                        </>
+                    )}
+
+                    {/* ═══ TAB 2: BASE PRESTADORES ═══ */}
+                    {activeTab === 'prestadores' && (
+                        <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '12px', padding: '16px' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginBottom: '12px' }}>
+                                <div>
+                                    <div style={{ fontSize: '0.9rem', fontWeight: 800, color: NAVY }}>
+                                        Base de Prestadores y Agendas — Cardiología ({filteredPrestadores.length})
+                                    </div>
+                                    <div style={{ fontSize: '0.73rem', color: '#64748B' }}>
+                                        Clic en un profesional para ver su desglose mensual · Editá las franjas semanales inline
+                                    </div>
+                                </div>
+                                <div style={{ position: 'relative', minWidth: '240px' }}>
+                                    <Search size={14} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: '#64748B' }} />
+                                    <input
+                                        type="text"
+                                        value={searchPrestador}
+                                        onChange={e => setSearchPrestador(e.target.value)}
+                                        placeholder="Buscar cardiólogo o agenda..."
+                                        style={{
+                                            width: '100%', padding: '7px 10px 7px 30px', borderRadius: '8px',
+                                            border: '1px solid #CBD5E1', fontSize: '0.78rem', outline: 'none',
+                                        }}
+                                    />
+                                </div>
+                            </div>
+
+                            <div style={{ overflowX: 'auto' }}>
+                                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.75rem' }}>
+                                    <thead>
+                                        <tr style={{ background: '#F8FAFC', borderBottom: '2px solid #E2E8F0', color: '#475569', textAlign: 'right' }}>
+                                            <th style={{ textAlign: 'left', padding: '9px 8px' }}>Prestador / Agenda</th>
+                                            <th style={{ padding: '9px 8px' }}>Total</th>
+                                            <th style={{ padding: '9px 8px' }}>Consultas</th>
+                                            <th style={{ padding: '9px 8px' }}>ECG</th>
+                                            <th style={{ padding: '9px 8px' }}>Ecodoppler</th>
+                                            <th style={{ padding: '9px 8px' }}>Ergom.</th>
+                                            <th style={{ padding: '9px 8px' }}>Holter/MAPA</th>
+                                            <th style={{ padding: '9px 8px' }}>IC UCI</th>
+                                            <th style={{ padding: '9px 8px' }}>Hemo/Cx</th>
+                                            <th style={{ padding: '9px 8px' }}>Franjas</th>
+                                            <th style={{ padding: '9px 8px' }}>Ausent.</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {filteredPrestadores.map(p => {
+                                            const isExp = expandedPrestador === p.prestador;
+                                            const isEditing = editingFranja?.prestador === p.prestador;
+                                            return (
+                                                <React.Fragment key={p.prestador}>
+                                                    <tr
+                                                        onClick={() => setExpandedPrestador(isExp ? null : p.prestador)}
+                                                        style={{ borderBottom: '1px solid #F1F5F9', cursor: 'pointer', background: isExp ? '#F8FAFC' : '#FFFFFF' }}
+                                                    >
+                                                        <td style={{ padding: '9px 8px', textAlign: 'left' }}>
+                                                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                                                {isExp ? <ChevronDown size={14} color={NAVY} /> : <ChevronRight size={14} color="#94A3B8" />}
+                                                                <div>
+                                                                    <div style={{ fontWeight: 700, color: '#0F172A' }}>{p.prestador}</div>
+                                                                    <div style={{ fontSize: '0.67rem', color: '#64748B' }}>{p.sedesLabel}</div>
+                                                                </div>
+                                                            </div>
+                                                        </td>
+                                                        <td style={{ padding: '9px 8px', textAlign: 'right', fontWeight: 800, color: NAVY }}>
+                                                            {p.totalIntegral.toLocaleString('es-AR')}
+                                                        </td>
+                                                        <td style={{ padding: '9px 8px', textAlign: 'right', fontWeight: 600 }}>{p.consultas}</td>
+                                                        <td style={{ padding: '9px 8px', textAlign: 'right', color: CARDIO_ACCENT, fontWeight: 700 }}>{p.ecgEff}</td>
+                                                        <td style={{ padding: '9px 8px', textAlign: 'right', color: '#0284C7', fontWeight: 700 }}>{p.ecodoppler}</td>
+                                                        <td style={{ padding: '9px 8px', textAlign: 'right', color: '#7C3AED', fontWeight: 600 }}>{p.ergometria}</td>
+                                                        <td style={{ padding: '9px 8px', textAlign: 'right', color: '#475569' }}>{p.holterMapa}</td>
+                                                        <td style={{ padding: '9px 8px', textAlign: 'right', color: '#475569' }}>{p.interconsultas}</td>
+                                                        <td style={{ padding: '9px 8px', textAlign: 'right', color: '#047857', fontWeight: 700 }}>{p.hemodinamia}</td>
+                                                        <td style={{ padding: '9px 8px', textAlign: 'right' }} onClick={e => e.stopPropagation()}>
+                                                            {isEditing ? (
+                                                                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                                                    <input
+                                                                        type="number"
+                                                                        min="0"
+                                                                        step="0.5"
+                                                                        value={editingFranja.val}
+                                                                        onChange={e => setEditingFranja({ ...editingFranja, val: e.target.value })}
+                                                                        style={{ width: '48px', padding: '2px 4px', border: '1px solid #0284C7', borderRadius: '4px', fontSize: '0.73rem' }}
+                                                                    />
+                                                                    <button
+                                                                        type="button"
+                                                                        disabled={savingFranja}
+                                                                        onClick={() => handleSaveFranja(p.prestador, editingFranja.val)}
+                                                                        style={{ border: 'none', background: '#059669', color: '#fff', borderRadius: '4px', padding: '3px 5px', cursor: 'pointer' }}
+                                                                    >
+                                                                        <Save size={12} />
+                                                                    </button>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => setEditingFranja(null)}
+                                                                        style={{ border: 'none', background: '#E2E8F0', color: '#334155', borderRadius: '4px', padding: '3px 5px', cursor: 'pointer' }}
+                                                                    >
+                                                                        <X size={12} />
+                                                                    </button>
+                                                                </div>
+                                                            ) : (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setEditingFranja({ prestador: p.prestador, val: p.franjas || 1 })}
+                                                                    style={{
+                                                                        display: 'inline-flex', alignItems: 'center', gap: '4px',
+                                                                        border: '1px solid #E2E8F0', background: '#F8FAFC', borderRadius: '6px',
+                                                                        padding: '2px 7px', fontSize: '0.73rem', fontWeight: 700, color: '#334155', cursor: 'pointer',
+                                                                    }}
+                                                                >
+                                                                    {p.franjas || '—'} <Edit3 size={11} color="#64748B" />
+                                                                </button>
+                                                            )}
+                                                        </td>
+                                                        <td style={{ padding: '9px 8px', textAlign: 'right', color: p.ausentismoPct > 15 ? '#DC2626' : '#475569' }}>
+                                                            {p.ausentismoPct.toFixed(1)}%
+                                                        </td>
+                                                    </tr>
+                                                    {isExp && (
+                                                        <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0' }}>
+                                                            <td colSpan={11} style={{ padding: '12px 16px' }}>
+                                                                <div style={{ fontSize: '0.75rem', fontWeight: 700, color: NAVY, marginBottom: '8px' }}>
+                                                                    Evolución mensual — {p.prestador} (ECG Chequeo: {p.ecgChequeo} · Ausentes: {p.ausentes})
+                                                                </div>
+                                                                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                                                                    {p.monthlySeries.map(ms => (
+                                                                        <div key={ms.ym} style={{
+                                                                            background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '8px',
+                                                                            padding: '7px 10px', minWidth: '145px', fontSize: '0.71rem',
+                                                                        }}>
+                                                                            <div style={{ fontWeight: 800, color: NAVY }}>{ms.ym}</div>
+                                                                            <div>Cons: <strong>{ms.consultas}</strong> · ECG: <strong style={{ color: CARDIO_ACCENT }}>{ms.ecg}</strong></div>
+                                                                            <div style={{ color: '#475569' }}>EcoD: <strong style={{ color: '#0284C7' }}>{ms.ecodoppler}</strong> · Erg: <strong>{ms.ergometria}</strong></div>
+                                                                            {(ms.holterMapa > 0 || ms.interconsultas > 0 || ms.hemodinamia > 0) && (
+                                                                                <div style={{ color: '#64748B', fontSize: '0.68rem' }}>
+                                                                                    H/M:{ms.holterMapa} · IC:{ms.interconsultas} · Hemo:{ms.hemodinamia}
+                                                                                </div>
+                                                                            )}
+                                                                        </div>
+                                                                    ))}
+                                                                </div>
+                                                            </td>
+                                                        </tr>
+                                                    )}
+                                                </React.Fragment>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* ═══ TAB 3: ESTUDIOS E INDICADORES ═══ */}
+                    {activeTab === 'indicadores' && (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                            <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '12px', padding: '16px' }}>
+                                <div style={{ fontSize: '0.88rem', fontWeight: 800, color: NAVY, marginBottom: '12px' }}>
+                                    Estudios Complementarios y Alta Complejidad Mensual (Ecodoppler · Ergometría · Holter/MAPA · Interconsultas · Hemodinamia)
+                                </div>
+                                <div style={{ width: '100%', height: '250px' }}>
+                                    <ResponsiveContainer width="100%" height="100%">
+                                        <BarChart data={analytics.monthlySeries}>
+                                            <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                                            <XAxis dataKey="ym" tick={{ fontSize: 11, fill: '#475569' }} />
+                                            <YAxis tick={{ fontSize: 11, fill: '#475569' }} />
+                                            <Tooltip contentStyle={TOOLTIP_STYLE} />
+                                            <Legend wrapperStyle={{ fontSize: '0.75rem' }} />
+                                            <Bar dataKey="ecodoppler" name="Ecodoppler Cardio" fill="#0284C7" radius={[4, 4, 0, 0]} />
+                                            <Bar dataKey="ergometria" name="Ergometrías" fill="#7C3AED" radius={[4, 4, 0, 0]} />
+                                            <Bar dataKey="holterMapa" name="Holter / MAPA" fill="#F59E0B" radius={[4, 4, 0, 0]} />
+                                            <Bar dataKey="interconsultas" name="Interconsultas UCI/Piso" fill="#10B981" radius={[4, 4, 0, 0]} />
+                                            <Bar dataKey="hemodinamia" name="Hemodinamia / Cx" fill="#E11D48" radius={[4, 4, 0, 0]} />
+                                        </BarChart>
+                                    </ResponsiveContainer>
+                                </div>
+                            </div>
+
+                            <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '12px', padding: '16px' }}>
+                                <div style={{ fontSize: '0.88rem', fontWeight: 800, color: NAVY, marginBottom: '12px' }}>
+                                    Matriz de Indicadores — Servicio de Cardiología
+                                </div>
+                                <div style={{ overflowX: 'auto' }}>
+                                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.77rem' }}>
+                                        <thead>
+                                            <tr style={{ background: '#F8FAFC', borderBottom: '2px solid #E2E8F0', color: '#475569', textAlign: 'left' }}>
+                                                <th style={{ padding: '9px 10px' }}>Categoría</th>
+                                                <th style={{ padding: '9px 10px' }}>Indicador</th>
+                                                <th style={{ padding: '9px 10px' }}>Fórmula</th>
+                                                <th style={{ padding: '9px 10px' }}>Actual</th>
+                                                <th style={{ padding: '9px 10px' }}>Objetivo Inicial</th>
+                                                <th style={{ padding: '9px 10px' }}>Semáforo</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {indicadoresMatriz.map((m, idx) => (
+                                                <tr key={idx} style={{ borderBottom: '1px solid #F1F5F9' }}>
+                                                    <td style={{ padding: '8px 10px', fontWeight: 700, color: NAVY }}>{m.cat}</td>
+                                                    <td style={{ padding: '8px 10px', fontWeight: 600, color: '#0F172A' }}>{m.ind}</td>
+                                                    <td style={{ padding: '8px 10px', color: '#64748B', fontSize: '0.73rem' }}>{m.formula}</td>
+                                                    <td style={{ padding: '8px 10px', fontWeight: 800, color: '#0F172A' }}>{m.actual}</td>
+                                                    <td style={{ padding: '8px 10px', color: '#475569' }}>{m.objetivo}</td>
+                                                    <td style={{ padding: '8px 10px' }}>
+                                                        <span style={{
+                                                            fontSize: '0.68rem', fontWeight: 700, padding: '2px 8px', borderRadius: '999px',
+                                                            background: m.ok ? '#ECFDF5' : '#FFFBEB',
+                                                            color: m.ok ? '#047857' : '#B45309',
+                                                            border: `1px solid ${m.ok ? '#A7F3D0' : '#FDE68A'}`,
+                                                        }}>
+                                                            {m.ok ? 'En meta' : 'Seguimiento'}
+                                                        </span>
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+                </>
+            )}
+        </div>
+    );
+}

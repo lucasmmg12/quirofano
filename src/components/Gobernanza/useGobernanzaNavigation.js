@@ -14,7 +14,9 @@ export const SECTOR_SLUGS = {
     'compras': 'COMPRAS_STOCK',
     'compras-stock': 'COMPRAS_STOCK',
     'chequeo': 'CHEQUEO',
-    'chequeo_preventivo': 'CHEQUEO'
+    'chequeo_preventivo': 'CHEQUEO',
+    'traumatologia': 'TRAUMATOLOGIA',
+    'cardiologia': 'CARDIOLOGIA'
 };
 
 export const SECTOR_TO_SLUG = {
@@ -26,7 +28,9 @@ export const SECTOR_TO_SLUG = {
     'EPIDEMIOLOGIA': 'epidemiologia',
     'DXI': 'dxi',
     'COMPRAS_STOCK': 'compras_stock',
-    'CHEQUEO': 'chequeo'
+    'CHEQUEO': 'chequeo',
+    'TRAUMATOLOGIA': 'traumatologia',
+    'CARDIOLOGIA': 'cardiologia'
 };
 
 const STORAGE_KEY = 'gobernanza_active_route';

@@ -122,6 +122,28 @@ export const SECTORES_CONFIG = [
         descripcion: 'Circuito Preventivo vs. Informe, Asistencia Interanual 2024–2026, Conversión WA → SALUS, NPS Calidad y Renovación Anual',
         activo: true,
         badge: 'Nuevo'
+    },
+    {
+        id: 'TRAUMATOLOGIA',
+        label: 'Traumatología y Ortopedia',
+        shortLabel: 'Traumatología',
+        icon: '🦴',
+        camasDefault: 0,
+        serviciosSalus: ['ORTOPEDIA / TRAUMATOLOGIA'],
+        descripcion: 'Producción ambulatoria por prestador, franjas horarias, conversión quirúrgica y cadena derivada (RX, TAC, Kinesiología)',
+        activo: true,
+        badge: 'Nuevo'
+    },
+    {
+        id: 'CARDIOLOGIA',
+        label: 'Cardiología y Ecodoppler',
+        shortLabel: 'Cardiología',
+        icon: '❤️',
+        camasDefault: 0,
+        serviciosSalus: ['CARDIOLOGIA'],
+        descripcion: 'Consultas, ECG consultorio/chequeo, Ecodoppler cardiológico/vascular, Ergometrías, Holter/MAPA, Interconsultas y Hemodinamia',
+        activo: true,
+        badge: 'Nuevo'
     }
 ];
 

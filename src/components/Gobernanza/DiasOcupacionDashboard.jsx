@@ -44,13 +44,16 @@ const InternacionDashboard = lazy(() => import('./InternacionDashboard'));
 const ComprasConsumoStockDashboard = lazy(() => import('./ComprasConsumoStockDashboard'));
 const GuardiaGgoDashboard = lazy(() => import('./GuardiaGgoDashboard'));
 const ChequeoGobernanzaDashboard = lazy(() => import('./ChequeoGobernanzaDashboard'));
+const TraumatologiaDashboard = lazy(() => import('./TraumatologiaDashboard'));
+const CardiologiaDashboard = lazy(() => import('./CardiologiaDashboard'));
 const ReunionesServicioPanel = lazy(() => import('./ReunionesServicioPanel'));
 const GobernanzaSectoresDirectory = lazy(() => import('./GobernanzaSectoresDirectory'));
 import { SECTOR_METADATA, getSectorMeta } from '../../services/reunionesServicioService';
 
 const PRIMARY_SIDEBAR_SECTOR_IDS = new Set([
     'UCI', 'GUARDIA', 'QUIROFANO', 'EPIDEMIOLOGIA', 'DXI',
-    'GUARDIA_GGO', 'INTERNACION', 'COMPRAS_STOCK', 'CHEQUEO'
+    'GUARDIA_GGO', 'INTERNACION', 'COMPRAS_STOCK', 'CHEQUEO',
+    'TRAUMATOLOGIA', 'CARDIOLOGIA'
 ]);
 const EXTRA_SIDEBAR_SECTORES = Object.values(SECTOR_METADATA)
     .filter(s => !PRIMARY_SIDEBAR_SECTOR_IDS.has(s.id))
@@ -922,7 +925,7 @@ export default function DiasOcupacionDashboard({ onOpenInfografia, onMetricsUpda
     }, [sectorId, fechaDesde, fechaHasta]);
 
     const fetchData = async () => {
-        if (sectorId === 'GUARDIA' || sectorId === 'GUARDIA_GGO' || sectorId === 'QUIROFANO' || sectorId === 'EPIDEMIOLOGIA' || sectorId === 'DXI' || sectorId === 'INTERNACION' || sectorId === 'COMPRAS_STOCK' || sectorId === 'CHEQUEO') {
+        if (sectorId === 'GUARDIA' || sectorId === 'GUARDIA_GGO' || sectorId === 'QUIROFANO' || sectorId === 'EPIDEMIOLOGIA' || sectorId === 'DXI' || sectorId === 'INTERNACION' || sectorId === 'COMPRAS_STOCK' || sectorId === 'CHEQUEO' || sectorId === 'TRAUMATOLOGIA' || sectorId === 'CARDIOLOGIA') {
             setLoading(false);
             setLoadingPeticiones(false);
             return;
@@ -1772,7 +1775,7 @@ export default function DiasOcupacionDashboard({ onOpenInfografia, onMetricsUpda
         // 2. Sincronizar contexto activo para que Beto IA responda exactamente con los mismos números del dashboard
         if (typeof window !== 'undefined') {
             window.__telar_active_sector = sectorId;
-            const isBedOccupancySector = !['GUARDIA', 'GUARDIA_GGO', 'QUIROFANO', 'EPIDEMIOLOGIA', 'DXI', 'INTERNACION', 'COMPRAS_STOCK', 'CHEQUEO'].includes(sectorId);
+            const isBedOccupancySector = !['GUARDIA', 'GUARDIA_GGO', 'QUIROFANO', 'EPIDEMIOLOGIA', 'DXI', 'INTERNACION', 'COMPRAS_STOCK', 'CHEQUEO', 'TRAUMATOLOGIA', 'CARDIOLOGIA'].includes(sectorId);
 
             if (isBedOccupancySector) {
                 const uciPayload = {
@@ -3899,6 +3902,82 @@ export default function DiasOcupacionDashboard({ onOpenInfografia, onMetricsUpda
                                 </div>
                             )}
 
+                            {/* ── SECTOR TRAUMATOLOGÍA Y ORTOPEDIA ── */}
+                            {!isUciOnly && (
+                                <div style={{
+                                    borderRadius: '10px',
+                                    border: `1.5px solid ${sectorId === 'TRAUMATOLOGIA' ? '#003B73' : '#E2E8F0'}`,
+                                    background: '#FFFFFF',
+                                    overflow: 'hidden',
+                                    boxShadow: sectorId === 'TRAUMATOLOGIA' ? '0 4px 12px -2px rgba(0, 59, 115, 0.16)' : '0 1px 2px rgba(0,0,0,0.03)',
+                                    transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)'
+                                }}>
+                                    <button
+                                        type="button"
+                                        onClick={() => handleSelectSector('TRAUMATOLOGIA')}
+                                        style={{
+                                            width: '100%',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'space-between',
+                                            padding: '10px 12px',
+                                            background: sectorId === 'TRAUMATOLOGIA' ? '#EFF6FF' : '#F8FAFC',
+                                            border: 'none',
+                                            cursor: 'pointer',
+                                            transition: 'background 0.15s ease'
+                                        }}
+                                        onMouseEnter={e => { if (sectorId !== 'TRAUMATOLOGIA') e.currentTarget.style.background = '#F1F5F9'; }}
+                                        onMouseLeave={e => { if (sectorId !== 'TRAUMATOLOGIA') e.currentTarget.style.background = '#F8FAFC'; }}
+                                    >
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                            <span style={{ fontSize: '1.1rem' }}>🦴</span>
+                                            <div style={{ fontSize: '0.86rem', fontWeight: 800, color: sectorId === 'TRAUMATOLOGIA' ? '#003B73' : '#334155' }}>
+                                                Traumatología
+                                            </div>
+                                        </div>
+                                    </button>
+                                    {renderSectorSubmodulo('TRAUMATOLOGIA')}
+                                </div>
+                            )}
+
+                            {/* ── SECTOR CARDIOLOGÍA Y ECODOPPLER ── */}
+                            {!isUciOnly && (
+                                <div style={{
+                                    borderRadius: '10px',
+                                    border: `1.5px solid ${sectorId === 'CARDIOLOGIA' ? '#E11D48' : '#E2E8F0'}`,
+                                    background: '#FFFFFF',
+                                    overflow: 'hidden',
+                                    boxShadow: sectorId === 'CARDIOLOGIA' ? '0 4px 12px -2px rgba(225, 29, 72, 0.16)' : '0 1px 2px rgba(0,0,0,0.03)',
+                                    transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)'
+                                }}>
+                                    <button
+                                        type="button"
+                                        onClick={() => handleSelectSector('CARDIOLOGIA')}
+                                        style={{
+                                            width: '100%',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'space-between',
+                                            padding: '10px 12px',
+                                            background: sectorId === 'CARDIOLOGIA' ? '#FFF1F2' : '#F8FAFC',
+                                            border: 'none',
+                                            cursor: 'pointer',
+                                            transition: 'background 0.15s ease'
+                                        }}
+                                        onMouseEnter={e => { if (sectorId !== 'CARDIOLOGIA') e.currentTarget.style.background = '#F1F5F9'; }}
+                                        onMouseLeave={e => { if (sectorId !== 'CARDIOLOGIA') e.currentTarget.style.background = '#F8FAFC'; }}
+                                    >
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                            <span style={{ fontSize: '1.1rem' }}>❤️</span>
+                                            <div style={{ fontSize: '0.86rem', fontWeight: 800, color: sectorId === 'CARDIOLOGIA' ? '#9F1239' : '#334155' }}>
+                                                Cardiología
+                                            </div>
+                                        </div>
+                                    </button>
+                                    {renderSectorSubmodulo('CARDIOLOGIA')}
+                                </div>
+                            )}
+
                             {/* ── MATRIZ CONSOLIDADA 39 SECTORES + TODOS LOS SERVICIOS (OCULTO TEMPORALMENTE) ── */}
                             {false && !isUciOnly && (
                                 <div style={{ marginTop: '6px', paddingTop: '8px', borderTop: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: '6px' }}>
@@ -4032,6 +4111,24 @@ export default function DiasOcupacionDashboard({ onOpenInfografia, onMetricsUpda
                                 fechaHastaTelar={fechaHasta}
                                 currentTab={sectorId === 'CHEQUEO' ? routeTabId : null}
                                 onTabChange={(tab) => navigateToRoute('CHEQUEO', tab)}
+                            />
+                        ) : sectorId === 'TRAUMATOLOGIA' ? (
+                            <TraumatologiaDashboard
+                                fechaDesde={fechaDesde}
+                                fechaHasta={fechaHasta}
+                                datePresetMode={datePresetMode}
+                                currentTab={sectorId === 'TRAUMATOLOGIA' ? routeTabId : null}
+                                onTabChange={(tab) => navigateToRoute('TRAUMATOLOGIA', tab)}
+                                addToast={addToast}
+                            />
+                        ) : sectorId === 'CARDIOLOGIA' ? (
+                            <CardiologiaDashboard
+                                fechaDesde={fechaDesde}
+                                fechaHasta={fechaHasta}
+                                datePresetMode={datePresetMode}
+                                currentTab={sectorId === 'CARDIOLOGIA' ? routeTabId : null}
+                                onTabChange={(tab) => navigateToRoute('CARDIOLOGIA', tab)}
+                                addToast={addToast}
                             />
                         ) : sectorId === 'GUARDIA_GGO' ? (
                             <GuardiaGgoDashboard
