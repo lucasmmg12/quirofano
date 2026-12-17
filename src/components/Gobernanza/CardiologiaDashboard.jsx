@@ -135,21 +135,28 @@ export default function CardiologiaDashboard({
         const monthlyMap = new Map();
         for (const ym of monthsList) {
             monthlyMap.set(ym, {
-                ym, consultas: 0, ecg: 0, ecgChequeo: 0, ecodoppler: 0,
+                ym, consultas: 0, consultasConsultorio: 0, consultasGuardia: 0,
+                ecg: 0, ecgConsultorio: 0, ecgGuardia: 0, ecgChequeo: 0, ecodoppler: 0,
                 ergometria: 0, holterMapa: 0, interconsultas: 0, hemodinamia: 0, ausentes: 0,
             });
         }
+
+        const isGuardiaAgenda = (name) => String(name || '').toUpperCase().includes('GUARDIA');
 
         const ensureProvider = (name) => {
             const k = String(name || 'EQUIPO CARDIOLOGIA').trim().toUpperCase();
             if (!providerMap.has(k)) {
                 providerMap.set(k, {
                     prestador: k,
+                    isGuardia: isGuardiaAgenda(k),
                     consultas: 0,
+                    consultasConsultorio: 0,
+                    consultasGuardia: 0,
                     presente: 0,
                     sobreturno: 0,
                     ausentes: 0,
                     ecg: 0,
+                    ecgGuardia: 0,
                     ecgChequeo: 0,
                     ecodoppler: 0,
                     ergometria: 0,
@@ -169,7 +176,8 @@ export default function CardiologiaDashboard({
             const ym = r.anio_mes;
             if (r.sede) p.sedes.add(r.sede);
             const mBucket = monthlyMap.get(ym) || {
-                ym, consultas: 0, ecg: 0, ecgChequeo: 0, ecodoppler: 0,
+                ym, consultas: 0, consultasConsultorio: 0, consultasGuardia: 0,
+                ecg: 0, ecgConsultorio: 0, ecgGuardia: 0, ecgChequeo: 0, ecodoppler: 0,
                 ergometria: 0, holterMapa: 0, interconsultas: 0, hemodinamia: 0, ausentes: 0,
             };
             if (!monthlyMap.has(ym)) monthlyMap.set(ym, mBucket);
@@ -189,6 +197,13 @@ export default function CardiologiaDashboard({
 
             if (r.categoria === 'CONSULTA') {
                 p.consultas += asist;
+                if (p.isGuardia) {
+                    p.consultasGuardia += asist;
+                    mBucket.consultasGuardia += asist;
+                } else {
+                    p.consultasConsultorio += asist;
+                    mBucket.consultasConsultorio += asist;
+                }
                 p.presente += pres;
                 p.sobreturno += sob;
                 p.ausentes += aus;
@@ -197,6 +212,12 @@ export default function CardiologiaDashboard({
                 pm.consultas += asist;
             } else if (r.categoria === 'ECG') {
                 p.ecg += asist;
+                if (p.isGuardia) {
+                    p.ecgGuardia += asist;
+                    mBucket.ecgGuardia += asist;
+                } else {
+                    mBucket.ecgConsultorio += asist;
+                }
                 p.ausentes += aus;
                 mBucket.ecg += asist;
                 pm.ecg += asist;
@@ -255,8 +276,12 @@ export default function CardiologiaDashboard({
 
         const allArr = Array.from(providerMap.values());
         const totalConsultas = allArr.reduce((acc, p) => acc + p.consultas, 0);
+        const totalConsultasConsultorio = allArr.reduce((acc, p) => acc + p.consultasConsultorio, 0);
+        const totalConsultasGuardia = allArr.reduce((acc, p) => acc + p.consultasGuardia, 0);
         const totalAusentes = allArr.reduce((acc, p) => acc + p.ausentes, 0);
         const totalEcgConsultorio = allArr.reduce((acc, p) => acc + p.ecg, 0);
+        const totalEcgGuardia = allArr.reduce((acc, p) => acc + p.ecgGuardia, 0);
+        const totalEcgSoloConsultorio = totalEcgConsultorio - totalEcgGuardia;
         const totalEcgChequeo = allArr.reduce((acc, p) => acc + p.ecgChequeo, 0);
         const totalEcgEfectivo = totalEcgConsultorio + (includeChequeoEcg ? totalEcgChequeo : 0);
         const totalEcodoppler = allArr.reduce((acc, p) => acc + p.ecodoppler, 0);
@@ -329,7 +354,11 @@ export default function CardiologiaDashboard({
 
         return {
             totalConsultas,
+            totalConsultasConsultorio,
+            totalConsultasGuardia,
             totalEcgConsultorio,
+            totalEcgSoloConsultorio,
+            totalEcgGuardia,
             totalEcgChequeo,
             totalEcgEfectivo,
             totalEcodoppler,
@@ -347,8 +376,8 @@ export default function CardiologiaDashboard({
             convHemoPct,
             prestadores,
             monthlySeries,
-            topIntegral: prestadores[0] || null,
-            topEcodoppler: [...prestadores].sort((a, b) => b.ecodoppler - a.ecodoppler)[0] || null,
+            topIntegral: prestadores.find(p => !p.isGuardia) || prestadores[0] || null,
+            topEcodoppler: [...prestadores].filter(p => !p.isGuardia).sort((a, b) => b.ecodoppler - a.ecodoppler)[0] || null,
         };
     }, [prodRows, franjasRows, surgeriesRows, monthsList, monthsCount, includeChequeoEcg]);
 
@@ -377,8 +406,9 @@ export default function CardiologiaDashboard({
     };
 
     const indicadoresMatriz = useMemo(() => ([
-        { cat: 'Producción ambulatoria', ind: 'Consultas de Cardiología', formula: 'Turnos Presente + Sobreturno', fuente: 'SALUS (VLISE_Visitas)', actual: `${analytics.totalConsultas.toLocaleString('es-AR')} (${(analytics.totalConsultas / monthsCount).toFixed(1)}/mes)`, objetivo: 'Tendencia creciente trimestral', ok: analytics.totalConsultas > 0 },
-        { cat: 'Electrocardiografía', ind: 'ECG en Consultorio', formula: 'ECG asistidos (excluyendo Chequeo)', fuente: 'SALUS', actual: `${analytics.totalEcgConsultorio.toLocaleString('es-AR')} (${(analytics.totalEcgConsultorio / monthsCount).toFixed(1)}/mes)`, objetivo: 'Cobertura integral consultorio', ok: analytics.totalEcgConsultorio > 0 },
+        { cat: 'Producción ambulatoria', ind: 'Consultas Externas (Consultorio)', formula: 'Turnos Presente + Sobreturno (sin Guardia)', fuente: 'SALUS (VLISE_Visitas)', actual: `${analytics.totalConsultasConsultorio.toLocaleString('es-AR')} (${(analytics.totalConsultasConsultorio / monthsCount).toFixed(1)}/mes)`, objetivo: 'Tendencia creciente trimestral', ok: analytics.totalConsultasConsultorio > 0 },
+        { cat: 'Guardia Cardiológica', ind: 'Consultas de Guardia Cardiológica', formula: 'Agenda Guardia Cardiológica asistidas', fuente: 'SALUS (Guardia Cardio)', actual: `${analytics.totalConsultasGuardia.toLocaleString('es-AR')} (${(analytics.totalConsultasGuardia / monthsCount).toFixed(1)}/mes)`, objetivo: 'Monitoreo demanda espontánea', ok: true },
+        { cat: 'Electrocardiografía', ind: 'ECG Consultorio vs Guardia', formula: 'ECG Consultorio / ECG Guardia (sin Chequeo)', fuente: 'SALUS', actual: `${analytics.totalEcgSoloConsultorio.toLocaleString('es-AR')} Cons. · ${analytics.totalEcgGuardia.toLocaleString('es-AR')} Guardia`, objetivo: 'Cobertura integral consultorio/guardia', ok: analytics.totalEcgConsultorio > 0 },
         { cat: 'Electrocardiografía', ind: 'ECG de Chequeo Preventivo', formula: '(CHQ) Electrocardiograma Chequeo', fuente: 'SALUS (Chequeo)', actual: `${analytics.totalEcgChequeo.toLocaleString('es-AR')} (${(analytics.totalEcgChequeo / monthsCount).toFixed(1)}/mes)`, objetivo: 'Línea separada de control', ok: true },
         { cat: 'Ecodoppler', ind: 'Ecodoppler Cardiológico y Vascular', formula: 'Ecocardiogramas + Doppler Cardiopatías / Vascular', fuente: 'SALUS (filtrando no cardio)', actual: `${analytics.totalEcodoppler.toLocaleString('es-AR')} (${(analytics.totalEcodoppler / monthsCount).toFixed(1)}/mes)`, objetivo: 'Crecer captación interna >80%', ok: analytics.totalEcodoppler > 0 },
         { cat: 'Pruebas Funcionales', ind: 'Ergometrías realizadas', formula: '(CARD) Ergometría asistidas', fuente: 'SALUS', actual: `${analytics.totalErgometria.toLocaleString('es-AR')} (${(analytics.totalErgometria / monthsCount).toFixed(1)}/mes)`, objetivo: 'Optimizar ocupación de sala', ok: analytics.totalErgometria > 0 },
@@ -392,8 +422,11 @@ export default function CardiologiaDashboard({
     const handleExportExcel = async () => {
         const resumenRows = [
             ['Producción Integral Cardiológica', analytics.totalProduccionIntegral, 'Consultas + Estudios + Interconsultas + Hemodinamia'],
-            ['Consultas de Cardiología', analytics.totalConsultas, `Prom: ${(analytics.totalConsultas / monthsCount).toFixed(1)}/mes`],
-            ['ECG Consultorio', analytics.totalEcgConsultorio, `Prom: ${(analytics.totalEcgConsultorio / monthsCount).toFixed(1)}/mes`],
+            ['Consultas Externas (Consultorio)', analytics.totalConsultasConsultorio, `Prom: ${(analytics.totalConsultasConsultorio / monthsCount).toFixed(1)}/mes (excluye Guardia)`],
+            ['Consultas de Guardia Cardiológica', analytics.totalConsultasGuardia, `Prom: ${(analytics.totalConsultasGuardia / monthsCount).toFixed(1)}/mes (demanda en Guardia)`],
+            ['Consultas Totales (Consultorio + Guardia)', analytics.totalConsultas, `Prom: ${(analytics.totalConsultas / monthsCount).toFixed(1)}/mes`],
+            ['ECG Consultorio', analytics.totalEcgSoloConsultorio, `Prom: ${(analytics.totalEcgSoloConsultorio / monthsCount).toFixed(1)}/mes`],
+            ['ECG Guardia Cardiológica', analytics.totalEcgGuardia, `Prom: ${(analytics.totalEcgGuardia / monthsCount).toFixed(1)}/mes`],
             ['ECG Chequeo Preventivo', analytics.totalEcgChequeo, includeChequeoEcg ? 'Incluido en totales' : 'Separado (toggle desactivado)'],
             ['Ecodoppler Cardiológico y Vascular', analytics.totalEcodoppler, `Prom: ${(analytics.totalEcodoppler / monthsCount).toFixed(1)}/mes`],
             ['Ergometrías', analytics.totalErgometria, `Prom: ${(analytics.totalErgometria / monthsCount).toFixed(1)}/mes`],
@@ -408,8 +441,11 @@ export default function CardiologiaDashboard({
             'Sede': p.sedesLabel,
             'Producción Total': p.totalIntegral,
             '% Total': `${p.pctIntegral.toFixed(1)}%`,
-            'Consultas': p.consultas,
-            'ECG Consultorio': p.ecg,
+            'Ámbito': p.isGuardia ? 'GUARDIA' : 'CONSULTORIO',
+            'Cons. Consultorio': p.consultasConsultorio,
+            'Cons. Guardia': p.consultasGuardia,
+            'ECG Consultorio': p.isGuardia ? 0 : p.ecg,
+            'ECG Guardia': p.ecgGuardia,
             'ECG Chequeo': p.ecgChequeo,
             'Ecodoppler Cardio': p.ecodoppler,
             'Ergometrías': p.ergometria,
@@ -573,18 +609,27 @@ export default function CardiologiaDashboard({
                     {/* ═══ TAB 1: RESUMEN Y EVOLUCIÓN ═══ */}
                     {activeTab === 'resumen' && (
                         <>
-                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(185px, 1fr))', gap: '12px' }}>
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '12px' }}>
                                 <KpiCard
-                                    label="Consultas Cardiología"
-                                    value={analytics.totalConsultas.toLocaleString('es-AR')}
-                                    sub={`Prom: ${(analytics.totalConsultas / monthsCount).toFixed(1)}/mes · Ausent: ${analytics.tasaAusentismo.toFixed(1)}%`}
+                                    label="Consultas Consultorio"
+                                    value={analytics.totalConsultasConsultorio.toLocaleString('es-AR')}
+                                    sub={`Prom: ${(analytics.totalConsultasConsultorio / monthsCount).toFixed(1)}/mes · Total c/Guardia: ${analytics.totalConsultas.toLocaleString('es-AR')}`}
                                     badge={`${monthsCount} mes${monthsCount > 1 ? 'es' : ''}`}
                                     accent={NAVY}
                                 />
                                 <KpiCard
+                                    label="Consultas Guardia"
+                                    value={analytics.totalConsultasGuardia.toLocaleString('es-AR')}
+                                    sub={`Prom: ${(analytics.totalConsultasGuardia / monthsCount).toFixed(1)}/mes · ECG Guardia: ${analytics.totalEcgGuardia.toLocaleString('es-AR')}`}
+                                    badge="Guardia"
+                                    badgeBg="#FFFBEB"
+                                    badgeColor="#B45309"
+                                    accent="#D97706"
+                                />
+                                <KpiCard
                                     label="ECG Consultorio"
-                                    value={analytics.totalEcgEfectivo.toLocaleString('es-AR')}
-                                    sub={includeChequeoEcg ? `Incluye ${analytics.totalEcgChequeo.toLocaleString('es-AR')} de Chequeo` : `Aparte: ${analytics.totalEcgChequeo.toLocaleString('es-AR')} ECG Chequeo`}
+                                    value={(analytics.totalEcgSoloConsultorio + (includeChequeoEcg ? analytics.totalEcgChequeo : 0)).toLocaleString('es-AR')}
+                                    sub={includeChequeoEcg ? `Incluye ${analytics.totalEcgChequeo.toLocaleString('es-AR')} de Chequeo` : `Aparte: ${analytics.totalEcgChequeo.toLocaleString('es-AR')} Chequeo · ${analytics.totalEcgGuardia.toLocaleString('es-AR')} Guardia`}
                                     badge="ECG"
                                     badgeBg="#FFF1F2"
                                     badgeColor={CARDIO_ACCENT}
@@ -634,9 +679,18 @@ export default function CardiologiaDashboard({
                                                 Ratio estudios/consulta: <strong>{analytics.ratioEstudiosPorConsulta.toFixed(2)}x</strong>
                                             </div>
                                         </div>
+                                        <div style={{ padding: '10px', borderRadius: '8px', background: '#FFFBEB', border: '1px solid #FDE68A' }}>
+                                            <div style={{ fontWeight: 700, color: '#92400E' }}>Guardia Cardiológica (separado)</div>
+                                            <div style={{ fontWeight: 800, color: '#B45309', marginTop: '2px' }}>
+                                                {analytics.totalConsultasGuardia.toLocaleString('es-AR')} consultas · {analytics.totalEcgGuardia.toLocaleString('es-AR')} ECG
+                                            </div>
+                                            <div style={{ color: '#92400E', fontSize: '0.72rem' }}>
+                                                Representa {analytics.totalConsultas > 0 ? ((analytics.totalConsultasGuardia / analytics.totalConsultas) * 100).toFixed(1) : '0.0'}% de las consultas cardiológicas
+                                            </div>
+                                        </div>
                                         {analytics.topIntegral && (
                                             <div style={{ padding: '10px', borderRadius: '8px', background: '#EFF6FF', border: '1px solid #BFDBFE' }}>
-                                                <div style={{ fontWeight: 700, color: NAVY }}>Mayor producción integral</div>
+                                                <div style={{ fontWeight: 700, color: NAVY }}>Mayor producción (profesional)</div>
                                                 <div style={{ fontWeight: 800, color: '#1E3A8A', marginTop: '2px' }}>
                                                     {analytics.topIntegral.prestador} ({analytics.topIntegral.totalIntegral.toLocaleString('es-AR')})
                                                 </div>
@@ -669,8 +723,9 @@ export default function CardiologiaDashboard({
                                                 <YAxis yAxisId="right" orientation="right" tick={{ fontSize: 11, fill: '#0284C7' }} />
                                                 <Tooltip contentStyle={TOOLTIP_STYLE} />
                                                 <Legend wrapperStyle={{ fontSize: '0.75rem' }} />
-                                                <Bar yAxisId="left" dataKey="consultas" name="Consultas" fill={NAVY} radius={[4, 4, 0, 0]} />
-                                                <Bar yAxisId="left" dataKey="ecg" name="ECG Consultorio" fill="#FB7185" radius={[4, 4, 0, 0]} />
+                                                <Bar yAxisId="left" dataKey="consultasConsultorio" name="Consultas Consultorio" stackId="cons" fill={NAVY} radius={[0, 0, 0, 0]} />
+                                                <Bar yAxisId="left" dataKey="consultasGuardia" name="Consultas Guardia" stackId="cons" fill="#F59E0B" radius={[4, 4, 0, 0]} />
+                                                <Bar yAxisId="left" dataKey="ecg" name="ECG Total" fill="#FB7185" radius={[4, 4, 0, 0]} />
                                                 <Line yAxisId="right" type="monotone" dataKey="ecodoppler" name="Ecodoppler Cardio" stroke="#0284C7" strokeWidth={2.5} dot={{ r: 3.5 }} />
                                                 <Line yAxisId="right" type="monotone" dataKey="ergometria" name="Ergometrías" stroke="#7C3AED" strokeWidth={2} dot={{ r: 3 }} />
                                             </ComposedChart>
@@ -739,7 +794,18 @@ export default function CardiologiaDashboard({
                                                             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                                                                 {isExp ? <ChevronDown size={14} color={NAVY} /> : <ChevronRight size={14} color="#94A3B8" />}
                                                                 <div>
-                                                                    <div style={{ fontWeight: 700, color: '#0F172A' }}>{p.prestador}</div>
+                                                                    <div style={{ fontWeight: 700, color: '#0F172A', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                                                        {p.prestador}
+                                                                        {p.isGuardia && (
+                                                                            <span style={{
+                                                                                fontSize: '0.62rem', fontWeight: 800, padding: '1px 6px',
+                                                                                borderRadius: '999px', background: '#FFFBEB', color: '#B45309',
+                                                                                border: '1px solid #FDE68A',
+                                                                            }}>
+                                                                                GUARDIA
+                                                                            </span>
+                                                                        )}
+                                                                    </div>
                                                                     <div style={{ fontSize: '0.67rem', color: '#64748B' }}>{p.sedesLabel}</div>
                                                                 </div>
                                                             </div>
