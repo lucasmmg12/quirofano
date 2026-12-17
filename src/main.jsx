@@ -15,7 +15,10 @@ function isStaleChunkError(err) {
         msg.includes('importing a module script failed') ||
         msg.includes('error loading dynamically imported module') ||
         msg.includes('chunkloaderror') ||
-        msg.includes('loading chunk')
+        msg.includes('loading chunk') ||
+        msg.includes("reading 'default'") ||
+        msg.includes('mime type') ||
+        msg.includes('failed to load module script')
     )
 }
 function tryAutoReloadForNewDeploy() {
