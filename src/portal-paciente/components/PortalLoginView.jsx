@@ -707,14 +707,16 @@ export default function PortalLoginView({ onAuthenticated }) {
                                         </div>
                                     </div>
                                     <a
-                                        href="tel:02644303000"
+                                        href="https://www.google.com/maps/search/?api=1&query=San+Luis+433+Oeste+San+Juan+Argentina"
+                                        target="_blank"
+                                        rel="noreferrer"
                                         style={{
                                             display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px',
-                                            padding: '12px', borderRadius: '12px', background: '#DC2626', color: '#FFFFFF',
+                                            padding: '12px', borderRadius: '12px', background: '#003B73', color: '#FFFFFF',
                                             fontWeight: 800, textDecoration: 'none',
                                         }}
                                     >
-                                        <PhoneCall size={16} /> Llamar a Central: (0264) 430-3000
+                                        <MapPin size={16} /> Cómo llegar a la Guardia (Google Maps)
                                     </a>
                                 </>
                             )}
