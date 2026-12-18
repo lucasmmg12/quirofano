@@ -5,6 +5,58 @@
  */
 import jsPDF from 'jspdf';
 
+let cachedLogoDataUrl = null;
+
+async function loadSanatorioLogoDataUrl() {
+    if (cachedLogoDataUrl) return cachedLogoDataUrl;
+    try {
+        const res = await fetch('/logosanatorio.png');
+        if (!res.ok) return null;
+        const blob = await res.blob();
+        const dataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onloadend = () => resolve(reader.result);
+            reader.onerror = reject;
+            reader.readAsDataURL(blob);
+        });
+        cachedLogoDataUrl = dataUrl;
+        return dataUrl;
+    } catch {
+        return null;
+    }
+}
+
+async function drawPortalHeader(doc, { W, M, height = 30, title = 'SANATORIO ARGENTINO', subtitle, rightTop, rightBottom }) {
+    doc.setFillColor(13, 59, 102);
+    doc.rect(0, 0, W, height, 'F');
+
+    const logoDataUrl = await loadSanatorioLogoDataUrl();
+    let textX = M;
+    if (logoDataUrl) {
+        const boxSize = height >= 30 ? 18 : 16;
+        const boxY = (height - boxSize) / 2;
+        doc.setFillColor(255, 255, 255);
+        doc.roundedRect(M, boxY, boxSize, boxSize, 2.5, 2.5, 'F');
+        try {
+            doc.addImage(logoDataUrl, 'PNG', M + 1.4, boxY + 1.4, boxSize - 2.8, boxSize - 2.8);
+        } catch { /* ignore image format error */ }
+        textX = M + boxSize + 5;
+    }
+
+    doc.setTextColor(255, 255, 255);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(height >= 30 ? 15 : 14);
+    doc.text(title, textX, height >= 30 ? 13.5 : 12.5);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(height >= 30 ? 9.8 : 9.3);
+    doc.text(subtitle, textX, height >= 30 ? 21 : 19.5);
+
+    doc.setFontSize(8.3);
+    if (rightTop) doc.text(rightTop, W - M, height >= 30 ? 13.5 : 12.5, { align: 'right' });
+    if (rightBottom) doc.text(rightBottom, W - M, height >= 30 ? 21 : 19.5, { align: 'right' });
+}
+
 export function downloadFhirIpsJson(fhirBundle, dni) {
     const blob = new Blob([JSON.stringify(fhirBundle, null, 2)], { type: 'application/fhir+json;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -23,18 +75,15 @@ export async function downloadClinicalSummaryPdf(profile, clinical) {
     const M = 16;
     let y = 16;
 
-    // Cabecera institucional Azul Sanatorio
-    doc.setFillColor(13, 59, 102);
-    doc.rect(0, 0, W, 28, 'F');
-    doc.setTextColor(255, 255, 255);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(14);
-    doc.text('SANATORIO ARGENTINO', M, 12);
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(9.5);
-    doc.text('Portal del Paciente · Resumen Clínico de Historia Clínica', M, 19);
-    doc.setFontSize(8.5);
-    doc.text(`Emitido: ${new Date().toLocaleString('es-AR')}`, W - M, 19, { align: 'right' });
+    // Cabecera institucional Azul Sanatorio con logo oficial
+    await drawPortalHeader(doc, {
+        W,
+        M,
+        height: 28,
+        subtitle: 'Portal del Paciente · Resumen Clínico de Historia Clínica',
+        rightTop: 'San Juan · República Argentina',
+        rightBottom: `Emitido: ${new Date().toLocaleString('es-AR')}`,
+    });
 
     y = 36;
 
@@ -179,19 +228,15 @@ export async function downloadAttendanceCertificatePdf(profile, visit) {
     const W = doc.internal.pageSize.getWidth();
     const M = 18;
 
-    // Cabecera institucional
-    doc.setFillColor(13, 59, 102);
-    doc.rect(0, 0, W, 32, 'F');
-    doc.setTextColor(255, 255, 255);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(15);
-    doc.text('SANATORIO ARGENTINO', M, 14);
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(10);
-    doc.text('CONSTANCIA DIGITAL DE ASISTENCIA', M, 22);
-    doc.setFontSize(8.5);
-    doc.text('San Juan · República Argentina', W - M, 14, { align: 'right' });
-    doc.text(`Emitida: ${new Date().toLocaleString('es-AR')}`, W - M, 22, { align: 'right' });
+    // Cabecera institucional con logo oficial
+    await drawPortalHeader(doc, {
+        W,
+        M,
+        height: 32,
+        subtitle: 'CONSTANCIA DIGITAL DE ASISTENCIA',
+        rightTop: 'San Juan · República Argentina',
+        rightBottom: `Emitida: ${new Date().toLocaleString('es-AR')}`,
+    });
 
     let y = 46;
     doc.setTextColor(15, 23, 42);
