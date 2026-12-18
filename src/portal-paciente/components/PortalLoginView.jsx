@@ -367,20 +367,8 @@ export default function PortalLoginView({ onAuthenticated }) {
                     </div>
                 </div>
 
-                {/* Mensaje humano + Live Status */}
+                {/* Mensaje humano */}
                 <div style={{ marginTop: '26px', position: 'relative', zIndex: 1 }}>
-                    <div style={{
-                        display: 'inline-flex', alignItems: 'center', gap: '8px',
-                        padding: '5px 12px', borderRadius: '999px',
-                        background: 'rgba(255, 255, 255, 0.12)',
-                        border: '1px solid rgba(255, 255, 255, 0.2)',
-                        fontSize: '0.72rem', fontWeight: 600, color: '#E0F2FE',
-                        marginBottom: '14px',
-                    }}>
-                        <span className="sa-pulse-dot" />
-                        <span>{liveStatus}</span>
-                    </div>
-
                     <h1 style={{
                         margin: '0 0 8px',
                         fontSize: 'clamp(1.65rem, 3.2vw, 2.55rem)',
@@ -423,11 +411,6 @@ export default function PortalLoginView({ onAuthenticated }) {
                             </div>
                         ))}
                     </div>
-                </div>
-
-                {/* Pie discreto solo desktop */}
-                <div style={{ marginTop: '20px', fontSize: '0.72rem', color: 'rgba(186, 230, 253, 0.72)', position: 'relative', zIndex: 1 }}>
-                    San Juan, Argentina · Atención Ambulatoria, Imágenes e Internación
                 </div>
             </div>
 
