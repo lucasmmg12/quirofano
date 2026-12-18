@@ -19,6 +19,7 @@
 const WSSALUS_BASE = 'https://ws.itsanarg.com.ar/WSSalus';
 const WSSALUS_CLIENT_ID = '7F7FD8D85A5A545447475C5C6D0C768B0D9B2C2CD9E54BBA61A05831';
 const WSSALUS_MYURL = `https://video.itsanarg.com.ar/citanueva/home/${WSSALUS_CLIENT_ID}/es`;
+const TURNOS_WEB_URL = 'https://www.sanatorioargentino.com.ar/turnos-online.html';
 const WSSALUS_AUTH2 = 'Basic Q2l0YVdlYlNhbHVzOlBBU0RGSmFrc2RsZjk4LmxsLmFzZGZqYXNrZGY4';
 const BETINA_V2_TEST_PHONES = [
     '2645438114', // Lucas Marinero (Innovación)
@@ -1266,7 +1267,81 @@ function getStepReminderPrompt(state: any): string {
     if (state.step === 'pedir_dni') {
         return `¿Me pasás el *DNI* del paciente (sin puntos) para continuar?`;
     }
+    if (state.step === 'pedir_datos_agente') {
+        return `Para derivarte con una agente, pasame tu *DNI*, *Nombre y Apellido* y tu *obra social*.`;
+    }
     return `¿Seguimos con tu turno? Decime qué necesitás.`;
+}
+
+function isContactCenterOpenAr(): boolean {
+    const arNow = new Date(Date.now() - 3 * 3600000);
+    const day = arNow.getUTCDay(); // 0=Dom, 1..5=Lun-Vie, 6=Sab
+    const mins = arNow.getUTCHours() * 60 + arNow.getUTCMinutes();
+    if (day === 0) return false;
+    if (day === 6) return mins >= 8 * 60 && mins < 12 * 60;
+    return mins >= 7 * 60 + 30 && mins < 21 * 60;
+}
+
+async function getAgentWaitTimeNotice(supabase: any): Promise<{ isOpen: boolean; queueCount: number; noticeText: string }> {
+    const isOpen = isContactCenterOpenAr();
+    if (!isOpen) {
+        return {
+            isOpen: false,
+            queueCount: 0,
+            noticeText:
+                `🕒 *Horario de atención:* nuestro Contact Center atiende de *Lunes a Viernes de 7:30 a 21:00 hs* y *Sábados de 8:00 a 12:00 hs*. Tu consulta queda registrada para responderte a primera hora hábil.\n` +
+                `🌐 Si necesitás sacar un turno ahora sin esperar, podés hacerlo las 24 hs desde nuestra web:\n👉 ${TURNOS_WEB_URL}`,
+        };
+    }
+
+    let queueCount = 0;
+    try {
+        const { count } = await supabase
+            .from('contact_center_conversations')
+            .select('phone', { count: 'exact', head: true })
+            .eq('status', 'sin_asignar');
+        if (typeof count === 'number') queueCount = count;
+    } catch (_) { /* non-blocking */ }
+
+    if (queueCount <= 2) {
+        return {
+            isOpen: true,
+            queueCount,
+            noticeText: `⏱️ *Tiempo estimado de espera:* menos de *5 minutos* (atención normal).`,
+        };
+    }
+    if (queueCount <= 5) {
+        return {
+            isOpen: true,
+            queueCount,
+            noticeText: `⏱️ *Tiempo estimado de espera:* aproximadamente *5 a 10 minutos*.`,
+        };
+    }
+    if (queueCount <= 12) {
+        return {
+            isOpen: true,
+            queueCount,
+            noticeText:
+                `⚠️ *Tiempo estimado de espera:* aproximadamente *15 a 25 minutos* _(hay ${queueCount} consultas en fila)_.\n` +
+                `🌐 Si buscás un turno, también podés sacarlo al instante sin esperar en nuestra web:\n👉 ${TURNOS_WEB_URL}`,
+        };
+    }
+    return {
+        isOpen: true,
+        queueCount,
+        noticeText:
+            `⚠️ *Alta demanda en este momento* _(${queueCount} consultas en fila)_. *Tiempo estimado de espera:* más de *25–30 minutos*.\n` +
+            `🌐 Si necesitás sacar un turno, podés autogestionarlo al instante desde nuestra web:\n👉 ${TURNOS_WEB_URL}`,
+    };
+}
+
+function hasCompletePatientData(patient: any): boolean {
+    if (!patient?.dni) return false;
+    const fullName = String(patient.fullName || '').trim();
+    if (!fullName || /^sin identificar$/i.test(fullName) || /^dni\s*\d+$/i.test(fullName) || /^paciente$/i.test(fullName)) {
+        return false;
+    }
+    return true;
 }
 
 // ─── TEXTOS INSTITUCIONALES OFICIALES DE BETINA V2 (CORTOS Y CLAROS) ───
@@ -1275,7 +1350,7 @@ function buildWelcomeMenu(firstName: string): string {
     return (
         `¡Hola${saludo}! 😊 Soy *Betina*, asistente de *Sanatorio Argentino*.\n` +
         `¿En qué te puedo ayudar hoy?\n\n` +
-        `1. 📅 *Sacar un turno nuevo*\n` +
+        `1. 📅 *Sacar un turno nuevo* _(por acá o por la web)_\n` +
         `2. 📋 *Ver, cambiar o cancelar mis turnos*\n` +
         `3. 📄 *Autorizaciones y órdenes médicas*\n` +
         `4. 🚨 *Guardia 24 hs y urgencias*\n` +
@@ -1299,7 +1374,7 @@ function buildGuardiaInfo(): string {
     return (
         `🚨 *Guardia Médica 24 hs — Sanatorio Argentino*\n` +
         `• *Lugar:* Sede 01 Central — *San Luis 432 Oeste* (Capital).\n` +
-        `• *Especialidades activas 24 hs:* Clínica Médica, Pediatría, Ginecología/Obstetricia y Traumatología.\n` +
+        `• *Especialidades activas 24 hs:* Clínica Médica, Pediatría, Ginecología/Obstetricia, Traumatología y Cardiología.\n` +
         `• Presentate con DNI y credencial de obra social.\n\n` +
         `¿Te quedó claro o necesitás algo más? _(Respondé *sí* para cerrar, *agente* o *Menú*)_`
     );
@@ -1325,12 +1400,13 @@ function buildRadiografiaInfo(): string {
     );
 }
 
-function buildSimulatedAgentHandoff(state: any, motivo: string): string {
+function buildSimulatedAgentHandoff(state: any, motivo: string, waitNoticeText = ''): string {
     return (
         `Perfecto, ya preparé tu consulta para pasarla a una agente con todos tus datos cargados:\n\n` +
         `• *Paciente:* ${state.patient?.fullName || 'Sin identificar'}${state.patient?.dni ? ` (DNI ${state.patient.dni})` : ''}\n` +
         `• *Cobertura:* ${state.insurance ? formatInsuranceShort(state.insurance.name) : 'A confirmar'}\n` +
         `• *Motivo:* ${motivo}\n\n` +
+        (waitNoticeText ? `${waitNoticeText}\n\n` : '') +
         `_(Modo prueba Betina v2: en producción esto entra directo a la bandeja de Contact Center sin hacerte repetir preguntas.)_\n` +
         `Escribí *Menú* si querés seguir probando otra opción.`
     );
@@ -1412,6 +1488,37 @@ export async function handleBetinaV2({
             elapsedMs: Date.now() - tStart,
             nextStage: 'betina_v2_sandbox',
         };
+    };
+
+    // Helper unificado de derivación a agente:
+    // 1) Si faltan datos del paciente (DNI o Nombre y Apellido), los pide primero en 1 solo mensaje.
+    // 2) Cuando tiene los datos, informa tiempos de espera en vivo (+ opción web si hay demora/fuera de horario).
+    const triggerAgentHandoff = async (st: any, motivo: string, introPrefix = '', extraState: Record<string, any> = {}) => {
+        if (!hasCompletePatientData(st.patient)) {
+            const missingDni = !st.patient?.dni;
+            const askText = missingDni
+                ? `${introPrefix}Para pasarte con una agente y que no tengas que repetir nada, ¿me pasás tu *DNI* y *Nombre y Apellido*${!st.insurance ? ' _(y tu obra social si tenés)_' : ''}?`
+                : `${introPrefix}Para dejarle todo listo a la agente, ¿me pasás tu *Nombre y Apellido*${!st.insurance ? ' y tu *obra social*' : ''}?`;
+            return await reply(askText, {
+                ...st,
+                ...extraState,
+                step: 'pedir_datos_agente',
+                pendingHandoffMotivo: motivo,
+                pendingHandoffIntro: introPrefix,
+            });
+        }
+
+        const waitInfo = await getAgentWaitTimeNotice(supabase);
+        return await reply(
+            `${introPrefix}${buildSimulatedAgentHandoff(st, motivo, waitInfo.noticeText)}`,
+            {
+                ...st,
+                ...extraState,
+                step: 'menu',
+                pendingHandoffMotivo: null,
+                pendingHandoffIntro: null,
+            }
+        );
     };
 
     // Helper: avanzar automáticamente el flujo de Opción 1 (Turnos Online en vivo)
@@ -1664,17 +1771,17 @@ export async function handleBetinaV2({
         if (nlu?.intent === 'medical_emergency') {
             return await reply(
                 `🚨 *Si es una urgencia médica, por favor acercate ya a nuestra Guardia 24 hs* en *Sede 01 Central (San Luis 432 Oeste)* o llamá al *107*.\n\n` +
-                `Atendemos urgencias las 24 hs todos los días (Clínica Médica, Pediatría, Ginecología/Obstetricia y Traumatología).`,
+                `Atendemos urgencias las 24 hs todos los días (Clínica Médica, Pediatría, Ginecología/Obstetricia, Traumatología y Cardiología).`,
                 { ...state, step: 'menu' }
             );
         }
 
         // #7b: FRUSTRACIÓN / RECLAMO — disculpa inmediata y derivación directa a agente humana
         if (nlu?.intent === 'frustrated_human') {
-            return await reply(
-                `Te pido mil disculpas por la molestia${saludoNombre} 🙏 Ya mismo paso tu caso con prioridad a una agente humana para que lo resuelva:\n\n` +
-                buildSimulatedAgentHandoff(state, `Prioridad / Reclamo: ${rawText}`),
-                { ...state, step: 'menu' }
+            return await triggerAgentHandoff(
+                state,
+                `Prioridad / Reclamo: ${rawText}`,
+                `Te pido mil disculpas por la molestia${saludoNombre} 🙏 Ya mismo paso tu caso con prioridad a una agente humana para que lo resuelva:\n\n`
             );
         }
 
@@ -1726,12 +1833,83 @@ export async function handleBetinaV2({
             return await reply(`${nlu.sideQuestionAnswer}\n\n${getStepReminderPrompt(state)}`, state);
         }
 
+        // ─── RECOLECCIÓN DE DATOS DEL PACIENTE ANTES DE DERIVAR A AGENTE ───
+        if (state.step === 'pedir_datos_agente') {
+            const ctxTmp = await getWsSalusContext();
+            const dniFoundMatch = rawText.replace(/\./g, '').match(/\b(\d{7,8})\b/);
+            const insFound = extractInsuranceFromText(rawText, ctxTmp.insurances);
+
+            let updatedPatient = state.patient ? { ...state.patient } : null;
+            if (dniFoundMatch) {
+                const lookedUp = await lookupPatientByDni(supabase, dniFoundMatch[1]);
+                if (lookedUp) {
+                    updatedPatient = lookedUp;
+                } else {
+                    updatedPatient = {
+                        dni: dniFoundMatch[1],
+                        nombre: updatedPatient?.nombre || '',
+                        firstName: updatedPatient?.firstName || '',
+                        apellido: updatedPatient?.apellido || '',
+                        fullName: updatedPatient?.fullName || '',
+                        patientId: null,
+                        email: '',
+                    };
+                }
+            }
+
+            // Si aún no tenemos nombre real desde SALUS, extraerlo limpiando DNI y obra social del texto
+            if (!hasCompletePatientData(updatedPatient)) {
+                let nameCandidate = rawText
+                    .replace(/\b\d{1,2}\.?\d{3}\.?\d{3}\b/g, ' ')
+                    .replace(/\b(dni|documento|doc|mi\s+dni|obra\s+social|soy|me\s+llamo|nombre|apellido|particular|sin\s+obra\s+social)\b/gi, ' ');
+                if (insFound?.matchedWord) {
+                    nameCandidate = nameCandidate.replace(new RegExp(insFound.matchedWord.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), ' ');
+                }
+                nameCandidate = nameCandidate.replace(/[,;:\-–—]+/g, ' ').replace(/\s+/g, ' ').trim();
+                const words = nameCandidate.split(' ').filter((w) => w.length >= 2 && /^[a-zA-ZáéíóúÁÉÍÓÚñÑüÜ]+$/.test(w));
+                if (words.length >= 1) {
+                    const prettyName = words.map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ');
+                    updatedPatient = {
+                        dni: updatedPatient?.dni || null,
+                        nombre: words[0],
+                        firstName: words[0].charAt(0).toUpperCase() + words[0].slice(1).toLowerCase(),
+                        apellido: words.slice(1).join(' '),
+                        fullName: prettyName,
+                        patientId: updatedPatient?.patientId || null,
+                        email: updatedPatient?.email || '',
+                    };
+                }
+            }
+
+            const nextSt = {
+                ...state,
+                patient: updatedPatient,
+                insurance: insFound ? { id: insFound.id, name: insFound.name } : (state.insurance || null),
+            };
+
+            if (!nextSt.patient?.dni) {
+                return await reply(
+                    `¡Gracias! Me faltaría solo tu *DNI* (sin puntos) para pasarte con una agente.`,
+                    nextSt
+                );
+            }
+            if (!hasCompletePatientData(nextSt.patient)) {
+                return await reply(
+                    `¡Gracias! Me faltaría tu *Nombre y Apellido*${!nextSt.insurance ? ' _(y obra social si tenés)_' : ''} para dejarte todo cargado para la agente.`,
+                    nextSt
+                );
+            }
+
+            return await triggerAgentHandoff(
+                nextSt,
+                state.pendingHandoffMotivo || 'Consulta con agente',
+                state.pendingHandoffIntro || ''
+            );
+        }
+
         // Si pidió hablar con un humano/agente en cualquier momento
         if (nlu?.intent === 'need_human') {
-            return await reply(
-                `${sidePrefix}${buildSimulatedAgentHandoff(state, rawText)}`,
-                { ...state, step: 'menu' }
-            );
+            return await triggerAgentHandoff(state, rawText, sidePrefix);
         }
 
         // Si aclaró que el turno es para otra persona (hijo, mamá, etc.)
@@ -1888,10 +2066,7 @@ export async function handleBetinaV2({
                 );
             }
             if (/^(2|agente|asesor|asesora|humano|persona)/i.test(low)) {
-                return await reply(
-                    buildSimulatedAgentHandoff(state, state.lastInfoTopic || 'Consulta con agente'),
-                    { ...state, step: 'menu' }
-                );
+                return await triggerAgentHandoff(state, state.lastInfoTopic || 'Consulta con agente');
             }
         }
 
@@ -1915,10 +2090,7 @@ export async function handleBetinaV2({
                 );
             }
             if (low === '4' || /agente|asesor|asesora|humano/i.test(low)) {
-                return await reply(
-                    buildSimulatedAgentHandoff(state, 'Solicitó hablar con una agente'),
-                    { ...state, step: 'menu' }
-                );
+                return await triggerAgentHandoff(state, 'Solicitó hablar con una agente');
             }
         }
 
@@ -1937,9 +2109,9 @@ export async function handleBetinaV2({
                     `¡Buena noticia! Para eso tenemos agenda online directa. `
                 );
             }
-            return await reply(
-                buildSimulatedAgentHandoff(nextSt, `Autorización / Orden médica: "${rawText.slice(0, 140)}"`),
-                { ...nextSt, step: 'menu' }
+            return await triggerAgentHandoff(
+                nextSt,
+                `Autorización / Orden médica: "${rawText.slice(0, 140)}"`
             );
         }
 
@@ -1948,12 +2120,11 @@ export async function handleBetinaV2({
             const ctx = await getWsSalusContext();
             const extractedIns = extractInsuranceFromText(rawText, ctx.insurances);
             const nextSt = extractedIns ? { ...state, insurance: { id: extractedIns.id, name: extractedIns.name } } : state;
-            return await reply(
-                buildSimulatedAgentHandoff(
-                    nextSt,
-                    `Práctica fuera de Cita Online (${state.fallbackQuery || 'Estudio / Especialidad'}) · Detalle: "${rawText.slice(0, 120)}"`
-                ),
-                { ...nextSt, fallbackQuery: null, step: 'menu' }
+            return await triggerAgentHandoff(
+                nextSt,
+                `Práctica fuera de Cita Online (${state.fallbackQuery || 'Estudio / Especialidad'}) · Detalle: "${rawText.slice(0, 120)}"`,
+                '',
+                { fallbackQuery: null }
             );
         }
 
@@ -2346,7 +2517,9 @@ export async function handleBetinaV2({
         if (state.step === 'menu' || !state.step) {
             if (low === '1') {
                 return await reply(
-                    `¡Claro${saludoNombre}! ¿Para qué *especialidad o médico* buscás turno? _(Si querés ya decime también tu obra social)_`,
+                    `¡Claro${saludoNombre}! Podés sacar tu turno de dos formas:\n\n` +
+                    `• *Por acá mismo:* decime qué *especialidad o médico* buscás _(y tu obra social si querés)_.\n` +
+                    `• *Por nuestra página web (24 hs):*\n👉 ${TURNOS_WEB_URL}`,
                     { ...state, chosenVg: null, candidateVgs: [], chosenVt: null, chosenSlot: null, reprogramOldVisit: null, step: 'buscar_medico' }
                 );
             }
@@ -2387,7 +2560,13 @@ export async function handleBetinaV2({
         // ─── MOTOR CONVERSACIONAL GENERAL (UNE RÁFAGAS DE 1 A 3 MENSAJES + EXTRACCIÓN) ───
         const ctx = await getWsSalusContext();
 
-        // Consultas informativas directas en cualquier momento (Guardia, Rayos X, Laboratorio, Obras Sociales)
+        // Consultas informativas directas en cualquier momento (Web, Guardia, Rayos X, Laboratorio, Obras Sociales)
+        if (/\b(p[aá]gina\s*web|por\s*(la\s*)?web|turno[s]?\s*(por\s*(la\s*)?|en\s*(la\s*)?)?web|link\s*(de\s*)?turnos?|autogestionar|autogesti[oó]n)\b/i.test(rawText)) {
+            return await reply(
+                `🌐 Podés sacar o gestionar tu turno las 24 hs desde nuestra página web oficial:\n👉 ${TURNOS_WEB_URL}\n\nSi preferís que lo agendemos por acá, decime qué *especialidad o médico* buscás _(o escribí *Menú*)_.`,
+                { ...state, step: 'buscar_medico' }
+            );
+        }
         if (/\b(guardia|urgencia|emergencia)\b/i.test(rawText)) {
             return await reply(buildGuardiaInfo(), { ...state, step: 'info_respondida', lastInfoTopic: 'Guardia 24 hs' });
         }
