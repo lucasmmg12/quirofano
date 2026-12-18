@@ -377,22 +377,48 @@ export default function AltasPanel({ addToast, currentUser }) {
         setSelectedIds(new Set(selectableIds));
     };
 
+    useEffect(() => {
+        setSelectedIds(new Set());
+    }, [selectedMonth, debouncedSearch]);
+
     const handleEnviarAlCarrito = async () => {
         if (selectedIds.size === 0) {
             addToast?.('Seleccioná fichas para enviar al carrito', 'info');
             return;
         }
 
-        const devueltas = altas.filter(a => selectedIds.has(a.id) && a.ficha_estado === 'devuelta_a_recepcion');
+        const selectedItems = allProcessedAltas.filter(a => selectedIds.has(a.id));
+
+        const devueltas = selectedItems.filter(a => a.ficha_estado === 'devuelta_a_recepcion');
         if (devueltas.length > 0) {
             addToast?.(`No podés enviar al carrito ${devueltas.length} ficha(s) que están devueltas a Recepción. Deben ser subsanadas primero.`, 'warning');
             return;
         }
 
-        const vacias = allProcessedAltas.filter(a => selectedIds.has(a.id) && (!a._effectiveEstado || a._effectiveEstado === 'Vacío'));
+        const vacias = selectedItems.filter(a => !a._effectiveEstado || a._effectiveEstado === 'Vacío');
         if (vacias.length > 0) {
             addToast?.(`No podés enviar al carrito ${vacias.length} ficha(s) con estado "Vacío". Asignales un estado primero.`, 'warning');
             return;
+        }
+
+        // Protección anti-error en selección masiva (evita traspasos accidentales de meses anteriores o particulares)
+        const otrosMeses = selectedItems.filter(a => {
+            const refDate = (a.fecha_alta || a.fecha_ingreso || '').slice(0, 7);
+            return refDate && selectedMonth && refDate < selectedMonth && !a._cruzaMes && !a._isDevueltaFac;
+        });
+        const particularesSel = selectedItems.filter(a => a.cliente === '042 - PARTICULARES');
+        if (otrosMeses.length > 0 || (particularesSel.length > 0 && debouncedSearch)) {
+            const alertas = [];
+            if (otrosMeses.length > 0) {
+                alertas.push(`• ${otrosMeses.length} ficha(s) corresponden a meses anteriores a ${selectedMonth} (${otrosMeses.slice(0, 3).map(x => `${x.numero_admision || ''} ${x.paciente || ''}`).join(', ')}${otrosMeses.length > 3 ? '...' : ''})`);
+            }
+            if (particularesSel.length > 0) {
+                alertas.push(`• ${particularesSel.length} ficha(s) son 042 - PARTICULARES`);
+            }
+            const ok = window.confirm(
+                `⚠️ Verificación antes de enviar al Carrito de Traspaso:\n\n${alertas.join('\n')}\n\n¿Confirmás que deseás incluir estas ${selectedItems.length} ficha(s) en el carrito?`
+            );
+            if (!ok) return;
         }
 
         try {
@@ -788,8 +814,9 @@ export default function AltasPanel({ addToast, currentUser }) {
             }
 
             const isFacturada = !!(alta.facturada || alta.estado_fac === 'Facturada');
-            const wasReturnedAfterLastTransfer = !!(alta.devolucion_id && (!alta.traspasada_at || (alta.devuelta_at && alta.devuelta_at > alta.traspasada_at)));
-            const isDevueltaFac = !!(alta.devolucion_id && (alta.estado_fac === 'Devuelta' || wasReturnedAfterLastTransfer));
+            const hasReturnRecord = !!(alta.devolucion_id || alta.devuelta_at);
+            const wasReturnedAfterLastTransfer = !!(hasReturnRecord && (!alta.traspasada_at || (alta.devuelta_at && alta.devuelta_at > alta.traspasada_at)));
+            const isDevueltaFac = !!(hasReturnRecord && (alta.estado_fac === 'Devuelta' || wasReturnedAfterLastTransfer));
             
             // Si el cliente no empieza con código numérico (2-3 dígitos), es Particular (SALUS pone nombre del paciente)
             const rawCliente = (cliente || alta.cliente || '').trim();

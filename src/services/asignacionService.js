@@ -107,8 +107,45 @@ export async function importFromExcel(rows, updatedBy) {
 }
 
 /**
+ * Sugerencias de prácticas/procesos reales desde altas_administrativas para el combobox
+ */
+export async function fetchPracticasSugeridas() {
+    const { data, error } = await supabase
+        .from('altas_administrativas')
+        .select('proceso')
+        .not('proceso', 'is', null)
+        .order('fecha_ingreso', { ascending: false })
+        .limit(1500);
+    if (error) return [];
+    const set = new Set();
+    for (const r of (data || [])) {
+        const p = (r.proceso || '').trim();
+        if (p) set.add(p);
+    }
+    return Array.from(set).sort();
+}
+
+function matchesProcesoRule(ruleProcNorm, altaProcNorm) {
+    if (!ruleProcNorm || !altaProcNorm) return false;
+    if (ruleProcNorm === altaProcNorm) return true;
+    // Match por código numérico de práctica (ej: "110221" o "110221 - HISTEROSCOPIA...")
+    const codeMatch = ruleProcNorm.match(/^(\d{4,8})\b/);
+    if (codeMatch) {
+        const code = codeMatch[1];
+        if (altaProcNorm === code || altaProcNorm.startsWith(`${code} `) || altaProcNorm.startsWith(`${code}-`) || altaProcNorm.startsWith(`${code} -`) || new RegExp(`\\b${code}\\b`).test(altaProcNorm)) {
+            return true;
+        }
+    }
+    // Match parcial por nombre de práctica (>= 5 caracteres)
+    if (ruleProcNorm.length >= 5 && altaProcNorm.includes(ruleProcNorm)) {
+        return true;
+    }
+    return false;
+}
+
+/**
  * Matching jerárquico: busca el responsable/tutor para un alta
- * Prioridad: OS+Esp+Proc > OS+Esp > OS
+ * Prioridad: OS+Esp+Práctica (4) > OS+Práctica (3) > OS+Esp (2) > Solo OS (1)
  */
 export function matchAsignacion(criterios, obraSocial, especialidad, proceso) {
     if (!obraSocial || !criterios?.length) return null;
@@ -128,8 +165,12 @@ export function matchAsignacion(criterios, obraSocial, especialidad, proceso) {
         // La OS debe coincidir siempre
         if (cOS !== osNorm) continue;
 
-        // Prioridad 3: match OS + Especialidad + Proceso
-        if (cProc && cEsp && cEsp === espNorm && cProc === procNorm) {
+        // Prioridad 4: match OS + Especialidad + Práctica/Proceso
+        if (cProc && cEsp && cEsp === espNorm && matchesProcesoRule(cProc, procNorm)) {
+            if (4 > bestPriority) { bestMatch = c; bestPriority = 4; }
+        }
+        // Prioridad 3: match OS + Práctica/Proceso (sin requerir especialidad — ideal para prácticas puntuales de 001 - PROVINCIA)
+        else if (cProc && !cEsp && matchesProcesoRule(cProc, procNorm)) {
             if (3 > bestPriority) { bestMatch = c; bestPriority = 3; }
         }
         // Prioridad 2: match OS + Especialidad (sin proceso)

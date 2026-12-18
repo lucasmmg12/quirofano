@@ -224,6 +224,80 @@ export default function MessagingPanel({ addToast, currentUser }) {
     const [quickFilter, setQuickFilter] = useState('all'); // 'all', 'today', 'week', 'revision', 'autorizado', 'unread', 'con_deuda'
     // Dual WhatsApp line state
     const [whatsappLines, setWhatsappLines] = useState([]);
+
+    // Auto-respuesta activable ON/OFF para Control de Cirugías (line_b)
+    const DEFAULT_CIRUGIAS_AUTO_MSG =
+        'Hemos recibido su mensaje y/o documentación.\n\nNuestro equipo de Control de Cirugías le responderá a la brevedad para continuar con la gestión y confirmación de su turno quirúrgico.\n\nAgradecemos su paciencia y comprensión.';
+    const [autoReplyEnabled, setAutoReplyEnabled] = useState(false);
+    const [autoReplyMessage, setAutoReplyMessage] = useState(DEFAULT_CIRUGIAS_AUTO_MSG);
+    const [autoReplyCooldown, setAutoReplyCooldown] = useState(60);
+    const [autoReplySaving, setAutoReplySaving] = useState(false);
+    const [showAutoReplyModal, setShowAutoReplyModal] = useState(false);
+
+    useEffect(() => {
+        supabase
+            .from('app_config')
+            .select('key, value')
+            .in('key', ['cirugias_auto_reply_enabled', 'cirugias_auto_reply_message', 'cirugias_auto_reply_cooldown_min'])
+            .then(({ data }) => {
+                if (!data) return;
+                for (const row of data) {
+                    if (row.key === 'cirugias_auto_reply_enabled') setAutoReplyEnabled(row.value === 'true');
+                    if (row.key === 'cirugias_auto_reply_message' && row.value) setAutoReplyMessage(row.value);
+                    if (row.key === 'cirugias_auto_reply_cooldown_min' && row.value) {
+                        const n = parseInt(row.value, 10);
+                        if (!isNaN(n) && n >= 5) setAutoReplyCooldown(n);
+                    }
+                }
+            })
+            .catch(console.warn);
+    }, []);
+
+    const handleToggleCirugiasAutoReply = async () => {
+        const next = !autoReplyEnabled;
+        setAutoReplySaving(true);
+        try {
+            const { error } = await supabase.from('app_config').upsert([
+                { key: 'cirugias_auto_reply_enabled', value: next ? 'true' : 'false', updated_at: new Date().toISOString() },
+                { key: 'cirugias_auto_reply_message', value: autoReplyMessage.trim() || DEFAULT_CIRUGIAS_AUTO_MSG, updated_at: new Date().toISOString() },
+                { key: 'cirugias_auto_reply_cooldown_min', value: String(autoReplyCooldown || 60), updated_at: new Date().toISOString() },
+            ], { onConflict: 'key' });
+            if (error) throw error;
+            setAutoReplyEnabled(next);
+            addToast?.(
+                next
+                    ? '✅ Mensaje automático de Control de Cirugías ACTIVADO'
+                    : '⏸️ Mensaje automático de Control de Cirugías DESACTIVADO',
+                next ? 'success' : 'info'
+            );
+        } catch (err) {
+            addToast?.('Error actualizando mensaje automático: ' + err.message, 'error');
+        } finally {
+            setAutoReplySaving(false);
+        }
+    };
+
+    const handleSaveCirugiasAutoReplyConfig = async () => {
+        setAutoReplySaving(true);
+        try {
+            const cleanMsg = autoReplyMessage.trim() || DEFAULT_CIRUGIAS_AUTO_MSG;
+            const cleanCd = Math.max(5, parseInt(String(autoReplyCooldown), 10) || 60);
+            const { error } = await supabase.from('app_config').upsert([
+                { key: 'cirugias_auto_reply_enabled', value: autoReplyEnabled ? 'true' : 'false', updated_at: new Date().toISOString() },
+                { key: 'cirugias_auto_reply_message', value: cleanMsg, updated_at: new Date().toISOString() },
+                { key: 'cirugias_auto_reply_cooldown_min', value: String(cleanCd), updated_at: new Date().toISOString() },
+            ], { onConflict: 'key' });
+            if (error) throw error;
+            setAutoReplyMessage(cleanMsg);
+            setAutoReplyCooldown(cleanCd);
+            setShowAutoReplyModal(false);
+            addToast?.('✅ Configuración de mensaje automático guardada', 'success');
+        } catch (err) {
+            addToast?.('Error guardando configuración: ' + err.message, 'error');
+        } finally {
+            setAutoReplySaving(false);
+        }
+    };
     const [assignedLineId, setAssignedLineId] = useState(null);
     const [showLineSelector, setShowLineSelector] = useState(false);
     const [showChangeLineModal, setShowChangeLineModal] = useState(false);
@@ -880,7 +954,7 @@ export default function MessagingPanel({ addToast, currentUser }) {
         setSendingMetaTemplate(true);
         try {
             const normalizedPhone = selectedPhone.startsWith('549') ? selectedPhone : `549${selectedPhone}`;
-            
+
             const components = [
                 {
                     type: 'body',
@@ -1638,6 +1712,206 @@ export default function MessagingPanel({ addToast, currentUser }) {
                     </div>
                 </div>
 
+                {/* Barra compacta de Mensaje Automático ON/OFF (Control de Cirugías - line_b) */}
+                <div style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '8px',
+                    margin: '0 10px 6px',
+                    padding: '6px 10px',
+                    borderRadius: '10px',
+                    background: autoReplyEnabled ? '#ECFDF5' : '#F8FAFC',
+                    border: `1px solid ${autoReplyEnabled ? '#A7F3D0' : '#E2E8F0'}`,
+                    flexShrink: 0,
+                }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '7px', minWidth: 0 }}>
+                        <span style={{
+                            width: '8px',
+                            height: '8px',
+                            borderRadius: '50%',
+                            background: autoReplyEnabled ? '#10B981' : '#94A3B8',
+                            flexShrink: 0,
+                        }} />
+                        <span style={{
+                            fontSize: '0.73rem',
+                            fontWeight: 700,
+                            color: autoReplyEnabled ? '#065F46' : '#475569',
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                        }}>
+                            Auto-respuesta: {autoReplyEnabled ? 'ACTIVA' : 'Apagada'}
+                        </span>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
+                        <button
+                            type="button"
+                            disabled={autoReplySaving}
+                            onClick={handleToggleCirugiasAutoReply}
+                            title={autoReplyEnabled ? 'Desactivar respuesta automática' : 'Activar respuesta automática al recibir mensajes'}
+                            style={{
+                                padding: '3px 9px',
+                                borderRadius: '999px',
+                                border: 'none',
+                                background: autoReplyEnabled ? '#10B981' : '#CBD5E1',
+                                color: autoReplyEnabled ? '#FFFFFF' : '#334155',
+                                fontSize: '0.68rem',
+                                fontWeight: 700,
+                                cursor: autoReplySaving ? 'wait' : 'pointer',
+                            }}
+                        >
+                            {autoReplyEnabled ? 'ON' : 'OFF'}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setShowAutoReplyModal(true)}
+                            title="Editar texto y frecuencia del mensaje automático"
+                            style={{
+                                width: '24px',
+                                height: '24px',
+                                borderRadius: '7px',
+                                border: '1px solid #CBD5E1',
+                                background: '#FFFFFF',
+                                color: '#475569',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                cursor: 'pointer',
+                            }}
+                        >
+                            <Settings size={12} />
+                        </button>
+                    </div>
+                </div>
+
+                {/* Modal de configuración de Auto-respuesta de Cirugías */}
+                {showAutoReplyModal && (
+                    <div
+                        onClick={() => setShowAutoReplyModal(false)}
+                        style={{
+                            position: 'fixed',
+                            inset: 0,
+                            background: 'rgba(15, 23, 42, 0.45)',
+                            zIndex: 9999,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            padding: '16px',
+                        }}
+                    >
+                        <div
+                            onClick={e => e.stopPropagation()}
+                            style={{
+                                background: '#FFFFFF',
+                                borderRadius: '16px',
+                                width: '100%',
+                                maxWidth: '480px',
+                                boxShadow: '0 20px 50px rgba(15, 23, 42, 0.25)',
+                                overflow: 'hidden',
+                            }}
+                        >
+                            <div style={{
+                                padding: '14px 18px',
+                                background: 'linear-gradient(135deg, #003B73, #0056A6)',
+                                color: '#FFFFFF',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                            }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700, fontSize: '0.92rem' }}>
+                                    <Zap size={16} />
+                                    Mensaje Automático — Control de Cirugías
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setShowAutoReplyModal(false)}
+                                    style={{ background: 'rgba(255,255,255,0.16)', border: 'none', borderRadius: '8px', color: '#fff', width: '28px', height: '28px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+                                >
+                                    <X size={15} />
+                                </button>
+                            </div>
+                            <div style={{ padding: '18px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                                <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', borderRadius: '10px', background: '#F8FAFC', border: '1px solid #E2E8F0', cursor: 'pointer' }}>
+                                    <div>
+                                        <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#0F172A' }}>Activar respuesta automática</div>
+                                        <div style={{ fontSize: '0.72rem', color: '#64748B' }}>Responde automáticamente cuando un paciente escribe a la línea de Cirugías</div>
+                                    </div>
+                                    <input
+                                        type="checkbox"
+                                        checked={autoReplyEnabled}
+                                        onChange={e => setAutoReplyEnabled(e.target.checked)}
+                                        style={{ width: '18px', height: '18px', accentColor: '#10B981', cursor: 'pointer' }}
+                                    />
+                                </label>
+
+                                <div>
+                                    <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: '#334155', marginBottom: '5px' }}>
+                                        Texto del mensaje automático
+                                    </label>
+                                    <textarea
+                                        rows={5}
+                                        value={autoReplyMessage}
+                                        onChange={e => setAutoReplyMessage(e.target.value)}
+                                        style={{
+                                            width: '100%',
+                                            boxSizing: 'border-box',
+                                            padding: '10px 12px',
+                                            borderRadius: '10px',
+                                            border: '1px solid #CBD5E1',
+                                            fontSize: '0.82rem',
+                                            lineHeight: 1.45,
+                                            fontFamily: 'inherit',
+                                            resize: 'vertical',
+                                        }}
+                                    />
+                                </div>
+
+                                <div>
+                                    <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: '#334155', marginBottom: '5px' }}>
+                                        No repetir al mismo paciente durante (minutos)
+                                    </label>
+                                    <input
+                                        type="number"
+                                        min={5}
+                                        max={1440}
+                                        value={autoReplyCooldown}
+                                        onChange={e => setAutoReplyCooldown(parseInt(e.target.value, 10) || 60)}
+                                        style={{
+                                            width: '120px',
+                                            padding: '7px 10px',
+                                            borderRadius: '8px',
+                                            border: '1px solid #CBD5E1',
+                                            fontSize: '0.82rem',
+                                        }}
+                                    />
+                                    <span style={{ marginLeft: '8px', fontSize: '0.72rem', color: '#64748B' }}>
+                                        Evita múltiples respuestas si envía varias fotos seguidas.
+                                    </span>
+                                </div>
+
+                                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', paddingTop: '4px' }}>
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowAutoReplyModal(false)}
+                                        style={{ padding: '8px 14px', borderRadius: '9px', border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#475569', fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer' }}
+                                    >
+                                        Cancelar
+                                    </button>
+                                    <button
+                                        type="button"
+                                        disabled={autoReplySaving}
+                                        onClick={handleSaveCirugiasAutoReplyConfig}
+                                        style={{ padding: '8px 16px', borderRadius: '9px', border: 'none', background: '#003B73', color: '#FFFFFF', fontSize: '0.8rem', fontWeight: 700, cursor: autoReplySaving ? 'wait' : 'pointer' }}
+                                    >
+                                        {autoReplySaving ? 'Guardando...' : 'Guardar cambios'}
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
                 {/* Search */}
                 <div className="msg-panel__search">
                     <Search size={15} className="msg-panel__search-icon" />
@@ -1984,8 +2258,8 @@ export default function MessagingPanel({ addToast, currentUser }) {
                                                     fontSize: '0.74rem',
                                                     fontWeight: 800,
                                                     letterSpacing: '0.01em',
-                                                    background: dateInfo.isToday 
-                                                        ? '#DC2626' 
+                                                    background: dateInfo.isToday
+                                                        ? '#DC2626'
                                                         : (dateInfo.isTomorrow ? '#D97706' : '#1E293B'),
                                                     color: '#FFFFFF',
                                                     boxShadow: dateInfo.isToday ? '0 2px 5px rgba(220,38,38,0.25)' : 'none'
@@ -2252,7 +2526,7 @@ export default function MessagingPanel({ addToast, currentUser }) {
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                                         <span className="msg-panel__chat-header-phone" style={{ userSelect: 'text', cursor: 'text' }}><Phone size={11} /> {selectedPhone}</span>
                                         <button
-                                            onClick={() => { navigator.clipboard?.writeText(selectedPhone).then(() => addToast?.('📋 Número copiado', 'success')).catch(() => {}); }}
+                                            onClick={() => { navigator.clipboard?.writeText(selectedPhone).then(() => addToast?.('📋 Número copiado', 'success')).catch(() => { }); }}
                                             style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'rgba(255,255,255,0.5)', padding: '1px', display: 'inline-flex', alignItems: 'center', transition: 'color 0.15s' }}
                                             onMouseOver={e => e.currentTarget.style.color = '#fff'}
                                             onMouseOut={e => e.currentTarget.style.color = 'rgba(255,255,255,0.5)'}
@@ -2576,89 +2850,89 @@ export default function MessagingPanel({ addToast, currentUser }) {
                                 )}
                             </div>
                         ) : (
-                        /* Normal Composer */
-                        <div className="msg-panel__composer">
-                            {/* Shortcuts popup */}
-                            {showShortcuts && filteredShortcuts.length > 0 && (
-                                <div className="msg-panel__shortcuts-popup animate-fade-in">
-                                    <div style={{ padding: '6px 10px', borderBottom: '1px solid #E2E8F0', display: 'flex', alignItems: 'center', gap: '6px', color: '#64748B', fontSize: '0.72rem' }}>
-                                        <Zap size={12} /> Plantillas — Escribe para filtrar
+                            /* Normal Composer */
+                            <div className="msg-panel__composer">
+                                {/* Shortcuts popup */}
+                                {showShortcuts && filteredShortcuts.length > 0 && (
+                                    <div className="msg-panel__shortcuts-popup animate-fade-in">
+                                        <div style={{ padding: '6px 10px', borderBottom: '1px solid #E2E8F0', display: 'flex', alignItems: 'center', gap: '6px', color: '#64748B', fontSize: '0.72rem' }}>
+                                            <Zap size={12} /> Plantillas — Escribe para filtrar
+                                        </div>
+                                        <div style={{ maxHeight: '200px', overflowY: 'auto' }}>
+                                            {filteredShortcuts.map((s, i) => (
+                                                <button
+                                                    key={s.id || i}
+                                                    className={`msg-panel__shortcut-item ${i === shortcutIndex ? 'msg-panel__shortcut-item--active' : ''}`}
+                                                    onClick={() => selectShortcut(s)}
+                                                    onMouseEnter={() => setShortcutIndex(i)}
+                                                >
+                                                    <span className="msg-panel__shortcut-name">/{s.shortcut}</span>
+                                                    <span className="msg-panel__shortcut-label">{s.label}</span>
+                                                    {s.category && <span className="msg-panel__shortcut-cat">{s.category}</span>}
+                                                </button>
+                                            ))}
+                                        </div>
                                     </div>
-                                    <div style={{ maxHeight: '200px', overflowY: 'auto' }}>
-                                        {filteredShortcuts.map((s, i) => (
-                                            <button
-                                                key={s.id || i}
-                                                className={`msg-panel__shortcut-item ${i === shortcutIndex ? 'msg-panel__shortcut-item--active' : ''}`}
-                                                onClick={() => selectShortcut(s)}
-                                                onMouseEnter={() => setShortcutIndex(i)}
-                                            >
-                                                <span className="msg-panel__shortcut-name">/{s.shortcut}</span>
-                                                <span className="msg-panel__shortcut-label">{s.label}</span>
-                                                {s.category && <span className="msg-panel__shortcut-cat">{s.category}</span>}
+                                )}
+
+                                {/* Emoji picker */}
+                                {showEmoji && (
+                                    <div className="msg-panel__emoji-tray animate-fade-in">
+                                        {EMOJI_LIST.map(e => (
+                                            <button key={e} className="msg-panel__emoji-btn"
+                                                onClick={() => { setMessageText(prev => prev + e); inputRef.current?.focus(); }}>
+                                                {e}
                                             </button>
                                         ))}
                                     </div>
-                                </div>
-                            )}
+                                )}
 
-                            {/* Emoji picker */}
-                            {showEmoji && (
-                                <div className="msg-panel__emoji-tray animate-fade-in">
-                                    {EMOJI_LIST.map(e => (
-                                        <button key={e} className="msg-panel__emoji-btn"
-                                            onClick={() => { setMessageText(prev => prev + e); inputRef.current?.focus(); }}>
-                                            {e}
+                                {/* Recording UI */}
+                                {isRecording ? (
+                                    <div className="msg-panel__recording-bar">
+                                        <button className="msg-panel__btn-icon" onClick={cancelRecording} title="Cancelar" style={{ color: '#EF4444' }}>
+                                            <X size={18} />
                                         </button>
-                                    ))}
-                                </div>
-                            )}
-
-                            {/* Recording UI */}
-                            {isRecording ? (
-                                <div className="msg-panel__recording-bar">
-                                    <button className="msg-panel__btn-icon" onClick={cancelRecording} title="Cancelar" style={{ color: '#EF4444' }}>
-                                        <X size={18} />
-                                    </button>
-                                    <div className="msg-panel__recording-indicator">
-                                        <span className="msg-panel__recording-dot" />
-                                        <span>{formatRecordingTime(recordingTime)}</span>
+                                        <div className="msg-panel__recording-indicator">
+                                            <span className="msg-panel__recording-dot" />
+                                            <span>{formatRecordingTime(recordingTime)}</span>
+                                        </div>
+                                        <button className="msg-panel__send-btn" onClick={stopRecording} title="Enviar audio">
+                                            <Send size={16} />
+                                        </button>
                                     </div>
-                                    <button className="msg-panel__send-btn" onClick={stopRecording} title="Enviar audio">
-                                        <Send size={16} />
-                                    </button>
-                                </div>
-                            ) : (
-                                <div className="msg-panel__composer-row">
-                                    <button className="msg-panel__btn-icon" onClick={() => setShowEmoji(prev => !prev)} title="Emojis">
-                                        <Smile size={18} />
-                                    </button>
-                                    <button className="msg-panel__btn-icon" onClick={() => fileInputRef.current?.click()} title="Enviar imagen" disabled={uploadingMedia}>
-                                        {uploadingMedia ? <Loader size={18} className="msg-panel__spinner" /> : <Paperclip size={18} />}
-                                    </button>
-                                    <input type="file" ref={fileInputRef} accept="image/*" onChange={handleImageSelect} style={{ display: 'none' }} />
-                                    <input
-                                        ref={inputRef} type="text"
-                                        className="msg-panel__composer-input"
-                                        placeholder="Escribe un mensaje... ( / para plantillas)"
-                                        value={messageText}
-                                        onChange={handleInputChange}
-                                        onKeyDown={handleKeyDown}
-                                        disabled={sending || uploadingMedia}
-                                    />
-                                    {messageText.trim() ? (
-                                        <button className="msg-panel__send-btn" onClick={handleSend}
-                                            disabled={!messageText.trim() || sending} title="Enviar">
-                                            {sending ? <Loader size={16} className="msg-panel__spinner" /> : <Send size={16} />}
+                                ) : (
+                                    <div className="msg-panel__composer-row">
+                                        <button className="msg-panel__btn-icon" onClick={() => setShowEmoji(prev => !prev)} title="Emojis">
+                                            <Smile size={18} />
                                         </button>
-                                    ) : (
-                                        <button className="msg-panel__btn-icon" onClick={startRecording} title="Grabar audio"
-                                            style={{ color: '#25D366' }}>
-                                            <Mic size={20} />
+                                        <button className="msg-panel__btn-icon" onClick={() => fileInputRef.current?.click()} title="Enviar imagen" disabled={uploadingMedia}>
+                                            {uploadingMedia ? <Loader size={18} className="msg-panel__spinner" /> : <Paperclip size={18} />}
                                         </button>
-                                    )}
-                                </div>
-                            )}
-                        </div>
+                                        <input type="file" ref={fileInputRef} accept="image/*" onChange={handleImageSelect} style={{ display: 'none' }} />
+                                        <input
+                                            ref={inputRef} type="text"
+                                            className="msg-panel__composer-input"
+                                            placeholder="Escribe un mensaje... ( / para plantillas)"
+                                            value={messageText}
+                                            onChange={handleInputChange}
+                                            onKeyDown={handleKeyDown}
+                                            disabled={sending || uploadingMedia}
+                                        />
+                                        {messageText.trim() ? (
+                                            <button className="msg-panel__send-btn" onClick={handleSend}
+                                                disabled={!messageText.trim() || sending} title="Enviar">
+                                                {sending ? <Loader size={16} className="msg-panel__spinner" /> : <Send size={16} />}
+                                            </button>
+                                        ) : (
+                                            <button className="msg-panel__btn-icon" onClick={startRecording} title="Grabar audio"
+                                                style={{ color: '#25D366' }}>
+                                                <Mic size={20} />
+                                            </button>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
                         )}
                     </>
                 )}
@@ -2881,7 +3155,7 @@ export default function MessagingPanel({ addToast, currentUser }) {
                                             resolved = resolved.replace(`{{${v.index}}}`, valText);
                                         });
                                         // Simple bold rendering for preview
-                                        return resolved.split('**').map((part, i) => 
+                                        return resolved.split('**').map((part, i) =>
                                             i % 2 === 1 ? <strong key={i} style={{ color: '#166534', background: 'rgba(22,101,52,0.08)', padding: '0 2px', borderRadius: '3px' }}>{part}</strong> : part
                                         );
                                     })()}
@@ -2898,27 +3172,27 @@ export default function MessagingPanel({ addToast, currentUser }) {
                                         const fieldLabel = v.fieldKey ? FIELD_LABELS[v.fieldKey] : null;
                                         const isFirstEmpty = metaTemplateVars.findIndex(x => !x.value || !x.value.trim()) === i;
                                         return (
-                                        <div key={v.index} className="field-group" style={{ margin: 0 }}>
-                                            <label className="field-label" style={{ fontSize: '0.75rem', fontWeight: 600, color: '#334155', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                                <span>Variable {v.index}</span>
-                                                <span style={{ fontSize: '0.65rem', fontWeight: 400, color: v.fieldKey ? '#166534' : '#94A3B8' }}>
-                                                    ({fieldLabel || 'Sin detectar'})
-                                                </span>
-                                            </label>
-                                            <input
-                                                type="text"
-                                                className="field-input"
-                                                placeholder={fieldLabel ? `Ej: ${fieldLabel}` : `Ej: Valor para variable ${v.index}`}
-                                                value={v.value}
-                                                onChange={e => {
-                                                    const updated = [...metaTemplateVars];
-                                                    updated[i] = { ...v, value: e.target.value };
-                                                    setMetaTemplateVars(updated);
-                                                }}
-                                                style={{ width: '100%', padding: '8px 12px', fontSize: '0.85rem' }}
-                                                autoFocus={isFirstEmpty}
-                                            />
-                                        </div>
+                                            <div key={v.index} className="field-group" style={{ margin: 0 }}>
+                                                <label className="field-label" style={{ fontSize: '0.75rem', fontWeight: 600, color: '#334155', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                                    <span>Variable {v.index}</span>
+                                                    <span style={{ fontSize: '0.65rem', fontWeight: 400, color: v.fieldKey ? '#166534' : '#94A3B8' }}>
+                                                        ({fieldLabel || 'Sin detectar'})
+                                                    </span>
+                                                </label>
+                                                <input
+                                                    type="text"
+                                                    className="field-input"
+                                                    placeholder={fieldLabel ? `Ej: ${fieldLabel}` : `Ej: Valor para variable ${v.index}`}
+                                                    value={v.value}
+                                                    onChange={e => {
+                                                        const updated = [...metaTemplateVars];
+                                                        updated[i] = { ...v, value: e.target.value };
+                                                        setMetaTemplateVars(updated);
+                                                    }}
+                                                    style={{ width: '100%', padding: '8px 12px', fontSize: '0.85rem' }}
+                                                    autoFocus={isFirstEmpty}
+                                                />
+                                            </div>
                                         );
                                     })}
                                 </div>

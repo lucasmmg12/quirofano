@@ -1301,6 +1301,61 @@ DIRECTIVAS CLÍNICAS OBLIGATORIAS:
                 console.error('[webhook] Error en handleChatbotTriage:', triageError?.message || triageError, triageError?.stack);
                 triageResult = { error: triageError?.message || String(triageError), stack: triageError?.stack };
             }
+        } else if (direction === 'incoming' && phone && lineId === 'line_b') {
+            // Auto-respuesta activable ON/OFF para Control de Cirugías (line_b)
+            try {
+                const { data: cfgRows } = await supabase
+                    .from('app_config')
+                    .select('key, value')
+                    .in('key', ['cirugias_auto_reply_enabled', 'cirugias_auto_reply_message', 'cirugias_auto_reply_cooldown_min']);
+                const cfgMap: Record<string, string> = {};
+                for (const r of (cfgRows || [])) cfgMap[r.key] = String(r.value || '');
+                const isEnabled = cfgMap['cirugias_auto_reply_enabled'] === 'true';
+
+                if (isEnabled) {
+                    const cooldownMin = Math.max(5, parseInt(cfgMap['cirugias_auto_reply_cooldown_min'] || '60', 10) || 60);
+                    const cutoffIso = new Date(Date.now() - cooldownMin * 60 * 1000).toISOString();
+                    const { data: recentOut } = await supabase
+                        .from('whatsapp_messages')
+                        .select('id')
+                        .eq('phone', phone)
+                        .eq('line_id', 'line_b')
+                        .eq('direction', 'outgoing')
+                        .gte('created_at', cutoffIso)
+                        .limit(1);
+
+                    if (!recentOut || recentOut.length === 0) {
+                        const autoMsg = (cfgMap['cirugias_auto_reply_message'] || '').trim() ||
+                            'Hemos recibido su mensaje y/o documentación.\n\nNuestro equipo de Control de Cirugías le responderá a la brevedad para continuar con la gestión y confirmación de su turno quirúrgico.\n\nAgradecemos su paciencia y comprensión.';
+
+                        await supabase.from('whatsapp_messages').insert({
+                            phone,
+                            direction: 'outgoing',
+                            content: autoMsg,
+                            media_type: 'text',
+                            sender_name: 'Control de Cirugías (Auto)',
+                            is_read: true,
+                            line_id: 'line_b',
+                            raw_payload: { source: 'cirugias_auto_reply', bot: true },
+                        });
+
+                        const sendRes = await fetch(`${SUPABASE_URL}/functions/v1/send-whatsapp`, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Authorization': `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+                            },
+                            body: JSON.stringify({ number: phone, content: autoMsg, lineId: 'line_b' }),
+                        });
+                        triageResult = { cirugiasAutoReply: true, status: sendRes.status };
+                        console.log(`[cirugias-auto-reply] ✅ Enviado a ${phone} (line_b) | HTTP ${sendRes.status}`);
+                    } else {
+                        triageResult = { cirugiasAutoReply: false, reason: 'cooldown_active' };
+                    }
+                }
+            } catch (autoErr: any) {
+                console.warn('[cirugias-auto-reply] Error:', autoErr?.message || autoErr);
+            }
         }
 
         return new Response(

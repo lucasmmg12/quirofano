@@ -11,12 +11,12 @@ import {
 import * as XLSX from 'xlsx';
 import {
     fetchAsignaciones, upsertAsignacion, deleteAsignacion,
-    importFromExcel, canEditAsignacion,
+    importFromExcel, canEditAsignacion, fetchPracticasSugeridas,
 } from '../services/asignacionService';
 import { SkeletonTable } from './SkeletonLoader';
 
 const PRIORIDAD_STYLES = {
-    3: { label: 'OS + Espec + Proceso', color: '#10B981', bg: '#ECFDF5', border: '#10B98130' },
+    3: { label: 'OS + Práctica / Proceso', color: '#10B981', bg: '#ECFDF5', border: '#10B98130' },
     2: { label: 'OS + Especialidad', color: '#F59E0B', bg: '#FFFBEB', border: '#F59E0B30' },
     1: { label: 'Solo OS', color: '#6B7280', bg: '#F3F4F6', border: '#6B728030' },
 };
@@ -36,6 +36,7 @@ export default function AsignacionPanel({ addToast, currentUser }) {
     // New rule
     const [showNewRow, setShowNewRow] = useState(false);
     const [newForm, setNewForm] = useState({ obra_social: '', especialidad: '', proceso: '', responsable: '', tutor: '' });
+    const [practicasSalus, setPracticasSalus] = useState([]);
 
     // Import
     const [importing, setImporting] = useState(false);
@@ -47,8 +48,12 @@ export default function AsignacionPanel({ addToast, currentUser }) {
     const loadData = useCallback(async () => {
         try {
             setLoading(true);
-            const data = await fetchAsignaciones();
+            const [data, practicas] = await Promise.all([
+                fetchAsignaciones(),
+                fetchPracticasSugeridas(),
+            ]);
             setReglas(data);
+            setPracticasSalus(practicas);
         } catch (e) {
             addToast?.('Error cargando asignaciones: ' + e.message, 'error');
         } finally {
@@ -62,7 +67,7 @@ export default function AsignacionPanel({ addToast, currentUser }) {
     const responsables = [...new Set(reglas.map(r => r.responsable).filter(Boolean))].sort();
     const uniqueOS = useMemo(() => [...new Set(reglas.map(r => r.obra_social).filter(Boolean))].sort(), [reglas]);
     const uniqueEsp = useMemo(() => [...new Set(reglas.map(r => r.especialidad).filter(Boolean))].sort(), [reglas]);
-    const uniqueProc = useMemo(() => [...new Set(reglas.map(r => r.proceso).filter(Boolean))].sort(), [reglas]);
+    const uniqueProc = useMemo(() => [...new Set([...reglas.map(r => r.proceso).filter(Boolean), ...practicasSalus])].sort(), [reglas, practicasSalus]);
     const uniqueResp = useMemo(() => [...new Set(reglas.map(r => r.responsable).filter(Boolean))].sort(), [reglas]);
     const uniqueTutor = useMemo(() => [...new Set(reglas.map(r => r.tutor).filter(Boolean))].sort(), [reglas]);
 
@@ -221,6 +226,15 @@ export default function AsignacionPanel({ addToast, currentUser }) {
                                     background: '#fff', color: '#10B981',
                                     border: '1px solid #10B98140', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer',
                                 }}><Upload size={14} /> Importar Excel</button>
+                                <button onClick={() => {
+                                    setShowNewRow(true);
+                                    setNewForm({ obra_social: '001 - PROVINCIA', especialidad: '', proceso: '', responsable: '', tutor: '' });
+                                }} title="Agregar regla rápida para una práctica puntual de 001 - PROVINCIA (sin necesidad de indicar especialidad)" style={{
+                                    display: 'inline-flex', alignItems: 'center', gap: '6px',
+                                    padding: '8px 14px', borderRadius: '10px',
+                                    background: '#EFF6FF', color: '#0056A6',
+                                    border: '1px solid #BFDBFE', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer',
+                                }}><Plus size={14} /> Práctica Provincia</button>
                                 <button onClick={() => { setShowNewRow(true); setNewForm({ obra_social: '', especialidad: '', proceso: '', responsable: '', tutor: '' }); }} style={{
                                     display: 'inline-flex', alignItems: 'center', gap: '6px',
                                     padding: '8px 14px', borderRadius: '10px',
@@ -402,11 +416,11 @@ export default function AsignacionPanel({ addToast, currentUser }) {
                                         </td>
                                         <td className="cart__td">
                                             <Combobox value={newForm.especialidad} onChange={v => setNewForm(p => ({ ...p, especialidad: v }))}
-                                                options={uniqueEsp} placeholder="CIRUGIA" />
+                                                options={uniqueEsp} placeholder="Opcional (todas)" />
                                         </td>
                                         <td className="cart__td">
                                             <Combobox value={newForm.proceso} onChange={v => setNewForm(p => ({ ...p, proceso: v }))}
-                                                options={uniqueProc} placeholder="110403 - CESAREA" />
+                                                options={uniqueProc} placeholder="Código o práctica (ej: 110221)" autoFocus={newForm.obra_social === '001 - PROVINCIA'} />
                                         </td>
                                         <td className="cart__td">
                                             <Combobox value={newForm.responsable} onChange={v => setNewForm(p => ({ ...p, responsable: v }))}

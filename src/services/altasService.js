@@ -237,7 +237,7 @@ export async function updateAltaEstado(id, estado, operador = 'operador', select
     }
     if (!estado || estado === 'Vacío') {
         const isAlreadyTransferred = !!(current?.traspaso_id || current?.facturada || current?.estado_fac === 'Facturada');
-        const isDevueltaFac = !!(current?.devolucion_id && (current?.estado_fac === 'Devuelta' || (!current?.traspasada_at || (current?.devuelta_at && current?.devuelta_at > current?.traspasada_at))));
+        const isDevueltaFac = !!((current?.devolucion_id || current?.devuelta_at) && (current?.estado_fac === 'Devuelta' || (!current?.traspasada_at || (current?.devuelta_at && current?.devuelta_at > current?.traspasada_at))));
         if (isAlreadyTransferred && !isDevueltaFac) {
             throw new Error('No se puede colocar en estado "Vacío" una ficha que ya fue enviada/traspasada a Facturación.');
         }
@@ -248,10 +248,8 @@ export async function updateAltaEstado(id, estado, operador = 'operador', select
             updatePayload.carrito_traspaso_at = null;
         }
     }
-    if (current?.devolucion_id && current?.estado_fac === 'Devuelta') {
-        updatePayload.devolucion_id = null;
-        updatePayload.estado_fac = 'Pendiente';
-    }
+    // Nota: NO limpiar devolucion_id ni estado_fac='Devuelta' al editar el estado en Administración;
+    // la ficha debe permanecer habilitada para reenvío a Facturación hasta que se genere un nuevo Traspaso.
 
     // Lógica de "Prórroga" y "Alta Adm. Parcial" para crear continuación el mes que viene
     let duplicateRecord = null;
@@ -840,6 +838,7 @@ export async function generarTraspaso({ responsableEntrega, responsableRecibe, n
                 traspasada_por: responsableEntrega,
                 en_carrito_traspaso: false,
                 estado_fac: 'Pendiente',
+                devolucion_id: null,
             })
             .in('id', normales.map(i => i.id));
         if (updateErr1) throw updateErr1;
@@ -854,6 +853,7 @@ export async function generarTraspaso({ responsableEntrega, responsableRecibe, n
                 traspasada_por: responsableEntrega,
                 en_carrito_traspaso: false,
                 estado_fac: 'Pendiente',
+                devolucion_id: null,
                 responsable_fac: 'PARTICULAR',
             })
             .in('id', particulares.map(i => i.id));
