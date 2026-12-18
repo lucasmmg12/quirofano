@@ -4,6 +4,8 @@ import {
     AlertTriangle, Info, ShieldAlert, X, Building2, Stethoscope, RefreshCw, Sparkles, UserCheck,
 } from 'lucide-react';
 import {
+    ALL_OBRAS_SOCIALES_VALUE,
+    isAllObrasSociales,
     fetchParticularidadesOS,
     createParticularidadOS,
     updateParticularidadOS,
@@ -290,7 +292,11 @@ export default function CirugiasOsParticularidadesPanel({ addToast, currentUser 
     const handleSave = async (e) => {
         e.preventDefault();
         if (!form.obra_social.trim()) {
-            addToast?.('Seleccioná o escribí una Obra Social', 'warning');
+            addToast?.('Seleccioná una Obra Social o tocá "Todas las Obras Sociales"', 'warning');
+            return;
+        }
+        if (isAllObrasSociales(form.obra_social) && !form.cirugia_patron.trim() && !form.medico_patron.trim()) {
+            addToast?.('Cuando aplicás la regla a TODAS las Obras Sociales, indicá al menos una Cirugía/Procedimiento o un Médico.', 'warning');
             return;
         }
         if (!form.titulo.trim() || !form.detalle.trim()) {
@@ -753,19 +759,44 @@ export default function CirugiasOsParticularidadesPanel({ addToast, currentUser 
                         </div>
 
                         <form onSubmit={handleSave} style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                            {/* Obra Social (obligatoria) — Buscador interactivo */}
+                            {/* Obra Social (obligatoria o TODAS) — Buscador interactivo + botón rápido Todas */}
                             <div>
-                                <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.76rem', fontWeight: 800, color: '#1E293B', marginBottom: '5px' }}>
-                                    <Building2 size={14} color="#1E40AF" /> Obra Social *
-                                </label>
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '5px', flexWrap: 'wrap' }}>
+                                    <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.76rem', fontWeight: 800, color: '#1E293B' }}>
+                                        <Building2 size={14} color="#1E40AF" /> Obra Social *
+                                    </label>
+                                    <button
+                                        type="button"
+                                        onClick={() => setForm(f => ({
+                                            ...f,
+                                            obra_social: isAllObrasSociales(f.obra_social) ? '' : ALL_OBRAS_SOCIALES_VALUE,
+                                        }))}
+                                        style={{
+                                            display: 'inline-flex', alignItems: 'center', gap: '5px',
+                                            padding: '3px 10px', borderRadius: '999px',
+                                            fontSize: '0.71rem', fontWeight: 700, cursor: 'pointer',
+                                            border: isAllObrasSociales(form.obra_social) ? '1.5px solid #1E40AF' : '1px solid #CBD5E1',
+                                            background: isAllObrasSociales(form.obra_social) ? '#1E40AF' : '#EFF6FF',
+                                            color: isAllObrasSociales(form.obra_social) ? '#FFFFFF' : '#1E40AF',
+                                            transition: 'all 0.15s ease',
+                                        }}
+                                    >
+                                        {isAllObrasSociales(form.obra_social) ? '✓ Todas las Obras Sociales' : '🌐 Seleccionar todas las OS'}
+                                    </button>
+                                </div>
                                 <SearchableCombobox
                                     required
                                     value={form.obra_social}
                                     onChange={(val) => setForm(f => ({ ...f, obra_social: val }))}
-                                    options={catalogos.obrasSociales}
-                                    placeholder="Escribí para buscar (ej: OSDE, Sancor, DAMSU, 005...)"
+                                    options={[ALL_OBRAS_SOCIALES_VALUE, ...(catalogos.obrasSociales || [])]}
+                                    placeholder="Escribí para buscar (ej: OSDE, Sancor, DAMSU) o elegí TODAS LAS OBRAS SOCIALES..."
                                     emptyLabel="No figura en cirugías recientes — podés dejar el nombre escrito igual"
                                 />
+                                {isAllObrasSociales(form.obra_social) && (
+                                    <div style={{ fontSize: '0.69rem', color: '#1E40AF', fontWeight: 600, marginTop: '4px' }}>
+                                        🌐 Regla transversal: se activará para <strong>cualquier Obra Social</strong> siempre que coincida el procedimiento o médico indicado abajo.
+                                    </div>
+                                )}
                             </div>
 
                             {/* Cirugía específica (OPCIONAL) — Buscador interactivo */}

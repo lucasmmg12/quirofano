@@ -14,6 +14,16 @@ export function normalizeText(str) {
         .trim();
 }
 
+export const ALL_OBRAS_SOCIALES_VALUE = 'TODAS LAS OBRAS SOCIALES';
+
+/**
+ * Indica si una regla aplica a todas las Obras Sociales sin distinción.
+ */
+export function isAllObrasSociales(str) {
+    const n = normalizeText(str);
+    return n === 'TODAS' || n === 'TODAS LAS OBRAS SOCIALES' || n === '*';
+}
+
 /**
  * Quita el prefijo numérico de código SALUS si existe (ej: "005 - OSDE BINARIO" -> "OSDE BINARIO").
  */
@@ -23,9 +33,10 @@ function stripOsCode(str) {
 
 /**
  * Evalúa qué particularidades activas aplican a una cirugía concreta.
+ * - Si obra_social === 'TODAS LAS OBRAS SOCIALES' (o 'TODAS'), aplica a cualquier Obra Social.
  * - Regla general (sin cirugia_patron): aplica a todas las cirugías de esa Obra Social.
  * - Regla específica (con cirugia_patron): aplica si el patrón coincide con modulo o descripcion.
- * Devuelve primero las específicas (OS + Cirugía) y luego las generales de la OS,
+ * Devuelve primero las específicas (OS + Cirugía) y luego las generales,
  * ordenadas por severidad (alta -> media -> info).
  */
 export function getMatchingParticularidades(surgery, rules = []) {
@@ -33,7 +44,6 @@ export function getMatchingParticularidades(surgery, rules = []) {
 
     const sOsFull = normalizeText(surgery.obra_social);
     const sOsClean = stripOsCode(surgery.obra_social);
-    if (!sOsFull) return [];
 
     const sProc = normalizeText(`${surgery.modulo || ''} ${surgery.descripcion || ''}`);
     const sMed = normalizeText(surgery.medico);
@@ -48,10 +58,15 @@ export function getMatchingParticularidades(surgery, rules = []) {
         const rOsClean = stripOsCode(rule.obra_social);
         if (!rOsFull) continue;
 
-        // Match de Obra Social: exacto o por nombre limpio / contenido
-        const osMatches =
-            sOsFull === rOsFull ||
-            (rOsClean.length >= 3 && (sOsClean === rOsClean || sOsClean.includes(rOsClean) || rOsClean.includes(sOsClean)));
+        const isGlobalOs = isAllObrasSociales(rule.obra_social);
+
+        // Match de Obra Social: global ('TODAS LAS OBRAS SOCIALES'), exacto o por nombre limpio / contenido
+        const osMatches = isGlobalOs || (
+            Boolean(sOsFull) && (
+                sOsFull === rOsFull ||
+                (rOsClean.length >= 3 && (sOsClean === rOsClean || sOsClean.includes(rOsClean) || rOsClean.includes(sOsClean)))
+            )
+        );
 
         if (!osMatches) continue;
 
@@ -61,8 +76,8 @@ export function getMatchingParticularidades(surgery, rules = []) {
         if (rCir && (!sProc || !sProc.includes(rCir))) continue;
         if (rMed && (!sMed || !sMed.includes(rMed))) continue;
 
-        const specificity = (rCir ? 1 : 0) + (rMed ? 1 : 0);
-        matched.push({ ...rule, _isSpecific: specificity > 0, _specificity: specificity });
+        const specificity = (isGlobalOs ? 0 : 1) + (rCir ? 2 : 0) + (rMed ? 2 : 0);
+        matched.push({ ...rule, _isSpecific: Boolean(rCir || rMed), _isGlobalOs: isGlobalOs, _specificity: specificity });
     }
 
     matched.sort((a, b) => {
