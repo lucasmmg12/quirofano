@@ -689,9 +689,20 @@ export default function PortalLoginView({ onAuthenticated }) {
 
                             {quickModal === 'guardia' && (
                                 <>
-                                    <div style={{ padding: '12px 14px', borderRadius: '12px', background: '#FEF2F2', border: '1px solid #FECACA', color: '#991B1B' }}>
-                                        <strong>Guardia Clínica, Pediátrica y Gineco-Obstétrica</strong>
-                                        <div style={{ marginTop: '4px', fontSize: '0.78rem' }}>
+                                    <div style={{ padding: '13px 14px', borderRadius: '12px', background: '#FEF2F2', border: '1px solid #FECACA', color: '#991B1B' }}>
+                                        <strong>Guardias Activas las 24 horas</strong>
+                                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '8px', marginBottom: '8px' }}>
+                                            {['Clínica Médica', 'Pediátrica', 'Gineco-Obstétrica', 'Traumatología', 'Cardiología'].map(g => (
+                                                <span key={g} style={{
+                                                    padding: '3px 9px', borderRadius: '999px',
+                                                    background: '#FFFFFF', border: '1px solid #FCA5A5',
+                                                    color: '#991B1B', fontSize: '0.73rem', fontWeight: 700,
+                                                }}>
+                                                    {g}
+                                                </span>
+                                            ))}
+                                        </div>
+                                        <div style={{ fontSize: '0.78rem' }}>
                                             Atención presencial las 24 horas en <strong>San Luis 433 (Oeste)</strong>, Capital, San Juan.
                                         </div>
                                     </div>
