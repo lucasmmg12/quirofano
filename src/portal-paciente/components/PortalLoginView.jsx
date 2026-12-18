@@ -1,5 +1,8 @@
-import { useState } from 'react';
-import { ShieldCheck, KeyRound, ArrowRight, RefreshCw, HeartPulse, Lock, MessageCircle } from 'lucide-react';
+import { useState, useRef } from 'react';
+import {
+    ShieldCheck, ArrowRight, RefreshCw, MessageCircle,
+    Calendar, FileText, Stethoscope, CreditCard, ChevronLeft
+} from 'lucide-react';
 import { portalAuthApi, setPortalToken } from '../services/portalClient';
 
 export default function PortalLoginView({ onAuthenticated }) {
@@ -9,6 +12,8 @@ export default function PortalLoginView({ onAuthenticated }) {
     const [maskedPhone, setMaskedPhone] = useState('');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
+    const [dniFocused, setDniFocused] = useState(false);
+    const otpInputsRef = useRef([]);
 
     const handleRequestOtp = async (e) => {
         e.preventDefault();
@@ -22,7 +27,9 @@ export default function PortalLoginView({ onAuthenticated }) {
         try {
             const res = await portalAuthApi.requestOtp(cleanDni);
             setMaskedPhone(res.maskedPhone || 'tu WhatsApp');
+            setCode('');
             setStep('otp');
+            setTimeout(() => otpInputsRef.current[0]?.focus(), 80);
         } catch (err) {
             setError(err.message || 'No pudimos enviar el código de acceso.');
         } finally {
@@ -30,14 +37,12 @@ export default function PortalLoginView({ onAuthenticated }) {
         }
     };
 
-    const handleVerifyOtp = async (e) => {
-        e.preventDefault();
-        setError('');
-        const cleanCode = code.replace(/\D/g, '');
+    const submitOtpCode = async (cleanCode) => {
         if (cleanCode.length !== 6) {
             setError('Ingresá el código de 6 dígitos que recibiste por WhatsApp.');
             return;
         }
+        setError('');
         setLoading(true);
         try {
             const res = await portalAuthApi.verifyOtp(dni.replace(/\D/g, ''), cleanCode, navigator.userAgent.slice(0, 60));
@@ -50,169 +55,363 @@ export default function PortalLoginView({ onAuthenticated }) {
         }
     };
 
+    const handleVerifyOtp = async (e) => {
+        e.preventDefault();
+        await submitOtpCode(code.replace(/\D/g, ''));
+    };
+
+    const handleOtpDigitChange = (index, rawVal) => {
+        const digits = rawVal.replace(/\D/g, '');
+        if (!digits) {
+            const arr = code.padEnd(6, ' ').split('');
+            arr[index] = ' ';
+            setCode(arr.join('').replace(/\s+$/, ''));
+            return;
+        }
+        if (digits.length > 1) {
+            const nextCode = digits.slice(0, 6);
+            setCode(nextCode);
+            const focusIdx = Math.min(nextCode.length, 5);
+            otpInputsRef.current[focusIdx]?.focus();
+            return;
+        }
+        const arr = Array.from({ length: 6 }, (_, i) => code[i] || '');
+        arr[index] = digits;
+        const nextCode = arr.join('');
+        setCode(nextCode);
+        if (index < 5) {
+            otpInputsRef.current[index + 1]?.focus();
+        }
+    };
+
+    const handleOtpKeyDown = (index, e) => {
+        if (e.key === 'Backspace' && !code[index] && index > 0) {
+            otpInputsRef.current[index - 1]?.focus();
+        }
+    };
+
+    const handleOtpPaste = (e) => {
+        const pasted = (e.clipboardData?.getData('text') || '').replace(/\D/g, '').slice(0, 6);
+        if (pasted.length > 0) {
+            e.preventDefault();
+            setCode(pasted);
+            otpInputsRef.current[Math.min(pasted.length, 5)]?.focus();
+        }
+    };
+
     return (
         <div style={{
             minHeight: '100vh',
-            background: '#F5F5F7',
+            background: 'radial-gradient(circle at 15% 10%, rgba(0, 59, 115, 0.09) 0%, transparent 45%), radial-gradient(circle at 85% 90%, rgba(2, 132, 199, 0.09) 0%, transparent 45%), linear-gradient(180deg, #F8FAFC 0%, #EEF4FA 100%)',
             display: 'flex',
+            flexDirection: 'column',
             alignItems: 'center',
             justifyContent: 'center',
-            padding: '20px',
+            padding: '24px 16px',
             fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Inter', system-ui, sans-serif",
             WebkitFontSmoothing: 'antialiased',
         }}>
             <div style={{
                 width: '100%',
-                maxWidth: '420px',
+                maxWidth: '416px',
                 background: '#FFFFFF',
-                borderRadius: '26px',
-                boxShadow: '0 2px 6px rgba(0, 0, 0, 0.03), 0 24px 60px rgba(15, 23, 42, 0.08)',
-                border: '1px solid rgba(0, 0, 0, 0.06)',
+                borderRadius: '24px',
+                boxShadow: '0 4px 12px rgba(15, 23, 42, 0.04), 0 24px 56px -12px rgba(0, 59, 115, 0.14)',
+                border: '1px solid rgba(15, 23, 42, 0.06)',
                 overflow: 'hidden',
             }}>
-                {/* Banda superior institucional sutil */}
-                <div style={{ height: '4px', background: 'linear-gradient(90deg, #0A2540 0%, #0071E3 60%, #38BDF8 100%)' }} />
-
-                <div style={{ padding: '28px 26px 24px' }}>
-                    {/* Logo + Título */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '20px' }}>
+                {/* Hero institucional limpio */}
+                <div style={{
+                    background: 'linear-gradient(145deg, #002B55 0%, #003B73 55%, #0B5394 100%)',
+                    padding: '30px 26px 24px',
+                    textAlign: 'center',
+                    position: 'relative',
+                }}>
+                    <div style={{
+                        width: '66px',
+                        height: '66px',
+                        margin: '0 auto 14px',
+                        borderRadius: '18px',
+                        background: '#FFFFFF',
+                        padding: '7px',
+                        boxShadow: '0 10px 26px rgba(0, 0, 0, 0.22)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                    }}>
                         <img
                             src="/logosanatorio.png"
                             alt="Sanatorio Argentino"
-                            style={{
-                                width: '48px', height: '48px', borderRadius: '12px',
-                                objectFit: 'contain', background: '#F8FAFC',
-                                border: '1px solid #E2E8F0', padding: '4px', flexShrink: 0,
-                            }}
+                            style={{ width: '100%', height: '100%', objectFit: 'contain' }}
                         />
-                        <div>
-                            <div style={{ fontSize: '0.7rem', fontWeight: 800, color: '#2563EB', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-                                Sanatorio Argentino
-                            </div>
-                            <h1 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 800, color: '#0F172A', letterSpacing: '-0.02em' }}>
-                                Portal del Paciente
-                            </h1>
-                        </div>
                     </div>
 
-                    <p style={{ margin: '0 0 20px', fontSize: '0.84rem', color: '#475569', lineHeight: 1.5 }}>
-                        Gestioná tus turnos, historia clínica, estudios, grupo familiar y compartí tu ficha con tu médico de forma segura.
-                    </p>
+                    <div style={{
+                        fontSize: '0.69rem',
+                        fontWeight: 700,
+                        color: '#93C5FD',
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.12em',
+                        marginBottom: '4px',
+                    }}>
+                        Sanatorio Argentino
+                    </div>
+                    <h1 style={{
+                        margin: '0 0 14px',
+                        fontSize: '1.48rem',
+                        fontWeight: 800,
+                        color: '#FFFFFF',
+                        letterSpacing: '-0.025em',
+                    }}>
+                        Portal del Paciente
+                    </h1>
 
+                    {/* Chips de beneficios minimalistas */}
+                    <div style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '6px',
+                        flexWrap: 'wrap',
+                    }}>
+                        {[
+                            { icon: Calendar, label: 'Turnos' },
+                            { icon: FileText, label: 'Estudios' },
+                            { icon: Stethoscope, label: 'Historia Clínica' },
+                        ].map(({ icon: Icon, label }) => (
+                            <span key={label} style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '4px',
+                                padding: '4px 10px',
+                                borderRadius: '999px',
+                                background: 'rgba(255, 255, 255, 0.13)',
+                                border: '1px solid rgba(255, 255, 255, 0.18)',
+                                color: '#F1F5F9',
+                                fontSize: '0.7rem',
+                                fontWeight: 600,
+                            }}>
+                                <Icon size={12} /> {label}
+                            </span>
+                        ))}
+                    </div>
+                </div>
+
+                {/* Cuerpo del formulario */}
+                <div style={{ padding: '26px 26px 22px' }}>
                     {error && (
                         <div style={{
-                            marginBottom: '16px', padding: '10px 12px', borderRadius: '10px',
-                            background: '#FEF2F2', border: '1px solid #FECACA',
-                            color: '#B91C1C', fontSize: '0.79rem', fontWeight: 600, lineHeight: 1.4,
+                            marginBottom: '16px',
+                            padding: '11px 13px',
+                            borderRadius: '12px',
+                            background: '#FEF2F2',
+                            border: '1px solid #FECACA',
+                            color: '#B91C1C',
+                            fontSize: '0.79rem',
+                            fontWeight: 600,
+                            lineHeight: 1.45,
                         }}>
                             {error}
                         </div>
                     )}
 
                     {step === 'dni' ? (
-                        <form onSubmit={handleRequestOtp} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                        <form onSubmit={handleRequestOtp} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                             <div>
-                                <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 800, color: '#1E293B', marginBottom: '6px' }}>
-                                    Ingresá tu DNI (sin puntos)
+                                <label style={{
+                                    display: 'block',
+                                    fontSize: '0.78rem',
+                                    fontWeight: 700,
+                                    color: '#334155',
+                                    marginBottom: '7px',
+                                }}>
+                                    Número de DNI
                                 </label>
-                                <input
-                                    type="tel"
-                                    inputMode="numeric"
-                                    value={dni}
-                                    onChange={(e) => setDni(e.target.value.replace(/\D/g, '').slice(0, 9))}
-                                    placeholder="Ej: 37298023"
-                                    required
-                                    style={{
-                                        width: '100%', padding: '12px 14px', borderRadius: '11px',
-                                        border: '1.5px solid #CBD5E1', fontSize: '1rem', fontWeight: 700,
-                                        letterSpacing: '0.04em', color: '#0F172A', outline: 'none',
-                                        boxSizing: 'border-box',
-                                    }}
-                                />
+                                <div style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '10px',
+                                    padding: '0 14px',
+                                    borderRadius: '12px',
+                                    background: '#F8FAFC',
+                                    border: dniFocused ? '1.5px solid #003B73' : '1.5px solid #E2E8F0',
+                                    boxShadow: dniFocused ? '0 0 0 4px rgba(0, 59, 115, 0.09)' : 'none',
+                                    transition: 'all 0.15s ease',
+                                }}>
+                                    <CreditCard size={18} color={dniFocused ? '#003B73' : '#94A3B8'} style={{ flexShrink: 0 }} />
+                                    <input
+                                        type="tel"
+                                        inputMode="numeric"
+                                        autoComplete="username"
+                                        value={dni}
+                                        onFocus={() => setDniFocused(true)}
+                                        onBlur={() => setDniFocused(false)}
+                                        onChange={(e) => setDni(e.target.value.replace(/\D/g, '').slice(0, 9))}
+                                        placeholder="Ingresá tu DNI sin puntos"
+                                        required
+                                        style={{
+                                            width: '100%',
+                                            padding: '13px 0',
+                                            border: 'none',
+                                            background: 'transparent',
+                                            fontSize: '1.02rem',
+                                            fontWeight: 700,
+                                            letterSpacing: '0.04em',
+                                            color: '#0F172A',
+                                            outline: 'none',
+                                        }}
+                                    />
+                                </div>
+                                <div style={{ marginTop: '6px', fontSize: '0.72rem', color: '#64748B' }}>
+                                    Te enviaremos un código de verificación por WhatsApp para validar tu identidad.
+                                </div>
                             </div>
 
                             <button
                                 type="submit"
                                 disabled={loading}
                                 style={{
-                                    width: '100%', padding: '12px 16px', borderRadius: '11px', border: 'none',
-                                    background: 'linear-gradient(135deg, #0D3B66 0%, #2563EB 100%)',
-                                    color: '#FFFFFF', fontSize: '0.88rem', fontWeight: 800,
+                                    width: '100%',
+                                    padding: '13px 18px',
+                                    borderRadius: '12px',
+                                    border: 'none',
+                                    background: loading ? '#64748B' : 'linear-gradient(135deg, #003B73 0%, #0284C7 100%)',
+                                    color: '#FFFFFF',
+                                    fontSize: '0.9rem',
+                                    fontWeight: 700,
                                     cursor: loading ? 'wait' : 'pointer',
-                                    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px',
-                                    boxShadow: '0 6px 18px rgba(13, 59, 102, 0.22)',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    gap: '8px',
+                                    boxShadow: '0 8px 20px -4px rgba(0, 59, 115, 0.35)',
+                                    transition: 'transform 0.12s ease, box-shadow 0.12s ease',
                                 }}
                             >
-                                {loading ? <RefreshCw size={16} style={{ animation: 'spin 1s linear infinite' }} /> : <MessageCircle size={16} />}
-                                {loading ? 'Enviando código seguro...' : 'Recibir código por WhatsApp'}
+                                {loading ? <RefreshCw size={17} style={{ animation: 'spin 1s linear infinite' }} /> : <MessageCircle size={17} />}
+                                {loading ? 'Enviando código...' : 'Continuar con WhatsApp'}
                             </button>
                         </form>
                     ) : (
-                        <form onSubmit={handleVerifyOtp} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                        <form onSubmit={handleVerifyOtp} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                             <div style={{
-                                padding: '11px 13px', borderRadius: '11px',
-                                background: '#ECFDF5', border: '1px solid #A7F3D0',
-                                fontSize: '0.78rem', color: '#065F46', lineHeight: 1.45,
+                                padding: '12px 14px',
+                                borderRadius: '12px',
+                                background: '#F0FDF4',
+                                border: '1px solid #BBF7D0',
+                                fontSize: '0.79rem',
+                                color: '#166534',
+                                lineHeight: 1.45,
                             }}>
-                                Te enviamos un código de 6 dígitos por WhatsApp al <strong>{maskedPhone}</strong>. Válido por 5 minutos.
+                                Enviamos un código de 6 dígitos por WhatsApp al <strong>{maskedPhone}</strong>. Es válido por 5 minutos.
                             </div>
 
                             <div>
-                                <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.76rem', fontWeight: 800, color: '#1E293B', marginBottom: '6px' }}>
-                                    <KeyRound size={14} color="#2563EB" /> Código de verificación (6 dígitos)
+                                <label style={{
+                                    display: 'block',
+                                    fontSize: '0.78rem',
+                                    fontWeight: 700,
+                                    color: '#334155',
+                                    marginBottom: '8px',
+                                    textAlign: 'center',
+                                }}>
+                                    Código de verificación
                                 </label>
-                                <input
-                                    type="tel"
-                                    inputMode="numeric"
-                                    value={code}
-                                    onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                                    placeholder="000000"
-                                    required
-                                    autoFocus
-                                    style={{
-                                        width: '100%', padding: '12px 14px', borderRadius: '11px',
-                                        border: '1.5px solid #2563EB', fontSize: '1.35rem', fontWeight: 800,
-                                        letterSpacing: '0.32em', textAlign: 'center', color: '#0D3B66',
-                                        outline: 'none', boxSizing: 'border-box',
-                                    }}
-                                />
+                                <div
+                                    onPaste={handleOtpPaste}
+                                    style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: '8px' }}
+                                >
+                                    {[0, 1, 2, 3, 4, 5].map((idx) => (
+                                        <input
+                                            key={idx}
+                                            ref={(el) => { otpInputsRef.current[idx] = el; }}
+                                            type="tel"
+                                            inputMode="numeric"
+                                            autoComplete={idx === 0 ? 'one-time-code' : 'off'}
+                                            maxLength={6}
+                                            value={code[idx] || ''}
+                                            onChange={(e) => handleOtpDigitChange(idx, e.target.value)}
+                                            onKeyDown={(e) => handleOtpKeyDown(idx, e)}
+                                            style={{
+                                                width: '100%',
+                                                height: '50px',
+                                                borderRadius: '12px',
+                                                border: code[idx] ? '1.5px solid #003B73' : '1.5px solid #CBD5E1',
+                                                background: code[idx] ? '#F0F7FF' : '#F8FAFC',
+                                                fontSize: '1.3rem',
+                                                fontWeight: 800,
+                                                textAlign: 'center',
+                                                color: '#003B73',
+                                                outline: 'none',
+                                                boxSizing: 'border-box',
+                                            }}
+                                        />
+                                    ))}
+                                </div>
                             </div>
 
                             <button
                                 type="submit"
-                                disabled={loading}
+                                disabled={loading || code.replace(/\D/g, '').length !== 6}
                                 style={{
-                                    width: '100%', padding: '12px 16px', borderRadius: '11px', border: 'none',
-                                    background: 'linear-gradient(135deg, #0D3B66 0%, #2563EB 100%)',
-                                    color: '#FFFFFF', fontSize: '0.88rem', fontWeight: 800,
+                                    width: '100%',
+                                    padding: '13px 18px',
+                                    borderRadius: '12px',
+                                    border: 'none',
+                                    background: (loading || code.replace(/\D/g, '').length !== 6)
+                                        ? '#94A3B8'
+                                        : 'linear-gradient(135deg, #003B73 0%, #0284C7 100%)',
+                                    color: '#FFFFFF',
+                                    fontSize: '0.9rem',
+                                    fontWeight: 700,
                                     cursor: loading ? 'wait' : 'pointer',
-                                    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    gap: '8px',
+                                    boxShadow: '0 8px 20px -4px rgba(0, 59, 115, 0.3)',
                                 }}
                             >
-                                {loading ? 'Verificando...' : 'Ingresar a mi Portal'} <ArrowRight size={16} />
+                                {loading ? 'Verificando...' : 'Ingresar a mi Portal'} <ArrowRight size={17} />
                             </button>
 
                             <button
                                 type="button"
                                 onClick={() => { setStep('dni'); setCode(''); setError(''); }}
                                 style={{
-                                    background: 'none', border: 'none', color: '#64748B',
-                                    fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer', padding: '4px',
+                                    background: 'none',
+                                    border: 'none',
+                                    color: '#64748B',
+                                    fontSize: '0.78rem',
+                                    fontWeight: 600,
+                                    cursor: 'pointer',
+                                    padding: '4px',
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    gap: '4px',
                                 }}
                             >
-                                ← Cambiar DNI o reenviar código
+                                <ChevronLeft size={15} /> Cambiar DNI o reenviar código
                             </button>
                         </form>
                     )}
 
-                    {/* Sello Zero Trust */}
+                    {/* Pie institucional limpio */}
                     <div style={{
-                        marginTop: '22px', paddingTop: '14px', borderTop: '1px solid #F1F5F9',
-                        display: 'flex', alignItems: 'center', gap: '8px',
-                        fontSize: '0.71rem', color: '#64748B',
+                        marginTop: '22px',
+                        paddingTop: '14px',
+                        borderTop: '1px solid #F1F5F9',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '7px',
+                        fontSize: '0.71rem',
+                        color: '#64748B',
+                        textAlign: 'center',
                     }}>
-                        <ShieldCheck size={16} color="#059669" style={{ flexShrink: 0 }} />
-                        <span>Acceso sin contraseñas · Cifrado TLS y auditoría bajo Ley 26.529 de Historia Clínica.</span>
+                        <ShieldCheck size={15} color="#059669" style={{ flexShrink: 0 }} />
+                        <span>Conexión cifrada · Protección de datos Ley 25.326 y Ley 26.529</span>
                     </div>
                 </div>
             </div>
