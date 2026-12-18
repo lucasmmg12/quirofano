@@ -5086,6 +5086,7 @@ async function querySalusPatientLive(dniRaw) {
             .query(`
                 SELECT TOP 150
                     IdPeticionDePrueba AS idPeticion,
+                    idVisita,
                     [Fecha Solicitud] AS fecha,
                     Solicitante AS solicitante,
                     Origen AS origen,
@@ -5103,13 +5104,15 @@ async function querySalusPatientLive(dniRaw) {
             .input('rutaPac', sql.VarChar(80), `PAC_${idPac}\\`)
             .query(`
                 SELECT TOP 40
-                    idImagen, fecha, Descripcion, NombreFichero, RutaFichero, RutaEntidad,
-                    TamanoBytes, DATALENGTH(Imagen) AS imgBytes
-                FROM [SALUS].[dbo].[Recursos] WITH (NOLOCK)
-                WHERE (F1 = @idPac OR RutaEntidad = @rutaPac)
-                  AND ISNULL(Activo, 1) = 1
-                  AND (NombreFichero LIKE '%.pdf' OR NombreFichero LIKE '%.PDF' OR NombreFichero LIKE '%.jpg' OR NombreFichero LIKE '%.png')
-                ORDER BY fecha DESC, idImagen DESC
+                    r.idImagen, r.fecha, r.Descripcion, r.NombreFichero, r.RutaFichero, r.RutaEntidad,
+                    r.F2, r.F3, r.TamanoBytes, DATALENGTH(r.Imagen) AS imgBytes,
+                    v.[Tipo Visita] AS visitaTipo, v.Responsable AS visitaProfesional
+                FROM [SALUS].[dbo].[Recursos] r WITH (NOLOCK)
+                LEFT JOIN [SALUS].[dbo].[VLISE_Visitas] v WITH (NOLOCK) ON v.idVisita = r.F3 AND r.F3 > 0
+                WHERE (r.F1 = @idPac OR r.RutaEntidad = @rutaPac)
+                  AND ISNULL(r.Activo, 1) = 1
+                  AND (r.NombreFichero LIKE '%.pdf' OR r.NombreFichero LIKE '%.PDF' OR r.NombreFichero LIKE '%.jpg' OR r.NombreFichero LIKE '%.png')
+                ORDER BY r.fecha DESC, r.idImagen DESC
             `).catch(() => ({ recordset: [] })),
     ]);
 
@@ -5213,6 +5216,7 @@ async function querySalusPatientLive(dniRaw) {
         if (!petMap.has(pid)) {
             petMap.set(pid, {
                 id: pid,
+                idVisita: p.idVisita || null,
                 fecha: p.fecha ? new Date(p.fecha).toISOString().slice(0, 10) : null,
                 categoria,
                 tipo: tipoArt || seccion || (isLab ? 'Laboratorio' : 'Estudio'),
@@ -5240,14 +5244,28 @@ async function querySalusPatientLive(dniRaw) {
         const fullPath = rutaEnt ? path.join(rutaBase, rutaEnt, nombreArch) : path.join(rutaBase, nombreArch);
         const existsOnDisk = Boolean(nombreArch) && fs.existsSync(fullPath);
         const hasBlob = Number(r.imgBytes || 0) > 0;
-        const psMatch = nombreArch.match(/^PS(\d+)/i);
-        const petMatch = psMatch ? peticionesPruebas.find((p) => String(p.id) === psMatch[1]) : null;
+        // Soportar prefijos PS3275687, CSL3274972 o numérico directo 3271792_... y cruce por F3 (idVisita)
+        const idMatch = nombreArch.match(/^(?:PS|CSL)?(\d{5,9})/i);
+        const petMatch = (idMatch ? peticionesPruebas.find((p) => String(p.id) === idMatch[1]) : null)
+            || (r.F3 ? peticionesPruebas.find((p) => p.idVisita && Number(p.idVisita) === Number(r.F3)) : null);
+        const cleanVisitaTipo = String(r.visitaTipo || '')
+            .replace(/^\([^)]+\)\s*/, '')
+            .trim();
+        const cleanPetDets = (petMatch?.determinaciones || [])
+            .filter((d) => !/^\*{2,}/.test(d))
+            .slice(0, 3);
+        const petTitle = petMatch
+            ? `${String(petMatch.titulo || '').replace(/^\([^)]+\)\s*/, '').trim() || 'Estudio clínico'}${cleanPetDets.length ? ` (${cleanPetDets.join(', ')})` : ''}`
+            : null;
+        const fallbackFromFile = nombreArch.replace(/\.(pdf|jpg|png)$/i, '');
+        const isRawNumericName = /^(?:PS|CSL)?\d+[-_]\d{4}[-_]\d{2}[-_]\d{2}/i.test(fallbackFromFile);
         return {
             idImagen: r.idImagen,
             fecha: r.fecha ? new Date(r.fecha).toISOString().slice(0, 10) : null,
             titulo: (r.Descripcion && String(r.Descripcion).trim())
-                || (petMatch ? `${petMatch.titulo}${petMatch.determinaciones?.length ? ` (${petMatch.determinaciones.slice(0, 3).join(', ')})` : ''}` : null)
-                || nombreArch.replace(/\.pdf$/i, ''),
+                || petTitle
+                || (cleanVisitaTipo ? `${cleanVisitaTipo}${r.visitaProfesional ? ` · ${String(r.visitaProfesional).trim()}` : ''}` : null)
+                || (isRawNumericName ? 'Informe / Estudio adjunto' : fallbackFromFile),
             nombreFichero: nombreArch,
             tamanoBytes: Number(r.TamanoBytes || r.imgBytes || 0),
             disponible: existsOnDisk || hasBlob,
