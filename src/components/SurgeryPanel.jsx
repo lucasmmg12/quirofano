@@ -3500,9 +3500,22 @@ export default function SurgeryPanel({ addToast, currentUser }) {
             <SurgeryDrawer360
                 open={Boolean(activeDrawerSurgery)}
                 surgery={activeDrawerSurgery}
+                patientData={activeDrawerSurgery?.id_paciente ? patientDataMap[activeDrawerSurgery.id_paciente] : null}
                 initialTab={drawerTab}
                 matchedOsRules={activeDrawerSurgery ? getMatchingParticularidades(activeDrawerSurgery, osParticularidades) : []}
                 unreadCount={activeDrawerSurgery?.telefono ? (unreadCounts[normalizeArgentinePhone(activeDrawerSurgery.telefono)] || 0) : 0}
+                comments={comments}
+                loadingComments={loadingComments}
+                onAddComment={async (idPac, surgId, text) => {
+                    try {
+                        await addComment(surgId, idPac, currentUser?.nombre || currentUser?.usuario || 'Administración', text);
+                        addToast?.('Nota de seguimiento agregada', 'success');
+                        await loadComments(idPac, surgId);
+                    } catch (err) {
+                        addToast?.('Error agregando nota: ' + err.message, 'error');
+                    }
+                }}
+                onDeleteComment={(commentId, idPac, surgId) => handleDeleteComment(commentId, idPac, surgId)}
                 currentUser={currentUser}
                 processing={processing}
                 onClose={() => setDrawerSurgeryId(null)}

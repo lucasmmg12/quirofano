@@ -6,7 +6,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
     X, Bell, MessageSquare, Clock, CheckCircle2, Edit3, Phone,
-    Send, Loader2, ShieldAlert, Stethoscope, Lock, ExternalLink, Ban
+    Send, Loader2, Stethoscope, Lock, ExternalLink, Ban, Trash2, ArrowRight
 } from 'lucide-react';
 import { SURGERY_STATUS_CONFIG, getEffectiveSurgeryStatus } from '../utils/surgeryStatusConfig';
 import { updateSurgery, updateInstruccionesQuirofano } from '../services/surgeryService';
@@ -18,9 +18,14 @@ const EDITABLE_STATUS_KEYS = ['lila', 'rosa', 'amarillo', 'azul', 'verde'];
 export default function SurgeryDrawer360({
     open,
     surgery,
+    patientData = null,
     initialTab = 'gestion',
     matchedOsRules = [],
     unreadCount = 0,
+    comments = [],
+    loadingComments = false,
+    onAddComment,
+    onDeleteComment,
     currentUser,
     processing = false,
     onClose,
@@ -36,6 +41,8 @@ export default function SurgeryDrawer360({
     const [instQx, setInstQx] = useState('');
     const [obsAdm, setObsAdm] = useState('');
     const [savingNotes, setSavingNotes] = useState(false);
+    const [newCommentDraft, setNewCommentDraft] = useState('');
+    const [submittingComment, setSubmittingComment] = useState(false);
 
     // Inline WhatsApp mini-feed
     const [waMessages, setWaMessages] = useState([]);
@@ -135,6 +142,21 @@ export default function SurgeryDrawer360({
     const effectiveStatus = surgery ? getEffectiveSurgeryStatus(surgery) : 'lila';
     const isSuspended = surgery?.ausente === '1';
     const isRealizada = surgery?.ausente === '0';
+    const displayDni = patientData?.dni || surgery?.dni || '';
+    const surgeryEvents = Array.isArray(surgery?.surgery_events) ? surgery.surgery_events : [];
+    const totalHistoryCount = surgeryEvents.length + (comments?.length || 0);
+
+    const handleSubmitComment = async () => {
+        const txt = newCommentDraft.trim();
+        if (!txt || !surgery || !onAddComment || submittingComment) return;
+        setSubmittingComment(true);
+        try {
+            await onAddComment(surgery.id_paciente, surgery.id, txt);
+            setNewCommentDraft('');
+        } finally {
+            setSubmittingComment(false);
+        }
+    };
 
     const formatDateAr = (iso) => {
         if (!iso) return 'Sin fecha';
@@ -244,7 +266,7 @@ export default function SurgeryDrawer360({
                                     {surgery.nombre || surgery.paciente || 'Paciente'}
                                 </h3>
                                 <div style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.86)' }}>
-                                    {surgery.dni ? `DNI ${surgery.dni}` : 'Sin DNI'}
+                                    {displayDni ? `DNI ${displayDni}` : 'Sin DNI'}
                                     {surgery.obra_social ? ` · ${surgery.obra_social}` : ''}
                                 </div>
                             </div>
@@ -329,8 +351,8 @@ export default function SurgeryDrawer360({
                         }}>
                             {[
                                 { id: 'gestion', label: 'Gestión', icon: Stethoscope },
-                                { id: 'whatsapp', label: 'WhatsApp', icon: MessageSquare, badge: unreadCount },
-                                { id: 'historial', label: 'Historial', icon: Clock },
+                                { id: 'whatsapp', label: 'WhatsApp', icon: MessageSquare, badge: unreadCount, badgeBg: '#16A34A' },
+                                { id: 'historial', label: 'Historial', icon: Clock, badge: totalHistoryCount, badgeBg: '#0056A6' },
                             ].map((t) => {
                                 const Icon = t.icon;
                                 const isActive = activeTab === t.id;
@@ -362,7 +384,7 @@ export default function SurgeryDrawer360({
                                             <span style={{
                                                 padding: '1px 6px',
                                                 borderRadius: '999px',
-                                                background: '#16A34A',
+                                                background: t.badgeBg || '#16A34A',
                                                 color: '#FFFFFF',
                                                 fontSize: '0.65rem',
                                                 fontWeight: 800,
@@ -738,57 +760,210 @@ export default function SurgeryDrawer360({
                             )}
 
                             {activeTab === 'historial' && (
-                                <div className="sd360-swap" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                                <div className="sd360-swap" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                                    {/* Datos del paciente SALUS */}
                                     <div style={{
                                         padding: '12px 14px',
                                         borderRadius: '12px',
                                         background: '#F8FAFC',
                                         border: '1px solid #E2E8F0',
-                                        fontSize: '0.75rem',
+                                        fontSize: '0.74rem',
                                         display: 'grid',
                                         gridTemplateColumns: '1fr 1fr',
                                         gap: '8px 12px',
                                     }}>
                                         <div><span style={{ color: '#64748B' }}>ID Paciente:</span><br /><strong>{surgery.id_paciente || '—'}</strong></div>
+                                        <div><span style={{ color: '#64748B' }}>DNI:</span><br /><strong>{displayDni || '—'}</strong></div>
+                                        <div><span style={{ color: '#64748B' }}>Edad / Sexo:</span><br /><strong>{patientData?.edad ? `${patientData.edad} años` : '—'}{patientData?.sexo ? ` · ${patientData.sexo}` : ''}</strong></div>
                                         <div><span style={{ color: '#64748B' }}>Sala / Agenda:</span><br /><strong>{surgery.quirofano || surgery.grupo_agendas || '—'}</strong></div>
-                                        <div><span style={{ color: '#64748B' }}>Médico:</span><br /><strong>{surgery.medico || '—'}</strong></div>
-                                        <div><span style={{ color: '#64748B' }}>Obra Social:</span><br /><strong>{surgery.obra_social || '—'}</strong></div>
                                     </div>
 
+                                    {patientData?.nota && (
+                                        <div style={{
+                                            padding: '10px 12px',
+                                            borderRadius: '10px',
+                                            background: '#FEF2F2',
+                                            border: '1px solid #FECACA',
+                                            fontSize: '0.75rem',
+                                            color: '#991B1B',
+                                        }}>
+                                            <strong>⚠️ Nota del paciente (SALUS):</strong> {patientData.nota}
+                                        </div>
+                                    )}
+
+                                    {/* Seguimiento interno / Log de notas del equipo */}
                                     <div>
                                         <div style={{
-                                            fontSize: '0.68rem',
+                                            fontSize: '0.7rem',
                                             fontWeight: 800,
-                                            color: '#64748B',
+                                            color: '#003B73',
                                             textTransform: 'uppercase',
                                             letterSpacing: '0.05em',
                                             marginBottom: '8px',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'space-between',
                                         }}>
-                                            Eventos recientes
+                                            <span>📝 Seguimiento interno del paciente ({comments.length})</span>
                                         </div>
-                                        {(surgery.events && surgery.events.length > 0) ? (
-                                            <div style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
-                                                {surgery.events.slice(0, 12).map((evt, i) => (
-                                                    <div key={evt.id || i} style={{
+
+                                        {loadingComments ? (
+                                            <div style={{ padding: '12px', textAlign: 'center', color: '#94A3B8', fontSize: '0.75rem' }}>
+                                                <Loader2 size={14} style={{ animation: 'spin 1s linear infinite' }} /> Cargando notas...
+                                            </div>
+                                        ) : comments.length > 0 ? (
+                                            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginBottom: '10px' }}>
+                                                {comments.map((c) => (
+                                                    <div key={c.id} style={{
                                                         padding: '9px 11px',
                                                         borderRadius: '10px',
-                                                        background: '#F8FAFC',
+                                                        background: '#FFFFFF',
                                                         border: '1px solid #E2E8F0',
-                                                        fontSize: '0.74rem',
+                                                        fontSize: '0.75rem',
                                                     }}>
-                                                        <div style={{ fontWeight: 700, color: '#0F172A' }}>
-                                                            {evt.notes || evt.reason || `Cambio de estado → ${SURGERY_STATUS_CONFIG[evt.to_status]?.label || evt.to_status || ''}`}
+                                                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', marginBottom: '3px' }}>
+                                                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                                                <span style={{ fontWeight: 700, color: '#4F46E5', fontSize: '0.71rem' }}>{c.user_name}</span>
+                                                                <span style={{ color: '#94A3B8', fontSize: '0.66rem' }}>
+                                                                    {c.created_at ? new Date(c.created_at).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''}
+                                                                </span>
+                                                            </div>
+                                                            {onDeleteComment && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => onDeleteComment(c.id, surgery.id_paciente, surgery.id)}
+                                                                    title="Eliminar nota"
+                                                                    style={{ background: 'none', border: 'none', color: '#94A3B8', cursor: 'pointer', padding: '2px' }}
+                                                                >
+                                                                    <Trash2 size={12} />
+                                                                </button>
+                                                            )}
                                                         </div>
-                                                        <div style={{ fontSize: '0.68rem', color: '#64748B', marginTop: '2px' }}>
-                                                            {evt.performed_by || 'Sistema'} ·{' '}
-                                                            {evt.created_at ? new Date(evt.created_at).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''}
-                                                        </div>
+                                                        <div style={{ color: '#334155', lineHeight: 1.4 }}>{c.comment}</div>
                                                     </div>
                                                 ))}
                                             </div>
                                         ) : (
-                                            <div style={{ fontSize: '0.76rem', color: '#94A3B8', padding: '12px', textAlign: 'center', background: '#F8FAFC', borderRadius: '10px' }}>
-                                                Sin eventos de auditoría registrados para esta cirugía.
+                                            <div style={{ fontSize: '0.74rem', color: '#94A3B8', padding: '10px', textAlign: 'center', background: '#F8FAFC', borderRadius: '9px', marginBottom: '8px' }}>
+                                                Sin notas internas de seguimiento todavía.
+                                            </div>
+                                        )}
+
+                                        {onAddComment && (
+                                            <div style={{ display: 'flex', gap: '6px' }}>
+                                                <input
+                                                    type="text"
+                                                    value={newCommentDraft}
+                                                    onChange={(e) => setNewCommentDraft(e.target.value)}
+                                                    onKeyDown={(e) => { if (e.key === 'Enter') handleSubmitComment(); }}
+                                                    placeholder="Agregar nota de seguimiento..."
+                                                    style={{
+                                                        flex: 1,
+                                                        padding: '7px 10px',
+                                                        borderRadius: '8px',
+                                                        border: '1px solid #CBD5E1',
+                                                        fontSize: '0.76rem',
+                                                        outline: 'none',
+                                                    }}
+                                                />
+                                                <button
+                                                    type="button"
+                                                    disabled={submittingComment || !newCommentDraft.trim()}
+                                                    onClick={handleSubmitComment}
+                                                    style={{
+                                                        padding: '7px 12px',
+                                                        borderRadius: '8px',
+                                                        border: 'none',
+                                                        background: '#003B73',
+                                                        color: '#FFFFFF',
+                                                        fontSize: '0.73rem',
+                                                        fontWeight: 700,
+                                                        cursor: submittingComment ? 'wait' : 'pointer',
+                                                        opacity: (!newCommentDraft.trim() || submittingComment) ? 0.6 : 1,
+                                                    }}
+                                                >
+                                                    Agregar
+                                                </button>
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    {/* Historial completo de cambios de estado y eventos (surgery_events) */}
+                                    <div>
+                                        <div style={{
+                                            fontSize: '0.7rem',
+                                            fontWeight: 800,
+                                            color: '#003B73',
+                                            textTransform: 'uppercase',
+                                            letterSpacing: '0.05em',
+                                            marginBottom: '8px',
+                                        }}>
+                                            📜 Historial de cambios de estado ({surgeryEvents.length})
+                                        </div>
+                                        {surgeryEvents.length > 0 ? (
+                                            <div style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
+                                                {surgeryEvents.slice().reverse().map((evt, i) => {
+                                                    const fromCfg = SURGERY_STATUS_CONFIG[evt.from_status];
+                                                    const toCfg = SURGERY_STATUS_CONFIG[evt.to_status];
+                                                    const isNotification = evt.event_type?.includes('notif') || evt.details?.includes('Notificación');
+                                                    const isProblem = evt.to_status === 'rojo' || evt.details?.includes('Problema');
+                                                    const isManual = evt.details?.includes('manual') || evt.performed_by === 'operador';
+                                                    const eventIcon = isProblem ? '🔴' : isNotification ? '📨' : isManual ? '✋' : '⚡';
+
+                                                    return (
+                                                        <div key={evt.id || i} style={{
+                                                            padding: '9px 11px',
+                                                            borderRadius: '10px',
+                                                            background: i === 0 ? '#EFF6FF' : '#F8FAFC',
+                                                            border: `1px solid ${i === 0 ? '#BFDBFE' : '#E2E8F0'}`,
+                                                            fontSize: '0.74rem',
+                                                            display: 'flex',
+                                                            flexDirection: 'column',
+                                                            gap: '4px',
+                                                        }}>
+                                                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
+                                                                <span style={{ fontWeight: 700, color: '#0F172A' }}>
+                                                                    {eventIcon} {evt.details || evt.event_type || 'Evento de estado'}
+                                                                </span>
+                                                                <span style={{ fontSize: '0.65rem', color: '#64748B', fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
+                                                                    {evt.created_at ? new Date(evt.created_at).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''}
+                                                                </span>
+                                                            </div>
+                                                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', flexWrap: 'wrap' }}>
+                                                                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                                                                    {fromCfg && (
+                                                                        <span style={{
+                                                                            padding: '1px 7px', borderRadius: '999px',
+                                                                            background: fromCfg.bg, color: fromCfg.color,
+                                                                            fontSize: '0.65rem', fontWeight: 700,
+                                                                        }}>
+                                                                            {fromCfg.label}
+                                                                        </span>
+                                                                    )}
+                                                                    {fromCfg && toCfg && <ArrowRight size={11} color="#94A3B8" />}
+                                                                    {toCfg && (
+                                                                        <span style={{
+                                                                            padding: '1px 7px', borderRadius: '999px',
+                                                                            background: toCfg.bg, color: toCfg.color,
+                                                                            fontSize: '0.65rem', fontWeight: 700,
+                                                                        }}>
+                                                                            {toCfg.label}
+                                                                        </span>
+                                                                    )}
+                                                                </div>
+                                                                {evt.performed_by && (
+                                                                    <span style={{ fontSize: '0.67rem', color: '#475569', fontWeight: 600 }}>
+                                                                        por {evt.performed_by}
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+                                        ) : (
+                                            <div style={{ fontSize: '0.75rem', color: '#94A3B8', padding: '12px', textAlign: 'center', background: '#F8FAFC', borderRadius: '10px' }}>
+                                                Sin cambios de estado registrados para esta cirugía.
                                             </div>
                                         )}
                                     </div>
@@ -796,10 +971,10 @@ export default function SurgeryDrawer360({
                             )}
                         </div>
 
-                        {/* Footer */}
+                        {/* Footer (margen derecho extra para que el botón flotante de Beto no tape Guardar) */}
                         {activeTab === 'gestion' && (
                             <div style={{
-                                padding: '12px 20px',
+                                padding: '12px 84px 12px 20px',
                                 borderTop: '1px solid #E2E8F0',
                                 background: '#FFFFFF',
                                 display: 'flex',
