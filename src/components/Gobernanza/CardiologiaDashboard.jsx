@@ -1410,7 +1410,7 @@ export default function CardiologiaDashboard({
                                         Base de Prestadores y Agendas — Cardiología ({filteredPrestadores.length})
                                     </div>
                                     <div style={{ fontSize: '0.73rem', color: '#64748B' }}>
-                                        Clic en un profesional para ver su desglose mensual · Editá las franjas semanales inline
+                                        Clic en un profesional para ver su desglose mensual y descargar su Excel individual
                                     </div>
                                 </div>
                                 <div style={{ position: 'relative', minWidth: '240px' }}>
@@ -1441,14 +1441,12 @@ export default function CardiologiaDashboard({
                                             <th style={{ padding: '9px 8px' }}>Holter/MAPA</th>
                                             <th style={{ padding: '9px 8px' }}>IC UCI</th>
                                             <th style={{ padding: '9px 8px' }}>Hemo/Cx</th>
-                                            <th style={{ padding: '9px 8px' }}>Franjas</th>
                                             <th style={{ padding: '9px 8px' }}>Ausent.</th>
                                         </tr>
                                     </thead>
                                     <tbody>
                                         {filteredPrestadores.map(p => {
                                             const isExp = expandedPrestador === p.prestador;
-                                            const isEditing = editingFranja?.prestador === p.prestador;
                                             return (
                                                 <React.Fragment key={p.prestador}>
                                                     <tr
@@ -1485,54 +1483,13 @@ export default function CardiologiaDashboard({
                                                         <td style={{ padding: '9px 8px', textAlign: 'right', color: '#475569' }}>{p.holterMapa}</td>
                                                         <td style={{ padding: '9px 8px', textAlign: 'right', color: '#475569' }}>{p.interconsultas}</td>
                                                         <td style={{ padding: '9px 8px', textAlign: 'right', color: '#047857', fontWeight: 700 }}>{p.hemodinamia}</td>
-                                                        <td style={{ padding: '9px 8px', textAlign: 'right' }} onClick={e => e.stopPropagation()}>
-                                                            {isEditing ? (
-                                                                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                                                                    <input
-                                                                        type="number"
-                                                                        min="0"
-                                                                        step="0.5"
-                                                                        value={editingFranja.val}
-                                                                        onChange={e => setEditingFranja({ ...editingFranja, val: e.target.value })}
-                                                                        style={{ width: '48px', padding: '2px 4px', border: '1px solid #0284C7', borderRadius: '4px', fontSize: '0.73rem' }}
-                                                                    />
-                                                                    <button
-                                                                        type="button"
-                                                                        disabled={savingFranja}
-                                                                        onClick={() => handleSaveFranja(p.prestador, editingFranja.val)}
-                                                                        style={{ border: 'none', background: '#059669', color: '#fff', borderRadius: '4px', padding: '3px 5px', cursor: 'pointer' }}
-                                                                    >
-                                                                        <Save size={12} />
-                                                                    </button>
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() => setEditingFranja(null)}
-                                                                        style={{ border: 'none', background: '#E2E8F0', color: '#334155', borderRadius: '4px', padding: '3px 5px', cursor: 'pointer' }}
-                                                                    >
-                                                                        <X size={12} />
-                                                                    </button>
-                                                                </div>
-                                                            ) : (
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => setEditingFranja({ prestador: p.prestador, val: p.franjas || 1 })}
-                                                                    style={{
-                                                                        display: 'inline-flex', alignItems: 'center', gap: '4px',
-                                                                        border: '1px solid #E2E8F0', background: '#F8FAFC', borderRadius: '6px',
-                                                                        padding: '2px 7px', fontSize: '0.73rem', fontWeight: 700, color: '#334155', cursor: 'pointer',
-                                                                    }}
-                                                                >
-                                                                    {p.franjas || '—'} <Edit3 size={11} color="#64748B" />
-                                                                </button>
-                                                            )}
-                                                        </td>
                                                         <td style={{ padding: '9px 8px', textAlign: 'right', color: p.ausentismoPct > 15 ? '#DC2626' : '#475569' }}>
                                                             {p.ausentismoPct.toFixed(1)}%
                                                         </td>
                                                     </tr>
                                                     {isExp && (
                                                         <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0' }}>
-                                                            <td colSpan={11} style={{ padding: '12px 16px' }}>
+                                                            <td colSpan={10} style={{ padding: '12px 16px' }}>
                                                                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
                                                                     <div style={{ fontSize: '0.75rem', fontWeight: 700, color: NAVY }}>
                                                                         Evolución mensual — {p.prestador} (ECG Chequeo: {p.ecgChequeo} · Ausentes: {p.ausentes})
