@@ -399,6 +399,24 @@ export default function TraumatologiaDashboard({
         AUSENTISMO: 'Ausentismo',
     };
 
+    const mapTraumaSurgeriesToExcelRows = (rows, filterProviders = null) => (rows || [])
+        .filter(s => isTraumaSurgery(s, filterProviders || analytics.prestadores.map(p => p.prestador)))
+        .sort((a, b) => String(a.fecha_cirugia || '').localeCompare(String(b.fecha_cirugia || '')))
+        .map(s => ({
+            'Fecha': String(s.fecha_cirugia || '').slice(0, 10),
+            'Hora': s.hora || s.hora_inicio || '',
+            'Paciente': s.nombre || '',
+            'DNI': s.dni || '',
+            'Obra Social': s.obra_social || '',
+            'Médico / Cirujano': s.medico || '',
+            'Quirófano / Sala': s.quirofano || '',
+            'Grupo Agenda': s.grupo_agendas || '',
+            'Procedimiento': s.descripcion || '',
+            'Módulo': s.modulo || '',
+            'Estado': isSurgerySuspended(s) ? 'Suspendida' : 'Realizada',
+            'Motivo / Obs': s.motivo || '',
+        }));
+
     const handleExportExcel = async () => {
         const activeFilter = selectedKpiFilter;
         const addMonthlyCols = (p, getter) => {
@@ -466,6 +484,9 @@ export default function TraumatologiaDashboard({
                             'Conversión %': `${p.conversion.toFixed(2)}%`,
                             ...addMonthlyCols(p, pm => pm.cirugias || 0),
                         })),
+                    detalle: mapTraumaSurgeriesToExcelRows(surgeriesRows),
+                    detalleSheetName: 'Detalle Cirugias',
+                    detalleSubtitle: 'Detalle Nominal de Cirugías Traumatológicas y Neurocirugía',
                 },
                 CONVERSION: {
                     slug: 'Conversion_Quirurgica',
@@ -563,6 +584,9 @@ export default function TraumatologiaDashboard({
                         evolucionSubtitle: `Evolución Mensual — ${cfg.title}`,
                         prestadoresRows: cfg.prestadores,
                         prestadoresSubtitle: `Ranking y Detalle — ${cfg.title}`,
+                        detalleRows: cfg.detalle || [],
+                        detalleSheetName: cfg.detalleSheetName || 'Detalle Cirugias',
+                        detalleSubtitle: cfg.detalleSubtitle || `Detalle Nominal — ${cfg.title}`,
                         indicadoresRows: [],
                         metodologiaRows: [
                             ['Tema', 'Definición', 'Uso práctico', 'Alerta'],
@@ -661,6 +685,9 @@ export default function TraumatologiaDashboard({
                 evolucionRows,
                 evolucionSubtitle: 'Evolución Mensual Integral',
                 prestadoresRows,
+                detalleRows: mapTraumaSurgeriesToExcelRows(surgeriesRows),
+                detalleSheetName: 'Detalle Cirugias',
+                detalleSubtitle: 'Detalle Nominal de Cirugías Traumatológicas y Neurocirugía',
                 indicadoresRows,
                 metodologiaRows,
             });

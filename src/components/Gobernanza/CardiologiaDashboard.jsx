@@ -9,6 +9,7 @@ import {
 } from 'recharts';
 import {
     fetchServicioProduccionMensual,
+    fetchServicioProcedimientosDetalle,
     fetchServicioFranjasConfig,
     upsertServicioFranjaConfig,
     fetchServicioSurgeries,
@@ -94,6 +95,7 @@ export default function CardiologiaDashboard({
     );
     const [loading, setLoading] = useState(true);
     const [prodRows, setProdRows] = useState([]);
+    const [hemoDetalleRows, setHemoDetalleRows] = useState([]);
     const [franjasRows, setFranjasRows] = useState([]);
     const [surgeriesRows, setSurgeriesRows] = useState([]);
     const [includeChequeoEcg, setIncludeChequeoEcg] = useState(false);
@@ -122,12 +124,14 @@ export default function CardiologiaDashboard({
     const loadAll = useCallback(async () => {
         setLoading(true);
         try {
-            const [prod, franjas, surgs] = await Promise.all([
+            const [prod, hemoDet, franjas, surgs] = await Promise.all([
                 fetchServicioProduccionMensual('CARDIOLOGIA', effectiveDesde, effectiveHasta),
+                fetchServicioProcedimientosDetalle('CARDIOLOGIA', 'HEMODINAMIA', effectiveDesde, effectiveHasta),
                 fetchServicioFranjasConfig('CARDIOLOGIA'),
                 fetchServicioSurgeries(effectiveDesde, effectiveHasta),
             ]);
             setProdRows(prod);
+            setHemoDetalleRows(hemoDet);
             setFranjasRows(franjas);
             setSurgeriesRows(surgs);
         } catch (err) {
@@ -479,6 +483,61 @@ export default function CardiologiaDashboard({
         CX_CV: 'Cx_CV_y_UCI',
     };
 
+    const mapHemoDetalleToExcelRows = (rows) => (rows || [])
+        .filter(r => String(r.asistencia || '').toUpperCase() !== 'AUSENTE')
+        .map(r => ({
+            'Fecha': r.fecha || '',
+            'Hora Inicio': r.hora_inicio || '',
+            'Hora Fin': r.hora_fin || '',
+            'N° Admisión': r.numero_admision || '',
+            'ID Visita': r.id_visita || '',
+            'NHC': r.nhc || '',
+            'DNI': r.dni || '',
+            'Paciente': r.paciente || '',
+            'Edad': r.edad ?? '',
+            'Sexo': r.sexo || '',
+            'Obra Social': r.obra_social || '',
+            'N° Afiliado': r.numero_asegurado || '',
+            'Prestador': r.prestador || '',
+            'Procedimiento': r.procedimiento || '',
+            'Agenda': r.agenda || '',
+            'Sede': r.sede || '',
+            'Asistencia': r.asistencia || '',
+            'Tipo Ingreso': r.tipo_ingreso || '',
+            'Fecha Ingreso': r.fecha_ingreso ? String(r.fecha_ingreso).slice(0, 16).replace('T', ' ') : '',
+            'Fecha Alta': r.fecha_alta ? String(r.fecha_alta).slice(0, 16).replace('T', ' ') : '',
+            'Días Int.': r.dias_internacion ?? '',
+            'Habitación': r.habitacion || '',
+            'Servicio Admisión': r.servicio_admision || '',
+            'N° Autorización': r.num_autorizacion || '',
+            'Cirujano': r.cirujano || '',
+            'Ayudante 1': r.ayudante1 || '',
+            'Anestesista': r.anestesista || '',
+            'Instrumentadora': r.instrumentadora || '',
+            'Técnicos': r.tecnicos || '',
+            'Duración (min)': r.duracion_min ?? '',
+            'Estado Cirugía': r.estado_cirugia || '',
+            'Comentarios': r.comentarios || '',
+        }));
+
+    const mapCxCvToExcelRows = (rows) => (rows || [])
+        .filter(s => isCirugiaCardiovascular(s))
+        .sort((a, b) => String(a.fecha_cirugia || '').localeCompare(String(b.fecha_cirugia || '')))
+        .map(s => ({
+            'Fecha': String(s.fecha_cirugia || '').slice(0, 10),
+            'Hora': s.hora || s.hora_inicio || '',
+            'Paciente': s.nombre || '',
+            'DNI': s.dni || '',
+            'Obra Social': s.obra_social || '',
+            'Médico / Cirujano': s.medico || '',
+            'Quirófano / Sala': s.quirofano || '',
+            'Grupo Agenda': s.grupo_agendas || '',
+            'Procedimiento': s.descripcion || '',
+            'Módulo': s.modulo || '',
+            'Estado': isSurgerySuspended(s) ? 'Suspendida' : 'Realizada',
+            'Motivo / Obs': s.motivo || '',
+        }));
+
     const handleExportExcel = async () => {
         const activeFilter = selectedKpiFilter;
         const addMonthlyCols = (p, getter) => {
@@ -530,6 +589,9 @@ export default function CardiologiaDashboard({
                             'Prom. Mensual': Number((p.hemodinamia / monthsCount).toFixed(1)),
                             ...addMonthlyCols(p, pm => pm.hemodinamia || 0),
                         })),
+                    detalle: mapHemoDetalleToExcelRows(hemoDetalleRows),
+                    detalleSheetName: 'Detalle Hemodinamia',
+                    detalleSubtitle: 'Detalle Nominal de Procedimientos de Hemodinamia (Admisión, Paciente, Prestador y Cirugía)',
                     metodologia: [
                         ['Tema', 'Definición', 'Uso práctico', 'Alerta'],
                         ['Hemodinamia (Sala)', 'Procedimientos del grupo de agenda HEMODINAMIA en SALUS (VLISE_Visitas), separado de Cirugía Cardiovascular en Quirófano', 'Conciliado con facturación y control mensual de sala', 'Un mismo paciente puede tener más de 1 procedimiento en el mismo mes'],
@@ -723,6 +785,9 @@ export default function CardiologiaDashboard({
                             'Total': p.cirugiaCv + p.interconsultas,
                             ...addMonthlyCols(p, pm => (pm.cirugiaCv || 0) + (pm.interconsultas || 0)),
                         })),
+                    detalle: mapCxCvToExcelRows(surgeriesRows),
+                    detalleSheetName: 'Detalle Cirugias CV',
+                    detalleSubtitle: 'Detalle Nominal de Cirugías Cardiovasculares (Quirófano)',
                     metodologia: [
                         ['Tema', 'Definición', 'Uso práctico', 'Alerta'],
                         ['Cx CV e Interconsultas', 'Cirugía Cardiovascular desde tabla surgeries (Quirófano) + Interconsultas cardiológicas de UCI/Piso', 'Separado explícitamente de Hemodinamia en sala', 'Excluye cirugías suspendidas'],
@@ -742,6 +807,9 @@ export default function CardiologiaDashboard({
                         evolucionSubtitle: `Evolución Mensual — ${cfg.title}`,
                         prestadoresRows: cfg.prestadores,
                         prestadoresSubtitle: `Ranking y Detalle Mensual — ${cfg.title}`,
+                        detalleRows: cfg.detalle || [],
+                        detalleSheetName: cfg.detalleSheetName || 'Detalle Procedimientos',
+                        detalleSubtitle: cfg.detalleSubtitle || `Detalle Nominal — ${cfg.title}`,
                         indicadoresRows: [],
                         metodologiaRows: cfg.metodologia,
                     });
@@ -847,6 +915,9 @@ export default function CardiologiaDashboard({
                 evolucionRows,
                 evolucionSubtitle: 'Evolución Mensual Integral',
                 prestadoresRows,
+                detalleRows: mapHemoDetalleToExcelRows(hemoDetalleRows),
+                detalleSheetName: 'Detalle Hemodinamia',
+                detalleSubtitle: 'Detalle Nominal de Procedimientos de Hemodinamia (Admisión y Cirugía)',
                 indicadoresRows,
                 metodologiaRows,
             });
@@ -936,6 +1007,11 @@ export default function CardiologiaDashboard({
             'Motivo / Obs': s.motivo || '',
         }));
 
+        const provHemoDet = hemoDetalleRows.filter(r =>
+            String(r.prestador || '').trim().toUpperCase() === provKey ||
+            matchProviderName(r.prestador, [provKey])
+        );
+
         const safeFileSlug = provKey.replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 40);
         try {
             await exportServicioExcel({
@@ -947,6 +1023,9 @@ export default function CardiologiaDashboard({
                 evolucionSubtitle: `Evolución Mensual — ${p.prestador}`,
                 prestadoresRows: detalleRows.length > 0 ? detalleRows : [{ 'Mes': '—', 'Detalle': 'Sin registros en gob_servicio_produccion_mensual' }],
                 prestadoresSubtitle: `Detalle de Atenciones por Mes, Sede y Categoría — ${p.prestador}`,
+                detalleRows: mapHemoDetalleToExcelRows(provHemoDet),
+                detalleSheetName: 'Detalle Hemodinamia',
+                detalleSubtitle: `Procedimientos Nominales de Hemodinamia (Admisión y Cirugía) — ${p.prestador}`,
                 indicadoresRows: cxRows,
                 metodologiaRows: [
                     ['Tema', 'Definición', 'Uso práctico', 'Alerta'],

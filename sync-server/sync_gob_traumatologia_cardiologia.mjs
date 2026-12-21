@@ -514,6 +514,8 @@ export async function syncTraumaCardio({ startYear = 2025, startMonth = 1 } = {}
                 }, 'presente', idPac);
             }
         }
+        // PASO 3: Sincronizar detalle nominal de Hemodinamia (Admisión + Cirugía) para auditoría y Excel
+        await syncHemodinamiaDetalleWithPool(pool, `${startYear}-${String(startMonth).padStart(2, '0')}-01`);
     } finally {
         await pool.close();
     }
@@ -562,13 +564,142 @@ export async function syncTraumaCardio({ startYear = 2025, startMonth = 1 } = {}
     return { totalRows: upsertRows.length };
 }
 
+export async function syncHemodinamiaDetalleWithPool(pool, startDateStr = '2025-01-01') {
+    console.log(`[Sync Hemodinamia Detalle] Extrayendo procedimientos nominales desde ${startDateStr} (VLISE_Visitas + Admisiones + Cirugías)...`);
+    const q = `
+        SELECT
+            v.idVisita AS id_visita,
+            v.[Fecha Visita] AS fecha_visita,
+            LTRIM(RTRIM(ISNULL(v.[Hora Inicio Visita Formato Texto], ''))) AS hora_inicio,
+            LTRIM(RTRIM(ISNULL(v.[Hora Fin Visita Formato Texto], ''))) AS hora_fin,
+            v.IdHospitalizacion AS id_hospitalizacion,
+            v.idIngreso AS id_ingreso,
+            LTRIM(RTRIM(ISNULL(v.NHC, ''))) AS nhc,
+            LTRIM(RTRIM(ISNULL(v.NIF, ''))) AS dni,
+            LTRIM(RTRIM(ISNULL(v.Paciente, ''))) AS paciente,
+            v.Edad AS edad,
+            LTRIM(RTRIM(ISNULL(v.Sexo, ''))) AS sexo,
+            LTRIM(RTRIM(ISNULL(v.Cliente, ''))) AS obra_social,
+            LTRIM(RTRIM(ISNULL(v.Numero_Asegurado, ''))) AS numero_asegurado,
+            LTRIM(RTRIM(ISNULL(v.Responsable, ''))) AS prestador,
+            LTRIM(RTRIM(ISNULL(v.[Tipo Visita], ''))) AS procedimiento,
+            LTRIM(RTRIM(ISNULL(v.Agenda, ''))) AS agenda,
+            LTRIM(RTRIM(ISNULL(v.[Grupo Agenda], ''))) AS grupo_agenda,
+            LTRIM(RTRIM(ISNULL(v.Centro, ''))) AS sede,
+            LTRIM(RTRIM(ISNULL(v.Asistencia, ''))) AS asistencia,
+            LTRIM(RTRIM(ISNULL(CAST(v.Comentarios AS NVARCHAR(MAX)), ''))) AS comentarios,
+            LTRIM(RTRIM(ISNULL(a.[Número admisión], ''))) AS numero_admision,
+            LTRIM(RTRIM(ISNULL(a.[Tipo ingreso], ''))) AS tipo_ingreso,
+            a.[Fecha ingreso] AS fecha_ingreso,
+            a.[Fecha alta] AS fecha_alta,
+            a.Dias AS dias_internacion,
+            LTRIM(RTRIM(ISNULL(a.Habitación, ''))) AS habitacion,
+            LTRIM(RTRIM(ISNULL(a.Servicio, ''))) AS servicio_admision,
+            LTRIM(RTRIM(ISNULL(a.[Núm. Autorización], ''))) AS num_autorizacion,
+            LTRIM(RTRIM(ISNULL(a.Estado, ''))) AS estado_admision,
+            LTRIM(RTRIM(ISNULL(c.Cirujano, ''))) AS cirujano,
+            LTRIM(RTRIM(ISNULL(c.Ayudante1, ''))) AS ayudante1,
+            LTRIM(RTRIM(ISNULL(c.Anestesista, ''))) AS anestesista,
+            LTRIM(RTRIM(ISNULL(c.Instrumentadora, ''))) AS instrumentadora,
+            LTRIM(RTRIM(ISNULL(c.Tecnicos, ''))) AS tecnicos,
+            c.[Duracion Minutos Cirugia] AS duracion_min,
+            LTRIM(RTRIM(ISNULL(c.Estado, ''))) AS estado_cirugia
+        FROM [SALUS].[dbo].[VLISE_Visitas] v WITH (NOLOCK)
+        LEFT JOIN [SALUS].[dbo].[TABLEAU_Admisiones] a WITH (NOLOCK)
+            ON a.idAdmision = v.IdHospitalizacion
+        LEFT JOIN [SALUS].[dbo].[TABLEAU_Cirugias] c WITH (NOLOCK)
+            ON c.idvisita = v.idVisita
+        WHERE v.[Fecha Visita] >= '${startDateStr}'
+          AND (v.[Grupo Agenda] LIKE '%HEMODIN%' OR v.Agenda LIKE '%HEMODIN%')
+    `;
+    const res = await pool.request().query(q);
+    const rawRows = res.recordset || [];
+    const byId = new Map();
+    const nowIso = new Date().toISOString();
+
+    for (const r of rawRows) {
+        if (!r.id_visita || !r.fecha_visita) continue;
+        const fechaStr = new Date(r.fecha_visita).toISOString().slice(0, 10);
+        const ym = fechaStr.slice(0, 7);
+        const prest = cleanName(r.prestador) || 'EQUIPO HEMODINAMIA';
+        byId.set(Number(r.id_visita), {
+            id_visita: Number(r.id_visita),
+            servicio: 'CARDIOLOGIA',
+            categoria: 'HEMODINAMIA',
+            anio_mes: ym,
+            fecha: fechaStr,
+            hora_inicio: r.hora_inicio || null,
+            hora_fin: r.hora_fin || null,
+            numero_admision: (r.numero_admision || '').trim() || null,
+            id_hospitalizacion: r.id_hospitalizacion ? Number(r.id_hospitalizacion) : null,
+            id_ingreso: r.id_ingreso ? Number(r.id_ingreso) : null,
+            nhc: (r.nhc || '').trim() || null,
+            dni: (r.dni || '').trim() || null,
+            paciente: (r.paciente || '').trim() || null,
+            edad: Number.isFinite(Number(r.edad)) ? Number(r.edad) : null,
+            sexo: (r.sexo || '').trim() || null,
+            obra_social: (r.obra_social || '').trim() || null,
+            numero_asegurado: (r.numero_asegurado || '').trim() || null,
+            prestador: prest,
+            procedimiento: (r.procedimiento || '').trim() || null,
+            agenda: (r.agenda || '').trim() || null,
+            grupo_agenda: (r.grupo_agenda || '').trim() || null,
+            sede: (r.sede || '').trim() || 'HEMODINAMIA',
+            asistencia: (r.asistencia || '').trim() || null,
+            comentarios: (r.comentarios || '').replace(/\r\n/g, ' | ').trim().slice(0, 1000) || null,
+            tipo_ingreso: (r.tipo_ingreso || '').trim() || null,
+            fecha_ingreso: r.fecha_ingreso ? new Date(r.fecha_ingreso).toISOString() : null,
+            fecha_alta: r.fecha_alta ? new Date(r.fecha_alta).toISOString() : null,
+            dias_internacion: Number.isFinite(Number(r.dias_internacion)) ? Number(r.dias_internacion) : null,
+            habitacion: (r.habitacion || '').replace(/[,-]+$/, '').trim() || null,
+            servicio_admision: (r.servicio_admision || '').trim() || null,
+            num_autorizacion: (r.num_autorizacion || '').trim() || null,
+            estado_admision: (r.estado_admision || '').trim() || null,
+            cirujano: (r.cirujano || '').trim() || null,
+            ayudante1: (r.ayudante1 || '').trim() || null,
+            anestesista: (r.anestesista || '').trim() || null,
+            instrumentadora: (r.instrumentadora || '').trim() || null,
+            tecnicos: (r.tecnicos || '').trim() || null,
+            duracion_min: Number.isFinite(Number(r.duracion_min)) ? Number(r.duracion_min) : null,
+            estado_cirugia: (r.estado_cirugia || '').trim() || null,
+            updated_at: nowIso,
+        });
+    }
+
+    const rows = Array.from(byId.values());
+    console.log(`[Sync Hemodinamia Detalle] Subiendo ${rows.length} procedimientos nominales a Supabase...`);
+    const BATCH = 300;
+    for (let i = 0; i < rows.length; i += BATCH) {
+        const chunk = rows.slice(i, i + BATCH);
+        const { error } = await supabase
+            .from('gob_servicio_procedimientos_detalle')
+            .upsert(chunk, { onConflict: 'id_visita' });
+        if (error) throw new Error(`Error upsert detalle hemodinamia lote ${i}: ${error.message}`);
+    }
+    console.log(`[Sync Hemodinamia Detalle] ✅ ${rows.length} procedimientos nominales actualizados.`);
+    return rows.length;
+}
+
 // Ejecución directa CLI
 const isDirectRun = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(__filename);
 if (isDirectRun) {
-    syncTraumaCardio()
-        .then(() => process.exit(0))
-        .catch(err => {
-            console.error('[Sync Trauma/Cardio] ❌ Error fatal:', err);
-            process.exit(1);
-        });
+    if (process.argv.includes('--hemo-only')) {
+        sql.connect(SQL_CONFIG)
+            .then(async (pool) => {
+                try { await syncHemodinamiaDetalleWithPool(pool, '2025-01-01'); }
+                finally { await pool.close(); }
+                process.exit(0);
+            })
+            .catch(err => {
+                console.error('[Sync Hemodinamia Detalle] ❌ Error fatal:', err);
+                process.exit(1);
+            });
+    } else {
+        syncTraumaCardio()
+            .then(() => process.exit(0))
+            .catch(err => {
+                console.error('[Sync Trauma/Cardio] ❌ Error fatal:', err);
+                process.exit(1);
+            });
+    }
 }

@@ -166,6 +166,39 @@ export async function upsertServicioFranjaConfig({ servicio, prestador, franjas_
     return data;
 }
 
+export async function fetchServicioProcedimientosDetalle(servicio, categoria, fechaDesde, fechaHasta) {
+    const allRows = [];
+    let page = 0;
+    const pageSize = 1000;
+    let hasMore = true;
+
+    while (hasMore) {
+        let q = supabase
+            .from('gob_servicio_procedimientos_detalle')
+            .select('*')
+            .eq('servicio', servicio)
+            .gte('fecha', fechaDesde)
+            .lte('fecha', fechaHasta)
+            .order('fecha', { ascending: true })
+            .range(page * pageSize, (page + 1) * pageSize - 1);
+        if (categoria) q = q.eq('categoria', categoria);
+
+        const { data, error } = await q;
+        if (error) {
+            console.warn('[fetchServicioProcedimientosDetalle] Error:', error.message);
+            break;
+        }
+        if (data && data.length > 0) {
+            allRows.push(...data);
+            hasMore = data.length === pageSize && allRows.length < 15000;
+            page++;
+        } else {
+            hasMore = false;
+        }
+    }
+    return allRows;
+}
+
 /**
  * Carga cirugías / procedimientos desde `surgeries` para cruzar contra Traumatología o Cardiología (Hemodinamia / Cardiovascular).
  */
@@ -178,7 +211,7 @@ export async function fetchServicioSurgeries(fechaDesde, fechaHasta) {
     while (hasMore) {
         const { data, error } = await supabase
             .from('surgeries')
-            .select('id, nombre, fecha_cirugia, medico, modulo, descripcion, status, ausente, motivo, grupo_agendas')
+            .select('*')
             .gte('fecha_cirugia', fechaDesde)
             .lte('fecha_cirugia', fechaHasta)
             .range(page * pageSize, (page + 1) * pageSize - 1);
@@ -385,6 +418,9 @@ export async function exportServicioExcel({
     evolucionSubtitle = 'Evolución Mensual (Gráfico)',
     prestadoresRows = [],
     prestadoresSubtitle = 'Base de Prestadores',
+    detalleRows = [],
+    detalleSheetName = 'Detalle Procedimientos',
+    detalleSubtitle = 'Detalle Nominal de Procedimientos, Admisión y Cirugía',
     indicadoresRows = [],
     metodologiaRows = [],
 }) {
@@ -450,6 +486,29 @@ export async function exportServicioExcel({
     });
     if (prestadoresRows.length > 0 && pHeaders.length > 0) {
         ws2.autoFilter = { from: { row: 6, column: 1 }, to: { row: 6 + prestadoresRows.length, column: pHeaders.length } };
+    }
+
+    // ─── HOJA (OPCIONAL): DETALLE NOMINAL DE PROCEDIMIENTOS / ADMISIÓN / CIRUGÍA ───
+    if (Array.isArray(detalleRows) && detalleRows.length > 0) {
+        const safeDetName = `${sheetIdx++}. ${detalleSheetName}`.slice(0, 31);
+        const wsDet = wb.addWorksheet(safeDetName, { views: [{ state: 'frozen', ySplit: 6 }] });
+        const dHeaders = Object.keys(detalleRows[0] || { Fecha: '' });
+        applyInstitutionalBanner(wsDet, { title: safeTitle, subtitle: sanitizeCellValue(detalleSubtitle), periodoBanner: bannerText, numCols: dHeaders.length });
+        setColumnWidths(wsDet, dHeaders.map((h) => {
+            const u = h.toUpperCase();
+            if (u.includes('COMENTARIO') || u.includes('PROCEDIMIENTO') || u.includes('MOTIVO')) return 38;
+            if (u.includes('PACIENTE') || u.includes('PRESTADOR') || u.includes('CIRUJANO') || u.includes('OBRA SOCIAL')) return 28;
+            if (u.includes('FECHA') || u.includes('ADMISI') || u.includes('SEDE') || u.includes('AGENDA')) return 18;
+            return 14;
+        }));
+        const hDet = wsDet.addRow(dHeaders);
+        styleTableHeader(hDet);
+        const dStatusCols = new Set(dHeaders.map((h, i) => (h.toUpperCase().includes('ESTADO') || h.toUpperCase().includes('ASISTENCIA') ? i + 1 : -1)).filter(x => x > 0));
+        detalleRows.forEach((obj, idx) => {
+            const row = wsDet.addRow(dHeaders.map(k => sanitizeCellValue(obj[k])));
+            styleDataRow(row, idx, { statusCols: dStatusCols, boldFirst: true });
+        });
+        wsDet.autoFilter = { from: { row: 6, column: 1 }, to: { row: 6 + detalleRows.length, column: dHeaders.length } };
     }
 
     // ─── HOJA: INDICADORES ───
