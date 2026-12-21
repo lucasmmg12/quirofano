@@ -1,8 +1,20 @@
 /**
  * Sincronizador Gobernanza de Datos: Traumatología y Cardiología (SALUS -> Supabase)
  * Pobla `gob_servicio_produccion_mensual` desde 2025-01 hasta el mes actual.
- * - Traumatología: Consultas (Presente / Sobreturno / Ausente / Sin Reg) + Derivaciones captadas (RX, TAC, Kinesiología en ventana 0-45 días).
- * - Cardiología: Consultas, ECG Consultorio, ECG Chequeo, Ecodoppler Cardiológico/Vascular, Ergometría, Holter/MAPA e Interconsultas.
+ *
+ * Reglas consolidadas (Gobernanza 2026-12):
+ * - CARDIOLOGÍA:
+ *   · Doble condición: Agenda/Estudio cardiológico + Especialidad declarada del prestador = CARDIOLOGIA
+ *     (con inclusión explícita completa de GERBEC, DANIELA CRISTINA; excluye ecografistas/cirujanos ajenos).
+ *   · ECG estricto (/ELECTROCARDIO|\bECG\b/i) desglosado en:
+ *     ECG (consultorio puro), ECG_CON_CONSULTA (descontado por doble carga mismo día con consulta, informado en aviso),
+ *     ECG_GUARDIA, ECG_INTERNADO y ECG_CHEQUEO.
+ *   · HEMODINAMIA desde VLISE_Visitas ([Grupo Agenda] LIKE '%HEMODIN%') con procedimientos y pacientes únicos,
+ *     totalmente separada de Cirugía Cardiovascular (Quirófano).
+ * - TRAUMATOLOGÍA:
+ *   · Doble condición de especialidad declarada: ORTOPEDIA / TRAUMATOLOGIA + NEUROCIRUGIA (cirugías de columna).
+ *   · Derivaciones CAPTADAS REALES (RX, TAC, Kinesiología efectivamente realizadas Presente/Sobreturno en SALUS
+ *     en ventana 0–45 días post-consulta; NO toma texto libre de comentarios evolutivos).
  */
 import 'dotenv/config';
 import path from 'path';
@@ -46,6 +58,8 @@ const SQL_CONFIG = {
 
 function cleanName(str) {
     return String(str || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
         .replace(/\s+/g, ' ')
         .trim()
         .toUpperCase();
@@ -53,6 +67,9 @@ function cleanName(str) {
 
 function normalizeSede(centro, grupoAgenda) {
     const raw = `${centro || ''} ${grupoAgenda || ''}`.toUpperCase();
+    if (raw.includes('GUARDIA')) return 'GUARDIA';
+    if (raw.includes('INTERN') || raw.includes('UCI') || raw.includes('PISO')) return 'INTERNACION';
+    if (raw.includes('HEMOD')) return 'HEMODINAMIA';
     if (raw.includes('SEDE 3') || raw.includes('SL SEDE 3') || raw.includes('SSL3')) return 'SAN LUIS SEDE 3';
     if (raw.includes('SUR') || raw.includes('SSLS')) return 'SAN LUIS SUR';
     if (raw.includes('NORTE') || raw.includes('SLN')) return 'SAN LUIS NORTE';
@@ -73,40 +90,73 @@ function isQxRoomAgenda(agenda) {
     return !a || a.startsWith('QX') || a.startsWith('QUIROFANO') || a.startsWith('SALA DE PARTO');
 }
 
-function classifyCardioCategory(especialidad, tipoVisita, agenda) {
+function isStrictEcg(tipoVisita) {
+    const tv = cleanName(tipoVisita);
+    if (!tv) return false;
+    if (tv.includes('ELECTROCOAG') || tv.includes('ELECTROFISIOL') || tv.includes('ELECTROMIOG') || tv.includes('ELECTROENCEF')) {
+        return false;
+    }
+    return tv.includes('ELECTROCARDIO') || /\bECG\b/.test(tv);
+}
+
+function isGenericEquipmentAgenda(agenda) {
+    const ag = cleanName(agenda);
+    if (!ag) return true;
+    return [
+        'ERGOMETRIA', 'HOLTER', 'MAPA', 'ECOCARDIO', 'ELECTRO', 'ELECTROCARDIOGRAMA',
+        'GUARDIA', 'GUARDIA CARDIOLOGIA', 'HEMODINAMIA', 'CARDIOLOGIA', 'CHEQUEO'
+    ].some(g => ag === g || ag.startsWith(`${g} `));
+}
+
+function classifyCardioBaseCategory(especialidad, tipoVisita, agenda, grupoAgenda) {
     const esp = cleanName(especialidad);
     const tv = cleanName(tipoVisita);
     const ag = cleanName(agenda);
+    const grp = cleanName(grupoAgenda);
 
-    // Excluir explícitamente dopplers obstétricos/ginecológicos/testiculares de ecografistas generales
-    if (
-        !esp.includes('CARDIO') &&
-        (tv.includes('OBSTET') || tv.includes('TOCOGIN') || tv.includes('TESTIC') || tv.includes('VESICULAS') || tv.includes('OTROS ORGANOS') || tv.includes('OTRAS REGIONES'))
-    ) {
-        return null;
+    // 1. Hemodinamia (Sala propia)
+    if (grp.includes('HEMODIN') || ag.includes('HEMODIN') || esp.includes('HEMODIN')) {
+        return 'HEMODINAMIA';
     }
 
+    // 2. Interconsultas cardiológicas / UCI
     if (tv.includes('INTERCONSULTA') && (tv.includes('CARDIO') || esp.includes('CARDIO'))) {
         return 'INTERCONSULTA';
     }
-    if ((tv.includes('ELECTRO') || tv.includes('ECG')) && (tv.includes('CHEQUEO') || tv.includes('(CHQ)'))) {
-        return 'ECG_CHEQUEO';
-    }
-    if (tv.includes('ELECTRO') || tv.includes('ECG')) {
+
+    // 3. Electrocardiograma estricto
+    if (isStrictEcg(tv)) {
+        if (tv.includes('CHEQUEO') || tv.includes('(CHQ)') || grp.includes('CHEQUEO')) {
+            return 'ECG_CHEQUEO';
+        }
+        if (grp.includes('GUARDIA') || ag.includes('GUARDIA') || tv.includes('GUARDIA')) {
+            return 'ECG_GUARDIA';
+        }
+        if (grp.includes('INTERN') || grp.includes('UCI') || grp.includes('PISO') || tv.includes('INTERN') || tv.includes('UCI') || tv.includes('HABITAC')) {
+            return 'ECG_INTERNADO';
+        }
         return 'ECG';
     }
+
+    // 4. Ergometría
     if (tv.includes('ERGOMET') || ag.includes('ERGOMET')) {
         return 'ERGOMETRIA';
     }
+
+    // 5. Holter / MAPA
     if (tv.includes('HOLTER') || tv.includes('MAPA') || tv.includes('PRESUROM') || ag.includes('HOLTER') || ag.includes('MAPA') || ag.includes('PRESUROM')) {
         return 'HOLTER_MAPA';
     }
+
+    // 6. Ecodoppler Cardiológico / Vascular (solo de prestadores habilitados)
     if (
         tv.includes('ECOCARD') || ag.includes('ECOCARD') ||
-        (tv.includes('DOPPLER') && (esp.includes('CARDIO') || tv.includes('CARDIO') || tv.includes('VASOS DE CUELLO') || tv.includes('ARTERIAL') || tv.includes('VENOSO') || tv.includes('PERIFERIC')))
+        (tv.includes('DOPPLER') && !tv.includes('OBSTET') && !tv.includes('TOCOGIN') && !tv.includes('TESTIC') && !tv.includes('VESICULAS') && !tv.includes('OTROS ORGANOS') && !tv.includes('OTRAS REGIONES'))
     ) {
         return 'ECODOPPLER_CARDIO';
     }
+
+    // 7. Consulta Cardiológica
     if (esp.includes('CARDIO')) {
         return 'CONSULTA';
     }
@@ -158,17 +208,98 @@ function addAgg(map, keyObj, asistenciaType, idPaciente) {
     }
 }
 
+/**
+ * Construye padrón automático de especialidad principal declarada por cada prestador en SALUS.
+ * Evita mantenimiento manual cuando ingresan nuevos profesionales.
+ */
+async function loadProviderPrimarySpecialties(pool) {
+    const res = await pool.request().query(`
+        SELECT
+            LTRIM(RTRIM(ISNULL(v.Responsable, ''))) AS responsable,
+            LTRIM(RTRIM(ISNULL(v.Visita_Especialidad, ''))) AS especialidad,
+            COUNT(*) AS cnt
+        FROM [SALUS].[dbo].[VLISE_Visitas] v WITH (NOLOCK)
+        WHERE v.[Fecha Visita] >= '2025-01-01'
+          AND v.Responsable IS NOT NULL
+          AND LTRIM(RTRIM(v.Responsable)) <> ''
+          AND v.Visita_Especialidad IS NOT NULL
+          AND LTRIM(RTRIM(v.Visita_Especialidad)) <> ''
+        GROUP BY v.Responsable, v.Visita_Especialidad
+    `);
+
+    const byResp = new Map(); // respClean -> Map<espClean, count>
+    for (const r of (res.recordset || [])) {
+        const resp = cleanName(r.responsable);
+        const esp = cleanName(r.especialidad);
+        if (!resp || !esp) continue;
+        if (!byResp.has(resp)) byResp.set(resp, new Map());
+        const m = byResp.get(resp);
+        m.set(esp, (m.get(esp) || 0) + Number(r.cnt || 0));
+    }
+
+    const primaryMap = new Map(); // respClean -> { primaryEsp, allEsps: Set }
+    for (const [resp, espCounts] of byResp.entries()) {
+        let bestEsp = '';
+        let bestCnt = -1;
+        const allEsps = new Set();
+        for (const [esp, cnt] of espCounts.entries()) {
+            allEsps.add(esp);
+            if (cnt > bestCnt) {
+                bestCnt = cnt;
+                bestEsp = esp;
+            }
+        }
+        primaryMap.set(resp, { primaryEsp: bestEsp, allEsps });
+    }
+    return primaryMap;
+}
+
+function isProviderCardiologia(respClean, agendaClean, rowEspClean, providerSpecMap) {
+    // Inclusión explícita solicitada por dirección médica: GERBEC, DANIELA CRISTINA se incluye completamente
+    if (respClean.includes('GERBEC') || agendaClean.includes('GERBEC')) return true;
+
+    // Si es una agenda de equipo genérico (ECG, Holter, Ergometría, Guardia Cardio) sin médico individual
+    if (!respClean || isGenericEquipmentAgenda(respClean)) {
+        return rowEspClean.includes('CARDIO') || rowEspClean.includes('HEMODIN');
+    }
+
+    const info = providerSpecMap.get(respClean);
+    if (!info) {
+        return rowEspClean.includes('CARDIO') || rowEspClean.includes('HEMODIN');
+    }
+    const pEsp = info.primaryEsp;
+    // Excluir explícitamente ecografistas generales y otras especialidades ajenas
+    if (pEsp.includes('ECOGRAF') || pEsp.includes('CIRUGIA') || pEsp.includes('NEUROCIRUG') || pEsp.includes('TRAUMA') || pEsp.includes('ORTOPED') || pEsp.includes('GINEC') || pEsp.includes('UROLOG') || pEsp.includes('PEDIATR')) {
+        return false;
+    }
+    return pEsp.includes('CARDIO') || pEsp.includes('HEMODIN');
+}
+
+function isProviderTraumaOrNeuro(respClean, rowEspClean, providerSpecMap) {
+    if (!respClean) {
+        return rowEspClean.includes('TRAUMA') || rowEspClean.includes('ORTOPED') || rowEspClean.includes('NEUROCIRUG');
+    }
+    const info = providerSpecMap.get(respClean);
+    if (!info) {
+        return rowEspClean.includes('TRAUMA') || rowEspClean.includes('ORTOPED') || rowEspClean.includes('NEUROCIRUG');
+    }
+    const pEsp = info.primaryEsp;
+    return pEsp.includes('TRAUMA') || pEsp.includes('ORTOPED') || pEsp.includes('NEUROCIRUG');
+}
+
 export async function syncTraumaCardio({ startYear = 2025, startMonth = 1 } = {}) {
     console.log(`[Sync Trauma/Cardio] Conectando a SALUS (${startYear}-${String(startMonth).padStart(2, '0')} -> hoy)...`);
     const pool = await sql.connect(SQL_CONFIG);
     const aggMap = new Map();
-
-    // Para derivaciones de Traumatología (ventana 0-45 días): idPaciente -> array de { dateMs, prestador, sede, ym }
     const traumaVisitsByPatient = new Map();
     const months = buildMonthRanges(startYear, startMonth);
 
     try {
-        // PASO 1: Recorrer meses para Consultas/Prácticas de TRAUMATOLOGIA y CARDIOLOGIA
+        console.log('[Sync Trauma/Cardio] Construyendo padrón automático de especialidades declaradas en SALUS...');
+        const providerSpecMap = await loadProviderPrimarySpecialties(pool);
+        console.log(`[Sync Trauma/Cardio] Padrón cargado: ${providerSpecMap.size} profesionales indexados.`);
+
+        // PASO 1: Recorrer meses para Consultas/Prácticas de TRAUMATOLOGIA (+NEUROCIRUGIA) y CARDIOLOGIA (+HEMODINAMIA)
         for (const { ym, desde, hasta } of months) {
             const q = `
                 SELECT
@@ -186,8 +317,14 @@ export async function syncTraumaCardio({ startYear = 2025, startMonth = 1 } = {}
                   AND (
                     v.Visita_Especialidad LIKE '%TRAUMA%'
                     OR v.Visita_Especialidad LIKE '%ORTOPED%'
+                    OR v.Visita_Especialidad LIKE '%NEUROCIRUG%'
                     OR v.Visita_Especialidad LIKE '%CARDIO%'
-                    OR v.[Tipo Visita] LIKE '%ELECTRO%'
+                    OR v.Visita_Especialidad LIKE '%HEMODIN%'
+                    OR v.[Grupo Agenda] LIKE '%HEMODIN%'
+                    OR v.Agenda LIKE '%HEMODIN%'
+                    OR v.Responsable LIKE '%GERBEC%'
+                    OR v.[Tipo Visita] LIKE '%ELECTROCARDIO%'
+                    OR v.[Tipo Visita] LIKE '%ECG%'
                     OR v.[Tipo Visita] LIKE '%ERGOMET%'
                     OR v.[Tipo Visita] LIKE '%HOLTER%'
                     OR v.[Tipo Visita] LIKE '%MAPA%'
@@ -201,19 +338,45 @@ export async function syncTraumaCardio({ startYear = 2025, startMonth = 1 } = {}
             const rows = res.recordset || [];
             let tCount = 0;
             let cCount = 0;
+            let ecgDescontadosMes = 0;
 
+            // Sub-paso 1A: Detectar pares (idPaciente|YYYY-MM-DD) que tuvieron Consulta Cardiológica atendida ese día
+            // para descontar ECGs realizados en el mismo acto (doble carga OS: Provincia, OSDE, etc.)
+            const cardioConsultaDaySet = new Set();
+            for (const r of rows) {
+                const esp = cleanName(r.especialidad);
+                const tv = cleanName(r.tipo_visita);
+                const ag = cleanName(r.agenda);
+                const resp = cleanName(r.responsable);
+                const asist = classifyAsistencia(r.asistencia);
+                if (asist !== 'presente' && asist !== 'sobreturno') continue;
+                if (!r.idPaciente || !r.fecha_visita) continue;
+                if (!esp.includes('CARDIO') || isStrictEcg(tv)) continue;
+                if (!isProviderCardiologia(resp, ag, esp, providerSpecMap)) continue;
+                if (isQxRoomAgenda(ag)) continue;
+                const catCheck = classifyCardioBaseCategory(esp, tv, ag, r.grupo_agenda);
+                if (catCheck === 'CONSULTA') {
+                    const dayStr = new Date(r.fecha_visita).toISOString().slice(0, 10);
+                    cardioConsultaDaySet.add(`${Number(r.idPaciente)}|${dayStr}`);
+                }
+            }
+
+            // Sub-paso 1B: Clasificar y agregar filas
             for (const r of rows) {
                 const esp = cleanName(r.especialidad);
                 const ag = cleanName(r.agenda);
                 const resp = cleanName(r.responsable);
+                const grp = cleanName(r.grupo_agenda);
                 const sede = normalizeSede(r.centro, r.grupo_agenda);
                 const asist = classifyAsistencia(r.asistencia);
                 const idPac = r.idPaciente ? Number(r.idPaciente) : null;
+                const dayStr = r.fecha_visita ? new Date(r.fecha_visita).toISOString().slice(0, 10) : '';
 
-                // A. TRAUMATOLOGIA
-                if (esp.includes('TRAUMA') || esp.includes('ORTOPED')) {
+                // A. TRAUMATOLOGIA + NEUROCIRUGIA (doble condición: agenda/visita + especialidad declarada)
+                if (esp.includes('TRAUMA') || esp.includes('ORTOPED') || esp.includes('NEUROCIRUG')) {
                     if (isQxRoomAgenda(ag)) continue;
-                    const prestador = ag || resp || 'SIN PRESTADOR';
+                    if (!isProviderTraumaOrNeuro(resp, esp, providerSpecMap)) continue;
+                    const prestador = resp || ag || 'SIN PRESTADOR';
                     addAgg(aggMap, {
                         servicio: 'TRAUMATOLOGIA',
                         anio_mes: ym,
@@ -233,14 +396,39 @@ export async function syncTraumaCardio({ startYear = 2025, startMonth = 1 } = {}
                     continue;
                 }
 
-                // B. CARDIOLOGIA
-                const catCardio = classifyCardioCategory(esp, r.tipo_visita, ag);
+                // B. CARDIOLOGIA + HEMODINAMIA
+                let catCardio = classifyCardioBaseCategory(esp, r.tipo_visita, ag, grp);
                 if (!catCardio) continue;
+
+                // Hemodinamia desde Grupo Agenda HEMODINAMIA (todos los procedimientos realizados en sala)
+                if (catCardio === 'HEMODINAMIA') {
+                    // Excluir filas fantasma sin agenda/sin asistencia que no son de sala Hemodinamia
+                    if (!grp.includes('HEMODIN') && !ag.includes('HEMODIN')) continue;
+                    const prestHemo = resp || 'EQUIPO HEMODINAMIA';
+                    addAgg(aggMap, {
+                        servicio: 'CARDIOLOGIA',
+                        anio_mes: ym,
+                        prestador: prestHemo,
+                        sede: 'HEMODINAMIA',
+                        categoria: 'HEMODINAMIA',
+                    }, asist, idPac);
+                    cCount++;
+                    continue;
+                }
+
+                // Doble condición para Cardiología: prestador debe tener especialidad CARDIOLOGIA (o ser GERBEC)
+                if (!isProviderCardiologia(resp, ag, esp, providerSpecMap)) continue;
                 if (isQxRoomAgenda(ag) && catCardio === 'CONSULTA') continue;
 
-                // Resolver prestador: si la agenda es un equipo/sala genérica (ERGOMETRIA, HOLTER, etc.), usar Responsable si existe
-                const isGenericAgenda = !ag || ['ERGOMETRIA', 'HOLTER', 'MAPA', 'ECOCARDIO', 'ELECTRO', 'ELECTROCARDIOGRAMA', 'GUARDIA'].some(g => ag === g);
-                const prestadorCardio = (isGenericAgenda && resp) ? resp : (ag || resp || 'EQUIPO CARDIOLOGIA');
+                // Descontar ECG ambulatorio si el paciente tuvo Consulta Cardiológica el mismo día (se guarda en ECG_CON_CONSULTA para aviso)
+                if (catCardio === 'ECG' && idPac && dayStr && (asist === 'presente' || asist === 'sobreturno')) {
+                    if (cardioConsultaDaySet.has(`${idPac}|${dayStr}`)) {
+                        catCardio = 'ECG_CON_CONSULTA';
+                        ecgDescontadosMes++;
+                    }
+                }
+
+                const prestadorCardio = (isGenericEquipmentAgenda(ag) && resp) ? resp : (resp || ag || 'EQUIPO CARDIOLOGIA');
 
                 addAgg(aggMap, {
                     servicio: 'CARDIOLOGIA',
@@ -251,18 +439,18 @@ export async function syncTraumaCardio({ startYear = 2025, startMonth = 1 } = {}
                 }, asist, idPac);
                 cCount++;
             }
-            console.log(`  [${ym}] Trauma filas: ${tCount} | Cardio filas: ${cCount}`);
+            console.log(`  [${ym}] Trauma(+Neuro): ${tCount} | Cardio(+Hemo): ${cCount} | ECG mismo día descontados: ${ecgDescontadosMes}`);
         }
 
-        // Ordenar visitas de traumatología por fecha para cruce rápido de derivaciones
+        // Ordenar visitas de traumatología por fecha para cruce de derivaciones captadas reales
         for (const arr of traumaVisitsByPatient.values()) {
             arr.sort((a, b) => a.dateMs - b.dateMs);
         }
 
-        // PASO 2: Calcular derivaciones captadas de Traumatología (RX, TAC, Kinesiología en ventana 0-45 días post-consulta)
-        console.log(`[Sync Trauma/Cardio] Calculando derivaciones captadas (RX / TAC / Kinesio) para ${traumaVisitsByPatient.size} pacientes de Traumatología...`);
+        // PASO 2: Derivaciones CAPTADAS REALES de Traumatología (estudios efectivamente realizados Presente/Sobreturno en SALUS, 0-45 días)
+        console.log(`[Sync Trauma/Cardio] Calculando derivaciones CAPTADAS REALES (RX / TAC / Kinesio en SALUS) para ${traumaVisitsByPatient.size} pacientes...`);
         const WINDOW_MS = 45 * 24 * 60 * 60 * 1000;
-        const dedupDeriv = new Set(); // evita contar 2 veces el mismo estudio/día del paciente
+        const dedupDeriv = new Set();
 
         for (const { ym, desde, hasta } of months) {
             const qDer = `
@@ -294,7 +482,6 @@ export async function syncTraumaCardio({ startYear = 2025, startMonth = 1 } = {}
                 const dMs = new Date(d.fecha_visita).getTime();
                 if (!Number.isFinite(dMs)) continue;
 
-                // Buscar la consulta traumatológica más reciente en los 45 días previos (o mismo día)
                 const visits = traumaVisitsByPatient.get(idPac);
                 let matchedVisit = null;
                 for (let i = visits.length - 1; i >= 0; i--) {
@@ -331,6 +518,18 @@ export async function syncTraumaCardio({ startYear = 2025, startMonth = 1 } = {}
         await pool.close();
     }
 
+    // Limpiar filas previas del rango sincronizado para eliminar prestadores ajenos (ecografistas/cirujanos)
+    const firstYm = months[0]?.ym || '2025-01';
+    console.log(`[Sync Trauma/Cardio] Limpiando registros previos (>= ${firstYm}) en Supabase antes de subir datos depurados...`);
+    const { error: delErr } = await supabase
+        .from('gob_servicio_produccion_mensual')
+        .delete()
+        .in('servicio', ['TRAUMATOLOGIA', 'CARDIOLOGIA'])
+        .gte('anio_mes', firstYm);
+    if (delErr) {
+        throw new Error(`Error limpiando registros previos: ${delErr.message}`);
+    }
+
     // Preparar payload final para Supabase
     const nowIso = new Date().toISOString();
     const upsertRows = Array.from(aggMap.values()).map(b => ({
@@ -347,7 +546,7 @@ export async function syncTraumaCardio({ startYear = 2025, startMonth = 1 } = {}
         updated_at: nowIso,
     }));
 
-    console.log(`[Sync Trauma/Cardio] Subiendo ${upsertRows.length} filas agregadas a Supabase...`);
+    console.log(`[Sync Trauma/Cardio] Subiendo ${upsertRows.length} filas depuradas a Supabase...`);
     const BATCH = 400;
     for (let i = 0; i < upsertRows.length; i += BATCH) {
         const chunk = upsertRows.slice(i, i + BATCH);

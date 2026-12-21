@@ -13,7 +13,7 @@ import {
     upsertServicioFranjaConfig,
     fetchServicioSurgeries,
     isSurgerySuspended,
-    isCardioOrHemoSurgery,
+    isCirugiaCardiovascular,
     matchProviderName,
     getMonthListBetween,
     exportServicioExcel,
@@ -156,8 +156,9 @@ export default function CardiologiaDashboard({
         for (const ym of monthsList) {
             monthlyMap.set(ym, {
                 ym, consultas: 0, consultasConsultorio: 0, consultasGuardia: 0,
-                ecg: 0, ecgConsultorio: 0, ecgGuardia: 0, ecgChequeo: 0, ecodoppler: 0,
-                ergometria: 0, holterMapa: 0, interconsultas: 0, hemodinamia: 0, ausentes: 0,
+                ecg: 0, ecgConsultorio: 0, ecgConConsulta: 0, ecgGuardia: 0, ecgInternado: 0, ecgChequeo: 0,
+                ecodoppler: 0, ergometria: 0, holterMapa: 0, interconsultas: 0,
+                hemodinamia: 0, hemoPacientes: 0, cirugiaCv: 0, ausentes: 0,
             });
         }
 
@@ -176,14 +177,18 @@ export default function CardiologiaDashboard({
                     sobreturno: 0,
                     ausentes: 0,
                     ecg: 0,
+                    ecgConConsulta: 0,
                     ecgGuardia: 0,
+                    ecgInternado: 0,
                     ecgChequeo: 0,
                     ecodoppler: 0,
                     ergometria: 0,
                     holterMapa: 0,
                     interconsultas: 0,
                     hemodinamia: 0,
-                    hemoSusp: 0,
+                    hemoPacientes: 0,
+                    cirugiaCv: 0,
+                    cirugiaCvSusp: 0,
                     sedes: new Set(),
                     byMonth: new Map(),
                 });
@@ -197,13 +202,14 @@ export default function CardiologiaDashboard({
             if (r.sede) p.sedes.add(r.sede);
             const mBucket = monthlyMap.get(ym) || {
                 ym, consultas: 0, consultasConsultorio: 0, consultasGuardia: 0,
-                ecg: 0, ecgConsultorio: 0, ecgGuardia: 0, ecgChequeo: 0, ecodoppler: 0,
-                ergometria: 0, holterMapa: 0, interconsultas: 0, hemodinamia: 0, ausentes: 0,
+                ecg: 0, ecgConsultorio: 0, ecgConConsulta: 0, ecgGuardia: 0, ecgInternado: 0, ecgChequeo: 0,
+                ecodoppler: 0, ergometria: 0, holterMapa: 0, interconsultas: 0,
+                hemodinamia: 0, hemoPacientes: 0, cirugiaCv: 0, ausentes: 0,
             };
             if (!monthlyMap.has(ym)) monthlyMap.set(ym, mBucket);
 
             if (!p.byMonth.has(ym)) {
-                p.byMonth.set(ym, { ym, consultas: 0, ecg: 0, ecodoppler: 0, ergometria: 0, holterMapa: 0, interconsultas: 0, hemodinamia: 0 });
+                p.byMonth.set(ym, { ym, consultas: 0, ecg: 0, ecodoppler: 0, ergometria: 0, holterMapa: 0, interconsultas: 0, hemodinamia: 0, cirugiaCv: 0 });
             }
             const pm = p.byMonth.get(ym);
 
@@ -211,13 +217,14 @@ export default function CardiologiaDashboard({
             const sob = Number(r.asistidos_sobreturno) || 0;
             const aus = Number(r.ausentes) || 0;
             const sinReg = Number(r.sin_registrar) || 0;
+            const pacUnic = Number(r.pacientes_unicos) || 0;
             const asist = pres + sob;
             // En interconsultas de UCI muchas veces SALUS no marca Asistencia='Presente', se contabiliza el total registrado
             const valInter = asist > 0 ? asist : (asist + sinReg);
 
             if (r.categoria === 'CONSULTA') {
                 p.consultas += asist;
-                if (p.isGuardia) {
+                if (p.isGuardia || r.sede === 'GUARDIA') {
                     p.consultasGuardia += asist;
                     mBucket.consultasGuardia += asist;
                 } else {
@@ -232,15 +239,20 @@ export default function CardiologiaDashboard({
                 pm.consultas += asist;
             } else if (r.categoria === 'ECG') {
                 p.ecg += asist;
-                if (p.isGuardia) {
-                    p.ecgGuardia += asist;
-                    mBucket.ecgGuardia += asist;
-                } else {
-                    mBucket.ecgConsultorio += asist;
-                }
                 p.ausentes += aus;
                 mBucket.ecg += asist;
+                mBucket.ecgConsultorio += asist;
                 pm.ecg += asist;
+            } else if (r.categoria === 'ECG_CON_CONSULTA') {
+                // Descontado del total de ECG consultorio (se guarda para aviso transparente)
+                p.ecgConConsulta += asist;
+                mBucket.ecgConConsulta += asist;
+            } else if (r.categoria === 'ECG_GUARDIA') {
+                p.ecgGuardia += asist;
+                mBucket.ecgGuardia += asist;
+            } else if (r.categoria === 'ECG_INTERNADO') {
+                p.ecgInternado += asist;
+                mBucket.ecgInternado += asist;
             } else if (r.categoria === 'ECG_CHEQUEO') {
                 p.ecgChequeo += asist;
                 mBucket.ecgChequeo += asist;
@@ -262,35 +274,43 @@ export default function CardiologiaDashboard({
                 p.interconsultas += valInter;
                 mBucket.interconsultas += valInter;
                 pm.interconsultas += valInter;
+            } else if (r.categoria === 'HEMODINAMIA') {
+                // Hemodinamia real desde VLISE_Visitas (Grupo Agenda HEMODINAMIA)
+                const valHemo = asist > 0 ? asist : (asist + sinReg);
+                p.hemodinamia += valHemo;
+                p.hemoPacientes += pacUnic;
+                mBucket.hemodinamia += valHemo;
+                mBucket.hemoPacientes += pacUnic;
+                pm.hemodinamia += valHemo;
             }
         }
 
-        // Cruzar Hemodinamia / Cirugía Cardiovascular desde `surgeries`
+        // Cruzar Cirugía Cardiovascular (Quirófano) desde `surgeries` — SEPARADA de Hemodinamia
         const knownProviders = Array.from(providerMap.keys());
-        let totalHemoReal = 0;
-        let totalHemoSusp = 0;
+        let totalCirugiaCv = 0;
+        let totalCirugiaCvSusp = 0;
 
         for (const s of surgeriesRows) {
-            if (!isCardioOrHemoSurgery(s)) continue;
+            if (!isCirugiaCardiovascular(s)) continue;
             const susp = isSurgerySuspended(s);
             const ym = String(s.fecha_cirugia || '').slice(0, 7);
             const matched = matchProviderName(s.medico, knownProviders);
-            const targetKey = matched || String(s.medico || 'HEMODINAMIA / CARDIOVASCULAR').trim().toUpperCase();
+            const targetKey = matched || String(s.medico || 'CIRUGIA CARDIOVASCULAR').trim().toUpperCase();
             const p = ensureProvider(targetKey);
             if (!p.byMonth.has(ym)) {
-                p.byMonth.set(ym, { ym, consultas: 0, ecg: 0, ecodoppler: 0, ergometria: 0, holterMapa: 0, interconsultas: 0, hemodinamia: 0 });
+                p.byMonth.set(ym, { ym, consultas: 0, ecg: 0, ecodoppler: 0, ergometria: 0, holterMapa: 0, interconsultas: 0, hemodinamia: 0, cirugiaCv: 0 });
             }
             const pm = p.byMonth.get(ym);
             const mBucket = monthlyMap.get(ym);
 
             if (susp) {
-                totalHemoSusp++;
-                p.hemoSusp++;
+                totalCirugiaCvSusp++;
+                p.cirugiaCvSusp++;
             } else {
-                totalHemoReal++;
-                p.hemodinamia++;
-                pm.hemodinamia++;
-                if (mBucket) mBucket.hemodinamia++;
+                totalCirugiaCv++;
+                p.cirugiaCv++;
+                pm.cirugiaCv++;
+                if (mBucket) mBucket.cirugiaCv++;
             }
         }
 
@@ -299,18 +319,23 @@ export default function CardiologiaDashboard({
         const totalConsultasConsultorio = allArr.reduce((acc, p) => acc + p.consultasConsultorio, 0);
         const totalConsultasGuardia = allArr.reduce((acc, p) => acc + p.consultasGuardia, 0);
         const totalAusentes = allArr.reduce((acc, p) => acc + p.ausentes, 0);
-        const totalEcgConsultorio = allArr.reduce((acc, p) => acc + p.ecg, 0);
+        const totalEcgSoloConsultorio = allArr.reduce((acc, p) => acc + p.ecg, 0);
+        const totalEcgConConsulta = allArr.reduce((acc, p) => acc + p.ecgConConsulta, 0);
         const totalEcgGuardia = allArr.reduce((acc, p) => acc + p.ecgGuardia, 0);
-        const totalEcgSoloConsultorio = totalEcgConsultorio - totalEcgGuardia;
+        const totalEcgInternado = allArr.reduce((acc, p) => acc + p.ecgInternado, 0);
         const totalEcgChequeo = allArr.reduce((acc, p) => acc + p.ecgChequeo, 0);
-        const totalEcgEfectivo = totalEcgConsultorio + (includeChequeoEcg ? totalEcgChequeo : 0);
+        const totalEcgConsultorio = totalEcgSoloConsultorio;
+        const totalEcgEfectivo = totalEcgSoloConsultorio + (includeChequeoEcg ? totalEcgChequeo : 0);
         const totalEcodoppler = allArr.reduce((acc, p) => acc + p.ecodoppler, 0);
         const totalErgometria = allArr.reduce((acc, p) => acc + p.ergometria, 0);
         const totalHolterMapa = allArr.reduce((acc, p) => acc + p.holterMapa, 0);
         const totalInterconsultas = allArr.reduce((acc, p) => acc + p.interconsultas, 0);
+        const totalHemoReal = allArr.reduce((acc, p) => acc + p.hemodinamia, 0);
+        const totalHemoPacientes = allArr.reduce((acc, p) => acc + p.hemoPacientes, 0);
+        const totalHemoSusp = totalCirugiaCvSusp;
 
         const totalEstudiosComp = totalEcgEfectivo + totalEcodoppler + totalErgometria + totalHolterMapa;
-        const totalProduccionIntegral = totalConsultas + totalEstudiosComp + totalInterconsultas + totalHemoReal;
+        const totalProduccionIntegral = totalConsultas + totalEstudiosComp + totalInterconsultas + totalHemoReal + totalCirugiaCv;
         const tasaAusentismo = (totalConsultas + totalEstudiosComp + totalAusentes) > 0
             ? (totalAusentes / (totalConsultas + totalEstudiosComp + totalAusentes)) * 100
             : 0;
@@ -378,7 +403,9 @@ export default function CardiologiaDashboard({
             totalConsultasGuardia,
             totalEcgConsultorio,
             totalEcgSoloConsultorio,
+            totalEcgConConsulta,
             totalEcgGuardia,
+            totalEcgInternado,
             totalEcgChequeo,
             totalEcgEfectivo,
             totalEcodoppler,
@@ -386,6 +413,9 @@ export default function CardiologiaDashboard({
             totalHolterMapa,
             totalInterconsultas,
             totalHemoReal,
+            totalHemoPacientes,
+            totalCirugiaCv,
+            totalCirugiaCvSusp,
             totalHemoSusp,
             totalEstudiosComp,
             totalProduccionIntegral,
@@ -659,11 +689,17 @@ export default function CardiologiaDashboard({
                                 getVal: p => p.ergometria + p.holterMapa,
                                 total: analytics.totalErgometria + analytics.totalHolterMapa,
                             },
-                            ALTA_COMPL: {
-                                title: 'Interconsultas UCI/Piso + Hemodinamia/Cx',
+                            HEMODINAMIA: {
+                                title: 'Hemodinamia (Procedimientos en Sala · VLISE_Visitas)',
                                 color: '#10B981',
-                                getVal: p => p.interconsultas + p.hemodinamia,
-                                total: analytics.totalInterconsultas + analytics.totalHemoReal,
+                                getVal: p => p.hemodinamia,
+                                total: analytics.totalHemoReal,
+                            },
+                            CX_CV: {
+                                title: 'Cirugía Cardiovascular (Quirófano) + Interconsultas UCI',
+                                color: '#0F766E',
+                                getVal: p => p.cirugiaCv + p.interconsultas,
+                                total: analytics.totalCirugiaCv + analytics.totalInterconsultas,
                             },
                         };
                         const activeMeta = selectedKpiFilter ? KPI_META[selectedKpiFilter] : null;
@@ -700,8 +736,8 @@ export default function CardiologiaDashboard({
                                 <KpiCard
                                     label="ECG Consultorio"
                                     value={(analytics.totalEcgSoloConsultorio + (includeChequeoEcg ? analytics.totalEcgChequeo : 0)).toLocaleString('es-AR')}
-                                    sub={includeChequeoEcg ? `Incluye ${analytics.totalEcgChequeo.toLocaleString('es-AR')} de Chequeo` : `Aparte: ${analytics.totalEcgChequeo.toLocaleString('es-AR')} Chequeo · ${analytics.totalEcgGuardia.toLocaleString('es-AR')} Guardia`}
-                                    badge="ECG"
+                                    sub={`Descontados c/Consulta: ${analytics.totalEcgConConsulta.toLocaleString('es-AR')} · Internado: ${analytics.totalEcgInternado.toLocaleString('es-AR')} · Chequeo: ${analytics.totalEcgChequeo.toLocaleString('es-AR')}`}
+                                    badge="Depurado"
                                     badgeBg="#FFF1F2"
                                     badgeColor={CARDIO_ACCENT}
                                     accent={CARDIO_ACCENT}
@@ -711,7 +747,7 @@ export default function CardiologiaDashboard({
                                 <KpiCard
                                     label="Ecodoppler Cardio"
                                     value={analytics.totalEcodoppler.toLocaleString('es-AR')}
-                                    sub={`Prom: ${(analytics.totalEcodoppler / monthsCount).toFixed(1)}/mes · Ecocardio y Vascular`}
+                                    sub={`Prom: ${(analytics.totalEcodoppler / monthsCount).toFixed(1)}/mes · Solo Cardiología (+ Gerbec)`}
                                     badge="Doppler"
                                     badgeBg="#EFF6FF"
                                     badgeColor="#0369A1"
@@ -731,17 +767,41 @@ export default function CardiologiaDashboard({
                                     onClick={() => toggleKpiFilter('FUNCIONALES')}
                                 />
                                 <KpiCard
-                                    label="Interconsultas + Hemo"
-                                    value={(analytics.totalInterconsultas + analytics.totalHemoReal).toLocaleString('es-AR')}
-                                    sub={`IC UCI/Piso: ${analytics.totalInterconsultas} · Hemodinamia/Cx: ${analytics.totalHemoReal}`}
-                                    badge="Alta Compl."
+                                    label="Hemodinamia (Sala)"
+                                    value={analytics.totalHemoReal.toLocaleString('es-AR')}
+                                    sub={`Pacientes únicos: ${analytics.totalHemoPacientes.toLocaleString('es-AR')} · Fuente: VLISE_Visitas`}
+                                    badge="Hemodinamia"
                                     badgeBg="#ECFDF5"
                                     badgeColor="#047857"
                                     accent="#10B981"
-                                    active={selectedKpiFilter === 'ALTA_COMPL'}
-                                    onClick={() => toggleKpiFilter('ALTA_COMPL')}
+                                    active={selectedKpiFilter === 'HEMODINAMIA'}
+                                    onClick={() => toggleKpiFilter('HEMODINAMIA')}
+                                />
+                                <KpiCard
+                                    label="Cx CV + Interconsultas"
+                                    value={(analytics.totalCirugiaCv + analytics.totalInterconsultas).toLocaleString('es-AR')}
+                                    sub={`Cirugía CV (Quirófano): ${analytics.totalCirugiaCv} · IC UCI/Piso: ${analytics.totalInterconsultas}`}
+                                    badge="Quirófano / UCI"
+                                    badgeBg="#F0FDFA"
+                                    badgeColor="#0F766E"
+                                    accent="#0F766E"
+                                    active={selectedKpiFilter === 'CX_CV'}
+                                    onClick={() => toggleKpiFilter('CX_CV')}
                                 />
                             </div>
+
+                            {/* Aviso transparente de depuración de ECG y separación Hemodinamia */}
+                            {(analytics.totalEcgConConsulta > 0 || analytics.totalEcgInternado > 0) && (
+                                <div style={{
+                                    padding: '9px 14px', borderRadius: '10px',
+                                    background: '#FFFBEB', border: '1px solid #FDE68A',
+                                    fontSize: '0.75rem', color: '#92400E', lineHeight: 1.45,
+                                }}>
+                                    <strong>ℹ️ Criterio de depuración ECG activo:</strong> se descontaron{' '}
+                                    <strong>{analytics.totalEcgConConsulta.toLocaleString('es-AR')} ECG</strong> realizados el mismo día que una Consulta Cardiológica (doble carga por OS como Provincia/OSDE) para no inflar producción.
+                                    {analytics.totalEcgInternado > 0 && ` Además, se separaron ${analytics.totalEcgInternado.toLocaleString('es-AR')} ECG de Internación/UCI y ${analytics.totalEcgGuardia.toLocaleString('es-AR')} de Guardia.`}
+                                </div>
+                            )}
 
                             {activeMeta && (
                                 <div style={{

@@ -199,6 +199,11 @@ export function isSurgerySuspended(s) {
     return s.ausente === '1' || s.status === 'rojo' || Boolean(s.motivo && String(s.motivo).trim());
 }
 
+/**
+ * Doble condición estricta para Cirugías de Traumatología (+ Neurocirugía de columna):
+ * Solo se contabilizan cirugías realizadas por prestadores cuya especialidad declarada en SALUS
+ * es Ortopedia/Traumatología o Neurocirugía (excluyendo plásticos/maxilofaciales como Peñate, Herrero Archilla, etc.).
+ */
 export function isTraumaSurgery(s, knownTraumaProviders = []) {
     if (!s) return false;
     const nom = (s.nombre || '').trim().toUpperCase();
@@ -207,8 +212,11 @@ export function isTraumaSurgery(s, knownTraumaProviders = []) {
     if (grp.includes('HEMODINAMIA') || grp.includes('HEMOTERAPIA')) return false;
 
     const medico = (s.medico || '').trim();
-    if (medico && matchProviderName(medico, knownTraumaProviders)) return true;
+    if (knownTraumaProviders && knownTraumaProviders.length > 0) {
+        return Boolean(medico && matchProviderName(medico, knownTraumaProviders));
+    }
 
+    // Fallback mínimo solo si no llegó padrón de prestadores
     const d = `${s.descripcion || ''} ${s.modulo || ''}`
         .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
     if (d.includes('MAMA') || d.includes('HERNIA') || d.includes('UTER') || d.includes('CERVIX')) return false;
@@ -217,26 +225,34 @@ export function isTraumaSurgery(s, knownTraumaProviders = []) {
         d.includes('OSTEOTOMIA') || d.includes('HALLUX') || d.includes('RODILLA') ||
         d.includes('HOMBRO') || d.includes('CADERA') || d.includes('COLUMNA') ||
         d.includes('LIGAMENTO') || d.includes('MENISCO') || d.includes('OSTEOSINTESIS') ||
-        d.includes('MANGUITO') || d.includes('TUNEL CARPIANO') || d.includes('EXTRACCION DE MATERIAL') ||
-        d.includes('CLAVICULA') || d.includes('FEMUR') || d.includes('TOBILLO') || d.includes('CODO') ||
-        d.includes('MUNECA') || d.includes('LUXACION') || d.includes('REEMPLAZO TOTAL')
+        d.includes('MANGUITO') || d.includes('TUNEL CARPIANO') || d.includes('REEMPLAZO TOTAL')
     );
 }
 
-export function isCardioOrHemoSurgery(s) {
+/**
+ * Cirugía Cardiovascular de Quirófano (EXCLUYE explícitamente Hemodinamia,
+ * ya que Hemodinamia se mide por separado desde VLISE_Visitas / Grupo Agenda HEMODINAMIA).
+ */
+export function isCirugiaCardiovascular(s) {
     if (!s) return false;
     const nom = (s.nombre || '').trim().toUpperCase();
     if (nom.startsWith('BLOQUE')) return false;
     const grp = (s.grupo_agendas || '').toUpperCase();
-    if (grp.includes('HEMODINAMIA')) return true;
+    if (grp.includes('HEMODINAMIA') || grp.includes('HEMOTERAPIA')) return false;
     const d = `${s.descripcion || ''} ${s.modulo || ''}`
         .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+    if (d.includes('CORONARIOGRAF') || d.includes('CATETERISMO') || d.includes('ANGIOPLASTIA') || d.includes('ESTUDIO ELECTROFISIOL')) {
+        return false;
+    }
     return (
-        d.includes('BYPASS CORONARIO') || d.includes('CARDIO') || d.includes('MARCAPASO') ||
-        d.includes('ANGIOPLASTIA') || d.includes('CORONARIOGRAF') || d.includes('CATETERISMO') ||
-        d.includes('VALVULA') || d.includes('STENT') || d.includes('ABLACION')
+        d.includes('BYPASS CORONARIO') || d.includes('CIRUGIA CARDIOVASCULAR') ||
+        d.includes('MARCAPASO') || d.includes('VALVULA') || d.includes('AORTA') ||
+        d.includes('CARDIOVASC') || d.includes('PERICARD') || d.includes('ENDARTERECTOMIA')
     );
 }
+
+// Alias de compatibilidad
+export const isCardioOrHemoSurgery = isCirugiaCardiovascular;
 
 function applyInstitutionalBanner(ws, { title, subtitle, periodoBanner, numCols }) {
     const safeCols = Math.max(3, numCols);

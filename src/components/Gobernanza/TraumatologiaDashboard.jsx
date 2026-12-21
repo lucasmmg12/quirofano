@@ -487,10 +487,10 @@ export default function TraumatologiaDashboard({
                     </div>
                     <div>
                         <div style={{ fontSize: '1.02rem', fontWeight: 800, color: '#0F172A' }}>
-                            Servicio de Traumatología y Ortopedia
+                            Servicio de Traumatología, Ortopedia y Neurocirugía
                         </div>
                         <div style={{ fontSize: '0.75rem', color: '#64748B' }}>
-                            Producción ambulatoria, conversión quirúrgica y cadena de valor derivada (RX · TAC · Kinesiología) · SALUS en vivo
+                            Producción ambulatoria y quirúrgica (Traumatología + Neurocirugía de columna) · Derivaciones captadas reales en SALUS
                         </div>
                     </div>
                 </div>
@@ -964,9 +964,18 @@ export default function TraumatologiaDashboard({
                     {/* ═══ TAB 3: INDICADORES Y DERIVACIONES ═══ */}
                     {activeTab === 'indicadores' && (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                            <div style={{
+                                padding: '10px 14px', borderRadius: '10px',
+                                background: '#ECFDF5', border: '1px solid #A7F3D0',
+                                fontSize: '0.76rem', color: '#065F46', lineHeight: 1.45,
+                            }}>
+                                <strong>✅ Criterio de Derivaciones Captadas Reales:</strong> RX, TAC y Kinesiología contabilizan exclusivamente estudios{' '}
+                                <strong>efectivamente realizados en el Sanatorio</strong> (visitas con asistencia <em>Presente / Sobreturno</em> en SALUS dentro de los 0 a 45 días posteriores a la consulta).{' '}
+                                <strong>No</strong> se computan pedidos escritos en texto libre de comentarios evolutivos.
+                            </div>
                             <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '12px', padding: '16px' }}>
                                 <div style={{ fontSize: '0.88rem', fontWeight: 800, color: NAVY, marginBottom: '12px' }}>
-                                    Cadena de Valor Derivada Mensual (RX · TAC · Kinesiología captadas en Sanatorio)
+                                    Cadena de Valor Derivada Mensual (RX · TAC · Kinesiología captadas reales en Sanatorio)
                                 </div>
                                 <div style={{ width: '100%', height: '240px' }}>
                                     <ResponsiveContainer width="100%" height="100%">
