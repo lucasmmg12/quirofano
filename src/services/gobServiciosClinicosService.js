@@ -166,7 +166,7 @@ export async function upsertServicioFranjaConfig({ servicio, prestador, franjas_
     return data;
 }
 
-export async function fetchServicioProcedimientosDetalle(servicio, categoria, fechaDesde, fechaHasta) {
+export async function fetchServicioProcedimientosDetalle(servicio, categoria, fechaDesde, fechaHasta, prestador = null) {
     const allRows = [];
     let page = 0;
     const pageSize = 1000;
@@ -181,7 +181,14 @@ export async function fetchServicioProcedimientosDetalle(servicio, categoria, fe
             .lte('fecha', fechaHasta)
             .order('fecha', { ascending: true })
             .range(page * pageSize, (page + 1) * pageSize - 1);
-        if (categoria) q = q.eq('categoria', categoria);
+        if (Array.isArray(categoria) && categoria.length > 0) {
+            q = q.in('categoria', categoria);
+        } else if (typeof categoria === 'string' && categoria) {
+            q = q.eq('categoria', categoria);
+        }
+        if (prestador) {
+            q = q.eq('prestador', String(prestador).trim().toUpperCase());
+        }
 
         const { data, error } = await q;
         if (error) {
@@ -190,7 +197,7 @@ export async function fetchServicioProcedimientosDetalle(servicio, categoria, fe
         }
         if (data && data.length > 0) {
             allRows.push(...data);
-            hasMore = data.length === pageSize && allRows.length < 15000;
+            hasMore = data.length === pageSize && allRows.length < 25000;
             page++;
         } else {
             hasMore = false;

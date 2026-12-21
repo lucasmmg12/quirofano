@@ -300,18 +300,33 @@ export async function syncTraumaCardio({ startYear = 2025, startMonth = 1 } = {}
         console.log(`[Sync Trauma/Cardio] Padrón cargado: ${providerSpecMap.size} profesionales indexados.`);
 
         // PASO 1: Recorrer meses para Consultas/Prácticas de TRAUMATOLOGIA (+NEUROCIRUGIA) y CARDIOLOGIA (+HEMODINAMIA)
+        const detalleByVisita = new Map();
+        const detalleCutoffDate = '2025-11-01';
         for (const { ym, desde, hasta } of months) {
             const q = `
                 SELECT
+                    v.idVisita AS id_visita,
                     v.idPaciente,
                     v.[Fecha Visita] AS fecha_visita,
+                    LTRIM(RTRIM(ISNULL(v.[Hora Inicio Visita Formato Texto], ''))) AS hora_inicio,
+                    LTRIM(RTRIM(ISNULL(v.[Hora Fin Visita Formato Texto], ''))) AS hora_fin,
+                    v.IdHospitalizacion AS id_hospitalizacion,
+                    v.idIngreso AS id_ingreso,
+                    LTRIM(RTRIM(ISNULL(v.NHC, ''))) AS nhc,
+                    LTRIM(RTRIM(ISNULL(v.NIF, ''))) AS dni,
+                    LTRIM(RTRIM(ISNULL(v.Paciente, ''))) AS paciente,
+                    v.Edad AS edad,
+                    LTRIM(RTRIM(ISNULL(v.Sexo, ''))) AS sexo,
+                    LTRIM(RTRIM(ISNULL(v.Cliente, ''))) AS obra_social,
+                    LTRIM(RTRIM(ISNULL(v.Numero_Asegurado, ''))) AS numero_asegurado,
                     LTRIM(RTRIM(ISNULL(v.Visita_Especialidad, ''))) AS especialidad,
                     LTRIM(RTRIM(ISNULL(v.[Tipo Visita], ''))) AS tipo_visita,
                     LTRIM(RTRIM(ISNULL(v.Agenda, ''))) AS agenda,
                     LTRIM(RTRIM(ISNULL(v.Responsable, ''))) AS responsable,
                     LTRIM(RTRIM(ISNULL(v.Centro, ''))) AS centro,
                     LTRIM(RTRIM(ISNULL(v.[Grupo Agenda], ''))) AS grupo_agenda,
-                    LTRIM(RTRIM(ISNULL(v.Asistencia, ''))) AS asistencia
+                    LTRIM(RTRIM(ISNULL(v.Asistencia, ''))) AS asistencia,
+                    LTRIM(RTRIM(ISNULL(CAST(v.Comentarios AS NVARCHAR(MAX)), ''))) AS comentarios
                 FROM [SALUS].[dbo].[VLISE_Visitas] v WITH (NOLOCK)
                 WHERE v.[Fecha Visita] >= '${desde}' AND v.[Fecha Visita] < '${hasta}'
                   AND (
@@ -384,6 +399,33 @@ export async function syncTraumaCardio({ startYear = 2025, startMonth = 1 } = {}
                         sede,
                         categoria: 'CONSULTA',
                     }, asist, idPac);
+                    if (r.id_visita && dayStr >= detalleCutoffDate && asist !== 'ausente') {
+                        detalleByVisita.set(Number(r.id_visita), {
+                            id_visita: Number(r.id_visita),
+                            servicio: 'TRAUMATOLOGIA',
+                            categoria: 'CONSULTA',
+                            anio_mes: ym,
+                            fecha: dayStr,
+                            hora_inicio: r.hora_inicio || null,
+                            hora_fin: r.hora_fin || null,
+                            id_hospitalizacion: r.id_hospitalizacion ? Number(r.id_hospitalizacion) : null,
+                            id_ingreso: r.id_ingreso ? Number(r.id_ingreso) : null,
+                            nhc: (r.nhc || '').trim() || null,
+                            dni: (r.dni || '').trim() || null,
+                            paciente: (r.paciente || '').trim() || null,
+                            edad: Number.isFinite(Number(r.edad)) ? Number(r.edad) : null,
+                            sexo: (r.sexo || '').trim() || null,
+                            obra_social: (r.obra_social || '').trim() || null,
+                            numero_asegurado: (r.numero_asegurado || '').trim() || null,
+                            prestador,
+                            procedimiento: (r.tipo_visita || '').trim() || null,
+                            agenda: (r.agenda || '').trim() || null,
+                            grupo_agenda: (r.grupo_agenda || '').trim() || null,
+                            sede,
+                            asistencia: (r.asistencia || '').trim() || null,
+                            comentarios: (r.comentarios || '').replace(/\r\n/g, ' | ').trim().slice(0, 600) || null,
+                        });
+                    }
                     tCount++;
 
                     if (idPac && (asist === 'presente' || asist === 'sobreturno') && r.fecha_visita) {
@@ -437,6 +479,33 @@ export async function syncTraumaCardio({ startYear = 2025, startMonth = 1 } = {}
                     sede,
                     categoria: catCardio,
                 }, asist, idPac);
+                if (r.id_visita && dayStr >= detalleCutoffDate && asist !== 'ausente') {
+                    detalleByVisita.set(Number(r.id_visita), {
+                        id_visita: Number(r.id_visita),
+                        servicio: 'CARDIOLOGIA',
+                        categoria: catCardio,
+                        anio_mes: ym,
+                        fecha: dayStr,
+                        hora_inicio: r.hora_inicio || null,
+                        hora_fin: r.hora_fin || null,
+                        id_hospitalizacion: r.id_hospitalizacion ? Number(r.id_hospitalizacion) : null,
+                        id_ingreso: r.id_ingreso ? Number(r.id_ingreso) : null,
+                        nhc: (r.nhc || '').trim() || null,
+                        dni: (r.dni || '').trim() || null,
+                        paciente: (r.paciente || '').trim() || null,
+                        edad: Number.isFinite(Number(r.edad)) ? Number(r.edad) : null,
+                        sexo: (r.sexo || '').trim() || null,
+                        obra_social: (r.obra_social || '').trim() || null,
+                        numero_asegurado: (r.numero_asegurado || '').trim() || null,
+                        prestador: prestadorCardio,
+                        procedimiento: (r.tipo_visita || '').trim() || null,
+                        agenda: (r.agenda || '').trim() || null,
+                        grupo_agenda: (r.grupo_agenda || '').trim() || null,
+                        sede,
+                        asistencia: (r.asistencia || '').trim() || null,
+                        comentarios: (r.comentarios || '').replace(/\r\n/g, ' | ').trim().slice(0, 600) || null,
+                    });
+                }
                 cCount++;
             }
             console.log(`  [${ym}] Trauma(+Neuro): ${tCount} | Cardio(+Hemo): ${cCount} | ECG mismo día descontados: ${ecgDescontadosMes}`);
@@ -514,7 +583,24 @@ export async function syncTraumaCardio({ startYear = 2025, startMonth = 1 } = {}
                 }, 'presente', idPac);
             }
         }
-        // PASO 3: Sincronizar detalle nominal de Hemodinamia (Admisión + Cirugía) para auditoría y Excel
+        // PASO 3A: Subir detalle nominal ambulatorio/prácticas (Cardiología + Traumatología desde 2025-11-01)
+        const detAmbRows = Array.from(detalleByVisita.values());
+        if (detAmbRows.length > 0) {
+            const nowDetIso = new Date().toISOString();
+            const withTs = detAmbRows.map(d => ({ ...d, updated_at: nowDetIso }));
+            console.log(`[Sync Trauma/Cardio] Subiendo ${withTs.length} atenciones nominales a gob_servicio_procedimientos_detalle...`);
+            const DET_BATCH = 400;
+            for (let i = 0; i < withTs.length; i += DET_BATCH) {
+                const chunk = withTs.slice(i, i + DET_BATCH);
+                const { error: detErr } = await supabase
+                    .from('gob_servicio_procedimientos_detalle')
+                    .upsert(chunk, { onConflict: 'id_visita' });
+                if (detErr) throw new Error(`Error upsert detalle ambulatorio lote ${i}: ${detErr.message}`);
+            }
+            console.log(`[Sync Trauma/Cardio] ✅ ${withTs.length} atenciones nominales actualizadas.`);
+        }
+
+        // PASO 3B: Sincronizar detalle nominal de Hemodinamia (con Admisión + Cirugía, sobrescribe enriqueciendo)
         await syncHemodinamiaDetalleWithPool(pool, `${startYear}-${String(startMonth).padStart(2, '0')}-01`);
     } finally {
         await pool.close();
@@ -695,7 +781,13 @@ if (isDirectRun) {
                 process.exit(1);
             });
     } else {
-        syncTraumaCardio()
+        const sinceArg = process.argv.find(a => a.startsWith('--since='));
+        let opts = {};
+        if (sinceArg) {
+            const [y, m] = sinceArg.replace('--since=', '').split('-').map(Number);
+            if (y && m) opts = { startYear: y, startMonth: m };
+        }
+        syncTraumaCardio(opts)
             .then(() => process.exit(0))
             .catch(err => {
                 console.error('[Sync Trauma/Cardio] ❌ Error fatal:', err);

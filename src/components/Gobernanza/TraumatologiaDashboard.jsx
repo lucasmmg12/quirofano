@@ -10,6 +10,7 @@ import {
 } from 'recharts';
 import {
     fetchServicioProduccionMensual,
+    fetchServicioProcedimientosDetalle,
     fetchServicioFranjasConfig,
     upsertServicioFranjaConfig,
     fetchServicioSurgeries,
@@ -760,6 +761,25 @@ export default function TraumatologiaDashboard({
             'Motivo / Obs': s.motivo || '',
         }));
 
+        const provAllDet = await fetchServicioProcedimientosDetalle('TRAUMATOLOGIA', null, effectiveDesde, effectiveHasta, provKey);
+        const nominalRows = provAllDet.map(r => ({
+            'Fecha': r.fecha || '',
+            'Hora Inicio': r.hora_inicio || '',
+            'N° Admisión': r.numero_admision || '',
+            'ID Visita': r.id_visita || '',
+            'NHC': r.nhc || '',
+            'DNI': r.dni || '',
+            'Paciente': r.paciente || '',
+            'Edad': r.edad ?? '',
+            'Obra Social': r.obra_social || '',
+            'Prestador': r.prestador || '',
+            'Categoría': r.categoria || '',
+            'Prestación / Tipo Visita': r.procedimiento || '',
+            'Sede': r.sede || '',
+            'Asistencia': r.asistencia || '',
+            'Comentarios': r.comentarios || '',
+        }));
+
         const safeFileSlug = provKey.replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 40);
         try {
             await exportServicioExcel({
@@ -770,7 +790,10 @@ export default function TraumatologiaDashboard({
                 evolucionRows,
                 evolucionSubtitle: `Evolución Mensual — ${p.prestador}`,
                 prestadoresRows: detalleRows.length > 0 ? detalleRows : [{ 'Mes': '—', 'Detalle': 'Sin registros en gob_servicio_produccion_mensual' }],
-                prestadoresSubtitle: `Detalle de Atenciones por Mes, Sede y Categoría — ${p.prestador}`,
+                prestadoresSubtitle: `Subtotales por Mes, Sede y Categoría — ${p.prestador}`,
+                detalleRows: nominalRows,
+                detalleSheetName: 'Detalle Atenciones',
+                detalleSubtitle: `Detalle Nominal de Atenciones — ${p.prestador}`,
                 indicadoresRows: cxRows,
                 metodologiaRows: [
                     ['Tema', 'Definición', 'Uso práctico', 'Alerta'],

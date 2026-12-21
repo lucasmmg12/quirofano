@@ -499,7 +499,8 @@ export default function CardiologiaDashboard({
             'Obra Social': r.obra_social || '',
             'N° Afiliado': r.numero_asegurado || '',
             'Prestador': r.prestador || '',
-            'Procedimiento': r.procedimiento || '',
+            'Categoría': r.categoria || '',
+            'Procedimiento / Prestación': r.procedimiento || '',
             'Agenda': r.agenda || '',
             'Sede': r.sede || '',
             'Asistencia': r.asistencia || '',
@@ -798,6 +799,26 @@ export default function CardiologiaDashboard({
             const cfg = filterConfigs[activeFilter];
             if (cfg) {
                 try {
+                    let detalleForExport = cfg.detalle || [];
+                    if (detalleForExport.length === 0) {
+                        const catMap = {
+                            CONSULTORIO: ['CONSULTA'],
+                            GUARDIA: ['CONSULTA', 'ECG_GUARDIA'],
+                            ECG: includeChequeoEcg ? ['ECG', 'ECG_CHEQUEO'] : ['ECG'],
+                            ECODOPPLER: ['ECODOPPLER_CARDIO'],
+                            FUNCIONALES: ['ERGOMETRIA', 'HOLTER_MAPA'],
+                        };
+                        const cats = catMap[activeFilter];
+                        if (cats) {
+                            const rawDet = await fetchServicioProcedimientosDetalle('CARDIOLOGIA', cats, effectiveDesde, effectiveHasta);
+                            const filteredDet = activeFilter === 'GUARDIA'
+                                ? rawDet.filter(r => String(r.sede || '').toUpperCase().includes('GUARDIA') || String(r.prestador || '').toUpperCase().includes('GUARDIA') || r.categoria === 'ECG_GUARDIA')
+                                : (activeFilter === 'CONSULTORIO'
+                                    ? rawDet.filter(r => !String(r.sede || '').toUpperCase().includes('GUARDIA') && !String(r.prestador || '').toUpperCase().includes('GUARDIA'))
+                                    : rawDet);
+                            detalleForExport = mapHemoDetalleToExcelRows(filteredDet);
+                        }
+                    }
                     await exportServicioExcel({
                         filename: `Cardiologia_${cfg.slug}_${effectiveDesde}_${effectiveHasta}.xlsx`,
                         tituloServicio: `Cardiología — ${cfg.title}`,
@@ -807,9 +828,9 @@ export default function CardiologiaDashboard({
                         evolucionSubtitle: `Evolución Mensual — ${cfg.title}`,
                         prestadoresRows: cfg.prestadores,
                         prestadoresSubtitle: `Ranking y Detalle Mensual — ${cfg.title}`,
-                        detalleRows: cfg.detalle || [],
-                        detalleSheetName: cfg.detalleSheetName || 'Detalle Procedimientos',
-                        detalleSubtitle: cfg.detalleSubtitle || `Detalle Nominal — ${cfg.title}`,
+                        detalleRows: detalleForExport,
+                        detalleSheetName: cfg.detalleSheetName || 'Detalle Atenciones',
+                        detalleSubtitle: cfg.detalleSubtitle || `Detalle Nominal de Atenciones — ${cfg.title}`,
                         indicadoresRows: [],
                         metodologiaRows: cfg.metodologia,
                     });
@@ -1007,10 +1028,13 @@ export default function CardiologiaDashboard({
             'Motivo / Obs': s.motivo || '',
         }));
 
-        const provHemoDet = hemoDetalleRows.filter(r =>
-            String(r.prestador || '').trim().toUpperCase() === provKey ||
-            matchProviderName(r.prestador, [provKey])
-        );
+        const provAllDet = await fetchServicioProcedimientosDetalle('CARDIOLOGIA', null, effectiveDesde, effectiveHasta, provKey);
+        const provDetFallback = provAllDet.length > 0
+            ? provAllDet
+            : hemoDetalleRows.filter(r =>
+                String(r.prestador || '').trim().toUpperCase() === provKey ||
+                matchProviderName(r.prestador, [provKey])
+            );
 
         const safeFileSlug = provKey.replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 40);
         try {
@@ -1022,10 +1046,10 @@ export default function CardiologiaDashboard({
                 evolucionRows,
                 evolucionSubtitle: `Evolución Mensual — ${p.prestador}`,
                 prestadoresRows: detalleRows.length > 0 ? detalleRows : [{ 'Mes': '—', 'Detalle': 'Sin registros en gob_servicio_produccion_mensual' }],
-                prestadoresSubtitle: `Detalle de Atenciones por Mes, Sede y Categoría — ${p.prestador}`,
-                detalleRows: mapHemoDetalleToExcelRows(provHemoDet),
-                detalleSheetName: 'Detalle Hemodinamia',
-                detalleSubtitle: `Procedimientos Nominales de Hemodinamia (Admisión y Cirugía) — ${p.prestador}`,
+                prestadoresSubtitle: `Subtotales por Mes, Sede y Categoría — ${p.prestador}`,
+                detalleRows: mapHemoDetalleToExcelRows(provDetFallback),
+                detalleSheetName: 'Detalle Atenciones',
+                detalleSubtitle: `Detalle Nominal de Todas las Atenciones (Admisión, Paciente y Procedimiento) — ${p.prestador}`,
                 indicadoresRows: cxRows,
                 metodologiaRows: [
                     ['Tema', 'Definición', 'Uso práctico', 'Alerta'],
