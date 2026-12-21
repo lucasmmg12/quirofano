@@ -9,6 +9,7 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.48.1';
 import { isBetinaV2TestPhone, handleBetinaV2 } from './betina_v2.ts';
+import { answerDoctorParameterQuestion, isDoctorParameterQuestion } from './doctor_qa.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
@@ -5006,12 +5007,14 @@ async function handleChatbotTriage(
     // A la persona en WhatsApp SIEMPRE se le habla por su {name} de WhatsApp (senderName),
     // NUNCA por el nombre legal de SALUS ni en mayúsculas de padrón médico.
     let rawSender = (senderName || '').trim();
-    if (!rawSender || rawSender === 'WhatsApp User' || rawSender === 'User' || /^\+?\d+$/.test(rawSender) || isMedicalSpecialty(rawSender)) {
+    if (!rawSender || rawSender === 'WhatsApp User' || rawSender === 'User' || /^\+?\d+$/.test(rawSender) || !/\p{L}{2,}/u.test(rawSender) || isMedicalSpecialty(rawSender)) {
         rawSender = 'Paciente';
     }
     const cleanSender = rawSender.replace(/[\u{1F600}-\u{1F64F}\u{1F300}-\u{1F5FF}\u{1F680}-\u{1F6FF}\u{1F700}-\u{1F77F}\u{1F780}-\u{1F7FF}\u{1F800}-\u{1F8FF}\u{1F900}-\u{1F9FF}\u{1FA00}-\u{1FA6F}\u{1FA70}-\u{1FAFF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}\u{FE00}-\u{FE0F}\u{1F1E6}-\u{1F1FF}]/gu, '').trim();
     let whatsappFirstName = cleanSender.includes(',') ? cleanSender.split(',')[1].trim().split(' ')[0] : cleanSender.split(' ')[0];
-    if (!whatsappFirstName || whatsappFirstName.length < 2) whatsappFirstName = cleanSender || rawSender;
+    if (!whatsappFirstName || whatsappFirstName.length < 2 || !/\p{L}{2,}/u.test(whatsappFirstName)) {
+        whatsappFirstName = (cleanSender && /\p{L}{2,}/u.test(cleanSender)) ? cleanSender : 'Paciente';
+    }
     
     // whatsappName es el nombre con el que saludamos y conversamos con el usuario
     const whatsappName = whatsappFirstName;
@@ -5310,6 +5313,58 @@ async function handleChatbotTriage(
                 analysis.doctorRecord = null;
                 analysis.doctorCandidate = null;
             }
+        }
+    }
+
+    // =========================================================================
+    // CONSULTA INTELIGENTE DE PARÁMETROS DE PRESTADOR (MÍNIMA DIVULGACIÓN)
+    // Si el paciente pregunta cobertura/adicional/particular/sede de un profesional
+    // (mencionado en el texto o en su turno recién confirmado), respondemos SOLO
+    // lo consultado sin volcar datos internos ni información no solicitada.
+    // =========================================================================
+    if (
+        !isExplicitGreetingOrMenu &&
+        !isIncomingMedia &&
+        !wasWaitingForPhoto &&
+        currentStage !== 'esperando_orden_foto' &&
+        currentStage !== 'esperando_foto_autorizacion' &&
+        currentStage !== 'esperando_datos_agente' &&
+        isDoctorParameterQuestion(cleanText)
+    ) {
+        const qaRes = await answerDoctorParameterQuestion({
+            supabase,
+            geminiApiKey: Deno.env.get('GEMINI_API_KEY') || '',
+            text: cleanText,
+            patientFirstName: whatsappName === 'Paciente' ? '' : whatsappName,
+            explicitDoctorName: rawDocName || null,
+            recentMessages: (rawHistory || []).slice(0, 10).reverse(),
+            convDoctor: conv?.medico_o_especialidad || null,
+            upcomingTurnos: turnosActivosProximos || [],
+        });
+
+        if (qaRes.handled && qaRes.canAnswer && qaRes.answerText) {
+            console.log(`[triage-bot] ✅ Doctor QA respondido (mínima divulgación) para ${qaRes.doctorName}`);
+            replyText = `${qaRes.answerText}${getInfoResolutionFooter()}`;
+            updates.status = 'bot';
+            updates.bot_active = true;
+            updates.bot_stage = 'informacion_respondida';
+            updates.motivo_consulta = `Consulta cobertura/arancel (${qaRes.doctorName}): ${cleanText.slice(0, 120)}`;
+            nextStage = 'informacion_respondida';
+            return await finalizeAndSend(replyText, nextStage, updates);
+        }
+
+        if (qaRes.handled && !qaRes.canAnswer) {
+            console.log(`[triage-bot] 🤝 Doctor QA sin certeza para ${qaRes.doctorName} (${qaRes.reason}) -> derivando a agente`);
+            const saludoQa = whatsappName && whatsappName !== 'Paciente' ? `¡Hola *${whatsappName}*!` : '¡Hola!';
+            replyText =
+                `${saludoQa} Para confirmarte con exactitud esa cobertura o arancel con *${qaRes.doctorName || 'el profesional'}*, paso tu consulta a una asesora para que te responda a la brevedad.\n\n` +
+                `${getAgentHandoffNotice()}`;
+            updates.status = 'sin_asignar';
+            updates.bot_active = false;
+            updates.bot_stage = 'esperando_agente';
+            updates.motivo_consulta = `Consulta cobertura/arancel (${qaRes.doctorName || 'Profesional'}): ${cleanText.slice(0, 140)}`;
+            nextStage = 'esperando_agente';
+            return await finalizeAndSend(replyText, nextStage, updates);
         }
     }
 

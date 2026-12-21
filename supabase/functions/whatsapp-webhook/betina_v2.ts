@@ -16,6 +16,8 @@
  * - Tono natural de secretaria humana: respuestas cortas, claras y resolutivas.
  */
 
+import { answerDoctorParameterQuestion, isDoctorParameterQuestion } from './doctor_qa.ts';
+
 const WSSALUS_BASE = 'https://ws.itsanarg.com.ar/WSSalus';
 const WSSALUS_CLIENT_ID = '7F7FD8D85A5A545447475C5C6D0C768B0D9B2C2CD9E54BBA61A05831';
 const WSSALUS_MYURL = `https://video.itsanarg.com.ar/citanueva/home/${WSSALUS_CLIENT_ID}/es`;
@@ -1824,6 +1826,66 @@ export async function handleBetinaV2({
                 return await advanceBookingFlow(
                     { ...state, fuzzyVgs: null, candidateVgs: [chosen], chosenVg: chosen, chosenVt: null, slotOffsetDays: 0 },
                     ctxTmp
+                );
+            }
+        }
+
+        // ─── CONSULTA INTELIGENTE DE PARÁMETROS DE PRESTADOR (MÍNIMA DIVULGACIÓN) ───
+        if (
+            state.step !== 'pedir_datos_agente' &&
+            !/^\d+$/.test(low) &&
+            isDoctorParameterQuestion(rawText)
+        ) {
+            const phone10Qa = normalizeLocalPhone10(phone);
+            let recentMsgsQa: Array<{ direction?: string; content?: string }> = [];
+            if (phone10Qa) {
+                const { data: msgRows } = await supabase
+                    .from('whatsapp_messages')
+                    .select('direction, content')
+                    .ilike('phone', `%${phone10Qa}`)
+                    .order('created_at', { ascending: false })
+                    .limit(8);
+                if (Array.isArray(msgRows)) recentMsgsQa = msgRows.reverse();
+            }
+            let upcomingQa: any[] = [];
+            if (state.patient?.dni) {
+                try {
+                    const { data: tRows } = await supabase.rpc('buscar_turnos_proximos', {
+                        p_dni: state.patient.dni,
+                        p_telefono: null,
+                    });
+                    if (Array.isArray(tRows)) upcomingQa = tRows;
+                } catch { /* silent */ }
+            }
+
+            const qaRes = await answerDoctorParameterQuestion({
+                supabase,
+                geminiApiKey: Deno.env.get('GEMINI_API_KEY') || '',
+                text: rawText,
+                patientFirstName: firstName || '',
+                explicitDoctorName: state.chosenVg?.displayName || nlu?.doctorOrSpeciality || null,
+                recentMessages: recentMsgsQa,
+                convDoctor: state.chosenVg?.displayName || null,
+                upcomingTurnos: upcomingQa,
+            });
+
+            if (qaRes.handled && qaRes.canAnswer && qaRes.answerText) {
+                console.log(`[betina-v2] ✅ Doctor QA respondido (mínima divulgación) para ${qaRes.doctorName}`);
+                const tail = state.step && state.step !== 'menu' && state.step !== 'info_respondida'
+                    ? `\n\n${getStepReminderPrompt(state)}`
+                    : `\n\n¿Te quedó claro o necesitás algo más? _(Respondé *sí*, *agente* o *Menú*)_`;
+                const nextSt = state.step && state.step !== 'menu'
+                    ? state
+                    : { ...state, step: 'info_respondida', lastInfoTopic: `Parámetros ${qaRes.doctorName}` };
+                return await reply(`${qaRes.answerText}${tail}`, nextSt);
+            }
+
+            if (qaRes.handled && !qaRes.canAnswer) {
+                console.log(`[betina-v2] 🤝 Doctor QA sin certeza para ${qaRes.doctorName} (${qaRes.reason}) -> handoff`);
+                return await triggerAgentHandoff(
+                    state,
+                    `Consulta cobertura/arancel (${qaRes.doctorName || 'Profesional'}): ${rawText}`,
+                    `Para confirmarte con exactitud esa cobertura o arancel con *${qaRes.doctorName || 'el profesional'}*, te paso con una agente:\n\n`
                 );
             }
         }
