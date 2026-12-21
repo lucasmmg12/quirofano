@@ -79,9 +79,10 @@ function normalizeSede(centro, grupoAgenda) {
 
 function classifyAsistencia(asist) {
     const a = cleanName(asist);
-    if (a === 'PRESENTE') return 'presente';
+    if (!a) return 'sin_registrar';
+    if (a.includes('AUSEN') || a.includes('CANCEL') || a.includes('ANULAD')) return 'ausente';
     if (a.includes('SOBRETURNO')) return 'sobreturno';
-    if (a.includes('AUSEN')) return 'ausente';
+    if (a.includes('PRESENTE') || a.includes('URGENCI') || a.includes('ATENDID') || a.includes('REALIZAD')) return 'presente';
     return 'sin_registrar';
 }
 
@@ -399,7 +400,7 @@ export async function syncTraumaCardio({ startYear = 2025, startMonth = 1 } = {}
                         sede,
                         categoria: 'CONSULTA',
                     }, asist, idPac);
-                    if (r.id_visita && dayStr >= detalleCutoffDate && asist !== 'ausente') {
+                    if (r.id_visita && dayStr >= detalleCutoffDate && (asist === 'presente' || asist === 'sobreturno')) {
                         detalleByVisita.set(Number(r.id_visita), {
                             id_visita: Number(r.id_visita),
                             servicio: 'TRAUMATOLOGIA',
@@ -479,7 +480,7 @@ export async function syncTraumaCardio({ startYear = 2025, startMonth = 1 } = {}
                     sede,
                     categoria: catCardio,
                 }, asist, idPac);
-                if (r.id_visita && dayStr >= detalleCutoffDate && asist !== 'ausente') {
+                if (r.id_visita && dayStr >= detalleCutoffDate && (asist === 'presente' || asist === 'sobreturno')) {
                     detalleByVisita.set(Number(r.id_visita), {
                         id_visita: Number(r.id_visita),
                         servicio: 'CARDIOLOGIA',
@@ -705,6 +706,8 @@ export async function syncHemodinamiaDetalleWithPool(pool, startDateStr = '2025-
 
     for (const r of rawRows) {
         if (!r.id_visita || !r.fecha_visita) continue;
+        const asistHemo = classifyAsistencia(r.asistencia);
+        if (asistHemo !== 'presente' && asistHemo !== 'sobreturno') continue;
         const fechaStr = new Date(r.fecha_visita).toISOString().slice(0, 10);
         const ym = fechaStr.slice(0, 7);
         const prest = cleanName(r.prestador) || 'EQUIPO HEMODINAMIA';

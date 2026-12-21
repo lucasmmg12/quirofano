@@ -166,6 +166,18 @@ export async function upsertServicioFranjaConfig({ servicio, prestador, franjas_
     return data;
 }
 
+export function isAsistenciaPresenteValida(asistencia) {
+    const a = String(asistencia || '')
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .toUpperCase()
+        .trim();
+    if (!a) return false;
+    if (a.includes('AUSEN') || a.includes('CANCEL') || a.includes('ANULAD') || a.includes('REPROGRAM') || a.includes('NO ASIST')) {
+        return false;
+    }
+    return a.includes('PRESENTE') || a.includes('SOBRETURNO') || a.includes('URGENCI') || a.includes('ATENDID') || a.includes('REALIZAD');
+}
+
 export async function fetchServicioProcedimientosDetalle(servicio, categoria, fechaDesde, fechaHasta, prestador = null) {
     const allRows = [];
     let page = 0;

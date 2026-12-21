@@ -10,6 +10,7 @@ import {
 import {
     fetchServicioProduccionMensual,
     fetchServicioProcedimientosDetalle,
+    isAsistenciaPresenteValida,
     fetchServicioFranjasConfig,
     upsertServicioFranjaConfig,
     fetchServicioSurgeries,
@@ -484,7 +485,7 @@ export default function CardiologiaDashboard({
     };
 
     const mapHemoDetalleToExcelRows = (rows) => (rows || [])
-        .filter(r => String(r.asistencia || '').toUpperCase() !== 'AUSENTE')
+        .filter(r => isAsistenciaPresenteValida(r.asistencia))
         .map(r => ({
             'Fecha': r.fecha || '',
             'Hora Inicio': r.hora_inicio || '',

@@ -11,6 +11,7 @@ import {
 import {
     fetchServicioProduccionMensual,
     fetchServicioProcedimientosDetalle,
+    isAsistenciaPresenteValida,
     fetchServicioFranjasConfig,
     upsertServicioFranjaConfig,
     fetchServicioSurgeries,
@@ -762,7 +763,9 @@ export default function TraumatologiaDashboard({
         }));
 
         const provAllDet = await fetchServicioProcedimientosDetalle('TRAUMATOLOGIA', null, effectiveDesde, effectiveHasta, provKey);
-        const nominalRows = provAllDet.map(r => ({
+        const nominalRows = provAllDet
+            .filter(r => isAsistenciaPresenteValida(r.asistencia))
+            .map(r => ({
             'Fecha': r.fecha || '',
             'Hora Inicio': r.hora_inicio || '',
             'N° Admisión': r.numero_admision || '',
