@@ -31,6 +31,14 @@ const TOOLTIP_STYLE = {
     fontSize: '0.78rem',
 };
 
+const MONTHS_ES_SHORT = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+const formatYmLabel = (ym) => {
+    const [y, m] = String(ym || '').split('-');
+    const idx = Number(m) - 1;
+    if (!y || idx < 0 || idx > 11) return ym;
+    return `${MONTHS_ES_SHORT[idx]} ${y.slice(2)}`;
+};
+
 const VALID_TABS = ['resumen', 'prestadores', 'indicadores'];
 
 function KpiCard({ label, value, sub, badge, badgeBg = '#EFF6FF', badgeColor = NAVY, accent = NAVY, active = false, onClick }) {
@@ -155,8 +163,9 @@ export default function TraumatologiaDashboard({
 
         const providerMap = new Map();
         const monthlyMap = new Map();
+        const monthsSet = new Set(monthsList);
         for (const ym of monthsList) {
-            monthlyMap.set(ym, { ym, consultas: 0, presente: 0, sobreturno: 0, ausentes: 0, cirugias: 0, suspendidas: 0, rx: 0, tac: 0, kinesio: 0 });
+            monthlyMap.set(ym, { ym, label: formatYmLabel(ym), consultas: 0, presente: 0, sobreturno: 0, ausentes: 0, cirugias: 0, suspendidas: 0, rx: 0, tac: 0, kinesio: 0 });
         }
 
         const ensureProvider = (name) => {
@@ -181,11 +190,11 @@ export default function TraumatologiaDashboard({
         };
 
         for (const r of prodRows) {
+            const ym = String(r.anio_mes || '').slice(0, 7);
+            if (!monthsSet.has(ym)) continue;
             const p = ensureProvider(r.prestador);
-            const ym = r.anio_mes;
             if (r.sede) p.sedes.add(r.sede);
-            const mBucket = monthlyMap.get(ym) || { ym, consultas: 0, presente: 0, sobreturno: 0, ausentes: 0, cirugias: 0, suspendidas: 0, rx: 0, tac: 0, kinesio: 0 };
-            if (!monthlyMap.has(ym)) monthlyMap.set(ym, mBucket);
+            const mBucket = monthlyMap.get(ym);
 
             if (!p.byMonth.has(ym)) p.byMonth.set(ym, { ym, consultas: 0, cirugias: 0, rx: 0, tac: 0, kinesio: 0 });
             const pm = p.byMonth.get(ym);
@@ -223,8 +232,9 @@ export default function TraumatologiaDashboard({
 
         for (const s of surgeriesRows) {
             if (!isTraumaSurgery(s, knownProviders)) continue;
-            const susp = isSurgerySuspended(s);
             const ym = String(s.fecha_cirugia || '').slice(0, 7);
+            if (!monthsSet.has(ym)) continue;
+            const susp = isSurgerySuspended(s);
             const matched = matchProviderName(s.medico, knownProviders);
             const targetKey = matched || String(s.medico || 'OTROS TRAUMATOLOGOS').trim().toUpperCase();
             const p = ensureProvider(targetKey);
@@ -1096,9 +1106,9 @@ export default function TraumatologiaDashboard({
                                     </div>
                                     <div style={{ width: '100%', height: '300px' }}>
                                         <ResponsiveContainer width="100%" height="100%">
-                                            <ComposedChart data={analytics.monthlySeries} margin={{ top: 10, right: 16, left: 0, bottom: 0 }}>
+                                            <ComposedChart data={analytics.monthlySeries} margin={{ top: 10, right: 16, left: 0, bottom: 0 }} barGap={4}>
                                                 <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                                                <XAxis dataKey="ym" tick={{ fontSize: 11, fill: '#475569' }} />
+                                                <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#475569' }} interval={analytics.monthlySeries.length <= 15 ? 0 : 'preserveStartEnd'} />
                                                 <YAxis yAxisId="left" tick={{ fontSize: 11, fill: '#475569' }} />
                                                 {(!selectedKpiFilter || selectedKpiFilter === 'CONVERSION') && (
                                                     <YAxis yAxisId="right" orientation="right" tick={{ fontSize: 11, fill: '#10B981' }} />
@@ -1107,25 +1117,25 @@ export default function TraumatologiaDashboard({
                                                 <Legend wrapperStyle={{ fontSize: '0.75rem' }} />
                                                 {(!selectedKpiFilter || selectedKpiFilter === 'CONVERSION') && (
                                                     <>
-                                                        <Bar yAxisId="left" dataKey="presente" name="Consultas Presente" stackId="c" fill={NAVY} />
-                                                        <Bar yAxisId="left" dataKey="sobreturno" name="Sobreturno" stackId="c" fill="#38BDF8" radius={[4, 4, 0, 0]} />
+                                                        <Bar yAxisId="left" dataKey="presente" name="Consultas Presente" stackId="c" fill={NAVY} maxBarSize={36} />
+                                                        <Bar yAxisId="left" dataKey="sobreturno" name="Sobreturno" stackId="c" fill="#38BDF8" radius={[4, 4, 0, 0]} maxBarSize={36} />
                                                         <Line yAxisId="right" type="monotone" dataKey="cirugias" name="Cirugías Realizadas" stroke="#10B981" strokeWidth={2.5} dot={{ r: 4 }} />
                                                     </>
                                                 )}
                                                 {(selectedKpiFilter === 'CONSULTAS' || selectedKpiFilter === 'FRANJAS') && (
                                                     <>
-                                                        <Bar yAxisId="left" dataKey="presente" name="Consultas Presente" stackId="c" fill={NAVY} />
-                                                        <Bar yAxisId="left" dataKey="sobreturno" name="Sobreturno" stackId="c" fill="#38BDF8" radius={[4, 4, 0, 0]} />
+                                                        <Bar yAxisId="left" dataKey="presente" name="Consultas Presente" stackId="c" fill={NAVY} maxBarSize={36} />
+                                                        <Bar yAxisId="left" dataKey="sobreturno" name="Sobreturno" stackId="c" fill="#38BDF8" radius={[4, 4, 0, 0]} maxBarSize={36} />
                                                     </>
                                                 )}
                                                 {selectedKpiFilter === 'CIRUGIAS' && (
                                                     <>
-                                                        <Bar yAxisId="left" dataKey="cirugias" name="Cirugías Realizadas" fill="#0284C7" radius={[4, 4, 0, 0]} />
-                                                        <Bar yAxisId="left" dataKey="suspendidas" name="Cirugías Suspendidas" fill="#F87171" radius={[4, 4, 0, 0]} />
+                                                        <Bar yAxisId="left" dataKey="cirugias" name="Cirugías Realizadas" fill="#0284C7" radius={[4, 4, 0, 0]} maxBarSize={28} />
+                                                        <Bar yAxisId="left" dataKey="suspendidas" name="Cirugías Suspendidas" fill="#F87171" radius={[4, 4, 0, 0]} maxBarSize={28} />
                                                     </>
                                                 )}
                                                 {selectedKpiFilter === 'AUSENTISMO' && (
-                                                    <Bar yAxisId="left" dataKey="ausentes" name="Turnos Ausentes" fill="#F59E0B" radius={[4, 4, 0, 0]} />
+                                                    <Bar yAxisId="left" dataKey="ausentes" name="Turnos Ausentes" fill="#F59E0B" radius={[4, 4, 0, 0]} maxBarSize={36} />
                                                 )}
                                             </ComposedChart>
                                         </ResponsiveContainer>
