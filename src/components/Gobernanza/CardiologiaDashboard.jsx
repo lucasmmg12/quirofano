@@ -469,21 +469,333 @@ export default function CardiologiaDashboard({
         { cat: 'Producción Integral', ind: 'Estudios complementarios por consulta', formula: '(ECG + Ecodoppler + Ergometría + Holter) / Consultas', fuente: 'Tablero Integrado', actual: `${analytics.ratioEstudiosPorConsulta.toFixed(2)} est./cons.`, objetivo: 'Construir línea base 2026', ok: analytics.ratioEstudiosPorConsulta >= 1 },
     ]), [analytics, monthsCount]);
 
+    const KPI_EXPORT_LABELS = {
+        CONSULTORIO: 'Consultorio',
+        GUARDIA: 'Guardia',
+        ECG: 'ECG',
+        ECODOPPLER: 'Ecodoppler',
+        FUNCIONALES: 'Funcionales',
+        HEMODINAMIA: 'Hemodinamia',
+        CX_CV: 'Cx_CV_y_UCI',
+    };
+
     const handleExportExcel = async () => {
+        const activeFilter = selectedKpiFilter;
+        const addMonthlyCols = (p, getter) => {
+            const cols = {};
+            for (const ym of monthsList) {
+                const pm = p.byMonth.get(ym);
+                cols[ym] = pm ? getter(pm) : 0;
+            }
+            return cols;
+        };
+
+        // ─── EXPORTACIÓN CONTEXTUAL SEGÚN FILTRO KPI ACTIVO EN EL GRÁFICO ───
+        if (activeFilter) {
+            const filterConfigs = {
+                HEMODINAMIA: {
+                    slug: 'Hemodinamia',
+                    title: 'Hemodinamia (Procedimientos en Sala)',
+                    bannerMetric: `PROCEDIMIENTOS: ${analytics.totalHemoReal.toLocaleString('es-AR')}  |  PACIENTES ÚNICOS: ${analytics.totalHemoPacientes.toLocaleString('es-AR')}`,
+                    resumen: [
+                        ['Procedimientos de Hemodinamia (Sala)', analytics.totalHemoReal, `Prom: ${(analytics.totalHemoReal / monthsCount).toFixed(1)}/mes · Fuente: SALUS VLISE_Visitas`],
+                        ['Pacientes únicos atendidos', analytics.totalHemoPacientes, `Promedio: ${analytics.totalHemoPacientes > 0 ? (analytics.totalHemoReal / analytics.totalHemoPacientes).toFixed(2) : '0.00'} proc./paciente`],
+                        ['Prestadores activos en Hemodinamia', analytics.prestadores.filter(p => p.hemodinamia > 0).length, 'Con al menos 1 procedimiento en el período'],
+                        ['Conversión sobre consultas cardiológicas', `${analytics.convHemoPct.toFixed(2)}%`, `${analytics.totalHemoReal} proc. sobre ${analytics.totalConsultas.toLocaleString('es-AR')} consultas`],
+                    ],
+                    evolucion: [
+                        ...analytics.monthlySeries.map(m => ({
+                            'Mes': m.ym,
+                            'Procedimientos Hemodinamia': m.hemodinamia,
+                            'Pacientes Únicos': m.hemoPacientes,
+                            'Proc. / Paciente': m.hemoPacientes > 0 ? Number((m.hemodinamia / m.hemoPacientes).toFixed(2)) : 0,
+                        })),
+                        {
+                            'Mes': 'TOTAL',
+                            'Procedimientos Hemodinamia': analytics.totalHemoReal,
+                            'Pacientes Únicos': analytics.totalHemoPacientes,
+                            'Proc. / Paciente': analytics.totalHemoPacientes > 0 ? Number((analytics.totalHemoReal / analytics.totalHemoPacientes).toFixed(2)) : 0,
+                        },
+                    ],
+                    prestadores: analytics.prestadores
+                        .filter(p => p.hemodinamia > 0)
+                        .sort((a, b) => b.hemodinamia - a.hemodinamia)
+                        .map((p, idx) => ({
+                            '#': idx + 1,
+                            'Prestador': p.prestador,
+                            'Sede': p.sedesLabel,
+                            'Procedimientos Hemodinamia': p.hemodinamia,
+                            '% Hemodinamia': analytics.totalHemoReal > 0 ? `${((p.hemodinamia / analytics.totalHemoReal) * 100).toFixed(1)}%` : '0.0%',
+                            'Pacientes Únicos': p.hemoPacientes,
+                            'Prom. Mensual': Number((p.hemodinamia / monthsCount).toFixed(1)),
+                            ...addMonthlyCols(p, pm => pm.hemodinamia || 0),
+                        })),
+                    metodologia: [
+                        ['Tema', 'Definición', 'Uso práctico', 'Alerta'],
+                        ['Hemodinamia (Sala)', 'Procedimientos del grupo de agenda HEMODINAMIA en SALUS (VLISE_Visitas), separado de Cirugía Cardiovascular en Quirófano', 'Conciliado con facturación y control mensual de sala', 'Un mismo paciente puede tener más de 1 procedimiento en el mismo mes'],
+                    ],
+                },
+                CONSULTORIO: {
+                    slug: 'Consultas_Consultorio',
+                    title: 'Consultas Externas (Consultorio)',
+                    bannerMetric: `CONSULTAS CONSULTORIO: ${analytics.totalConsultasConsultorio.toLocaleString('es-AR')}  |  PROM: ${(analytics.totalConsultasConsultorio / monthsCount).toFixed(1)}/MES`,
+                    resumen: [
+                        ['Consultas Externas (Consultorio)', analytics.totalConsultasConsultorio, `Prom: ${(analytics.totalConsultasConsultorio / monthsCount).toFixed(1)}/mes (excluye Guardia)`],
+                        ['Prestadores activos en Consultorio', analytics.prestadores.filter(p => p.consultasConsultorio > 0).length, 'Especialidad Cardiología (+ Gerbec)'],
+                        ['Ausentismo general', `${analytics.tasaAusentismo.toFixed(1)}%`, 'Meta < 15%'],
+                    ],
+                    evolucion: [
+                        ...analytics.monthlySeries.map(m => ({ 'Mes': m.ym, 'Consultas Consultorio': m.consultasConsultorio })),
+                        { 'Mes': 'TOTAL', 'Consultas Consultorio': analytics.totalConsultasConsultorio },
+                    ],
+                    prestadores: analytics.prestadores
+                        .filter(p => p.consultasConsultorio > 0)
+                        .sort((a, b) => b.consultasConsultorio - a.consultasConsultorio)
+                        .map((p, idx) => ({
+                            '#': idx + 1,
+                            'Prestador': p.prestador,
+                            'Sede': p.sedesLabel,
+                            'Consultas Consultorio': p.consultasConsultorio,
+                            '% del Total': analytics.totalConsultasConsultorio > 0 ? `${((p.consultasConsultorio / analytics.totalConsultasConsultorio) * 100).toFixed(1)}%` : '0.0%',
+                            'Prom. Mensual': Number((p.consultasConsultorio / monthsCount).toFixed(1)),
+                            'Franjas': p.franjas,
+                            ...addMonthlyCols(p, pm => pm.consultas || 0),
+                        })),
+                    metodologia: [
+                        ['Tema', 'Definición', 'Uso práctico', 'Alerta'],
+                        ['Consultas Consultorio', 'Turnos Presente + Sobreturno de agendas de consultorio cardiológico (excluye Guardia)', 'Mide demanda ambulatoria programada', 'Solo prestadores de especialidad Cardiología (+ Gerbec)'],
+                    ],
+                },
+                GUARDIA: {
+                    slug: 'Guardia_Cardiologica',
+                    title: 'Guardia Cardiológica (Consultas + ECG)',
+                    bannerMetric: `CONSULTAS GUARDIA: ${analytics.totalConsultasGuardia.toLocaleString('es-AR')}  |  ECG GUARDIA: ${analytics.totalEcgGuardia.toLocaleString('es-AR')}`,
+                    resumen: [
+                        ['Consultas Guardia Cardiológica', analytics.totalConsultasGuardia, `Prom: ${(analytics.totalConsultasGuardia / monthsCount).toFixed(1)}/mes`],
+                        ['ECG Guardia Cardiológica', analytics.totalEcgGuardia, `Prom: ${(analytics.totalEcgGuardia / monthsCount).toFixed(1)}/mes`],
+                        ['Total prestaciones Guardia', analytics.totalConsultasGuardia + analytics.totalEcgGuardia, 'Separado de consultorio programado'],
+                    ],
+                    evolucion: [
+                        ...analytics.monthlySeries.map(m => ({ 'Mes': m.ym, 'Consultas Guardia': m.consultasGuardia, 'ECG Guardia': m.ecgGuardia, 'Total Guardia': m.consultasGuardia + m.ecgGuardia })),
+                        { 'Mes': 'TOTAL', 'Consultas Guardia': analytics.totalConsultasGuardia, 'ECG Guardia': analytics.totalEcgGuardia, 'Total Guardia': analytics.totalConsultasGuardia + analytics.totalEcgGuardia },
+                    ],
+                    prestadores: analytics.prestadores
+                        .filter(p => (p.consultasGuardia + p.ecgGuardia) > 0)
+                        .sort((a, b) => (b.consultasGuardia + b.ecgGuardia) - (a.consultasGuardia + a.ecgGuardia))
+                        .map((p, idx) => ({
+                            '#': idx + 1,
+                            'Prestador / Agenda': p.prestador,
+                            'Sede': p.sedesLabel,
+                            'Consultas Guardia': p.consultasGuardia,
+                            'ECG Guardia': p.ecgGuardia,
+                            'Total Guardia': p.consultasGuardia + p.ecgGuardia,
+                        })),
+                    metodologia: [
+                        ['Tema', 'Definición', 'Uso práctico', 'Alerta'],
+                        ['Guardia Cardiológica', 'Consultas y ECG realizados en agenda de Guardia Cardiológica', 'Monitoreo de demanda espontánea', 'Separado de consultorio ambulatorio'],
+                    ],
+                },
+                ECG: {
+                    slug: 'ECG_Consultorio',
+                    title: includeChequeoEcg ? 'ECG Consultorio + Chequeo' : 'ECG Consultorio (Depurado)',
+                    bannerMetric: `ECG CONSULTORIO: ${analytics.totalEcgSoloConsultorio.toLocaleString('es-AR')}  |  DESCONTADOS C/CONSULTA: ${analytics.totalEcgConConsulta}`,
+                    resumen: [
+                        ['ECG Consultorio (Depurado)', analytics.totalEcgSoloConsultorio, `Prom: ${(analytics.totalEcgSoloConsultorio / monthsCount).toFixed(1)}/mes`],
+                        ['ECG descontados (mismo día que Consulta)', analytics.totalEcgConConsulta, 'Doble carga OS (Provincia/OSDE) depurada'],
+                        ['ECG Guardia Cardiológica (separado)', analytics.totalEcgGuardia, 'No suma en consultorio'],
+                        ['ECG Internación / UCI (separado)', analytics.totalEcgInternado, 'No suma en consultorio'],
+                        ['ECG Chequeo Preventivo', analytics.totalEcgChequeo, includeChequeoEcg ? 'Incluido por toggle' : 'Separado (toggle desactivado)'],
+                    ],
+                    evolucion: [
+                        ...analytics.monthlySeries.map(m => ({
+                            'Mes': m.ym,
+                            'ECG Consultorio': m.ecgConsultorio,
+                            'ECG Descontados c/Consulta': m.ecgConConsulta,
+                            ...(includeChequeoEcg ? { 'ECG Chequeo': m.ecgChequeo } : {}),
+                        })),
+                        {
+                            'Mes': 'TOTAL',
+                            'ECG Consultorio': analytics.totalEcgSoloConsultorio,
+                            'ECG Descontados c/Consulta': analytics.totalEcgConConsulta,
+                            ...(includeChequeoEcg ? { 'ECG Chequeo': analytics.totalEcgChequeo } : {}),
+                        },
+                    ],
+                    prestadores: analytics.prestadores
+                        .map(p => ({ p, val: (p.isGuardia ? 0 : p.ecg) + (includeChequeoEcg ? p.ecgChequeo : 0) }))
+                        .filter(x => x.val > 0)
+                        .sort((a, b) => b.val - a.val)
+                        .map(({ p, val }, idx) => ({
+                            '#': idx + 1,
+                            'Prestador': p.prestador,
+                            'Sede': p.sedesLabel,
+                            'ECG Consultorio': p.isGuardia ? 0 : p.ecg,
+                            ...(includeChequeoEcg ? { 'ECG Chequeo': p.ecgChequeo } : {}),
+                            'Descontados c/Consulta': p.ecgConConsulta,
+                            'Total ECG': val,
+                            ...addMonthlyCols(p, pm => pm.ecg || 0),
+                        })),
+                    metodologia: [
+                        ['Tema', 'Definición', 'Uso práctico', 'Alerta'],
+                        ['ECG Depurado', 'Excluye ECG realizados el mismo día que una Consulta Cardiológica para el mismo paciente', 'Evita inflar producción por doble facturación OS', 'ECG de Guardia, Internado y Chequeo se informan por separado'],
+                    ],
+                },
+                ECODOPPLER: {
+                    slug: 'Ecodoppler_Cardiologico',
+                    title: 'Ecodoppler Cardiológico y Vascular',
+                    bannerMetric: `ECODOPPLER CARDIO: ${analytics.totalEcodoppler.toLocaleString('es-AR')}  |  PROM: ${(analytics.totalEcodoppler / monthsCount).toFixed(1)}/MES`,
+                    resumen: [
+                        ['Ecodoppler Cardiológico y Vascular', analytics.totalEcodoppler, `Prom: ${(analytics.totalEcodoppler / monthsCount).toFixed(1)}/mes`],
+                        ['Prestadores activos Ecodoppler', analytics.prestadores.filter(p => p.ecodoppler > 0).length, 'Solo Cardiología (+ Gerbec)'],
+                    ],
+                    evolucion: [
+                        ...analytics.monthlySeries.map(m => ({ 'Mes': m.ym, 'Ecodoppler Cardiológico': m.ecodoppler })),
+                        { 'Mes': 'TOTAL', 'Ecodoppler Cardiológico': analytics.totalEcodoppler },
+                    ],
+                    prestadores: analytics.prestadores
+                        .filter(p => p.ecodoppler > 0)
+                        .sort((a, b) => b.ecodoppler - a.ecodoppler)
+                        .map((p, idx) => ({
+                            '#': idx + 1,
+                            'Prestador': p.prestador,
+                            'Sede': p.sedesLabel,
+                            'Ecodoppler Cardio': p.ecodoppler,
+                            '% Ecodoppler': analytics.totalEcodoppler > 0 ? `${((p.ecodoppler / analytics.totalEcodoppler) * 100).toFixed(1)}%` : '0.0%',
+                            'Prom. Mensual': Number((p.ecodoppler / monthsCount).toFixed(1)),
+                            ...addMonthlyCols(p, pm => pm.ecodoppler || 0),
+                        })),
+                    metodologia: [
+                        ['Tema', 'Definición', 'Uso práctico', 'Alerta'],
+                        ['Ecodoppler Cardiológico', 'Ecocardiogramas y Doppler vasculares realizados por especialistas de Cardiología (+ Gerbec)', 'Excluye ecografistas generales (Lara, Espíndola, De Giovanetti, etc.)', 'Mide producción real del servicio de Cardiología'],
+                    ],
+                },
+                FUNCIONALES: {
+                    slug: 'Ergometrias_y_Holter',
+                    title: 'Ergometrías + Holter / MAPA',
+                    bannerMetric: `ERGOMETRÍAS: ${analytics.totalErgometria}  |  HOLTER / MAPA: ${analytics.totalHolterMapa}`,
+                    resumen: [
+                        ['Ergometrías', analytics.totalErgometria, `Prom: ${(analytics.totalErgometria / monthsCount).toFixed(1)}/mes`],
+                        ['Holter / MAPA / Presurometría', analytics.totalHolterMapa, `Prom: ${(analytics.totalHolterMapa / monthsCount).toFixed(1)}/mes`],
+                        ['Total Estudios Funcionales', analytics.totalErgometria + analytics.totalHolterMapa, 'Ergometrías + Holter/MAPA'],
+                    ],
+                    evolucion: [
+                        ...analytics.monthlySeries.map(m => ({ 'Mes': m.ym, 'Ergometrías': m.ergometria, 'Holter / MAPA': m.holterMapa, 'Total Funcionales': m.ergometria + m.holterMapa })),
+                        { 'Mes': 'TOTAL', 'Ergometrías': analytics.totalErgometria, 'Holter / MAPA': analytics.totalHolterMapa, 'Total Funcionales': analytics.totalErgometria + analytics.totalHolterMapa },
+                    ],
+                    prestadores: analytics.prestadores
+                        .filter(p => (p.ergometria + p.holterMapa) > 0)
+                        .sort((a, b) => (b.ergometria + b.holterMapa) - (a.ergometria + a.holterMapa))
+                        .map((p, idx) => ({
+                            '#': idx + 1,
+                            'Prestador': p.prestador,
+                            'Sede': p.sedesLabel,
+                            'Ergometrías': p.ergometria,
+                            'Holter / MAPA': p.holterMapa,
+                            'Total Funcionales': p.ergometria + p.holterMapa,
+                            ...addMonthlyCols(p, pm => (pm.ergometria || 0) + (pm.holterMapa || 0)),
+                        })),
+                    metodologia: [
+                        ['Tema', 'Definición', 'Uso práctico', 'Alerta'],
+                        ['Estudios Funcionales', 'Ergometrías y monitoreos ambulatorios Holter / MAPA asistidos', 'Control de ocupación de equipos funcionales', 'Fuente SALUS VLISE_Visitas'],
+                    ],
+                },
+                CX_CV: {
+                    slug: 'Cirugia_CV_e_Interconsultas',
+                    title: 'Cirugía Cardiovascular (Quirófano) + Interconsultas UCI',
+                    bannerMetric: `CIRUGÍA CV: ${analytics.totalCirugiaCv}  |  INTERCONSULTAS UCI/PISO: ${analytics.totalInterconsultas}`,
+                    resumen: [
+                        ['Cirugía Cardiovascular (Quirófano)', analytics.totalCirugiaCv, `Suspendidas: ${analytics.totalCirugiaCvSusp}`],
+                        ['Interconsultas UCI / Piso', analytics.totalInterconsultas, `Prom: ${(analytics.totalInterconsultas / monthsCount).toFixed(1)}/mes`],
+                        ['Total Cx CV + Interconsultas', analytics.totalCirugiaCv + analytics.totalInterconsultas, 'Separado de Hemodinamia (Sala)'],
+                    ],
+                    evolucion: [
+                        ...analytics.monthlySeries.map(m => ({ 'Mes': m.ym, 'Cirugía CV (Quirófano)': m.cirugiaCv, 'Interconsultas UCI/Piso': m.interconsultas })),
+                        { 'Mes': 'TOTAL', 'Cirugía CV (Quirófano)': analytics.totalCirugiaCv, 'Interconsultas UCI/Piso': analytics.totalInterconsultas },
+                    ],
+                    prestadores: analytics.prestadores
+                        .filter(p => (p.cirugiaCv + p.interconsultas) > 0)
+                        .sort((a, b) => (b.cirugiaCv + b.interconsultas) - (a.cirugiaCv + a.interconsultas))
+                        .map((p, idx) => ({
+                            '#': idx + 1,
+                            'Prestador': p.prestador,
+                            'Sede': p.sedesLabel,
+                            'Cirugía CV (Quirófano)': p.cirugiaCv,
+                            'Interconsultas UCI/Piso': p.interconsultas,
+                            'Total': p.cirugiaCv + p.interconsultas,
+                            ...addMonthlyCols(p, pm => (pm.cirugiaCv || 0) + (pm.interconsultas || 0)),
+                        })),
+                    metodologia: [
+                        ['Tema', 'Definición', 'Uso práctico', 'Alerta'],
+                        ['Cx CV e Interconsultas', 'Cirugía Cardiovascular desde tabla surgeries (Quirófano) + Interconsultas cardiológicas de UCI/Piso', 'Separado explícitamente de Hemodinamia en sala', 'Excluye cirugías suspendidas'],
+                    ],
+                },
+            };
+
+            const cfg = filterConfigs[activeFilter];
+            if (cfg) {
+                try {
+                    await exportServicioExcel({
+                        filename: `Cardiologia_${cfg.slug}_${effectiveDesde}_${effectiveHasta}.xlsx`,
+                        tituloServicio: `Cardiología — ${cfg.title}`,
+                        periodoBanner: `PERÍODO: ${effectiveDesde} AL ${effectiveHasta} (${monthsCount} MESES)  |  FILTRO ACTIVO: ${cfg.title.toUpperCase()}  |  ${cfg.bannerMetric}`,
+                        resumenRows: cfg.resumen,
+                        evolucionRows: cfg.evolucion,
+                        evolucionSubtitle: `Evolución Mensual — ${cfg.title}`,
+                        prestadoresRows: cfg.prestadores,
+                        prestadoresSubtitle: `Ranking y Detalle Mensual — ${cfg.title}`,
+                        indicadoresRows: [],
+                        metodologiaRows: cfg.metodologia,
+                    });
+                    addToast?.(`Excel filtrado de ${cfg.title} generado`, 'success');
+                } catch (err) {
+                    addToast?.('Error al exportar Excel: ' + err.message, 'error');
+                }
+                return;
+            }
+        }
+
+        // ─── EXPORTACIÓN GENERAL (SIN FILTRO KPI ACTIVO) ───
         const resumenRows = [
-            ['Producción Integral Cardiológica', analytics.totalProduccionIntegral, 'Consultas + Estudios + Interconsultas + Hemodinamia'],
+            ['Producción Integral Cardiológica', analytics.totalProduccionIntegral, 'Consultas + Estudios + Interconsultas + Hemodinamia + Cx CV'],
             ['Consultas Externas (Consultorio)', analytics.totalConsultasConsultorio, `Prom: ${(analytics.totalConsultasConsultorio / monthsCount).toFixed(1)}/mes (excluye Guardia)`],
             ['Consultas de Guardia Cardiológica', analytics.totalConsultasGuardia, `Prom: ${(analytics.totalConsultasGuardia / monthsCount).toFixed(1)}/mes (demanda en Guardia)`],
             ['Consultas Totales (Consultorio + Guardia)', analytics.totalConsultas, `Prom: ${(analytics.totalConsultas / monthsCount).toFixed(1)}/mes`],
-            ['ECG Consultorio', analytics.totalEcgSoloConsultorio, `Prom: ${(analytics.totalEcgSoloConsultorio / monthsCount).toFixed(1)}/mes`],
+            ['ECG Consultorio (Depurado)', analytics.totalEcgSoloConsultorio, `Descontados c/Consulta: ${analytics.totalEcgConConsulta}`],
             ['ECG Guardia Cardiológica', analytics.totalEcgGuardia, `Prom: ${(analytics.totalEcgGuardia / monthsCount).toFixed(1)}/mes`],
             ['ECG Chequeo Preventivo', analytics.totalEcgChequeo, includeChequeoEcg ? 'Incluido en totales' : 'Separado (toggle desactivado)'],
             ['Ecodoppler Cardiológico y Vascular', analytics.totalEcodoppler, `Prom: ${(analytics.totalEcodoppler / monthsCount).toFixed(1)}/mes`],
             ['Ergometrías', analytics.totalErgometria, `Prom: ${(analytics.totalErgometria / monthsCount).toFixed(1)}/mes`],
             ['Holter / MAPA / Presurometría', analytics.totalHolterMapa, 'Monitoreo ambulatorio'],
+            ['Hemodinamia (Sala · VLISE_Visitas)', analytics.totalHemoReal, `Pacientes únicos: ${analytics.totalHemoPacientes}`],
+            ['Cirugía Cardiovascular (Quirófano)', analytics.totalCirugiaCv, `Suspendidas: ${analytics.totalCirugiaCvSusp}`],
             ['Interconsultas UCI / Piso', analytics.totalInterconsultas, 'Cobertura en internación'],
-            ['Hemodinamia y Cx Cardiovascular', analytics.totalHemoReal, `Suspendidos: ${analytics.totalHemoSusp}`],
             ['Ausentismo general', `${analytics.tasaAusentismo.toFixed(1)}%`, 'Meta < 15%'],
+        ];
+
+        const evolucionRows = [
+            ...analytics.monthlySeries.map(m => ({
+                'Mes': m.ym,
+                'Consultas Consultorio': m.consultasConsultorio,
+                'Consultas Guardia': m.consultasGuardia,
+                'ECG Consultorio': m.ecgConsultorio,
+                'Ecodoppler Cardio': m.ecodoppler,
+                'Ergometrías': m.ergometria,
+                'Holter / MAPA': m.holterMapa,
+                'Hemodinamia (Sala)': m.hemodinamia,
+                'Cx Cardiovascular': m.cirugiaCv,
+                'Interconsultas UCI': m.interconsultas,
+            })),
+            {
+                'Mes': 'TOTAL',
+                'Consultas Consultorio': analytics.totalConsultasConsultorio,
+                'Consultas Guardia': analytics.totalConsultasGuardia,
+                'ECG Consultorio': analytics.totalEcgSoloConsultorio,
+                'Ecodoppler Cardio': analytics.totalEcodoppler,
+                'Ergometrías': analytics.totalErgometria,
+                'Holter / MAPA': analytics.totalHolterMapa,
+                'Hemodinamia (Sala)': analytics.totalHemoReal,
+                'Cx Cardiovascular': analytics.totalCirugiaCv,
+                'Interconsultas UCI': analytics.totalInterconsultas,
+            },
         ];
 
         const prestadoresRows = analytics.prestadores.map(p => ({
@@ -500,8 +812,9 @@ export default function CardiologiaDashboard({
             'Ecodoppler Cardio': p.ecodoppler,
             'Ergometrías': p.ergometria,
             'Holter / MAPA': p.holterMapa,
+            'Hemodinamia (Sala)': p.hemodinamia,
+            'Cx Cardiovascular': p.cirugiaCv,
             'Interconsultas': p.interconsultas,
-            'Hemodinamia / Cx': p.hemodinamia,
             'Estudios / Consulta': p.estudiosPorConsulta != null ? Number(p.estudiosPorConsulta.toFixed(2)) : '',
             'Franjas': p.franjas,
             'Ausentismo %': `${p.ausentismoPct.toFixed(1)}%`,
@@ -521,21 +834,23 @@ export default function CardiologiaDashboard({
         const metodologiaRows = [
             ['Tema', 'Definición', 'Uso práctico', 'Alerta'],
             ['Ecodoppler Cardiológico/Vascular', 'Incluye Ecocardiogramas, Doppler Cardiopatías, Cardio Fetal y Doppler Vascular periférico/cuello', 'Mide capacidad diagnóstica cardiológica real', 'Excluye dopplers obstétricos/ginecológicos/testiculares de ecografía general'],
-            ['ECG Consultorio vs Chequeo', 'Separación explícita entre (CARD) ECG en consultorio y (CHQ) ECG Chequeo', 'Evita distorsionar los ratios de demanda clínica de consultorio', 'Toggle superior permite unificar o separar ambos volúmenes'],
-            ['Hemodinamia / Cardiovascular', 'Cruce directo con surgeries (grupo_agendas HEMODINAMIA y procedimientos cardiovasculares)', 'Visibilidad de conversión a alta complejidad', 'Conciliado al 100% con tablero de Quirófano'],
+            ['ECG Consultorio vs Chequeo', 'Separación explícita entre (CARD) ECG en consultorio y (CHQ) ECG Chequeo, descontando ECG realizados el mismo día que una Consulta', 'Evita distorsionar los ratios de demanda clínica de consultorio', 'Toggle superior permite unificar o separar ambos volúmenes'],
+            ['Hemodinamia vs Cx Cardiovascular', 'Hemodinamia desde SALUS VLISE_Visitas (Grupo Agenda HEMODINAMIA); Cirugía Cardiovascular desde surgeries (Quirófano)', 'Separación exacta entre sala de Hemodinamia y Quirófano', 'Conciliado con facturación'],
         ];
 
         try {
             await exportServicioExcel({
                 filename: `Informe_Indicadores_Cardiologia_${effectiveDesde}_${effectiveHasta}.xlsx`,
                 tituloServicio: 'Servicio de Cardiología, Ecodoppler y Estudios',
-                periodoBanner: `PERÍODO ANALIZADO: ${effectiveDesde} AL ${effectiveHasta} (${monthsCount} MESES)  |  PRODUCCIÓN TOTAL: ${analytics.totalProduccionIntegral.toLocaleString('es-AR')}  |  CONSULTAS: ${analytics.totalConsultas.toLocaleString('es-AR')}  |  ECODOPPLER: ${analytics.totalEcodoppler.toLocaleString('es-AR')}`,
+                periodoBanner: `PERÍODO ANALIZADO: ${effectiveDesde} AL ${effectiveHasta} (${monthsCount} MESES)  |  PRODUCCIÓN TOTAL: ${analytics.totalProduccionIntegral.toLocaleString('es-AR')}  |  CONSULTAS: ${analytics.totalConsultas.toLocaleString('es-AR')}  |  HEMODINAMIA: ${analytics.totalHemoReal}`,
                 resumenRows,
+                evolucionRows,
+                evolucionSubtitle: 'Evolución Mensual Integral',
                 prestadoresRows,
                 indicadoresRows,
                 metodologiaRows,
             });
-            addToast?.('Excel institucional de Cardiología generado (4 hojas)', 'success');
+            addToast?.('Excel institucional de Cardiología generado (5 hojas)', 'success');
         } catch (err) {
             addToast?.('Error al exportar Excel: ' + err.message, 'error');
         }
@@ -624,6 +939,7 @@ export default function CardiologiaDashboard({
                         type="button"
                         onClick={handleExportExcel}
                         disabled={loading || analytics.prestadores.length === 0}
+                        title={selectedKpiFilter ? `Exportar Excel filtrado de ${KPI_EXPORT_LABELS[selectedKpiFilter] || selectedKpiFilter}` : 'Exportar Excel general de Cardiología'}
                         style={{
                             display: 'inline-flex', alignItems: 'center', gap: '6px',
                             padding: '8px 13px', borderRadius: '8px',
@@ -631,7 +947,7 @@ export default function CardiologiaDashboard({
                             fontSize: '0.77rem', fontWeight: 700, cursor: 'pointer',
                         }}
                     >
-                        <Download size={14} /> Exportar Excel
+                        <Download size={14} /> {selectedKpiFilter ? `Exportar Excel (${KPI_EXPORT_LABELS[selectedKpiFilter]?.replace(/_/g, ' ') || selectedKpiFilter})` : 'Exportar Excel'}
                     </button>
 
                     <button

@@ -391,7 +391,192 @@ export default function TraumatologiaDashboard({
         { cat: 'Kinesiología', ind: 'Kinesiología captada cada 100 consultas', formula: 'Sesiones/turnos Kinesio (0–45d) / Consultas × 100', fuente: 'Cruce SALUS por Paciente', actual: `${analytics.kineCada100.toFixed(1)} c/100 (${analytics.totalKinesio})`, objetivo: '15 a 30 c/100 consultas', ok: analytics.kineCada100 >= 15 },
     ]), [analytics]);
 
+    const KPI_EXPORT_LABELS = {
+        CONSULTAS: 'Consultas',
+        CIRUGIAS: 'Cirugías',
+        CONVERSION: 'Conversión',
+        FRANJAS: 'Franjas',
+        AUSENTISMO: 'Ausentismo',
+    };
+
     const handleExportExcel = async () => {
+        const activeFilter = selectedKpiFilter;
+        const addMonthlyCols = (p, getter) => {
+            const cols = {};
+            for (const ym of monthsList) {
+                const pm = p.byMonth.get(ym);
+                cols[ym] = pm ? getter(pm) : 0;
+            }
+            return cols;
+        };
+
+        if (activeFilter) {
+            const filterConfigs = {
+                CONSULTAS: {
+                    slug: 'Consultas',
+                    title: 'Consultas Asistidas (Presente + Sobreturno)',
+                    bannerMetric: `CONSULTAS: ${analytics.totalConsultas.toLocaleString('es-AR')}  |  PROM: ${analytics.consultasMesProm.toFixed(1)}/MES`,
+                    resumen: [
+                        ['Consultas totales', analytics.totalConsultas, `Presente: ${analytics.totalPresente} | Sobreturno: ${analytics.totalSobreturno}`],
+                        ['Promedio mensual', Number(analytics.consultasMesProm.toFixed(1)), `${monthsCount} meses analizados`],
+                        ['Prestadores con consultas', analytics.prestadores.filter(p => p.consultas > 0).length, 'Traumatología/Ortopedia + Neurocirugía'],
+                    ],
+                    evolucion: [
+                        ...analytics.monthlySeries.map(m => ({ 'Mes': m.ym, 'Consultas Presente': m.presente, 'Sobreturno': m.sobreturno, 'Total Consultas': m.consultas })),
+                        { 'Mes': 'TOTAL', 'Consultas Presente': analytics.totalPresente, 'Sobreturno': analytics.totalSobreturno, 'Total Consultas': analytics.totalConsultas },
+                    ],
+                    prestadores: analytics.prestadores
+                        .filter(p => p.consultas > 0)
+                        .sort((a, b) => b.consultas - a.consultas)
+                        .map((p, idx) => ({
+                            '#': idx + 1,
+                            'Prestador': p.prestador,
+                            'Sede': p.sedesLabel,
+                            'Consultas': p.consultas,
+                            'Presente': p.presente,
+                            'Sobreturno': p.sobreturno,
+                            '% Consultas': `${p.pctConsultas.toFixed(1)}%`,
+                            'Prom. Mensual': Number(p.consultasMes.toFixed(1)),
+                            ...addMonthlyCols(p, pm => pm.consultas || 0),
+                        })),
+                },
+                CIRUGIAS: {
+                    slug: 'Cirugias',
+                    title: 'Cirugías Realizadas (Traumatología + Neurocirugía)',
+                    bannerMetric: `CIRUGÍAS REALIZADAS: ${analytics.totalCxReal}  |  SUSPENDIDAS: ${analytics.totalCxSusp}`,
+                    resumen: [
+                        ['Cirugías realizadas', analytics.totalCxReal, `Prom: ${analytics.cirugiasMesProm.toFixed(1)}/mes`],
+                        ['Cirugías suspendidas', analytics.totalCxSusp, `Tasa suspensión: ${analytics.tasaSuspension.toFixed(1)}%`],
+                        ['Conversión quirúrgica general', `${analytics.convGeneral.toFixed(2)}%`, 'Objetivo inicial: 6% a 8%'],
+                    ],
+                    evolucion: [
+                        ...analytics.monthlySeries.map(m => ({ 'Mes': m.ym, 'Cirugías Realizadas': m.cirugias, 'Cirugías Suspendidas': m.suspendidas })),
+                        { 'Mes': 'TOTAL', 'Cirugías Realizadas': analytics.totalCxReal, 'Cirugías Suspendidas': analytics.totalCxSusp },
+                    ],
+                    prestadores: analytics.prestadores
+                        .filter(p => p.cirugias > 0)
+                        .sort((a, b) => b.cirugias - a.cirugias)
+                        .map((p, idx) => ({
+                            '#': idx + 1,
+                            'Prestador': p.prestador,
+                            'Sede': p.sedesLabel,
+                            'Cirugías Realizadas': p.cirugias,
+                            '% Cirugías': `${p.pctCirugias.toFixed(1)}%`,
+                            'Consultas': p.consultas,
+                            'Conversión %': `${p.conversion.toFixed(2)}%`,
+                            ...addMonthlyCols(p, pm => pm.cirugias || 0),
+                        })),
+                },
+                CONVERSION: {
+                    slug: 'Conversion_Quirurgica',
+                    title: 'Conversión Quirúrgica (Cirugías / Consultas)',
+                    bannerMetric: `CONVERSIÓN GENERAL: ${analytics.convGeneral.toFixed(2)}%  |  CIRUGÍAS: ${analytics.totalCxReal} / CONSULTAS: ${analytics.totalConsultas}`,
+                    resumen: [
+                        ['Tasa general cirugías / consultas', `${analytics.convGeneral.toFixed(2)}%`, 'Objetivo inicial: 6% a 8%'],
+                        ['Consultas asistidas', analytics.totalConsultas, `Cirugías realizadas: ${analytics.totalCxReal}`],
+                    ],
+                    evolucion: [
+                        ...analytics.monthlySeries.map(m => ({
+                            'Mes': m.ym,
+                            'Consultas': m.consultas,
+                            'Cirugías': m.cirugias,
+                            'Conversión %': m.consultas > 0 ? `${((m.cirugias / m.consultas) * 100).toFixed(2)}%` : '0.00%',
+                        })),
+                        {
+                            'Mes': 'TOTAL',
+                            'Consultas': analytics.totalConsultas,
+                            'Cirugías': analytics.totalCxReal,
+                            'Conversión %': `${analytics.convGeneral.toFixed(2)}%`,
+                        },
+                    ],
+                    prestadores: analytics.prestadores
+                        .filter(p => p.consultas > 0)
+                        .sort((a, b) => b.conversion - a.conversion)
+                        .map((p, idx) => ({
+                            '#': idx + 1,
+                            'Prestador': p.prestador,
+                            'Consultas': p.consultas,
+                            'Cirugías': p.cirugias,
+                            'Conversión %': `${p.conversion.toFixed(2)}%`,
+                            'Brecha %': `${p.brecha.toFixed(1)}%`,
+                        })),
+                },
+                FRANJAS: {
+                    slug: 'Franjas_Horarias',
+                    title: 'Productividad por Franja Horaria',
+                    bannerMetric: `FRANJAS: ${analytics.totalFranjas}  |  CONS./FRANJA/MES: ${analytics.consultasPorFranjaMes != null ? analytics.consultasPorFranjaMes.toFixed(1) : 'N/D'}`,
+                    resumen: [
+                        ['Franjas horarias configuradas', analytics.totalFranjas, 'Editables desde Gobernanza'],
+                        ['Consultas mensuales por franja', analytics.consultasPorFranjaMes != null ? Number(analytics.consultasPorFranjaMes.toFixed(1)) : 'N/D', 'Objetivo: 40 a 55 / franja / mes'],
+                    ],
+                    evolucion: [
+                        ...analytics.monthlySeries.map(m => ({ 'Mes': m.ym, 'Consultas Presente': m.presente, 'Sobreturno': m.sobreturno, 'Total Consultas': m.consultas })),
+                        { 'Mes': 'TOTAL', 'Consultas Presente': analytics.totalPresente, 'Sobreturno': analytics.totalSobreturno, 'Total Consultas': analytics.totalConsultas },
+                    ],
+                    prestadores: analytics.prestadores
+                        .filter(p => p.franjas > 0)
+                        .sort((a, b) => (b.consultasFranjaMes || 0) - (a.consultasFranjaMes || 0))
+                        .map((p, idx) => ({
+                            '#': idx + 1,
+                            'Prestador': p.prestador,
+                            'Franjas': p.franjas,
+                            'Consultas': p.consultas,
+                            'Consultas / Mes': Number(p.consultasMes.toFixed(1)),
+                            'Consultas / Franja / Mes': p.consultasFranjaMes != null ? Number(p.consultasFranjaMes.toFixed(1)) : '',
+                        })),
+                },
+                AUSENTISMO: {
+                    slug: 'Ausentismo',
+                    title: 'Ausentismo de Pacientes',
+                    bannerMetric: `AUSENTES: ${analytics.totalAusentes}  |  TASA AUSENTISMO: ${analytics.tasaAusentismo.toFixed(1)}%`,
+                    resumen: [
+                        ['Tasa de ausentismo', `${analytics.tasaAusentismo.toFixed(1)}%`, 'Objetivo: < 15% (ideal < 10%)'],
+                        ['Total turnos ausentes', analytics.totalAusentes, `Sobre ${analytics.totalConsultas + analytics.totalAusentes} turnos agendados`],
+                    ],
+                    evolucion: [
+                        ...analytics.monthlySeries.map(m => ({ 'Mes': m.ym, 'Turnos Ausentes': m.ausentes, 'Asistidos': m.consultas })),
+                        { 'Mes': 'TOTAL', 'Turnos Ausentes': analytics.totalAusentes, 'Asistidos': analytics.totalConsultas },
+                    ],
+                    prestadores: analytics.prestadores
+                        .filter(p => p.ausentes > 0)
+                        .sort((a, b) => b.ausentes - a.ausentes)
+                        .map((p, idx) => ({
+                            '#': idx + 1,
+                            'Prestador': p.prestador,
+                            'Sede': p.sedesLabel,
+                            'Ausentes': p.ausentes,
+                            'Consultas Asistidas': p.consultas,
+                            'Ausentismo %': `${p.ausentismoPct.toFixed(1)}%`,
+                        })),
+                },
+            };
+
+            const cfg = filterConfigs[activeFilter];
+            if (cfg) {
+                try {
+                    await exportServicioExcel({
+                        filename: `Traumatologia_${cfg.slug}_${effectiveDesde}_${effectiveHasta}.xlsx`,
+                        tituloServicio: `Traumatología — ${cfg.title}`,
+                        periodoBanner: `PERÍODO: ${effectiveDesde} AL ${effectiveHasta} (${monthsCount} MESES)  |  FILTRO ACTIVO: ${cfg.title.toUpperCase()}  |  ${cfg.bannerMetric}`,
+                        resumenRows: cfg.resumen,
+                        evolucionRows: cfg.evolucion,
+                        evolucionSubtitle: `Evolución Mensual — ${cfg.title}`,
+                        prestadoresRows: cfg.prestadores,
+                        prestadoresSubtitle: `Ranking y Detalle — ${cfg.title}`,
+                        indicadoresRows: [],
+                        metodologiaRows: [
+                            ['Tema', 'Definición', 'Uso práctico', 'Alerta'],
+                            ['Criterio Traumatología', 'Prestadores con especialidad Traumatología/Ortopedia y Neurocirugía (columna) desde SALUS + surgeries', 'Auditoría específica del indicador seleccionado', 'Excluye plásticos/maxilofaciales'],
+                        ],
+                    });
+                    addToast?.(`Excel filtrado de ${cfg.title} generado`, 'success');
+                } catch (err) {
+                    addToast?.('Error al exportar Excel: ' + err.message, 'error');
+                }
+                return;
+            }
+        }
+
         const resumenRows = [
             ['Consultas totales', analytics.totalConsultas, `Presente: ${analytics.totalPresente} | Sobreturno: ${analytics.totalSobreturno}`],
             ['Cirugías realizadas', analytics.totalCxReal, `Suspendidas: ${analytics.totalCxSusp} (${analytics.tasaSuspension.toFixed(1)}%)`],
@@ -404,6 +589,27 @@ export default function TraumatologiaDashboard({
             ['RX captadas (ventana 0–45 días)', analytics.totalRx, `${analytics.rxCada100.toFixed(1)} cada 100 consultas`],
             ['TAC captadas (ventana 0–45 días)', analytics.totalTac, `${analytics.tacCada100.toFixed(1)} cada 100 consultas`],
             ['Kinesiología captada (ventana 0–45 días)', analytics.totalKinesio, `${analytics.kineCada100.toFixed(1)} cada 100 consultas`],
+        ];
+
+        const evolucionRows = [
+            ...analytics.monthlySeries.map(m => ({
+                'Mes': m.ym,
+                'Consultas Presente': m.presente,
+                'Sobreturno': m.sobreturno,
+                'Total Consultas': m.consultas,
+                'Cirugías Realizadas': m.cirugias,
+                'Cirugías Suspendidas': m.suspendidas,
+                'Ausentes': m.ausentes,
+            })),
+            {
+                'Mes': 'TOTAL',
+                'Consultas Presente': analytics.totalPresente,
+                'Sobreturno': analytics.totalSobreturno,
+                'Total Consultas': analytics.totalConsultas,
+                'Cirugías Realizadas': analytics.totalCxReal,
+                'Cirugías Suspendidas': analytics.totalCxSusp,
+                'Ausentes': analytics.totalAusentes,
+            },
         ];
 
         const prestadoresRows = analytics.prestadores.map(p => ({
@@ -452,11 +658,13 @@ export default function TraumatologiaDashboard({
                 tituloServicio: 'Servicio de Traumatología y Ortopedia',
                 periodoBanner: `PERÍODO ANALIZADO: ${effectiveDesde} AL ${effectiveHasta} (${monthsCount} MESES)  |  CONSULTAS: ${analytics.totalConsultas.toLocaleString('es-AR')}  |  CIRUGÍAS: ${analytics.totalCxReal}  |  CONVERSIÓN: ${analytics.convGeneral.toFixed(2)}%`,
                 resumenRows,
+                evolucionRows,
+                evolucionSubtitle: 'Evolución Mensual Integral',
                 prestadoresRows,
                 indicadoresRows,
                 metodologiaRows,
             });
-            addToast?.('Excel institucional de Traumatología generado (4 hojas)', 'success');
+            addToast?.('Excel institucional de Traumatología generado (5 hojas)', 'success');
         } catch (err) {
             addToast?.('Error al exportar Excel: ' + err.message, 'error');
         }
@@ -527,6 +735,7 @@ export default function TraumatologiaDashboard({
                         type="button"
                         onClick={handleExportExcel}
                         disabled={loading || analytics.prestadores.length === 0}
+                        title={selectedKpiFilter ? `Exportar Excel filtrado de ${KPI_EXPORT_LABELS[selectedKpiFilter] || selectedKpiFilter}` : 'Exportar Excel general de Traumatología'}
                         style={{
                             display: 'inline-flex', alignItems: 'center', gap: '6px',
                             padding: '8px 13px', borderRadius: '8px',
@@ -534,7 +743,7 @@ export default function TraumatologiaDashboard({
                             fontSize: '0.77rem', fontWeight: 700, cursor: 'pointer',
                         }}
                     >
-                        <Download size={14} /> Exportar Excel
+                        <Download size={14} /> {selectedKpiFilter ? `Exportar Excel (${KPI_EXPORT_LABELS[selectedKpiFilter] || selectedKpiFilter})` : 'Exportar Excel'}
                     </button>
 
                     <button
