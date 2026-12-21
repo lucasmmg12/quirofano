@@ -101,7 +101,7 @@ export default function CardiologiaDashboard({
     const [expandedPrestador, setExpandedPrestador] = useState(null);
     const [editingFranja, setEditingFranja] = useState(null);
     const [savingFranja, setSavingFranja] = useState(false);
-    const [selectedKpiFilter, setSelectedKpiFilter] = useState(null); // null | 'CONSULTORIO' | 'GUARDIA' | 'ECG' | 'ECODOPPLER' | 'FUNCIONALES' | 'ALTA_COMPL'
+    const [selectedKpiFilter, setSelectedKpiFilter] = useState(null); // null | 'CONSULTORIO' | 'GUARDIA' | 'ECG' | 'ECODOPPLER' | 'FUNCIONALES' | 'HEMODINAMIA' | 'CX_CV'
 
     const toggleKpiFilter = (key) => setSelectedKpiFilter(prev => (prev === key ? null : key));
 
@@ -961,10 +961,16 @@ export default function CardiologiaDashboard({
                                                         <Bar yAxisId="left" dataKey="holterMapa" name="Holter / MAPA" fill="#A78BFA" radius={[4, 4, 0, 0]} />
                                                     </>
                                                 )}
-                                                {selectedKpiFilter === 'ALTA_COMPL' && (
+                                                {selectedKpiFilter === 'HEMODINAMIA' && (
                                                     <>
-                                                        <Bar yAxisId="left" dataKey="interconsultas" name="Interconsultas UCI/Piso" fill="#10B981" radius={[4, 4, 0, 0]} />
-                                                        <Bar yAxisId="left" dataKey="hemodinamia" name="Hemodinamia / Cx Cardiovascular" fill="#047857" radius={[4, 4, 0, 0]} />
+                                                        <Bar yAxisId="left" dataKey="hemodinamia" name="Procedimientos Hemodinamia" fill="#10B981" radius={[4, 4, 0, 0]} />
+                                                        <Line yAxisId="left" type="monotone" dataKey="hemoPacientes" name="Pacientes únicos" stroke="#065F46" strokeWidth={2.5} dot={{ r: 3.5 }} />
+                                                    </>
+                                                )}
+                                                {selectedKpiFilter === 'CX_CV' && (
+                                                    <>
+                                                        <Bar yAxisId="left" dataKey="interconsultas" name="Interconsultas UCI / Piso" fill="#0F766E" radius={[4, 4, 0, 0]} />
+                                                        <Bar yAxisId="left" dataKey="cirugiaCv" name="Cirugía Cardiovascular (Quirófano)" fill="#0284C7" radius={[4, 4, 0, 0]} />
                                                     </>
                                                 )}
                                             </ComposedChart>
