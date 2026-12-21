@@ -633,9 +633,39 @@ export default function AltasPanel({ addToast, currentUser }) {
             </body></html>`;
 
             const printWin = window.open('', '_blank', 'width=900,height=700');
-            printWin.document.write(html);
-            printWin.document.close();
-            setTimeout(() => printWin.print(), 500);
+            if (printWin && printWin.document) {
+                printWin.document.write(html);
+                printWin.document.close();
+                setTimeout(() => { try { printWin.focus(); printWin.print(); } catch (_) {} }, 500);
+            } else {
+                // Fallback con iframe oculto: funciona aunque el navegador bloquee ventanas emergentes (popups)
+                const iframe = document.createElement('iframe');
+                iframe.style.position = 'fixed';
+                iframe.style.right = '0';
+                iframe.style.bottom = '0';
+                iframe.style.width = '0';
+                iframe.style.height = '0';
+                iframe.style.border = '0';
+                document.body.appendChild(iframe);
+                const doc = iframe.contentWindow?.document;
+                if (!doc) {
+                    document.body.removeChild(iframe);
+                    throw new Error('El navegador bloqueó la impresión. Habilitá ventanas emergentes o intentá nuevamente.');
+                }
+                doc.open();
+                doc.write(html);
+                doc.close();
+                setTimeout(() => {
+                    try {
+                        iframe.contentWindow.focus();
+                        iframe.contentWindow.print();
+                    } finally {
+                        setTimeout(() => {
+                            if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+                        }, 1500);
+                    }
+                }, 400);
+            }
         } catch (err) {
             addToast?.('Error al imprimir: ' + err.message, 'error');
         }
@@ -1186,9 +1216,39 @@ export default function AltasPanel({ addToast, currentUser }) {
         </body></html>`;
 
         const printWin = window.open('', '_blank', 'width=1200,height=800');
-        printWin.document.write(html);
-        printWin.document.close();
-        setTimeout(() => printWin.print(), 400);
+        if (printWin && printWin.document) {
+            printWin.document.write(html);
+            printWin.document.close();
+            setTimeout(() => { try { printWin.focus(); printWin.print(); } catch (_) {} }, 400);
+        } else {
+            const iframe = document.createElement('iframe');
+            iframe.style.position = 'fixed';
+            iframe.style.right = '0';
+            iframe.style.bottom = '0';
+            iframe.style.width = '0';
+            iframe.style.height = '0';
+            iframe.style.border = '0';
+            document.body.appendChild(iframe);
+            const doc = iframe.contentWindow?.document;
+            if (doc) {
+                doc.open();
+                doc.write(html);
+                doc.close();
+                setTimeout(() => {
+                    try {
+                        iframe.contentWindow.focus();
+                        iframe.contentWindow.print();
+                    } finally {
+                        setTimeout(() => {
+                            if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+                        }, 1500);
+                    }
+                }, 400);
+            } else {
+                document.body.removeChild(iframe);
+                addToast?.('El navegador bloqueó la impresión. Habilitá ventanas emergentes para este sitio.', 'warning');
+            }
+        }
     };
 
     // ── FilterHeader Component ──
