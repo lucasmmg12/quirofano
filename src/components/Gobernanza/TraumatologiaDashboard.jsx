@@ -670,6 +670,92 @@ export default function TraumatologiaDashboard({
         }
     };
 
+    const handleExportPrestadorExcel = async (p) => {
+        if (!p) return;
+        const provKey = String(p.prestador || '').trim().toUpperCase();
+        const provProdRows = prodRows
+            .filter(r => String(r.prestador || 'SIN PRESTADOR').trim().toUpperCase() === provKey)
+            .sort((a, b) => String(a.anio_mes || '').localeCompare(String(b.anio_mes || '')) || String(a.categoria || '').localeCompare(String(b.categoria || '')));
+
+        const provSurgeries = surgeriesRows
+            .filter(s => isTraumaSurgery(s, [provKey]))
+            .sort((a, b) => String(a.fecha_cirugia || '').localeCompare(String(b.fecha_cirugia || '')));
+
+        const resumenRows = [
+            ['Prestador', p.prestador, `Sede(s): ${p.sedesLabel}`],
+            ['Consultas Asistidas', p.consultas, `Presente: ${p.presente} · Sobreturno: ${p.sobreturno} · Prom: ${p.consultasMes.toFixed(1)}/mes`],
+            ['Cirugías Realizadas', p.cirugias, `Suspendidas: ${p.cirugiasSusp} · Prom: ${p.cirugiasMes.toFixed(1)}/mes`],
+            ['Conversión Quirúrgica', `${p.conversion.toFixed(2)}%`, `Brecha vs media: ${p.brecha.toFixed(1)}%`],
+            ['Franjas Semanales', p.franjas || 'Sin definir', p.consultasFranjaMes != null ? `${p.consultasFranjaMes.toFixed(1)} cons./franja/mes` : '—'],
+            ['Ausentes / Ausentismo', `${p.ausentes} (${p.ausentismoPct.toFixed(1)}%)`, 'Meta < 15%'],
+            ['Derivaciones Captadas (0–45d)', `RX: ${p.rx} · TAC: ${p.tac} · Kinesio: ${p.kinesio}`, 'Estudios realizados en Sanatorio por el mismo paciente'],
+        ];
+
+        const evolucionRows = [
+            ...p.monthlySeries.map(ms => ({
+                'Mes': ms.ym,
+                'Consultas': ms.consultas,
+                'Cirugías': ms.cirugias,
+                'RX Captadas': ms.rx,
+                'TAC Captadas': ms.tac,
+                'Kinesiología': ms.kinesio,
+            })),
+            {
+                'Mes': 'TOTAL',
+                'Consultas': p.consultas,
+                'Cirugías': p.cirugias,
+                'RX Captadas': p.rx,
+                'TAC Captadas': p.tac,
+                'Kinesiología': p.kinesio,
+            },
+        ];
+
+        const detalleRows = provProdRows.map(r => {
+            const pres = Number(r.asistidos_presente) || 0;
+            const sob = Number(r.asistidos_sobreturno) || 0;
+            return {
+                'Mes': r.anio_mes || '',
+                'Sede': r.sede || '—',
+                'Categoría / Prestación': r.categoria || '',
+                'Asist. Presente': pres,
+                'Sobreturno': sob,
+                'Total Asistido': pres + sob,
+                'Ausentes': Number(r.ausentes) || 0,
+                'Pacientes Únicos': Number(r.pacientes_unicos) || 0,
+            };
+        });
+
+        const cxRows = provSurgeries.map(s => ({
+            'Fecha': String(s.fecha_cirugia || '').slice(0, 10),
+            'Paciente': s.nombre || '—',
+            'Procedimiento / Módulo': s.descripcion || s.modulo || '—',
+            'Estado': isSurgerySuspended(s) ? 'Suspendida' : 'Realizada',
+            'Motivo / Obs': s.motivo || '',
+        }));
+
+        const safeFileSlug = provKey.replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 40);
+        try {
+            await exportServicioExcel({
+                filename: `Atenciones_${safeFileSlug}_${effectiveDesde}_${effectiveHasta}.xlsx`,
+                tituloServicio: `Traumatología — ${p.prestador}`,
+                periodoBanner: `PRESTADOR: ${p.prestador}  |  PERÍODO: ${effectiveDesde} AL ${effectiveHasta} (${monthsCount} MESES)  |  CONSULTAS: ${p.consultas}  |  CIRUGÍAS: ${p.cirugias}`,
+                resumenRows,
+                evolucionRows,
+                evolucionSubtitle: `Evolución Mensual — ${p.prestador}`,
+                prestadoresRows: detalleRows.length > 0 ? detalleRows : [{ 'Mes': '—', 'Detalle': 'Sin registros en gob_servicio_produccion_mensual' }],
+                prestadoresSubtitle: `Detalle de Atenciones por Mes, Sede y Categoría — ${p.prestador}`,
+                indicadoresRows: cxRows,
+                metodologiaRows: [
+                    ['Tema', 'Definición', 'Uso práctico', 'Alerta'],
+                    ['Detalle del Prestador', 'Consultas y derivaciones desde SALUS (VLISE_Visitas) + detalle nominal de cirugías desde surgeries', 'Auditoría individual de producción por profesional', 'Los totales coinciden exactamente con el tablero de Traumatología'],
+                ],
+            });
+            addToast?.(`Excel de atenciones de ${p.prestador} descargado`, 'success');
+        } catch (err) {
+            addToast?.('Error al exportar Excel del prestador: ' + err.message, 'error');
+        }
+    };
+
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
             {/* Header + Tabs */}
@@ -1143,8 +1229,22 @@ export default function TraumatologiaDashboard({
                                                     {isExp && (
                                                         <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0' }}>
                                                             <td colSpan={12} style={{ padding: '12px 16px' }}>
-                                                                <div style={{ fontSize: '0.75rem', fontWeight: 700, color: NAVY, marginBottom: '8px' }}>
-                                                                    Desglose mensual — {p.prestador} (Presente: {p.presente} · Sobreturno: {p.sobreturno} · Ausentes: {p.ausentes} · Cx Susp: {p.cirugiasSusp})
+                                                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
+                                                                    <div style={{ fontSize: '0.75rem', fontWeight: 700, color: NAVY }}>
+                                                                        Desglose mensual — {p.prestador} (Presente: {p.presente} · Sobreturno: {p.sobreturno} · Ausentes: {p.ausentes} · Cx Susp: {p.cirugiasSusp})
+                                                                    </div>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={(e) => { e.stopPropagation(); handleExportPrestadorExcel(p); }}
+                                                                        style={{
+                                                                            display: 'inline-flex', alignItems: 'center', gap: '6px',
+                                                                            padding: '5px 11px', borderRadius: '7px',
+                                                                            border: '1px solid #059669', background: '#ECFDF5', color: '#065F46',
+                                                                            fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer',
+                                                                        }}
+                                                                    >
+                                                                        <Download size={13} /> Descargar Excel del prestador
+                                                                    </button>
                                                                 </div>
                                                                 <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                                                                     {p.monthlySeries.map(ms => (

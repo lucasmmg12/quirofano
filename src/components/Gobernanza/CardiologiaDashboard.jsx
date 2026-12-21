@@ -856,6 +856,109 @@ export default function CardiologiaDashboard({
         }
     };
 
+    const handleExportPrestadorExcel = async (p) => {
+        if (!p) return;
+        const provKey = String(p.prestador || '').trim().toUpperCase();
+        const provProdRows = prodRows
+            .filter(r => String(r.prestador || 'EQUIPO CARDIOLOGIA').trim().toUpperCase() === provKey)
+            .sort((a, b) => String(a.anio_mes || '').localeCompare(String(b.anio_mes || '')) || String(a.categoria || '').localeCompare(String(b.categoria || '')));
+
+        const provSurgeries = surgeriesRows
+            .filter(s => isCirugiaCardiovascular(s) && (matchProviderName(s.medico, [provKey]) || String(s.medico || '').trim().toUpperCase() === provKey))
+            .sort((a, b) => String(a.fecha_cirugia || '').localeCompare(String(b.fecha_cirugia || '')));
+
+        const resumenRows = [
+            ['Prestador / Agenda', p.prestador, `Sede(s): ${p.sedesLabel} · Ámbito: ${p.isGuardia ? 'GUARDIA' : 'CONSULTORIO'}`],
+            ['Producción Integral Total', p.totalIntegral, `${p.pctIntegral.toFixed(1)}% del servicio de Cardiología`],
+            ['Consultas Externas (Consultorio)', p.consultasConsultorio, `Presente: ${p.presente} · Sobreturno: ${p.sobreturno}`],
+            ['Consultas Guardia Cardiológica', p.consultasGuardia, `ECG Guardia: ${p.ecgGuardia}`],
+            ['ECG Consultorio (Depurado)', p.ecg, `Descontados c/Consulta: ${p.ecgConConsulta} · Chequeo: ${p.ecgChequeo}`],
+            ['Ecodoppler Cardiológico y Vascular', p.ecodoppler, `Prom: ${(p.ecodoppler / monthsCount).toFixed(1)}/mes`],
+            ['Ergometrías', p.ergometria, `Prom: ${(p.ergometria / monthsCount).toFixed(1)}/mes`],
+            ['Holter / MAPA', p.holterMapa, 'Monitoreo ambulatorio'],
+            ['Hemodinamia (Sala · VLISE_Visitas)', p.hemodinamia, `Pacientes únicos: ${p.hemoPacientes}`],
+            ['Cirugía Cardiovascular (Quirófano)', p.cirugiaCv, `Suspendidas: ${p.cirugiaCvSusp}`],
+            ['Interconsultas UCI / Piso', p.interconsultas, 'Cobertura en internación'],
+            ['Ausentes / Tasa de Ausentismo', `${p.ausentes} (${p.ausentismoPct.toFixed(1)}%)`, `Franjas configuradas: ${p.franjas || 'Sin definir'}`],
+        ];
+
+        const evolucionRows = [
+            ...p.monthlySeries.map(ms => ({
+                'Mes': ms.ym,
+                'Consultas': ms.consultas,
+                'ECG': ms.ecg,
+                'Ecodoppler': ms.ecodoppler,
+                'Ergometrías': ms.ergometria,
+                'Holter / MAPA': ms.holterMapa,
+                'Interconsultas UCI': ms.interconsultas,
+                'Hemodinamia (Sala)': ms.hemodinamia,
+                'Cirugía CV': ms.cirugiaCv,
+                'Total Mes': ms.consultas + ms.ecg + ms.ecodoppler + ms.ergometria + ms.holterMapa + ms.interconsultas + ms.hemodinamia + ms.cirugiaCv,
+            })),
+            {
+                'Mes': 'TOTAL',
+                'Consultas': p.consultas,
+                'ECG': p.ecg,
+                'Ecodoppler': p.ecodoppler,
+                'Ergometrías': p.ergometria,
+                'Holter / MAPA': p.holterMapa,
+                'Interconsultas UCI': p.interconsultas,
+                'Hemodinamia (Sala)': p.hemodinamia,
+                'Cirugía CV': p.cirugiaCv,
+                'Total Mes': p.totalIntegral + p.cirugiaCv,
+            },
+        ];
+
+        const detalleRows = provProdRows.map(r => {
+            const pres = Number(r.asistidos_presente) || 0;
+            const sob = Number(r.asistidos_sobreturno) || 0;
+            const aus = Number(r.ausentes) || 0;
+            const sinReg = Number(r.sin_registrar) || 0;
+            return {
+                'Mes': r.anio_mes || '',
+                'Sede': r.sede || '—',
+                'Categoría / Prestación': r.categoria || '',
+                'Asist. Presente': pres,
+                'Sobreturno': sob,
+                'Total Asistido': pres + sob,
+                'Ausentes': aus,
+                'Sin Registrar': sinReg,
+                'Pacientes Únicos': Number(r.pacientes_unicos) || 0,
+            };
+        });
+
+        const cxRows = provSurgeries.map(s => ({
+            'Fecha': String(s.fecha_cirugia || '').slice(0, 10),
+            'Paciente': s.nombre || '—',
+            'Procedimiento / Módulo': s.descripcion || s.modulo || '—',
+            'Grupo Agenda': s.grupo_agendas || '—',
+            'Estado': isSurgerySuspended(s) ? 'Suspendida' : 'Realizada',
+            'Motivo / Obs': s.motivo || '',
+        }));
+
+        const safeFileSlug = provKey.replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 40);
+        try {
+            await exportServicioExcel({
+                filename: `Atenciones_${safeFileSlug}_${effectiveDesde}_${effectiveHasta}.xlsx`,
+                tituloServicio: `Cardiología — ${p.prestador}`,
+                periodoBanner: `PRESTADOR: ${p.prestador}  |  PERÍODO: ${effectiveDesde} AL ${effectiveHasta} (${monthsCount} MESES)  |  TOTAL: ${p.totalIntegral.toLocaleString('es-AR')} PRESTACIONES`,
+                resumenRows,
+                evolucionRows,
+                evolucionSubtitle: `Evolución Mensual — ${p.prestador}`,
+                prestadoresRows: detalleRows.length > 0 ? detalleRows : [{ 'Mes': '—', 'Detalle': 'Sin registros en gob_servicio_produccion_mensual' }],
+                prestadoresSubtitle: `Detalle de Atenciones por Mes, Sede y Categoría — ${p.prestador}`,
+                indicadoresRows: cxRows,
+                metodologiaRows: [
+                    ['Tema', 'Definición', 'Uso práctico', 'Alerta'],
+                    ['Detalle del Prestador', 'Producción consolidada desde SALUS (VLISE_Visitas) por mes, sede y tipo de prestación + cirugías cardiovasculares si aplica', 'Auditoría individual de producción por profesional', 'Los totales coinciden exactamente con el tablero de Cardiología'],
+                ],
+            });
+            addToast?.(`Excel de atenciones de ${p.prestador} descargado`, 'success');
+        } catch (err) {
+            addToast?.('Error al exportar Excel del prestador: ' + err.message, 'error');
+        }
+    };
+
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
             {/* Header + Tabs */}
@@ -1430,8 +1533,22 @@ export default function CardiologiaDashboard({
                                                     {isExp && (
                                                         <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0' }}>
                                                             <td colSpan={11} style={{ padding: '12px 16px' }}>
-                                                                <div style={{ fontSize: '0.75rem', fontWeight: 700, color: NAVY, marginBottom: '8px' }}>
-                                                                    Evolución mensual — {p.prestador} (ECG Chequeo: {p.ecgChequeo} · Ausentes: {p.ausentes})
+                                                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
+                                                                    <div style={{ fontSize: '0.75rem', fontWeight: 700, color: NAVY }}>
+                                                                        Evolución mensual — {p.prestador} (ECG Chequeo: {p.ecgChequeo} · Ausentes: {p.ausentes})
+                                                                    </div>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={(e) => { e.stopPropagation(); handleExportPrestadorExcel(p); }}
+                                                                        style={{
+                                                                            display: 'inline-flex', alignItems: 'center', gap: '6px',
+                                                                            padding: '5px 11px', borderRadius: '7px',
+                                                                            border: '1px solid #059669', background: '#ECFDF5', color: '#065F46',
+                                                                            fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer',
+                                                                        }}
+                                                                    >
+                                                                        <Download size={13} /> Descargar Excel del prestador
+                                                                    </button>
                                                                 </div>
                                                                 <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                                                                     {p.monthlySeries.map(ms => (
