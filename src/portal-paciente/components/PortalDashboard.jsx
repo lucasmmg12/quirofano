@@ -12,7 +12,7 @@ import {
     setPortalToken,
     saveOfflinePassport,
 } from '../services/portalClient';
-import { downloadClinicalSummaryPdf, downloadFhirIpsJson, downloadAttendanceCertificatePdf } from '../utils/portalPdfExporter';
+import { downloadClinicalSummaryPdf, downloadFhirIpsJson, downloadAttendanceCertificatePdf, downloadStudyReportPdf } from '../utils/portalPdfExporter';
 import PortalBetoDrawer from './PortalBetoDrawer';
 import PortalAgentChatDrawer from './PortalAgentChatDrawer';
 import PortalConsentModal from './PortalConsentModal';
@@ -939,7 +939,7 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
                                             { label: 'Próximos Turnos', val: (clinical.turnos || []).length, color: '#0071E3', bg: 'rgba(0, 113, 227, 0.1)', icon: Calendar, tab: 'turnos' },
                                             { label: 'Consultas', val: historialVisitas.length, color: '#0D3B66', bg: 'rgba(13, 59, 102, 0.09)', icon: Stethoscope, tab: 'hc' },
                                             { label: 'Evoluciones', val: evoluciones.length, color: '#0D9488', bg: 'rgba(13, 148, 136, 0.1)', icon: Activity, tab: 'hc' },
-                                            { label: 'Estudios y Labs', val: (clinical.peticionesPruebas?.length || 0) + (clinical.estudiosDxi?.length || 0) + (clinical.cirugias?.length || 0) + (clinical.documentos?.length || 0), color: '#AF52DE', bg: 'rgba(175, 82, 222, 0.1)', icon: FileText, tab: 'hc' },
+                                            { label: 'Estudios y Labs', val: (clinical.recursosPdf?.length || 0) + (clinical.informesEstudiosHc?.length || 0) + (clinical.peticionesPruebas?.length || 0) + (clinical.estudiosDxi?.length || 0) + (clinical.cirugias?.length || 0) + (clinical.documentos?.length || 0), color: '#AF52DE', bg: 'rgba(175, 82, 222, 0.1)', icon: FileText, tab: 'hc' },
                                         ].map((k) => {
                                             const KIcon = k.icon;
                                             return (
@@ -1814,8 +1814,9 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
                                 const cleanDet = (raw) => prettyFull(String(raw || '').replace(/^\s*<\d+>\s*/, '').replace(/^\s*\d+\s*-\s*/, '').trim());
                                 const cleanDocTitle = (raw) => String(raw || '').replace(/\s*\(\d{2}-\d{2}-\d{4}[^)]*\)/g, '').replace(/^\([^)]+\)\s*/, '').trim() || raw;
                                 const recursosPdf = clinical.recursosPdf || [];
+                                const informesEstudiosHc = clinical.informesEstudiosHc || [];
                                 const biopsias = clinical.biopsias || [];
-                                const totalEstudios = recursosPdf.length + biopsias.length + (clinical.peticionesPruebas?.length || 0) + (clinical.estudiosDxi?.length || 0) + (clinical.cirugias?.length || 0);
+                                const totalEstudios = recursosPdf.length + informesEstudiosHc.length + biopsias.length + (clinical.peticionesPruebas?.length || 0) + (clinical.estudiosDxi?.length || 0) + (clinical.cirugias?.length || 0);
                                 const totalDocs = (clinical.documentos || []).length;
 
                                 const hcTabs = [
@@ -2087,6 +2088,73 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
                                                                         </div>
                                                                     );
                                                                 })}
+                                                            </div>
+                                                        </div>
+                                                    )}
+                                                    {/* Informes de Protocolo HC (Holter/MAPA, EEG/EMG/Espiro, ECG) y Anatomía Patológica */}
+                                                    {informesEstudiosHc.length > 0 && (
+                                                        <div className="portal-card">
+                                                            <div style={{ display: 'flex', alignItems: 'center', gap: '9px', marginBottom: '12px' }}>
+                                                                <span className="portal-squircle" style={{ width: '32px', height: '32px', background: 'rgba(13, 59, 102, 0.1)' }}>
+                                                                    <FileText size={16} color="#0D3B66" />
+                                                                </span>
+                                                                <div>
+                                                                    <div style={{ fontSize: '0.94rem', fontWeight: 700, color: '#1D1D1F' }}>
+                                                                        Informes Clínicos y Anatomía Patológica ({informesEstudiosHc.length})
+                                                                    </div>
+                                                                    <div style={{ fontSize: '0.73rem', color: '#6E6E73' }}>
+                                                                        Holter/MAPA, ECG, EEG/EMG/Espirometría y Biopsias registradas en tu Historia Clínica
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                            <div className="portal-list">
+                                                                {informesEstudiosHc.map((inf) => (
+                                                                    <div key={inf.id} className="portal-list-row" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px', flexWrap: 'wrap' }}>
+                                                                            <div style={{ minWidth: 0, flex: 1 }}>
+                                                                                <div style={{ display: 'flex', alignItems: 'center', gap: '7px', flexWrap: 'wrap' }}>
+                                                                                    <span style={{ fontSize: '0.86rem', fontWeight: 700, color: '#1D1D1F' }}>
+                                                                                        {prettyFull(inf.titulo)}
+                                                                                    </span>
+                                                                                    <span style={{
+                                                                                        fontSize: '0.67rem', fontWeight: 700, padding: '2px 8px',
+                                                                                        borderRadius: '999px', background: '#EFF6FF', color: '#0D3B66'
+                                                                                    }}>
+                                                                                        {inf.categoria}
+                                                                                    </span>
+                                                                                </div>
+                                                                                <div className="portal-num" style={{ fontSize: '0.73rem', color: '#86868B', marginTop: '2px' }}>
+                                                                                    {fmtDateAr(inf.fecha)} · {prettyFull(inf.profesional || 'Equipo Médico')}
+                                                                                </div>
+                                                                            </div>
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={() => downloadStudyReportPdf(activeProfile, inf)}
+                                                                                className="portal-btn-primary"
+                                                                                style={{ padding: '7px 14px', fontSize: '0.76rem' }}
+                                                                            >
+                                                                                <Download size={13} /> Descargar PDF
+                                                                            </button>
+                                                                        </div>
+                                                                        <div style={{
+                                                                            background: '#F8FAFC', border: '1px solid #E2E8F0',
+                                                                            borderRadius: '8px', padding: '9px 11px',
+                                                                            display: 'flex', flexDirection: 'column', gap: '4px',
+                                                                            fontSize: '0.77rem', color: '#334155', lineHeight: 1.45,
+                                                                        }}>
+                                                                            {(inf.items || []).slice(0, 6).map((it, i) => (
+                                                                                <div key={i}>
+                                                                                    <strong style={{ color: '#0D3B66' }}>{it.parametro}:</strong> {it.valor}
+                                                                                </div>
+                                                                            ))}
+                                                                            {(inf.items || []).length > 6 && (
+                                                                                <div style={{ fontSize: '0.71rem', color: '#64748B', fontStyle: 'italic' }}>
+                                                                                    + {inf.items.length - 6} campo(s) más en el PDF descargable...
+                                                                                </div>
+                                                                            )}
+                                                                        </div>
+                                                                    </div>
+                                                                ))}
                                                             </div>
                                                         </div>
                                                     )}

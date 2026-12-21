@@ -220,6 +220,83 @@ export async function downloadClinicalSummaryPdf(profile, clinical) {
 }
 
 /**
+ * Genera un PDF institucional con logo del Sanatorio para informes de estudios cargados en Protocolo HC
+ * (Holter/MAPA, ECG, EEG, EMG, Espirometría) o Anatomía Patológica.
+ */
+export async function downloadStudyReportPdf(profile, report) {
+    const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+    const W = doc.internal.pageSize.getWidth();
+    const M = 16;
+
+    await drawPortalHeader(doc, {
+        W,
+        M,
+        height: 28,
+        subtitle: `Portal del Paciente · ${report?.categoria || 'Informe de Estudio Clínico'}`,
+        rightTop: 'San Juan · República Argentina',
+        rightBottom: `Emitido: ${new Date().toLocaleString('es-AR')}`,
+    });
+
+    let y = 36;
+    doc.setFillColor(248, 250, 252);
+    doc.setDrawColor(203, 213, 225);
+    doc.roundedRect(M, y, W - M * 2, 26, 3, 3, 'FD');
+    doc.setTextColor(15, 23, 42);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11.5);
+    doc.text(String(profile?.nombre || 'Paciente'), M + 4, y + 7.5);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.setTextColor(71, 85, 105);
+    doc.text(`DNI: ${profile?.dni || '—'}   ·   NHC: ${profile?.nhc || '—'}   ·   Cobertura: ${profile?.obraSocial || 'Particular'}`, M + 4, y + 14);
+    doc.text(`Estudio: ${report?.titulo || 'Estudio Clínico'}   ·   Fecha: ${report?.fecha || '—'}`, M + 4, y + 20.5);
+    y += 32;
+
+    doc.setTextColor(13, 59, 102);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11);
+    doc.text(String(report?.titulo || 'Informe de Estudio'), M, y);
+    y += 5.5;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.8);
+    doc.setTextColor(100, 116, 139);
+    doc.text(`Profesional: ${report?.profesional || 'Equipo Médico'}   ·   Protocolo: ${report?.protocolo || 'Historia Clínica'}`, M, y);
+    y += 4;
+    doc.setDrawColor(203, 213, 225);
+    doc.line(M, y, W - M, y);
+    y += 7;
+
+    const items = Array.isArray(report?.items) ? report.items : [];
+    for (const it of items) {
+        const param = String(it?.parametro || 'Detalle').trim();
+        const valLines = doc.splitTextToSize(String(it?.valor || '').trim(), W - M * 2 - 4);
+        const blockH = 6 + valLines.length * 4.6;
+        if (y + blockH > 275) {
+            doc.addPage();
+            y = 20;
+        }
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(9.2);
+        doc.setTextColor(13, 59, 102);
+        doc.text(`${param}:`, M, y);
+        y += 4.8;
+
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(9.2);
+        doc.setTextColor(30, 41, 59);
+        doc.text(valLines, M + 2, y);
+        y += valLines.length * 4.6 + 3.5;
+    }
+
+    doc.setFontSize(7.8);
+    doc.setTextColor(148, 163, 184);
+    doc.text('Documento generado desde Portal del Paciente · Sanatorio Argentino (San Juan) · Historia Clínica Digital SALUS', M, 288);
+
+    const slug = String(report?.titulo || 'estudio').replace(/[^a-zA-Z0-9]+/g, '_').slice(0, 32);
+    doc.save(`Informe_${slug}_${report?.fecha || 'fecha'}.pdf`);
+}
+
+/**
  * Genera una Constancia de Asistencia / Certificado de Concurrencia en PDF
  * con sello institucional y huella criptográfica SHA-256 verificable.
  */

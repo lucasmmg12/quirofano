@@ -5021,7 +5021,7 @@ async function querySalusPatientLive(dniRaw) {
     const idPac = pat.id;
     const nhc = String(pat.NHC || '').trim();
 
-    const [visRes, hospRes, docsRes, recRes, evoRes, factRes, deudRes, petRes, recursosRes] = await Promise.all([
+    const [visRes, hospRes, docsRes, recRes, evoRes, factRes, deudRes, petRes, recursosRes, apRes] = await Promise.all([
         pool.request()
             .input('nhc', sql.NVarChar(40), nhc)
             .input('dni', sql.NVarChar(30), dni)
@@ -5038,10 +5038,10 @@ async function querySalusPatientLive(dniRaw) {
         pool.request()
             .input('idPac', sql.Int, idPac)
             .query(`
-                SELECT TOP 50
-                    r.id, r.fecha, pr.Descripcion AS protocolo, pq.Descripcion AS parametro,
+                SELECT TOP 150
+                    r.id, r.idVisita, r.fecha, pr.Descripcion AS protocolo, pq.Descripcion AS parametro,
                     CAST(r.valorM AS NVARCHAR(MAX)) AS texto, r.valorN, rt.Descripcion AS combo,
-                    v.Responsable AS profesional
+                    v.Responsable AS profesional, v.[Tipo Visita] AS visitaTipo
                 FROM [PR InstRespVisitaPaciente] r
                 JOIN [PR PreguntasProtocolo] pp ON r.idPreguntaPr = pp.id
                 JOIN [PR Preguntas] pq ON pp.idPregunta = pq.id
@@ -5103,7 +5103,7 @@ async function querySalusPatientLive(dniRaw) {
             .input('idPac', sql.Int, idPac)
             .input('rutaPac', sql.VarChar(80), `PAC_${idPac}\\`)
             .query(`
-                SELECT TOP 40
+                SELECT TOP 100
                     r.idImagen, r.fecha, r.Descripcion, r.NombreFichero, r.RutaFichero, r.RutaEntidad,
                     r.F2, r.F3, r.TamanoBytes, DATALENGTH(r.Imagen) AS imgBytes,
                     v.[Tipo Visita] AS visitaTipo, v.Responsable AS visitaProfesional
@@ -5113,6 +5113,23 @@ async function querySalusPatientLive(dniRaw) {
                   AND ISNULL(r.Activo, 1) = 1
                   AND (r.NombreFichero LIKE '%.pdf' OR r.NombreFichero LIKE '%.PDF' OR r.NombreFichero LIKE '%.jpg' OR r.NombreFichero LIKE '%.png')
                 ORDER BY r.fecha DESC, r.idImagen DESC
+            `).catch(() => ({ recordset: [] })),
+        pool.request()
+            .input('idPac', sql.Int, idPac)
+            .query(`
+                SELECT TOP 30
+                    idVisita, Visita_Fecha, Visita_Responsable, nombreProtocolo,
+                    [Biopsia por congelación] AS biopsiaCongelacion,
+                    [Biopsia simple] AS biopsiaSimple,
+                    [Material Remitido (Biopsia simple)] AS materialSimple,
+                    [Biopsia ampliada] AS biopsiaAmpliada,
+                    [Material remitido (Biopsia ampliada)] AS materialAmpliada,
+                    [Observaciones] AS observaciones,
+                    [Resumen de historia clínica] AS resumenClinico,
+                    [Laboratorio] AS laboratorio
+                FROM [SALUS].[dbo].[PR_IMPRIMIR_HC_ANATOMIA_PATOLOGICA] WITH (NOLOCK)
+                WHERE idPaciente = @idPac
+                ORDER BY Visita_Fecha DESC, idVisita DESC
             `).catch(() => ({ recordset: [] })),
     ]);
 
@@ -5138,14 +5155,81 @@ async function querySalusPatientLive(dniRaw) {
                 || (e.valorN !== null && e.valorN !== undefined && Number(e.valorN) !== 0 ? String(e.valorN) : '');
             return {
                 id: e.id,
+                idVisita: e.idVisita || null,
                 fecha: e.fecha ? new Date(e.fecha).toISOString() : null,
                 protocolo: String(e.protocolo || 'Evolución').trim(),
                 parametro: String(e.parametro || '').trim(),
                 valor,
                 profesional: String(e.profesional || '').trim(),
+                visitaTipo: String(e.visitaTipo || '').trim(),
             };
         })
         .filter((e) => Boolean(e.valor));
+
+    // Agrupar informes de estudios escritos en Protocolos HC (Holter/MAPA, EEG/EMG/Espiro, ECG, etc.)
+    const STUDY_HC_REGEX = /(HOLTER|MAPA|PRESUROM|ELECTROCARDIO|\bECG\b|ERGOMET|ESPIROMET|ELECTROMIO|\bEMG\b|ELECTROENCEF|\bEEG\b|POLISOMN|ECODOPPLER|ECOCARD|AUDIOMET|ENDOSCOP|COLPOSCOP|CAMPO\s+VISUAL|ANATOM[IÍ]A\s+PATOL|BIOPSIA|\bPAP\b)/i;
+    const studyHcMap = new Map();
+    for (const ev of evoluciones) {
+        const probe = `${ev.protocolo} ${ev.visitaTipo}`;
+        if (!STUDY_HC_REGEX.test(probe)) continue;
+        const fechaDay = ev.fecha ? ev.fecha.slice(0, 10) : '';
+        const key = `${ev.idVisita || fechaDay}|${ev.protocolo.toUpperCase()}`;
+        if (!studyHcMap.has(key)) {
+            const cleanTitle = (ev.visitaTipo ? ev.visitaTipo.replace(/^\([^)]+\)\s*/, '').trim() : '') || ev.protocolo;
+            const upperP = probe.toUpperCase();
+            const categoria = /ANATOM|BIOPSIA|\bPAP\b/.test(upperP)
+                ? 'Anatomía Patológica'
+                : (/HOLTER|MAPA|PRESUROM/.test(upperP)
+                    ? 'Holter / MAPA'
+                    : (/ECG|ELECTROCARDIO|ERGOMET|ECOCARD|ECODOPPLER/.test(upperP)
+                        ? 'Cardiología'
+                        : 'Estudio Diagnóstico'));
+            studyHcMap.set(key, {
+                id: `hc_${key}`,
+                origen: 'protocolo_hc',
+                fecha: fechaDay || null,
+                titulo: cleanTitle,
+                protocolo: ev.protocolo,
+                categoria,
+                profesional: ev.profesional || 'Equipo Médico',
+                items: [],
+            });
+        }
+        studyHcMap.get(key).items.push({ parametro: ev.parametro || 'Informe', valor: ev.valor });
+    }
+
+    // Sumar registros de Anatomía Patológica (PR_IMPRIMIR_HC_ANATOMIA_PATOLOGICA)
+    const apSeen = new Set();
+    for (const ap of (apRes.recordset || [])) {
+        const fechaDay = ap.Visita_Fecha ? new Date(ap.Visita_Fecha).toISOString().slice(0, 10) : null;
+        const apKey = `ap_${ap.idVisita || fechaDay || Math.random()}`;
+        if (apSeen.has(apKey)) continue;
+        apSeen.add(apKey);
+        const items = [];
+        if (ap.materialSimple) items.push({ parametro: 'Material remitido (Biopsia simple)', valor: String(ap.materialSimple).trim() });
+        if (ap.materialAmpliada) items.push({ parametro: 'Material remitido (Biopsia ampliada)', valor: String(ap.materialAmpliada).trim() });
+        if (ap.biopsiaCongelacion && String(ap.biopsiaCongelacion).trim().toUpperCase() !== 'NO') {
+            items.push({ parametro: 'Biopsia por congelación', valor: String(ap.biopsiaCongelacion).trim() });
+        }
+        if (ap.resumenClinico) items.push({ parametro: 'Resumen clínico', valor: String(ap.resumenClinico).trim() });
+        if (ap.observaciones) items.push({ parametro: 'Observaciones', valor: String(ap.observaciones).trim() });
+        if (ap.laboratorio) items.push({ parametro: 'Laboratorio asignado', valor: String(ap.laboratorio).trim() });
+        if (items.length === 0) continue;
+        studyHcMap.set(apKey, {
+            id: apKey,
+            origen: 'anatomia_patologica',
+            fecha: fechaDay,
+            titulo: String(ap.nombreProtocolo || 'Anatomía Patológica / Biopsia').trim(),
+            protocolo: String(ap.nombreProtocolo || 'Anatomía Patológica').trim(),
+            categoria: 'Anatomía Patológica',
+            profesional: String(ap.Visita_Responsable || 'Equipo Médico').trim(),
+            items,
+        });
+    }
+
+    const informesEstudiosHc = Array.from(studyHcMap.values())
+        .sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || '')))
+        .slice(0, 60);
 
     // Agrupar facturas de PR_FACTURAS_QRY por id de comprobante
     const factMap = new Map();
@@ -5293,6 +5377,7 @@ async function querySalusPatientLive(dniRaw) {
         deudasSalus,
         peticionesPruebas,
         recursosPdf,
+        informesEstudiosHc,
         internaciones: (hospRes.recordset || []).map((h) => ({
             id: h.id,
             fecha_ingreso: h.FechaHoraIngreso ? new Date(h.FechaHoraIngreso).toISOString().slice(0, 10) : null,
