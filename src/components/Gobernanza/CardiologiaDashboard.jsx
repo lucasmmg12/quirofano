@@ -474,7 +474,8 @@ export default function CardiologiaDashboard({
         { cat: 'Pruebas Funcionales', ind: 'Ergometrías realizadas', formula: '(CARD) Ergometría asistidas', fuente: 'SALUS', actual: `${analytics.totalErgometria.toLocaleString('es-AR')} (${(analytics.totalErgometria / monthsCount).toFixed(1)}/mes)`, objetivo: 'Optimizar ocupación de sala', ok: analytics.totalErgometria > 0 },
         { cat: 'Monitoreo Ambulatorio', ind: 'Holter / MAPA / Presurometría', formula: 'Estudios de monitoreo 24hs', fuente: 'SALUS', actual: `${analytics.totalHolterMapa.toLocaleString('es-AR')}`, objetivo: 'Ampliar disponibilidad de equipos', ok: analytics.totalHolterMapa > 0 },
         { cat: 'Internación / UCI', ind: 'Interconsultas Cardiológicas', formula: '(UCI) Interconsulta Cardiología + Piso', fuente: 'SALUS', actual: `${analytics.totalInterconsultas.toLocaleString('es-AR')}`, objetivo: 'Respuesta < 24hs en internación', ok: true },
-        { cat: 'Hemodinamia / Cx', ind: 'Procedimientos Hemodinamia y Cardiovascular', formula: 'Procedimientos realizados (sin suspendidos)', fuente: 'Quirófano / Hemodinamia', actual: `${analytics.totalHemoReal} (${analytics.convHemoPct.toFixed(2)}% s/cons.)`, objetivo: 'Monitoreo de conversión', ok: true },
+        { cat: 'Hemodinamia (Sala)', ind: 'Procedimientos de Hemodinamia', formula: 'Procedimientos en sala (Grupo Agenda HEMODINAMIA)', fuente: 'SALUS (VLISE_Visitas)', actual: `${analytics.totalHemoReal} proc. · ${analytics.totalHemoPacientes} pac. únicos`, objetivo: 'Monitoreo mensual de sala', ok: true },
+        { cat: 'Quirófano CV', ind: 'Cirugía Cardiovascular', formula: 'Cirugías cardiovasculares realizadas (sin suspendidas)', fuente: 'Quirófano (surgeries)', actual: `${analytics.totalCirugiaCv} realizadas (Susp: ${analytics.totalCirugiaCvSusp})`, objetivo: 'Seguimiento quirúrgico', ok: true },
         { cat: 'Eficiencia Agenda', ind: 'Ausentismo Cardiología', formula: 'Ausentes / Total turnos × 100', fuente: 'SALUS (Asistencia)', actual: `${analytics.tasaAusentismo.toFixed(1)}%`, objetivo: '< 15% (ideal < 10%)', ok: analytics.tasaAusentismo < 15 },
         { cat: 'Producción Integral', ind: 'Estudios complementarios por consulta', formula: '(ECG + Ecodoppler + Ergometría + Holter) / Consultas', fuente: 'Tablero Integrado', actual: `${analytics.ratioEstudiosPorConsulta.toFixed(2)} est./cons.`, objetivo: 'Construir línea base 2026', ok: analytics.ratioEstudiosPorConsulta >= 1 },
     ]), [analytics, monthsCount]);
@@ -1656,7 +1657,7 @@ export default function CardiologiaDashboard({
                                     <ResponsiveContainer width="100%" height="100%">
                                         <BarChart data={analytics.monthlySeries}>
                                             <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                                            <XAxis dataKey="ym" tick={{ fontSize: 11, fill: '#475569' }} />
+                                            <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#475569' }} interval={analytics.monthlySeries.length <= 15 ? 0 : 'preserveStartEnd'} />
                                             <YAxis tick={{ fontSize: 11, fill: '#475569' }} />
                                             <Tooltip contentStyle={TOOLTIP_STYLE} />
                                             <Legend wrapperStyle={{ fontSize: '0.75rem' }} />
@@ -1683,7 +1684,6 @@ export default function CardiologiaDashboard({
                                                 <th style={{ padding: '9px 10px' }}>Fórmula</th>
                                                 <th style={{ padding: '9px 10px' }}>Actual</th>
                                                 <th style={{ padding: '9px 10px' }}>Objetivo Inicial</th>
-                                                <th style={{ padding: '9px 10px' }}>Semáforo</th>
                                             </tr>
                                         </thead>
                                         <tbody>
@@ -1694,16 +1694,6 @@ export default function CardiologiaDashboard({
                                                     <td style={{ padding: '8px 10px', color: '#64748B', fontSize: '0.73rem' }}>{m.formula}</td>
                                                     <td style={{ padding: '8px 10px', fontWeight: 800, color: '#0F172A' }}>{m.actual}</td>
                                                     <td style={{ padding: '8px 10px', color: '#475569' }}>{m.objetivo}</td>
-                                                    <td style={{ padding: '8px 10px' }}>
-                                                        <span style={{
-                                                            fontSize: '0.68rem', fontWeight: 700, padding: '2px 8px', borderRadius: '999px',
-                                                            background: m.ok ? '#ECFDF5' : '#FFFBEB',
-                                                            color: m.ok ? '#047857' : '#B45309',
-                                                            border: `1px solid ${m.ok ? '#A7F3D0' : '#FDE68A'}`,
-                                                        }}>
-                                                            {m.ok ? 'En meta' : 'Seguimiento'}
-                                                        </span>
-                                                    </td>
                                                 </tr>
                                             ))}
                                         </tbody>

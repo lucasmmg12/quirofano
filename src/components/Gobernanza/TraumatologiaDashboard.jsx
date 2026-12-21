@@ -1353,7 +1353,7 @@ export default function TraumatologiaDashboard({
                                     <ResponsiveContainer width="100%" height="100%">
                                         <BarChart data={analytics.monthlySeries}>
                                             <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                                            <XAxis dataKey="ym" tick={{ fontSize: 11, fill: '#475569' }} />
+                                            <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#475569' }} interval={analytics.monthlySeries.length <= 15 ? 0 : 'preserveStartEnd'} />
                                             <YAxis tick={{ fontSize: 11, fill: '#475569' }} />
                                             <Tooltip contentStyle={TOOLTIP_STYLE} />
                                             <Legend wrapperStyle={{ fontSize: '0.75rem' }} />
@@ -1378,7 +1378,6 @@ export default function TraumatologiaDashboard({
                                                 <th style={{ padding: '9px 10px' }}>Fórmula</th>
                                                 <th style={{ padding: '9px 10px' }}>Actual</th>
                                                 <th style={{ padding: '9px 10px' }}>Objetivo Inicial</th>
-                                                <th style={{ padding: '9px 10px' }}>Semáforo</th>
                                             </tr>
                                         </thead>
                                         <tbody>
@@ -1389,16 +1388,6 @@ export default function TraumatologiaDashboard({
                                                     <td style={{ padding: '8px 10px', color: '#64748B', fontSize: '0.73rem' }}>{m.formula}</td>
                                                     <td style={{ padding: '8px 10px', fontWeight: 800, color: '#0F172A' }}>{m.actual}</td>
                                                     <td style={{ padding: '8px 10px', color: '#475569' }}>{m.objetivo}</td>
-                                                    <td style={{ padding: '8px 10px' }}>
-                                                        <span style={{
-                                                            fontSize: '0.68rem', fontWeight: 700, padding: '2px 8px', borderRadius: '999px',
-                                                            background: m.ok ? '#ECFDF5' : '#FFFBEB',
-                                                            color: m.ok ? '#047857' : '#B45309',
-                                                            border: `1px solid ${m.ok ? '#A7F3D0' : '#FDE68A'}`,
-                                                        }}>
-                                                            {m.ok ? 'En meta' : 'Seguimiento'}
-                                                        </span>
-                                                    </td>
                                                 </tr>
                                             ))}
                                         </tbody>
