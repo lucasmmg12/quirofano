@@ -796,8 +796,7 @@ export default function ContactCenterChatConsole({
     const [metaTemplates, setMetaTemplates] = useState(CONTACT_CENTER_FALLBACK_TEMPLATES);
     const [loadingTemplates, setLoadingTemplates] = useState(false);
     const [selectedTemplate, setSelectedTemplate] = useState(CONTACT_CENTER_FALLBACK_TEMPLATES[0]);
-    const [templateVar1, setTemplateVar1] = useState(''); // Variable 1: Nombre paciente
-    const [templateVar2, setTemplateVar2] = useState(''); // Variable 2: Agente
+    const [templateVars, setTemplateVars] = useState([]); // Variables dinámicas {{1}}..{{N}} según la plantilla Meta elegida
     const [sendingTemplate, setSendingTemplate] = useState(false);
     const [templateModalOpen, setTemplateModalOpen] = useState(false);
 
@@ -1912,7 +1911,9 @@ export default function ContactCenterChatConsole({
                 const list = approved.length > 0 ? approved : tpls;
                 if (list && list.length > 0) {
                     setMetaTemplates(list);
-                    setSelectedTemplate(list[0]);
+                    // Priorizar plantilla de contacto inicial (ojonoscobran) por defecto en lugar de plantillas de 8+ parámetros
+                    const preferred = list.find(t => String(t.name || '').toLowerCase() === 'ojonoscobran') || list[0];
+                    setSelectedTemplate(preferred);
                 } else {
                     setMetaTemplates(CONTACT_CENTER_FALLBACK_TEMPLATES);
                     setSelectedTemplate(CONTACT_CENTER_FALLBACK_TEMPLATES[0]);
@@ -1931,41 +1932,79 @@ export default function ContactCenterChatConsole({
         return () => { isMounted = false; };
     }, []);
 
-    // Sincronizar automáticamente las variables de la plantilla al cambiar el chat
-    useEffect(() => {
-        if (selectedChat?.id) {
-            const pName = getPatientNameForTemplate(selectedChat);
-            setTemplateVar1(pName);
-            setTemplateVar2(getAgentFirstName(activeAgent));
-        }
-    }, [selectedChat?.id, selectedChat?.patientFields, selectedChat?.contactName, activeAgent?.name, activeAgent?.shortName]);
+    // Extraer texto BODY real y cantidad exacta de variables {{1}}..{{N}} de la plantilla Meta seleccionada
+    const selectedTemplateMeta = useMemo(() => {
+        const tpl = selectedTemplate || CONTACT_CENTER_FALLBACK_TEMPLATES[0];
+        const bodyComp = tpl?.components?.find(c => String(c.type || '').toUpperCase() === 'BODY');
+        const bodyText = bodyComp?.text || tpl?.text || 'Hola {{1}} soy {{2}} de *Sanatorio Argentino* , gracias por contactarnos. Te escribo por tu consulta realizada.';
+        const matches = [...bodyText.matchAll(/\{\{(\d+)\}\}/g)].map(m => Number(m[1])).filter(n => Number.isFinite(n) && n > 0);
+        const paramCount = matches.length > 0 ? Math.max(...matches) : 0;
+        const rawExamples = bodyComp?.example?.body_text?.[0];
+        const examples = Array.isArray(rawExamples) ? rawExamples : [];
+        const isAgentVar2 = String(tpl?.name || '').toLowerCase() === 'ojonoscobran' || /\bsoy\s+\{\{2\}\}/i.test(bodyText);
+        return { tpl, bodyText, paramCount, examples, isAgentVar2 };
+    }, [selectedTemplate]);
 
-    // Ejecutar envío de plantilla oficial de Meta
-    const handleExecuteSendTemplate = async (templateToUse, v1, v2) => {
+    const templatePreviewText = useMemo(() => {
+        let txt = selectedTemplateMeta.bodyText;
+        for (let i = 0; i < selectedTemplateMeta.paramCount; i++) {
+            const val = (templateVars[i] || '').trim();
+            txt = txt.replace(new RegExp(`\\{\\{${i + 1}\\}\\}`, 'g'), val || `{{${i + 1}}}`);
+        }
+        return txt;
+    }, [selectedTemplateMeta, templateVars]);
+
+    const areAllTemplateVarsFilled = useMemo(() => {
+        if (selectedTemplateMeta.paramCount === 0) return true;
+        for (let i = 0; i < selectedTemplateMeta.paramCount; i++) {
+            if (!String(templateVars[i] || '').trim()) return false;
+        }
+        return true;
+    }, [selectedTemplateMeta.paramCount, templateVars]);
+
+    // Sincronizar automáticamente las variables de la plantilla al cambiar el chat o la plantilla seleccionada
+    useEffect(() => {
+        const count = selectedTemplateMeta.paramCount;
+        const pName = selectedChat?.id ? getPatientNameForTemplate(selectedChat) : '';
+        const agentName = getAgentFirstName(activeAgent);
+        const nextVars = Array.from({ length: count }, (_, idx) => {
+            if (idx === 0) return pName;
+            if (idx === 1 && selectedTemplateMeta.isAgentVar2) return agentName;
+            return '';
+        });
+        setTemplateVars(nextVars);
+    }, [selectedChat?.id, selectedChat?.patientFields, selectedChat?.contactName, activeAgent?.name, activeAgent?.shortName, selectedTemplate?.name, selectedTemplateMeta.paramCount, selectedTemplateMeta.isAgentVar2]);
+
+    // Ejecutar envío de plantilla oficial de Meta (soporta dinámicamente 0..N variables según el BODY)
+    const handleExecuteSendTemplate = async (templateToUse, varsOverride) => {
         if (!selectedChat?.id) return;
         const targetTpl = templateToUse || selectedTemplate || CONTACT_CENTER_FALLBACK_TEMPLATES[0];
-        const finalVar1 = (v1 !== undefined ? v1 : templateVar1).trim();
-        const rawVar2 = (v2 !== undefined ? v2 : templateVar2).trim() || getAgentFirstName(activeAgent);
-        const finalVar2 = getAgentFirstName(rawVar2) || rawVar2;
+        const count = selectedTemplateMeta.paramCount;
+        const rawVars = Array.isArray(varsOverride) ? varsOverride : templateVars;
+        const finalVars = Array.from({ length: count }, (_, idx) => {
+            const v = String(rawVars[idx] ?? '').trim();
+            if (idx === 1 && selectedTemplateMeta.isAgentVar2) {
+                const fallbackAgent = v || getAgentFirstName(activeAgent);
+                return getAgentFirstName(fallbackAgent) || fallbackAgent;
+            }
+            return v;
+        });
 
-        if (!finalVar1) {
-            alert('Por favor ingresa el nombre del paciente para la variable {{1}} de la plantilla.');
-            return;
-        }
-        if (!finalVar2) {
-            alert('Por favor ingresa el nombre de la agente para la variable {{2}} de la plantilla.');
+        const missingIdx = finalVars.findIndex(v => !v);
+        if (missingIdx >= 0) {
+            alert(`Por favor completa la variable {{${missingIdx + 1}}} requerida por la plantilla "${targetTpl.name}".`);
             return;
         }
 
         try {
             setSendingTemplate(true);
             if (onSendTemplate) {
-                await onSendTemplate(selectedChat.id, targetTpl, [finalVar1, finalVar2]);
+                await onSendTemplate(selectedChat.id, targetTpl, finalVars);
             } else {
                 await sendContactCenterTemplate({
                     chat: selectedChat,
                     template: targetTpl,
-                    variables: [finalVar1, finalVar2],
+                    variables: finalVars,
                     activeAgent,
                     currentUser
                 });
@@ -8350,66 +8389,61 @@ Fecha de solicitud: ${msg.orderAnalysis.fecha_solicitud || 'No especificada'}`;
                                                     </span>
                                                 </div>
 
-                                                {/* Inputs de las Variables 1 y 2 */}
-                                                <div style={{
-                                                    display: 'grid',
-                                                    gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-                                                    gap: '10px'
-                                                }}>
-                                                    {/* Variable 1: Nombre del paciente */}
-                                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                                                        <label style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                                            <User size={12} color="#0284C7" />
-                                                            Variable {'{{1}}'} — Nombre del Paciente:
-                                                        </label>
-                                                        <input
-                                                            type="text"
-                                                            value={templateVar1}
-                                                            onChange={(e) => setTemplateVar1(e.target.value)}
-                                                            placeholder="Ej: María (detectado por DNI / WhatsApp)"
-                                                            style={{
-                                                                padding: '7px 10px',
-                                                                borderRadius: '8px',
-                                                                border: '1.5px solid #CBD5E1',
-                                                                fontSize: '0.82rem',
-                                                                fontWeight: 700,
-                                                                color: '#0F172A',
-                                                                background: '#F8FAFC',
-                                                                outline: 'none'
-                                                            }}
-                                                        />
-                                                        <span style={{ fontSize: '0.65rem', color: '#64748B' }}>
-                                                            Mapeado automáticamente por DNI / Ficha o webhook de WhatsApp ({'{name}'}).
-                                                        </span>
+                                                {/* Inputs dinámicos de Variables {{1}}..{{N}} según plantilla */}
+                                                {selectedTemplateMeta.paramCount > 0 ? (
+                                                    <div style={{
+                                                        display: 'grid',
+                                                        gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+                                                        gap: '10px',
+                                                        maxHeight: '190px',
+                                                        overflowY: 'auto',
+                                                        paddingRight: '2px'
+                                                    }}>
+                                                        {Array.from({ length: selectedTemplateMeta.paramCount }, (_, idx) => {
+                                                            const label = idx === 0
+                                                                ? 'Variable {{1}} — Paciente:'
+                                                                : (idx === 1 && selectedTemplateMeta.isAgentVar2)
+                                                                    ? 'Variable {{2}} — Nombre de la Agente:'
+                                                                    : `Variable {{${idx + 1}}}${selectedTemplateMeta.examples[idx] ? ` (Ej: ${selectedTemplateMeta.examples[idx]})` : ':'}`;
+                                                            const placeholder = selectedTemplateMeta.examples[idx] || (idx === 0 ? 'Nombre del paciente' : `Valor para {{${idx + 1}}}`);
+                                                            return (
+                                                                <div key={idx} style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                                                                    <label style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                                                        {idx === 0 ? <User size={12} color="#0284C7" /> : <ShieldCheck size={12} color={activeAgent.color || '#0284C7'} />}
+                                                                        {label}
+                                                                    </label>
+                                                                    <input
+                                                                        type="text"
+                                                                        value={templateVars[idx] || ''}
+                                                                        onChange={(e) => {
+                                                                            const val = e.target.value;
+                                                                            setTemplateVars(prev => {
+                                                                                const copy = [...prev];
+                                                                                copy[idx] = val;
+                                                                                return copy;
+                                                                            });
+                                                                        }}
+                                                                        placeholder={placeholder}
+                                                                        style={{
+                                                                            padding: '7px 10px',
+                                                                            borderRadius: '8px',
+                                                                            border: '1.5px solid #CBD5E1',
+                                                                            fontSize: '0.82rem',
+                                                                            fontWeight: 700,
+                                                                            color: '#0F172A',
+                                                                            background: '#F8FAFC',
+                                                                            outline: 'none'
+                                                                        }}
+                                                                    />
+                                                                </div>
+                                                            );
+                                                        })}
                                                     </div>
-
-                                                    {/* Variable 2: Nombre de la agente */}
-                                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                                                        <label style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                                            <ShieldCheck size={12} color={activeAgent.color || '#0284C7'} />
-                                                            Variable {'{{2}}'} — Nombre de la Agente:
-                                                        </label>
-                                                        <input
-                                                            type="text"
-                                                            value={templateVar2}
-                                                            onChange={(e) => setTemplateVar2(e.target.value)}
-                                                            placeholder="Ej: Daniela"
-                                                            style={{
-                                                                padding: '7px 10px',
-                                                                borderRadius: '8px',
-                                                                border: '1.5px solid #CBD5E1',
-                                                                fontSize: '0.82rem',
-                                                                fontWeight: 700,
-                                                                color: '#0F172A',
-                                                                background: '#F8FAFC',
-                                                                outline: 'none'
-                                                            }}
-                                                        />
-                                                        <span style={{ fontSize: '0.65rem', color: '#64748B' }}>
-                                                            Nombre de la agente responsable que inicia la conversación.
-                                                        </span>
+                                                ) : (
+                                                    <div style={{ fontSize: '0.74rem', color: '#475569', background: '#F8FAFC', padding: '8px 10px', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
+                                                        Esta plantilla no requiere variables dinámicas.
                                                     </div>
-                                                </div>
+                                                )}
 
                                                 {/* Vista Previa en Vivo Formato WhatsApp */}
                                                 <div style={{
@@ -8419,19 +8453,20 @@ Fecha de solicitud: ${msg.orderAnalysis.fecha_solicitud || 'No especificada'}`;
                                                     border: '1px solid #D1D5DB'
                                                 }}>
                                                     <div style={{ fontSize: '0.65rem', fontWeight: 800, color: '#6B7280', textTransform: 'uppercase', marginBottom: '6px' }}>
-                                                        Vista previa del mensaje que recibirá el paciente:
+                                                        Vista previa del mensaje que recibirá el paciente ({selectedTemplateMeta.paramCount} variable{selectedTemplateMeta.paramCount === 1 ? '' : 's'}):
                                                     </div>
                                                     <div style={{
                                                         background: '#FFFFFF',
                                                         borderRadius: '8px 8px 8px 2px',
                                                         padding: '8px 12px',
-                                                        maxWidth: '450px',
+                                                        maxWidth: '480px',
                                                         boxShadow: '0 1px 2px rgba(0,0,0,0.1)',
                                                         fontSize: '0.82rem',
                                                         color: '#111827',
-                                                        lineHeight: 1.45
+                                                        lineHeight: 1.45,
+                                                        whiteSpace: 'pre-wrap'
                                                     }}>
-                                                        Hola <strong style={{ color: '#0284C7' }}>{templateVar1 || '{{1}}'}</strong> soy <strong style={{ color: activeAgent.color || '#0284C7' }}>{templateVar2 || '{{2}}'}</strong> de *Sanatorio Argentino* , gracias por contactarnos. Te escribo por tu consulta realizada.
+                                                        {templatePreviewText}
                                                         <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '3px', marginTop: '4px', fontSize: '0.65rem', color: '#9CA3AF' }}>
                                                             <span>{new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}</span>
                                                             <CheckCircle2 size={11} color="#3B82F6" />
@@ -8447,19 +8482,19 @@ Fecha de solicitud: ${msg.orderAnalysis.fecha_solicitud || 'No especificada'}`;
 
                                                     <button
                                                         type="button"
-                                                        onClick={() => handleExecuteSendTemplate(selectedTemplate, templateVar1, templateVar2)}
-                                                        disabled={sendingTemplate || !templateVar1.trim() || !templateVar2.trim() || isLocked}
+                                                        onClick={() => handleExecuteSendTemplate(selectedTemplate, templateVars)}
+                                                        disabled={sendingTemplate || !areAllTemplateVarsFilled || isLocked}
                                                         style={{
                                                             padding: '9px 20px',
                                                             borderRadius: '8px',
                                                             border: 'none',
-                                                            background: (!templateVar1.trim() || !templateVar2.trim() || isLocked || sendingTemplate)
+                                                            background: (!areAllTemplateVarsFilled || isLocked || sendingTemplate)
                                                                 ? '#94A3B8'
                                                                 : 'linear-gradient(135deg, #0284C7 0%, #0369A1 100%)',
                                                             color: '#FFFFFF',
                                                             fontSize: '0.80rem',
                                                             fontWeight: 800,
-                                                            cursor: (!templateVar1.trim() || !templateVar2.trim() || isLocked || sendingTemplate) ? 'not-allowed' : 'pointer',
+                                                            cursor: (!areAllTemplateVarsFilled || isLocked || sendingTemplate) ? 'not-allowed' : 'pointer',
                                                             display: 'flex',
                                                             alignItems: 'center',
                                                             gap: '8px',
@@ -12615,60 +12650,54 @@ Fecha de solicitud: ${viewerImage.orderAnalysis.fecha_solicitud || 'No especific
                                 )}
                             </div>
 
-                            {/* Inputs de Variables 1 y 2 */}
-                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                                    <label style={{ fontSize: '0.74rem', fontWeight: 800, color: '#475569', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                        <User size={13} color="#0284C7" />
-                                        Variable {'{{1}}'} (Paciente):
-                                    </label>
-                                    <input
-                                        type="text"
-                                        value={templateVar1}
-                                        onChange={(e) => setTemplateVar1(e.target.value)}
-                                        placeholder="Nombre del paciente"
-                                        style={{
-                                            padding: '8px 10px',
-                                            borderRadius: '8px',
-                                            border: '1.5px solid #CBD5E1',
-                                            fontSize: '0.82rem',
-                                            fontWeight: 700,
-                                            color: '#0F172A',
-                                            background: '#F8FAFC',
-                                            outline: 'none'
-                                        }}
-                                    />
-                                    <span style={{ fontSize: '0.66rem', color: '#64748B' }}>
-                                        Detectado por DNI / Webhook ({'{name}'}).
-                                    </span>
+                            {/* Inputs dinámicos de Variables {{1}}..{{N}} */}
+                            {selectedTemplateMeta.paramCount > 0 ? (
+                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', maxHeight: '240px', overflowY: 'auto', paddingRight: '2px' }}>
+                                    {Array.from({ length: selectedTemplateMeta.paramCount }, (_, idx) => {
+                                        const label = idx === 0
+                                            ? 'Variable {{1}} (Paciente):'
+                                            : (idx === 1 && selectedTemplateMeta.isAgentVar2)
+                                                ? 'Variable {{2}} (Agente):'
+                                                : `Variable {{${idx + 1}}}:`;
+                                        const placeholder = selectedTemplateMeta.examples[idx] || (idx === 0 ? 'Nombre del paciente' : `Valor para {{${idx + 1}}}`);
+                                        return (
+                                            <div key={idx} style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                                                <label style={{ fontSize: '0.74rem', fontWeight: 800, color: '#475569', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                                    {idx === 0 ? <User size={13} color="#0284C7" /> : <ShieldCheck size={13} color={activeAgent.color || '#0284C7'} />}
+                                                    {label}
+                                                </label>
+                                                <input
+                                                    type="text"
+                                                    value={templateVars[idx] || ''}
+                                                    onChange={(e) => {
+                                                        const val = e.target.value;
+                                                        setTemplateVars(prev => {
+                                                            const copy = [...prev];
+                                                            copy[idx] = val;
+                                                            return copy;
+                                                        });
+                                                    }}
+                                                    placeholder={placeholder}
+                                                    style={{
+                                                        padding: '8px 10px',
+                                                        borderRadius: '8px',
+                                                        border: '1.5px solid #CBD5E1',
+                                                        fontSize: '0.82rem',
+                                                        fontWeight: 700,
+                                                        color: '#0F172A',
+                                                        background: '#F8FAFC',
+                                                        outline: 'none'
+                                                    }}
+                                                />
+                                            </div>
+                                        );
+                                    })}
                                 </div>
-
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                                    <label style={{ fontSize: '0.74rem', fontWeight: 800, color: '#475569', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                        <ShieldCheck size={13} color={activeAgent.color || '#0284C7'} />
-                                        Variable {'{{2}}'} (Agente):
-                                    </label>
-                                    <input
-                                        type="text"
-                                        value={templateVar2}
-                                        onChange={(e) => setTemplateVar2(e.target.value)}
-                                        placeholder="Nombre de la agente"
-                                        style={{
-                                            padding: '8px 10px',
-                                            borderRadius: '8px',
-                                            border: '1.5px solid #CBD5E1',
-                                            fontSize: '0.82rem',
-                                            fontWeight: 700,
-                                            color: '#0F172A',
-                                            background: '#F8FAFC',
-                                            outline: 'none'
-                                        }}
-                                    />
-                                    <span style={{ fontSize: '0.66rem', color: '#64748B' }}>
-                                        Agente activa que inicia la charla.
-                                    </span>
+                            ) : (
+                                <div style={{ fontSize: '0.76rem', color: '#475569', background: '#F8FAFC', padding: '9px 12px', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
+                                    Esta plantilla no requiere variables dinámicas.
                                 </div>
-                            </div>
+                            )}
 
                             {/* Vista Previa WhatsApp */}
                             <div style={{
@@ -12678,7 +12707,7 @@ Fecha de solicitud: ${viewerImage.orderAnalysis.fecha_solicitud || 'No especific
                                 border: '1px solid #D1D5DB'
                             }}>
                                 <div style={{ fontSize: '0.67rem', fontWeight: 800, color: '#6B7280', textTransform: 'uppercase', marginBottom: '6px' }}>
-                                    Vista previa del mensaje WhatsApp:
+                                    Vista previa del mensaje WhatsApp ({selectedTemplateMeta.paramCount} variable{selectedTemplateMeta.paramCount === 1 ? '' : 's'}):
                                 </div>
                                 <div style={{
                                     background: '#FFFFFF',
@@ -12688,9 +12717,10 @@ Fecha de solicitud: ${viewerImage.orderAnalysis.fecha_solicitud || 'No especific
                                     boxShadow: '0 1px 2px rgba(0,0,0,0.1)',
                                     fontSize: '0.84rem',
                                     color: '#111827',
-                                    lineHeight: 1.45
+                                    lineHeight: 1.45,
+                                    whiteSpace: 'pre-wrap'
                                 }}>
-                                    Hola <strong style={{ color: '#0284C7' }}>{templateVar1 || '{{1}}'}</strong> soy <strong style={{ color: activeAgent.color || '#0284C7' }}>{templateVar2 || '{{2}}'}</strong> de *Sanatorio Argentino* , gracias por contactarnos. Te escribo por tu consulta realizada.
+                                    {templatePreviewText}
                                     <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '3px', marginTop: '6px', fontSize: '0.65rem', color: '#9CA3AF' }}>
                                         <span>{new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}</span>
                                         <CheckCircle2 size={12} color="#3B82F6" />
@@ -12714,15 +12744,15 @@ Fecha de solicitud: ${viewerImage.orderAnalysis.fecha_solicitud || 'No especific
                                 </button>
                                 <button
                                     type="button"
-                                    onClick={() => handleExecuteSendTemplate(selectedTemplate, templateVar1, templateVar2)}
-                                    disabled={sendingTemplate || !templateVar1.trim() || !templateVar2.trim() || isLocked}
+                                    onClick={() => handleExecuteSendTemplate(selectedTemplate, templateVars)}
+                                    disabled={sendingTemplate || !areAllTemplateVarsFilled || isLocked}
                                     style={{
                                         padding: '9px 20px', borderRadius: '8px', border: 'none',
-                                        background: (!templateVar1.trim() || !templateVar2.trim() || isLocked || sendingTemplate)
+                                        background: (!areAllTemplateVarsFilled || isLocked || sendingTemplate)
                                             ? '#94A3B8'
                                             : 'linear-gradient(135deg, #0284C7 0%, #0369A1 100%)',
                                         color: '#FFFFFF', fontSize: '0.82rem', fontWeight: 800,
-                                        cursor: (!templateVar1.trim() || !templateVar2.trim() || isLocked || sendingTemplate) ? 'not-allowed' : 'pointer',
+                                        cursor: (!areAllTemplateVarsFilled || isLocked || sendingTemplate) ? 'not-allowed' : 'pointer',
                                         display: 'flex', alignItems: 'center', gap: '8px',
                                         boxShadow: '0 2px 6px rgba(2, 132, 199, 0.3)'
                                     }}

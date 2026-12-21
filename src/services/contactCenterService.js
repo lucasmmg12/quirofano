@@ -1739,10 +1739,15 @@ export async function sendContactCenterTemplate({
     const normalizedPhone = normalizeArgentinePhone(chat.phone);
     if (!normalizedPhone) throw new Error('Número de teléfono del paciente no válido.');
 
-    // Normalizar Variable {{2}} (Agente) para que lleve únicamente el nombre de pila (ej: "Erica" y no "Erica Leal")
+    const templateName = template?.name || template?.templateName || 'ojonoscobran';
+    const languageCode = template?.language || template?.languageCode || 'es_AR';
+    const rawBodyForSanitize = template?.components?.find(c => c.type === 'BODY' || c.type === 'body')?.text || template?.text || '';
+    const isAgentVar2Template = templateName === 'ojonoscobran' || /\bsoy\s+\{\{2\}\}/i.test(rawBodyForSanitize);
+
+    // Normalizar Variable {{2}} (Agente) SOLO cuando la plantilla corresponde a presentación de agente (ej: ojonoscobran)
     const sanitizedVariables = variables.map((val, idx) => {
         const cleanVal = String(val || '').trim();
-        if (idx === 1) {
+        if (idx === 1 && isAgentVar2Template) {
             const matchedAgent = CONTACT_CENTER_AGENTS.find(a =>
                 a.fullName.toLowerCase() === cleanVal.toLowerCase() ||
                 a.name.toLowerCase() === cleanVal.toLowerCase()
@@ -1750,7 +1755,6 @@ export async function sendContactCenterTemplate({
             if (matchedAgent) {
                 return getAgentFirstName(matchedAgent);
             }
-            // Si empieza con el nombre completo de una agente (ej: "Erica Leal del Contact Center"), reemplazar por solo el nombre de pila
             for (const ag of CONTACT_CENTER_AGENTS) {
                 const fnRegex = new RegExp(`^${ag.fullName}\\b`, 'i');
                 if (fnRegex.test(cleanVal)) {
@@ -1762,18 +1766,17 @@ export async function sendContactCenterTemplate({
         return cleanVal;
     });
 
-    const components = [
-        {
-            type: 'body',
-            parameters: sanitizedVariables.map(val => ({
-                type: 'text',
-                text: String(val || '').trim()
-            }))
-        }
-    ];
-
-    const templateName = template?.name || template?.templateName || 'ojonoscobran';
-    const languageCode = template?.language || template?.languageCode || 'es_AR';
+    const components = sanitizedVariables.length > 0
+        ? [
+            {
+                type: 'body',
+                parameters: sanitizedVariables.map(val => ({
+                    type: 'text',
+                    text: String(val || '').trim()
+                }))
+            }
+        ]
+        : undefined;
 
     // Despachar a través del servicio oficial de templates (Edge Function send-whatsapp -> BuilderBot)
     const res = await sendMetaTemplate({
