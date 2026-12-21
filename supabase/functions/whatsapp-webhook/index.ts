@@ -6379,8 +6379,40 @@ async function handleChatbotTriage(
             nextStage = 'informacion_respondida';
             return await finalizeAndSend(replyText, nextStage, updates);
         }
+        if (/\b(precio[s]?|arancel(?:es)?|costo[s]?|valor(?:es)?|cu[aá]nto\s*(?:sale[n]?|cuesta[n]?|vale[n]?|cobran)|presupuesto[s]?|tarifa[s]?)\b/i.test(cleanText)) {
+            updates.motivo_consulta = `Consulta de precios / aranceles particulares: ${cleanText.slice(0, 180)}`;
+            updates.status = 'sin_asignar';
+            updates.bot_active = false;
+            nextStage = 'esperando_agente';
+            updates.bot_stage = 'esperando_agente';
+            replyText = `¡Hola${whatsappName ? ` *${whatsappName}*` : ''}! 💬 Recibimos tu consulta sobre *precios y aranceles particulares*.\n\n` +
+                `Los valores actualizados de consultas, ecografías y estudios particulares los confirma directamente un asesor de nuestro Contact Center para darte el monto exacto.\n\n` +
+                `${getAgentHandoffNotice()}\n\n` +
+                `🔙 *Volver:* Escribí *"Menú"* o *"Atrás"*`;
+            return await finalizeAndSend(replyText, nextStage, updates);
+        }
         if (/^(?:3|3️⃣|opci[oó]n\s*3)$/i.test(cleanText.trim()) || /\b(agente|asesor|asesora|operador|humano|persona)\b/i.test(cleanText)) {
-            // Continúa naturalmente hacia el bloque de derivacion_agente que sigue a continuación
+            updates.motivo_consulta = updates.motivo_consulta || 'Solicitud de asesor humano (desde Más Información)';
+            updates.status = 'sin_asignar';
+            updates.bot_active = false;
+            nextStage = 'esperando_agente';
+            updates.bot_stage = 'esperando_agente';
+            replyText = `¡Perfecto${whatsappName ? ` *${whatsappName}*` : ''}! 👤 Te derivamos con un asesor de nuestro Contact Center.\n\n` +
+                `${getAgentHandoffNotice()}\n\n` +
+                `🔙 *Volver:* Escribí *"Menú"* o *"Atrás"*`;
+            return await finalizeAndSend(replyText, nextStage, updates);
+        }
+        // Cualquier otra consulta libre escrita tras "También podés escribirnos directamente tu consulta" -> responder y pasar a Sin Asignar (nunca dejar mudo)
+        if (cleanText.trim().length >= 4) {
+            updates.motivo_consulta = `Consulta general (Más Información): ${cleanText.slice(0, 180)}`;
+            updates.status = 'sin_asignar';
+            updates.bot_active = false;
+            nextStage = 'esperando_agente';
+            updates.bot_stage = 'esperando_agente';
+            replyText = `¡Gracias por escribirnos${whatsappName ? ` *${whatsappName}*` : ''}! 🏥 Recibimos tu consulta y la pasamos a un asesor de nuestro Contact Center para brindarte la información precisa.\n\n` +
+                `${getAgentHandoffNotice()}\n\n` +
+                `🔙 *Volver:* Escribí *"Menú"* o *"Atrás"*`;
+            return await finalizeAndSend(replyText, nextStage, updates);
         }
     }
     // =============================================
