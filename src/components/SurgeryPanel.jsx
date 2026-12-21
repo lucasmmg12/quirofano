@@ -38,7 +38,6 @@ import { sendWhatsAppMessage, normalizeArgentinePhone } from '../services/builde
 import { bulkUpsertBudgets } from '../services/budgetService';
 import { fetchUnreadCounts, saveOutgoingMessage, subscribeToAllIncoming } from '../services/chatService';
 import ChatWindow from './ChatWindow';
-import SurgeryDrawer360 from './SurgeryDrawer360';
 import BudgetCollapsible from './BudgetCollapsible';
 import DescartablesModuleCollapsible from './DescartablesModuleCollapsible';
 import { fetchPatientsByIds } from '../services/patientService';
@@ -240,9 +239,6 @@ export default function SurgeryPanel({ addToast, currentUser }) {
     const [loading, setLoading] = useState(true);
     const [initialLoadDone, setInitialLoadDone] = useState(false);
     const [filter, setFilter] = useState('all');
-    const [focusFilter, setFocusFilter] = useState('all'); // 'all' | 'risk' | 'osAlert' | 'instQx' | 'unreadWa'
-    const [drawerSurgeryId, setDrawerSurgeryId] = useState(null);
-    const [drawerTab, setDrawerTab] = useState('gestion');
     const [agendaFilter, setAgendaFilter] = useState('all'); // 'all' | 'quirofano' | 'hemodinamia' | 'reproduccion'
     const [searchTerm, setSearchTerm] = useState('');
     const [showUpload, setShowUpload] = useState(false);
@@ -493,30 +489,6 @@ export default function SurgeryPanel({ addToast, currentUser }) {
         return counts;
     }, [baseViewSurgeries]);
 
-    const focusCounts = useMemo(() => {
-        let risk = 0;
-        let osAlert = 0;
-        let instQx = 0;
-        let unreadWa = 0;
-        for (const s of baseViewSurgeries) {
-            const eff = getEffectiveStatus(s);
-            const cd = getCountdown(s.fecha_cirugia);
-            if (cd && cd.days >= 0 && cd.days <= 2 && s.ausente !== '0' && s.ausente !== '1' && (eff === 'lila' || eff === 'rosa' || eff === 'amarillo')) {
-                risk++;
-            }
-            if (getMatchingParticularidades(s, osParticularidades).length > 0) osAlert++;
-            if (s.instrucciones_quirofano && String(s.instrucciones_quirofano).trim()) instQx++;
-            const norm = s.telefono ? normalizeArgentinePhone(s.telefono) : '';
-            if (norm && (unreadCounts[norm] || 0) > 0) unreadWa++;
-        }
-        return { risk, osAlert, instQx, unreadWa };
-    }, [baseViewSurgeries, osParticularidades, unreadCounts]);
-
-    const activeDrawerSurgery = useMemo(
-        () => surgeries.find(s => s.id === drawerSurgeryId) || null,
-        [surgeries, drawerSurgeryId]
-    );
-
     const filtered = useMemo(() => {
         let list = baseViewSurgeries;
 
@@ -532,26 +504,8 @@ export default function SurgeryPanel({ addToast, currentUser }) {
             }
         }
 
-        // Operational Focus filter chips (Vista 1)
-        if (focusFilter === 'risk') {
-            list = list.filter(s => {
-                const eff = getEffectiveStatus(s);
-                const cd = getCountdown(s.fecha_cirugia);
-                return cd && cd.days >= 0 && cd.days <= 2 && s.ausente !== '0' && s.ausente !== '1' && (eff === 'lila' || eff === 'rosa' || eff === 'amarillo');
-            });
-        } else if (focusFilter === 'osAlert') {
-            list = list.filter(s => getMatchingParticularidades(s, osParticularidades).length > 0);
-        } else if (focusFilter === 'instQx') {
-            list = list.filter(s => Boolean(s.instrucciones_quirofano && String(s.instrucciones_quirofano).trim()));
-        } else if (focusFilter === 'unreadWa') {
-            list = list.filter(s => {
-                const norm = s.telefono ? normalizeArgentinePhone(s.telefono) : '';
-                return norm && (unreadCounts[norm] || 0) > 0;
-            });
-        }
-
         return list;
-    }, [baseViewSurgeries, filter, focusFilter, osParticularidades, unreadCounts]);
+    }, [baseViewSurgeries, filter]);
 
     // Count for tabs (based on ausente from raw data, not filtered)
     const historySurgeries = useMemo(() => {
@@ -1125,50 +1079,13 @@ export default function SurgeryPanel({ addToast, currentUser }) {
                             <Timer size={15} />
                             {group.date === '_sin_fecha' ? '📭 Sin fecha asignada' : formatGroupDate(group.date)}
                         </span>
-                        {(() => {
-                            const activeItems = group.items.filter(s => s.ausente !== '1');
-                            const readyCount = activeItems.filter(s => {
-                                const eff = getEffectiveStatus(s);
-                                return eff === 'verde' || eff === 'azul' || s.ausente === '0';
-                            }).length;
-                            const pct = activeItems.length > 0 ? Math.round((readyCount / activeItems.length) * 100) : 100;
-                            const suspCount = group.items.filter(s => s.ausente === '1').length;
-                            return (
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                        <div style={{
-                                            width: '72px', height: '6px', borderRadius: '999px',
-                                            background: 'rgba(15,23,42,0.12)', overflow: 'hidden',
-                                        }}>
-                                            <div style={{
-                                                width: `${pct}%`, height: '100%', borderRadius: '999px',
-                                                background: pct >= 80 ? '#16A34A' : (pct >= 45 ? '#0284C7' : '#D97706'),
-                                                transition: 'width 300ms ease',
-                                            }} />
-                                        </div>
-                                        <span style={{ fontSize: '0.7rem', fontWeight: 800, color: '#334155' }}>
-                                            {pct}% listas
-                                        </span>
-                                    </div>
-                                    {suspCount > 0 && (
-                                        <span style={{
-                                            padding: '2px 7px', borderRadius: '999px',
-                                            background: '#FEE2E2', color: '#B91C1C',
-                                            fontSize: '0.68rem', fontWeight: 700,
-                                        }}>
-                                            🔴 {suspCount} susp.
-                                        </span>
-                                    )}
-                                    <span style={{
-                                        display: 'inline-flex', alignItems: 'center', gap: '5px',
-                                        padding: '3px 10px', borderRadius: 'var(--radius-full)',
-                                        background: gcd.color + '15', fontSize: '0.75rem',
-                                    }}>
-                                        {gcd.icon} {gcd.label} — {group.items.length} cx
-                                    </span>
-                                </div>
-                            );
-                        })()}
+                        <span style={{
+                            display: 'inline-flex', alignItems: 'center', gap: '5px',
+                            padding: '3px 10px', borderRadius: 'var(--radius-full)',
+                            background: gcd.color + '15', fontSize: '0.75rem',
+                        }}>
+                            {gcd.icon} {gcd.label} — {group.items.length} cx
+                        </span>
                     </div>
                 </td>
             </tr>,
@@ -1188,20 +1105,18 @@ export default function SurgeryPanel({ addToast, currentUser }) {
         const isSuspended = surgery.ausente === '1';
         const isHemo = isHemodinamia(surgery);
         const isRepro = isReproduccionAsistida(surgery);
-        const isDrawerSelected = drawerSurgeryId === surgery.id;
         const rows = [
             <tr key={surgery.id} className="cart__row"
                 onClick={() => {
-                    setDrawerSurgeryId(surgery.id);
-                    setDrawerTab('gestion');
-                    loadComments(surgery.id_paciente, surgery.id);
+                    const expanding = expandedRowId !== surgery.id;
+                    setExpandedRowId(expanding ? surgery.id : null);
+                    setCustomMessage('');
+                    setCommentText('');
+                    if (expanding) loadComments(surgery.id_paciente, surgery.id);
                 }}
                 style={{
-                    cursor: 'pointer', transition: 'background 0.15s, box-shadow 0.15s',
-                    ...(isDrawerSelected ? {
-                        background: '#EFF6FF',
-                        boxShadow: 'inset 3px 0 0 #0056A6',
-                    } : isSuspended ? {
+                    cursor: 'pointer', transition: 'background 0.15s',
+                    ...(isSuspended ? {
                         background: '#FEF2F2',
                         opacity: 0.75,
                     } : isRepro ? {
@@ -1211,12 +1126,12 @@ export default function SurgeryPanel({ addToast, currentUser }) {
                     } : {}),
                 }}
                 onMouseOver={e => {
-                    if (!isExpanded && !isDrawerSelected) {
+                    if (!isExpanded) {
                         e.currentTarget.style.background = isSuspended ? '#FEE2E2' : isRepro ? '#F3E8FF' : isHemo ? '#E0F2FE' : 'var(--neutral-50)';
                     }
                 }}
                 onMouseOut={e => {
-                    if (!isExpanded && !isDrawerSelected) {
+                    if (!isExpanded) {
                         e.currentTarget.style.background = isSuspended ? '#FEF2F2' : isRepro ? '#FAF5FF' : isHemo ? '#F0F9FF' : '';
                     }
                 }}
@@ -2184,21 +2099,11 @@ export default function SurgeryPanel({ addToast, currentUser }) {
     };
 
     return (
-        <div className={`content no-print surgery-v1-shell${activeDrawerSurgery ? ' is-drawer-open' : ''}`} style={{
+        <div className="content no-print" style={{
             gap: 'var(--space-4)',
             position: 'relative',
             maxWidth: '100%',
         }}>
-            <style>{`
-                .surgery-v1-shell {
-                    transition: padding-right 360ms cubic-bezier(0.22, 1, 0.36, 1);
-                }
-                @media (min-width: 1280px) {
-                    .surgery-v1-shell.is-drawer-open {
-                        padding-right: 462px;
-                    }
-                }
-            `}</style>
 
             {/* ==================== URGENCY ALERT BAR ==================== */}
             {urgencySummary.critical > 0 && (
@@ -2314,48 +2219,6 @@ export default function SurgeryPanel({ addToast, currentUser }) {
                                 </span>
                             </button>
                         ))}
-                    </div>
-                    {/* Chips de Foco Operativo (Vista 1) */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', paddingTop: '2px' }}>
-                        <span style={{ fontSize: '0.68rem', fontWeight: 700, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.04em', marginRight: '2px' }}>
-                            Foco:
-                        </span>
-                        {[
-                            { id: 'all', label: 'Todas', bg: '#F1F5F9', activeBg: '#003B73', color: '#334155', border: '#CBD5E1', count: null },
-                            { id: 'risk', label: '🔥 En riesgo <48h', bg: '#FEF2F2', activeBg: '#DC2626', color: '#B91C1C', border: '#FECACA', count: focusCounts.risk },
-                            { id: 'osAlert', label: '🔔 Alertas OS', bg: '#FFFBEB', activeBg: '#D97706', color: '#92400E', border: '#FDE68A', count: focusCounts.osAlert },
-                            { id: 'instQx', label: '🩺 Instr. Quirófano', bg: '#ECFDF5', activeBg: '#059669', color: '#065F46', border: '#A7F3D0', count: focusCounts.instQx },
-                            { id: 'unreadWa', label: '💬 WA sin leer', bg: '#EFF6FF', activeBg: '#0056A6', color: '#1E40AF', border: '#BFDBFE', count: focusCounts.unreadWa },
-                        ].map(ch => {
-                            const active = focusFilter === ch.id;
-                            return (
-                                <button
-                                    key={ch.id}
-                                    type="button"
-                                    onClick={() => setFocusFilter(active && ch.id !== 'all' ? 'all' : ch.id)}
-                                    style={{
-                                        display: 'inline-flex', alignItems: 'center', gap: '5px',
-                                        padding: '4px 10px', borderRadius: '999px',
-                                        border: `1px solid ${active ? ch.activeBg : ch.border}`,
-                                        background: active ? ch.activeBg : ch.bg,
-                                        color: active ? '#FFFFFF' : ch.color,
-                                        fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer',
-                                        transition: 'all 0.15s',
-                                    }}
-                                >
-                                    {ch.label}
-                                    {ch.count !== null && (
-                                        <span style={{
-                                            padding: '0 6px', borderRadius: '999px',
-                                            background: active ? 'rgba(255,255,255,0.24)' : 'rgba(15,23,42,0.08)',
-                                            fontSize: '0.67rem', fontWeight: 800,
-                                        }}>
-                                            {ch.count}
-                                        </span>
-                                    )}
-                                </button>
-                            );
-                        })}
                     </div>
                 </div>
 
@@ -3495,44 +3358,6 @@ export default function SurgeryPanel({ addToast, currentUser }) {
                     </div>
                 </div>
             )}
-
-            {/* ==================== DRAWER LATERAL 360° ANIMADO (VISTA 1) ==================== */}
-            <SurgeryDrawer360
-                open={Boolean(activeDrawerSurgery)}
-                surgery={activeDrawerSurgery}
-                patientData={activeDrawerSurgery?.id_paciente ? patientDataMap[activeDrawerSurgery.id_paciente] : null}
-                initialTab={drawerTab}
-                matchedOsRules={activeDrawerSurgery ? getMatchingParticularidades(activeDrawerSurgery, osParticularidades) : []}
-                unreadCount={activeDrawerSurgery?.telefono ? (unreadCounts[normalizeArgentinePhone(activeDrawerSurgery.telefono)] || 0) : 0}
-                comments={comments}
-                loadingComments={loadingComments}
-                onAddComment={async (idPac, surgId, text) => {
-                    try {
-                        await addComment(surgId, idPac, currentUser?.nombre || currentUser?.usuario || 'Administración', text);
-                        addToast?.('Nota de seguimiento agregada', 'success');
-                        await loadComments(idPac, surgId);
-                    } catch (err) {
-                        addToast?.('Error agregando nota: ' + err.message, 'error');
-                    }
-                }}
-                onDeleteComment={(commentId, idPac, surgId) => handleDeleteComment(commentId, idPac, surgId)}
-                currentUser={currentUser}
-                processing={processing}
-                onClose={() => setDrawerSurgeryId(null)}
-                onStatusChange={handleManualChange}
-                onAusenteChange={handleAusenteChange}
-                onSurgeryUpdated={(id, patch) => {
-                    setSurgeries(prev => prev.map(s => (s.id === id ? { ...s, ...patch } : s)));
-                }}
-                onOpenFullChat={(s) => openChat(s)}
-                onOpenEditModal={(s) => handleOpenEdit(s)}
-                onOpenPhoneModal={(s) => {
-                    setQuickEditPhoneSurgery(s);
-                    setQuickEditPhoneValue(s.telefono || '');
-                    setQuickEditPhoneOpen(true);
-                }}
-                addToast={addToast}
-            />
 
             {/* ==================== CHAT WINDOW ==================== */}
             <ChatWindow
