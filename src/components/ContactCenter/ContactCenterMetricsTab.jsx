@@ -232,7 +232,9 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
         over24h: 0,
         turnosChat: 0,
         noRespondeCount: 0,
-        noRespondePct: 0
+        noRespondePct: 0,
+        productivityContPerHour: null,
+        productivityAgentHours: 0
     });
     const [costChartViewMode, setCostChartViewMode] = useState('diario_acumulado'); // 'diario' | 'diario_acumulado' | 'mensual'
     const [costCurrencyMode, setCostCurrencyMode] = useState('USD'); // 'USD' | 'ARS'
@@ -628,7 +630,55 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                 }
             }
 
-            // Lectura instantánea de filas pre-calculadas (< 35 filas por mes, < 15ms)
+            const computeAgentProductivityStats = (rowsArr, humanAttendedCount) => {
+            let totalAgentHours = 0;
+            let morningMsgs = 0;
+            let afternoonMsgs = 0;
+            let activeDays = 0;
+            const BOT_EXCLUDE_RE = /bot|dora|betina|sistema|sanatorio|operador/i;
+
+            (rowsArr || []).forEach(r => {
+                const salAg = Number(r.salientes_agentes || 0);
+                if (salAg <= 0) return;
+                activeDays++;
+
+                const d = r.fecha ? new Date(`${r.fecha}T12:00:00`) : null;
+                const isSaturday = d ? d.getDay() === 6 : false;
+                const maxShiftHours = isSaturday ? 4 : 7.5;
+
+                const hArr = Array.isArray(r.hourly_agents) ? r.hourly_agents : [];
+                let activeHoursDay = 0;
+                hArr.forEach((cnt, hr) => {
+                    const n = Number(cnt || 0);
+                    if (n > 0) activeHoursDay++;
+                    if (hr >= 7 && hr < 14) morningMsgs += n;
+                    else if (hr >= 14 && hr <= 21) afternoonMsgs += n;
+                });
+                const effShiftHours = activeHoursDay > 0 ? Math.min(activeHoursDay, maxShiftHours) : maxShiftHours;
+
+                let agentsCountDay = 0;
+                if (r.agentes_detalle && typeof r.agentes_detalle === 'object') {
+                    agentsCountDay = Object.entries(r.agentes_detalle).filter(([k, v]) => !BOT_EXCLUDE_RE.test(k) && Number(v || 0) > 0).length;
+                }
+                if (agentsCountDay <= 0) agentsCountDay = 1;
+                totalAgentHours += agentsCountDay * effShiftHours;
+            });
+
+            const totalShiftMsgs = morningMsgs + afternoonMsgs;
+            const morningPct = totalShiftMsgs > 0 ? Math.round((morningMsgs / totalShiftMsgs) * 100) : 50;
+            const afternoonPct = totalShiftMsgs > 0 ? Math.max(0, 100 - morningPct) : 50;
+            const contPerHour = totalAgentHours > 0 ? Number((Number(humanAttendedCount || 0) / totalAgentHours).toFixed(1)) : 0;
+
+            return {
+                contPerHour,
+                agentHours: Math.round(totalAgentHours),
+                morningPct,
+                afternoonPct,
+                activeDays,
+            };
+        };
+
+        // Lectura instantánea de filas pre-calculadas (< 35 filas por mes, < 15ms)
             const { data: dailyRows, error: dailyErr } = await supabase
                 .from('contact_center_daily_metrics')
                 .select('*')
@@ -1838,15 +1888,19 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
 
                 const { data: prevDailyRows } = await supabase
                     .from('contact_center_daily_metrics')
-                    .select('entrantes, pacientes_unicos')
+                    .select('fecha, entrantes, pacientes_unicos, salientes_agentes, salientes_bot, hourly_agents, agentes_detalle')
                     .gte('fecha', prevStartDayStr)
                     .lte('fecha', prevEndDayStr);
 
                 let prevTotalIn = 0;
                 let prevUniqueFromDaily = 0;
+                let prevAgentMsgs = 0;
+                let prevBotMsgs = 0;
                 (prevDailyRows || []).forEach(r => {
                     prevTotalIn += (r.entrantes || 0);
                     prevUniqueFromDaily += (r.pacientes_unicos || 0);
+                    prevAgentMsgs += (r.salientes_agentes || 0);
+                    prevBotMsgs += (r.salientes_bot || 0);
                 });
 
                 const { data: prevFirstPage, count: prevTotalConvCount } = await supabase
@@ -1942,6 +1996,12 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                     ? Number(prevSessionStats.unique_patients)
                     : (prevPhones.size > 0 ? prevPhones.size : prevUniqueFromDaily);
 
+                const prevHumanShare = (prevAgentMsgs + prevBotMsgs) > 0
+                    ? prevAgentMsgs / (prevAgentMsgs + prevBotMsgs)
+                    : (prevConvs.length > 0 ? prevWaitTimes.length / prevConvs.length : 0);
+                const prevHumanAttendedEst = Math.round(prevTotalSessions * prevHumanShare);
+                const prevProdStats = computeAgentProductivityStats(prevDailyRows || [], prevHumanAttendedEst);
+
                 setPrevMonthMetrics({
                     hasData: prevTotalSessions > 0 || prevConvs.length > 0 || prevTotalIn > 0,
                     totalConversations: prevTotalSessions,
@@ -1952,13 +2012,18 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                     over24h: prevOver24h,
                     turnosChat: prevTurnosChat,
                     noRespondeCount: prevNoRespCount,
-                    noRespondePct: prevNoRespPct
+                    noRespondePct: prevNoRespPct,
+                    productivityContPerHour: prevProdStats.agentHours > 0 ? prevProdStats.contPerHour : null,
+                    productivityAgentHours: prevProdStats.agentHours
                 });
             } catch (prevErr) {
                 console.warn('[metrics] No se pudo calcular telemetría del mes anterior:', prevErr);
             }
 
+            const currProdStats = computeAgentProductivityStats(dailyRows || [], humanConversationsCount);
+
             setMetrics({
+                productivityStats: currProdStats,
                 totalOutgoing: totalOut,
                 agentMessages: agentCount,
                 botMessages: botCount,
@@ -2492,6 +2557,18 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                 comentario: salusStatsCurr.citas > 0
                     ? `Cruce oficial SALUS (${periodLabel}): ${salusStatsCurr.asistidas.toLocaleString('es-AR')} turnos asistidos sobre ${salusStatsCurr.citas.toLocaleString('es-AR')} citas auditadas (${salusStatsCurr.ausencias.toLocaleString('es-AR')} ausencias).`
                     : `Cruce de asistencia SALUS en curso para ${periodLabel} (${(srvCurr?.totalTurnosAnalizados || 0).toLocaleString('es-AR')} turnos otorgados a la fecha).`
+            },
+            {
+                id: 'ind_8',
+                indicador: 'Productividad',
+                unidad: 'Cont./h',
+                meta: 'Por franja',
+                prevVal: hasPrevWa && prevMonthMetrics.productivityContPerHour !== null ? prevMonthMetrics.productivityContPerHour : null,
+                currVal: Number(metrics.productivityStats?.contPerHour || 0),
+                formatType: 'decimal1',
+                goalDirection: 'up_is_better',
+                fallbackTendencia: 'Estable',
+                comentario: `Atendidos por hora de agente (${periodLabel}): ${(metrics.humanConversationsCount || 0).toLocaleString('es-AR')} contactos atendidos / ${(metrics.productivityStats?.agentHours || 0).toLocaleString('es-AR')} hs-agente activas · Franja Mañana (07–14h): ${metrics.productivityStats?.morningPct ?? 50}% · Tarde (14–21h): ${metrics.productivityStats?.afternoonPct ?? 50}%.`
             }
         ];
 
@@ -2533,6 +2610,9 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                 }
                 if (r.formatType === 'percent') {
                     return `${Number(v || 0).toFixed(1).replace('.', ',')}%`;
+                }
+                if (r.formatType === 'decimal1') {
+                    return Number(v || 0).toFixed(1).replace('.', ',');
                 }
                 return Math.round(Number(v || 0)).toLocaleString('es-AR');
             };
@@ -2632,7 +2712,7 @@ export default function ContactCenterMetricsTab({ addToast, onNavigateToIncentiv
                                     </span>
                                 </div>
                                 <p style={{ margin: '4px 0 0', fontSize: '0.78rem', color: '#CBD5E1', maxWidth: '720px' }}>
-                                    Informe institucional listo para Dirección Médica y Calidad (PA-11): incluye los 7 indicadores obligatorios mes a mes, curva comparativa de gasto en Mensajes WhatsApp vs. Tokens de IA, turnos SALUS y desempeño por asesora.
+                                    Informe institucional listo para Dirección Médica y Calidad (PA-11): incluye los 8 indicadores obligatorios mes a mes, curva comparativa de gasto en Mensajes WhatsApp vs. Tokens de IA, turnos SALUS y desempeño por asesora.
                                 </p>
                             </div>
                         </div>
