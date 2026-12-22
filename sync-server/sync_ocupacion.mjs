@@ -68,6 +68,9 @@ export const KNOWN_SEXO_OVERRIDES = {
     '135616': 'M', // CALIVAR, OMAR DANIEL
     '078932': 'M', // NAVARRETE, JORGE ABEL
     '296410': 'M', // SAMBRANO, GILBERTO NELSON
+    '249242': 'M', // OLMOS, OSCAR EDUARDO
+    '177501': 'M', // RUIZ MORALES, HILARIO
+    '243162': 'F', // MARTINEZ LOPEZ, EMILIA
 };
 
 export function resolveSexo(nhc, rawSexo) {
@@ -75,7 +78,10 @@ export function resolveSexo(nhc, rawSexo) {
     if (cleanNhc && KNOWN_SEXO_OVERRIDES[cleanNhc]) {
         return KNOWN_SEXO_OVERRIDES[cleanNhc];
     }
-    return rawSexo ? String(rawSexo).trim() : 'I';
+    const s = rawSexo ? String(rawSexo).trim().toUpperCase() : '';
+    if (s === 'F' || s.startsWith('FEM') || s.startsWith('MUJ')) return 'F';
+    if (s === 'M' || s === 'V' || s.startsWith('MASC') || s.startsWith('HOM')) return 'M';
+    return 'I';
 }
 
 /**
@@ -108,7 +114,7 @@ export async function syncHistorialCamas(filtroServicio = null) {
                 b.Procedencia
             FROM [TABLEAU_Admisiones con historial de camas2] h
             JOIN TABLEAU_Admisiones b ON h.idadmision = b.idAdmision
-            LEFT JOIN FE_Entidades p ON b.NHC = p.NHC
+            LEFT JOIN FE_Entidades p ON b.NHC = p.NHC AND p.tipoEntidad = 1
             WHERE (b.[Fecha alta] >= '2025-06-01' OR b.[Fecha alta] IS NULL)
         `;
 
@@ -226,7 +232,7 @@ export async function syncOcupacion(filtroServicio = null) {
                 b.[Motivo Alta],
                 b.[Control ADM finalizado]
             FROM TABLEAU_Admisiones b
-            LEFT JOIN FE_Entidades p ON b.NHC = p.NHC
+            LEFT JOIN FE_Entidades p ON b.NHC = p.NHC AND p.tipoEntidad = 1
             JOIN master.dbo.spt_values v
               ON v.type = 'P' 
               AND v.number <= CASE 

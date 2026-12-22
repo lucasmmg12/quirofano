@@ -1220,11 +1220,39 @@ export default function DiasOcupacionDashboard({ onOpenInfografia, onMetricsUpda
             : '0.0';
 
         // Admisiones únicas en el período filtrado (censadas o dadas de alta/deceso en el período)
+        // Respaldo cruzado de sexo desde camasHistorialRows y filas hermanas por id_admision / nhc
+        const normalizeSexoCode = (raw) => {
+            const s = String(raw || '').trim().toUpperCase();
+            if (s === 'F' || s.startsWith('FEM') || s.startsWith('MUJ')) return 'F';
+            if (s === 'M' || s === 'V' || s.startsWith('MASC') || s.startsWith('HOM')) return 'M';
+            return '';
+        };
+        const sexoByAdm = new Map();
+        const sexoByNhc = new Map();
+        (camasHistorialRows || []).forEach(hr => {
+            const sx = normalizeSexoCode(hr.sexo);
+            if (!sx) return;
+            if (hr.id_admision) sexoByAdm.set(String(hr.id_admision), sx);
+            if (hr.nhc) sexoByNhc.set(String(hr.nhc).trim(), sx);
+        });
+        auditNominalRows.forEach(r => {
+            const sx = normalizeSexoCode(r.sexo);
+            if (!sx) return;
+            if (r.id_admision) sexoByAdm.set(String(r.id_admision), sx);
+            if (r.nhc) sexoByNhc.set(String(r.nhc).trim(), sx);
+        });
+
         const admisionesMap = new Map();
         auditNominalRows.forEach(r => {
             const key = r.id_admision || r.numero_admision;
+            const resolvedSx = normalizeSexoCode(r.sexo)
+                || (r.id_admision ? sexoByAdm.get(String(r.id_admision)) : '')
+                || (r.nhc ? sexoByNhc.get(String(r.nhc).trim()) : '')
+                || r.sexo;
             if (!admisionesMap.has(key)) {
-                admisionesMap.set(key, r);
+                admisionesMap.set(key, resolvedSx ? { ...r, sexo: resolvedSx } : r);
+            } else if (!normalizeSexoCode(admisionesMap.get(key).sexo) && normalizeSexoCode(resolvedSx)) {
+                admisionesMap.set(key, { ...admisionesMap.get(key), sexo: resolvedSx });
             }
         });
         const admisionesUnicas = Array.from(admisionesMap.values());
@@ -1373,37 +1401,38 @@ export default function DiasOcupacionDashboard({ onOpenInfografia, onMetricsUpda
         // 4b. Gráfico: Distribución Demográfica por Sexo (% Mujer vs % Hombre)
         const sexoMap = { 'Mujer': 0, 'Hombre': 0, 'Sin especificar': 0 };
         admisionesUnicas.forEach(r => {
-            const s = (r.sexo || '').trim().toUpperCase();
+            const s = normalizeSexoCode(r.sexo);
             if (s === 'F') sexoMap['Mujer']++;
             else if (s === 'M') sexoMap['Hombre']++;
             else sexoMap['Sin especificar']++;
         });
         const totalSexoValido = sexoMap['Mujer'] + sexoMap['Hombre'] + (sexoMap['Sin especificar'] || 0);
-        const dataSexoDemografia = [
+        const pctMujeresCalc = totalSexoValido > 0 ? Math.round((sexoMap['Mujer'] / totalSexoValido) * 100) : 0;
+        const pctHombresCalc = totalSexoValido > 0 ? Math.round((sexoMap['Hombre'] / totalSexoValido) * 100) : 0;
+        const rawSexoSlices = [
             {
                 name: 'Mujer',
                 label: 'Mujer',
                 value: sexoMap['Mujer'],
-                pct: totalSexoValido > 0 ? Math.round((sexoMap['Mujer'] / totalSexoValido) * 100) : 0,
-                color: '#EAB308' // Amarillo Institucional (54% en UCI)
+                pct: pctMujeresCalc,
+                color: '#EAB308' // Amarillo Institucional
             },
             {
                 name: 'Hombre',
                 label: 'Hombre',
                 value: sexoMap['Hombre'],
-                pct: totalSexoValido > 0 ? Math.round((sexoMap['Hombre'] / totalSexoValido) * 100) : 0,
-                color: '#2563EB' // Azul Institucional (46% en UCI)
-            }
-        ];
-        if (sexoMap['Sin especificar'] > 0) {
-            dataSexoDemografia.push({
+                pct: pctHombresCalc,
+                color: '#2563EB' // Azul Institucional
+            },
+            {
                 name: 'Sin especificar',
                 label: 'Sin especificar',
                 value: sexoMap['Sin especificar'],
                 pct: totalSexoValido > 0 ? Math.round((sexoMap['Sin especificar'] / totalSexoValido) * 100) : 0,
                 color: '#94A3B8'
-            });
-        }
+            }
+        ];
+        const dataSexoDemografia = rawSexoSlices.filter(d => d.value > 0);
 
         // 5. Gráfico: Categorías de Estancias
         const estanciasPorMes = {};
@@ -1647,8 +1676,8 @@ export default function DiasOcupacionDashboard({ onOpenInfografia, onMetricsUpda
             dataRangoEtario,
             dataSexoDemografia,
             sexoMap,
-            pctMujeres: dataSexoDemografia[0]?.pct || 0,
-            pctHombres: dataSexoDemografia[1]?.pct || 0,
+            pctMujeres: pctMujeresCalc,
+            pctHombres: pctHombresCalc,
             dataEstancias,
             dataProcedencia,
             dataClientes,
@@ -1664,7 +1693,7 @@ export default function DiasOcupacionDashboard({ onOpenInfografia, onMetricsUpda
             totalEstudiosPeriodo: totalEstudiosSector,
             admisionesUnicas
         };
-    }, [filteredRows, camasTotales, fechaDesde, fechaHasta, activeSectorConfig, peticionesEstudios, peticionesFastCount, modalidadFiltro, boxFiltro, sectorId, uciSubNivel]);
+    }, [filteredRows, auditNominalRows, camasHistorialRows, camasTotales, fechaDesde, fechaHasta, activeSectorConfig, peticionesEstudios, peticionesFastCount, modalidadFiltro, boxFiltro, sectorId, uciSubNivel]);
 
     // Generar lista de indicadores estructurados para el Centro de Exportación
     const activeIndicatorsList = useMemo(() => {

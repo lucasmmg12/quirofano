@@ -18,7 +18,7 @@ import { fileURLToPath } from 'url';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 config({ path: resolve(__dirname, '..', '.env') });
 
-import { syncHistorialCamas } from './sync_ocupacion.mjs';
+import { syncHistorialCamas, resolveSexo } from './sync_ocupacion.mjs';
 import { syncDiagnosticos } from './sync_diagnosticos.mjs';
 import { syncKinesiologiaUci } from './sync_kinesiologia_uci.mjs';
 import { syncDoctorParameters } from './sync_doctor_parameters.mjs';
@@ -106,6 +106,7 @@ export async function runDailySync({ skipDoctors = false } = {}) {
             b.[Fecha alta] AS fecha_alta,
             b.Procedencia AS procedencia,
             b.NHC AS nhc,
+            ISNULL(p.sexo, 'I') AS sexo,
             b.Paciente AS paciente,
             b.[Motivo de alta] AS motivo_de_alta,
             b.Cliente AS cliente,
@@ -116,6 +117,7 @@ export async function runDailySync({ skipDoctors = false } = {}) {
             b.[Motivo Alta] AS motivo_alta,
             b.[Control ADM finalizado] AS control_adm_finalizado
         FROM TABLEAU_Admisiones b
+        LEFT JOIN FE_Entidades p WITH (NOLOCK) ON b.NHC = p.NHC AND p.tipoEntidad = 1
         JOIN master.dbo.spt_values v
           ON v.type = 'P' 
           AND v.number <= CASE 
@@ -143,6 +145,7 @@ export async function runDailySync({ skipDoctors = false } = {}) {
         especialidad: r.especialidad ? String(r.especialidad).trim() : 'Sin Especialidad',
         procedencia: r.procedencia ? String(r.procedencia).trim() : null,
         nhc: r.nhc ? String(r.nhc).trim() : null,
+        sexo: resolveSexo(r.nhc, r.sexo),
         paciente: r.paciente ? String(r.paciente).trim() : null,
         motivo_de_alta: r.motivo_de_alta ? String(r.motivo_de_alta).trim() : null,
         cliente: r.cliente ? String(r.cliente).trim() : null,
