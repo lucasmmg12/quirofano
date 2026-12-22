@@ -7,9 +7,29 @@
 
 import fs from 'fs';
 import path from 'path';
+import sql from 'mssql';
 import { createClient } from '@supabase/supabase-js';
 import dotenv from 'dotenv';
 import { fileURLToPath } from 'url';
+import { extractAsistencialOla1 } from './salus_kpi_extractors/extract_asistencial.mjs';
+import { extractCalidadPadronOla1 } from './salus_kpi_extractors/extract_calidad_padron.mjs';
+
+const SALUS_SQL_CONFIG = {
+  server: process.env.SALUS_DB_HOST || '128.223.16.29',
+  port: parseInt(process.env.SALUS_DB_PORT || '2450', 10),
+  user: process.env.SALUS_DB_USER || 'SalusConsulta',
+  password: process.env.SALUS_DB_PASSWORD || 'ConsultaSALUS1234',
+  database: process.env.SALUS_DB_NAME || 'SALUS',
+  options: {
+    encrypt: false,
+    trustServerCertificate: true,
+    enableArithAbort: true,
+    requestTimeout: 180000,
+    connectionTimeout: 25000,
+    tdsVersion: '7_4',
+  },
+  pool: { max: 4, min: 0, idleTimeoutMillis: 30000 },
+};
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, '..');
@@ -286,20 +306,43 @@ export async function syncGobIndicadoresMensuales(targetPeriodos = null) {
     console.warn('[GOB-KPI] GUARDIA skip:', e.message);
   }
 
-  // Upsert all collected KPIs
+  // ── 9. EXTRACTORES DIRECTOS SALUS OLA 1 (NEO, UTIP, GCM, GGO, QUIR, FERT, REC_AMB, REC_INT, SGC, RRHH) ──
+  let salusPool = null;
+  try {
+    console.log('[GOB-KPI] Conectando a SALUS para extractores Ola 1...');
+    salusPool = await sql.connect(SALUS_SQL_CONFIG);
+    await extractAsistencialOla1(salusPool, periodos, pushMetric);
+    await extractCalidadPadronOla1(salusPool, periodos, pushMetric);
+    console.log('[GOB-KPI] ✅ Extractores Ola 1 (SALUS directo) completados.');
+  } catch (e) {
+    console.warn('[GOB-KPI] Extractores SALUS Ola 1 skip:', e.message);
+  } finally {
+    if (salusPool) {
+      try { await salusPool.close(); } catch { /* noop */ }
+    }
+  }
+
+  // Upsert all collected KPIs (desduplicar por clave única preservando el último cálculo)
   if (rowsToUpsert.length > 0) {
+    const dedupMap = new Map();
+    for (const r of rowsToUpsert) {
+      dedupMap.set(`${r.sector_id}||${r.periodo}||${r.codigo_indicador}`, r);
+    }
+    const finalRows = Array.from(dedupMap.values());
     const CHUNK = 200;
-    for (let i = 0; i < rowsToUpsert.length; i += CHUNK) {
-      const slice = rowsToUpsert.slice(i, i + CHUNK);
+    for (let i = 0; i < finalRows.length; i += CHUNK) {
+      const slice = finalRows.slice(i, i + CHUNK);
       const { error } = await supabase
         .from('gob_indicadores_salus_mensual')
         .upsert(slice, { onConflict: 'sector_id,periodo,codigo_indicador' });
       if (error) console.error('[GOB-KPI] Error upsert chunk:', error.message);
     }
+    console.log(`[GOB-KPI] Completado: ${finalRows.length} métricas mensuales sincronizadas en gob_indicadores_salus_mensual.`);
+    return { count: finalRows.length };
   }
 
-  console.log(`[GOB-KPI] Completado: ${rowsToUpsert.length} métricas mensuales sincronizadas en gob_indicadores_salus_mensual.`);
-  return { count: rowsToUpsert.length };
+  console.log(`[GOB-KPI] Completado: 0 métricas mensuales sincronizadas.`);
+  return { count: 0 };
 }
 
 if (process.argv[1] && process.argv[1].endsWith('sync_gob_indicadores_mensuales.mjs')) {
