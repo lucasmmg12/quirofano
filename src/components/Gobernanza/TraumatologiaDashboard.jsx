@@ -565,7 +565,7 @@ export default function TraumatologiaDashboard({
                         resumen: [
                             ['Consultas totales', analytics.totalConsultas, `Presente: ${analytics.totalPresente} | Sobreturno: ${analytics.totalSobreturno}`],
                             ['Promedio mensual', Number(analytics.consultasMesProm.toFixed(1)), `${monthsCount} meses analizados`],
-                            ['Prestadores con consultas', analytics.prestadores.filter(p => p.consultas > 0).length, 'Traumatología/Ortopedia + Neurocirugía'],
+                            ['Prestadores con consultas', analytics.prestadores.filter(p => p.consultas > 0).length, 'Especialidad primaria: Traumatología y Ortopedia'],
                         ],
                         evolucion: [
                             ...analytics.monthlySeries.map(m => ({ 'Mes': m.ym, 'Consultas Presente': m.presente, 'Sobreturno': m.sobreturno, 'Total Consultas': m.consultas })),
@@ -591,7 +591,7 @@ export default function TraumatologiaDashboard({
                     },
                 CIRUGIAS: {
                     slug: 'Cirugias',
-                    title: 'Cirugías Realizadas (Traumatología + Neurocirugía)',
+                    title: 'Cirugías Realizadas (Traumatología y Ortopedia)',
                     bannerMetric: `CIRUGÍAS REALIZADAS: ${analytics.totalCxReal}  |  SUSPENDIDAS: ${analytics.totalCxSusp}`,
                     resumen: [
                         ['Cirugías realizadas', analytics.totalCxReal, `Prom: ${analytics.cirugiasMesProm.toFixed(1)}/mes`],
@@ -617,7 +617,7 @@ export default function TraumatologiaDashboard({
                         })),
                     detalle: mapTraumaSurgeriesToExcelRows(surgeriesRows),
                     detalleSheetName: 'Detalle Cirugias',
-                    detalleSubtitle: 'Detalle Nominal de Cirugías Traumatológicas y Neurocirugía',
+                    detalleSubtitle: 'Detalle Nominal de Cirugías de Traumatología y Ortopedia',
                 },
                 CONVERSION: {
                     slug: 'Conversion_Quirurgica',
@@ -723,7 +723,7 @@ export default function TraumatologiaDashboard({
                     indicadoresRows: [],
                     metodologiaRows: [
                         ['Tema', 'Definición', 'Uso práctico', 'Alerta'],
-                        ['Criterio Traumatología', 'Prestadores con especialidad Traumatología/Ortopedia y Neurocirugía (columna) desde SALUS + surgeries', 'Auditoría específica del indicador seleccionado', 'Excluye plásticos/maxilofaciales'],
+                        ['Criterio Traumatología', 'Solo prestadores cuya especialidad primaria declarada en SALUS es Traumatología y Ortopedia', 'Auditoría específica del indicador seleccionado', 'Excluye neurocirujanos, plásticos y maxilofaciales'],
                     ],
                 });
                 addToast?.(`Excel filtrado de ${cfg.title} generado`, 'success');
@@ -843,7 +843,7 @@ export default function TraumatologiaDashboard({
                 extraDetalleSheets: [
                     {
                         sheetName: 'Detalle Cirugias',
-                        subtitle: 'Detalle Nominal de Cirugías Traumatológicas y Neurocirugía',
+                        subtitle: 'Detalle Nominal de Cirugías de Traumatología y Ortopedia',
                         rows: mapTraumaSurgeriesToExcelRows(surgeriesRows),
                     },
                 ],
@@ -1002,10 +1002,10 @@ export default function TraumatologiaDashboard({
                     </div>
                     <div>
                         <div style={{ fontSize: '1.02rem', fontWeight: 800, color: '#0F172A' }}>
-                            Servicio de Traumatología, Ortopedia y Neurocirugía
+                            Servicio de Traumatología y Ortopedia
                         </div>
                         <div style={{ fontSize: '0.75rem', color: '#64748B' }}>
-                            Producción ambulatoria y quirúrgica (Traumatología + Neurocirugía) · Estudios Solicitados en HC vs. Captados Reales en Sanatorio
+                            Producción ambulatoria y quirúrgica (especialidad primaria: Traumatología y Ortopedia) · Solicitadas en HC vs. Captadas en Sanatorio
                         </div>
                     </div>
                 </div>

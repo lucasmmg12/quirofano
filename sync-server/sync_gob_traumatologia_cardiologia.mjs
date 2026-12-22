@@ -280,16 +280,17 @@ function isProviderCardiologia(respClean, agendaClean, rowEspClean, providerSpec
     return pEsp.includes('CARDIO') || pEsp.includes('HEMODIN');
 }
 
-function isProviderTraumaOrNeuro(respClean, rowEspClean, providerSpecMap) {
+function isProviderTraumatologia(respClean, rowEspClean, providerSpecMap) {
     if (!respClean) {
-        return rowEspClean.includes('TRAUMA') || rowEspClean.includes('ORTOPED') || rowEspClean.includes('NEUROCIRUG');
+        return rowEspClean.includes('TRAUMA') || rowEspClean.includes('ORTOPED');
     }
     const info = providerSpecMap.get(respClean);
     if (!info) {
-        return rowEspClean.includes('TRAUMA') || rowEspClean.includes('ORTOPED') || rowEspClean.includes('NEUROCIRUG');
+        return rowEspClean.includes('TRAUMA') || rowEspClean.includes('ORTOPED');
     }
     const pEsp = info.primaryEsp;
-    return pEsp.includes('TRAUMA') || pEsp.includes('ORTOPED') || pEsp.includes('NEUROCIRUG');
+    if (pEsp.includes('NEUROCIRUG')) return false;
+    return pEsp.includes('TRAUMA') || pEsp.includes('ORTOPED');
 }
 
 // ─── Clasificadores estrictos de ESTUDIOS SOLICITADOS EN HC (Traumatología / Neurocirugía) ───
@@ -410,7 +411,6 @@ export async function syncTraumaCardio({ startYear = 2025, startMonth = 1 } = {}
                   AND (
                     v.Visita_Especialidad LIKE '%TRAUMA%'
                     OR v.Visita_Especialidad LIKE '%ORTOPED%'
-                    OR v.Visita_Especialidad LIKE '%NEUROCIRUG%'
                     OR v.Visita_Especialidad LIKE '%CARDIO%'
                     OR v.Visita_Especialidad LIKE '%HEMODIN%'
                     OR v.[Grupo Agenda] LIKE '%HEMODIN%'
@@ -465,10 +465,10 @@ export async function syncTraumaCardio({ startYear = 2025, startMonth = 1 } = {}
                 const idPac = r.idPaciente ? Number(r.idPaciente) : null;
                 const dayStr = r.fecha_visita ? new Date(r.fecha_visita).toISOString().slice(0, 10) : '';
 
-                // A. TRAUMATOLOGIA + NEUROCIRUGIA (doble condición: agenda/visita + especialidad declarada)
-                if (esp.includes('TRAUMA') || esp.includes('ORTOPED') || esp.includes('NEUROCIRUG')) {
+                // A. TRAUMATOLOGIA Y ORTOPEDIA (estricto: especialidad primaria declarada = ORTOPEDIA / TRAUMATOLOGIA)
+                if (esp.includes('TRAUMA') || esp.includes('ORTOPED')) {
                     if (isQxRoomAgenda(ag)) continue;
-                    if (!isProviderTraumaOrNeuro(resp, esp, providerSpecMap)) continue;
+                    if (!isProviderTraumatologia(resp, esp, providerSpecMap)) continue;
                     const prestador = resp || ag || 'SIN PRESTADOR';
                     addAgg(aggMap, {
                         servicio: 'TRAUMATOLOGIA',
@@ -725,6 +725,15 @@ export async function syncTraumaCardio({ startYear = 2025, startMonth = 1 } = {}
         // PASO 3A: Subir detalle nominal ambulatorio/prácticas (Cardiología + Traumatología desde 2025-11-01)
         const detAmbRows = Array.from(detalleByVisita.values());
         if (detAmbRows.length > 0) {
+            // Limpiar detalle previo de TRAUMATOLOGIA (>= 2025-11-01) para purgar prestadores excluidos (ej. neurocirujanos)
+            const { error: delDetErr } = await supabase
+                .from('gob_servicio_procedimientos_detalle')
+                .delete()
+                .eq('servicio', 'TRAUMATOLOGIA')
+                .gte('fecha', detalleCutoffDate);
+            if (delDetErr) {
+                console.warn(`[Sync Trauma/Cardio] Advertencia limpiando detalle previo TRAUMATOLOGIA: ${delDetErr.message}`);
+            }
             const nowDetIso = new Date().toISOString();
             const withTs = detAmbRows.map(d => ({ ...d, updated_at: nowDetIso }));
             console.log(`[Sync Trauma/Cardio] Subiendo ${withTs.length} atenciones nominales a gob_servicio_procedimientos_detalle...`);
