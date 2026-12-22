@@ -13,8 +13,12 @@
  *     totalmente separada de Cirugía Cardiovascular (Quirófano).
  * - TRAUMATOLOGÍA:
  *   · Doble condición de especialidad declarada: ORTOPEDIA / TRAUMATOLOGIA + NEUROCIRUGIA (cirugías de columna).
- *   · Derivaciones CAPTADAS REALES (RX, TAC, Kinesiología efectivamente realizadas Presente/Sobreturno en SALUS
- *     en ventana 0–45 días post-consulta; NO toma texto libre de comentarios evolutivos).
+ *   · Derivaciones diferenciadas explícitamente en dos dimensiones complementarias:
+ *     1) SOLICITADAS EN HC (`RX_SOLICITADA`, `TAC_SOLICITADA`, `RMN_SOLICITADA`, `KINESIO_SOLICITADA`):
+ *        extraídas de comentarios evolutivos e indicaciones (`PR InstRespVisitaPaciente`) con filtro estricto de
+ *        intención de pedido médico (excluye fojas quirúrgicas y estudios previos traídos/informados).
+ *     2) CAPTADAS EN SANATORIO (`RX_DERIVADA`, `TAC_DERIVADA`, `KINESIO_DERIVADA`):
+ *        estudios efectivamente realizados (`Presente / Sobreturno`) en agendas del Sanatorio dentro de 0–45 días.
  */
 import 'dotenv/config';
 import path from 'path';
@@ -288,11 +292,84 @@ function isProviderTraumaOrNeuro(respClean, rowEspClean, providerSpecMap) {
     return pEsp.includes('TRAUMA') || pEsp.includes('ORTOPED') || pEsp.includes('NEUROCIRUG');
 }
 
+// ─── Clasificadores estrictos de ESTUDIOS SOLICITADOS EN HC (Traumatología / Neurocirugía) ───
+const RE_HC_PRE_PEDIDO = /\b(solicito|solicita|solicitamos|solicitar|se\s+solicita|se\s+solic\.?|se\s+sta\.?|s\s*to|sto|solicitud\s+de|pido|pide|se\s+pide|se\s+le\s+pide|se\s+le\s+solicita|pedir|pedido\s+de|indico|indioc|indica|indicamos|indicar|se\s+indica|indicacion\s+de|continua\s+con|continuar\s+con|mas\s+sesiones|orden\s+de|ordeno|se\s+da\s+orden|se\s+entrega\s+orden|hacer|hacerse|debe\s+hacer\w*|a\s+hacer\w*|para\s+hacer\w*|haga|realizar|realizarse|a\s+realizar\w*|para\s+realizar\w*|debe\s+realizar\w*|requiere|necesita|sugiero|programar|pendiente\s+de?|derivo\s+(?:a|para)|derivacion\s+(?:a|para)|plan\s*:)\b/i;
+const RE_HC_POST_PEDIDO = /^\s*(?:de\s+[a-z\s]{2,30})?\b(a\s+realizar|para\s+realizar|por\s+realizar|pendiente(?!\s+(?:de\s+)?informe)|control\b|urgente\b|frente\s+y\s+perfil|\bf\s*y\s*p\b|ambas\b|bilateral\b)/i;
+const RE_HC_PRE_EXCL_IMG = /\b(trae|trajo|aporta|concurre\s+con|viene\s+con|presenta|tiene|posee|previa|anterior|informa|informe\s+de|resultado\w*\s+de|se\s+valora|valoro|evaluo|evalua|se\s+revisa|reviso|visualizo|visaulizo|veo|observo|se\s+observa|se\s+realizo|realizada|realizado|efectuada|hecha|segun)\b/i;
+const RE_HC_POST_EXCL_IMG = /^\s*(?:de\s+[a-z]+\s*)?(?:\b(?:sloa|s\/loa|consol\w*\s+ok|consolid\w*|sin\s+lesion\w*|sin\s+signos|sin\s+particularid\w*|sin\s+hallazgos|sin\s+alterac\w*|no\s+evidenc\w*|no\s+muestra|no\s+se\s+observ\w*|normal\w*|muestra|evidencia|informa|informe|confirma|compatible|previa|anterior|realizada|hecha|del\s+\d{1,2}\/\d{1,2}|con\s+implante|con\s+perdida|discopatia|extrusion|protrusion|retrolistesis|anterolistesis|listesis|escoliosis|pinzamiento|artrosis|fractura|fisura|luxacion|mala\s+calidad)\b|:\s*[a-z])/i;
+
+const RE_HC_RX = /\b(radiograf\w*|rx|espinograma|pangonograma|escanograma)\b/gi;
+const RE_HC_TAC = /(?:angio|uro)?tomograf\w*|\b(?:angio\s*tac|uro\s*tac|tac|tcar|angio\s*tc|uro\s*tc)\b|\btc\b(?=\s+(?:de|del|cervical|lumbar|dorsal|lumbosacr\w*|columna|cerebr\w*|crane\w*|torax|abdom\w*|pelv\w*|macizo|rodilla|hombro|cadera|tobillo|muneca|codo|mano|pie|calcaneo|tibia|femur|humero|clavicula|con\s+contraste|sin\s+contraste|simple|3d))/gi;
+const RE_HC_RMN = /resonanc\w*|resonador\w*|\b(rmn|rmg|rnm|rmi)\b|\brm\b(?=\s+(?:de|del|cervical|lumbar|dorsal|lumbosacr\w*|columna|cerebr\w*|crane\w*|rodilla|hombro|cadera|tobillo|muneca|codo|mano|pie|pelv\w*|con\s+contraste|sin\s+contraste))/gi;
+const RE_HC_KINE = /\b(kinesiolog\w*|kinesio|fkt|fisioterap\w*|rehabilitacion)\b/gi;
+
+function normHcText(s) {
+    return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+function isHcImageRequested(rawTxt, regex, isIndicacionesField) {
+    const t = normHcText(rawTxt);
+    if (!t) return false;
+    regex.lastIndex = 0;
+    let m;
+    while ((m = regex.exec(t)) !== null) {
+        const idx = m.index;
+        const endIdx = idx + m[0].length;
+        const before = (t.slice(Math.max(0, idx - 110), idx).split(/[.;\n]/).pop() || '');
+        const after = (t.slice(endIdx, Math.min(t.length, endIdx + 65)).split(/[.;,\n]/)[0] || '');
+
+        if (RE_HC_POST_EXCL_IMG.test(after)) continue;
+
+        const hasPreExcl = RE_HC_PRE_EXCL_IMG.test(before);
+        const hasPrePed = RE_HC_PRE_PEDIDO.test(before);
+        if (hasPreExcl) {
+            if (hasPrePed) {
+                const pMatches = before.match(new RegExp(RE_HC_PRE_PEDIDO.source, 'gi')) || [];
+                const eMatches = before.match(new RegExp(RE_HC_PRE_EXCL_IMG.source, 'gi')) || [];
+                const lastP = before.toLowerCase().lastIndexOf(pMatches[pMatches.length - 1].toLowerCase());
+                const lastE = before.toLowerCase().lastIndexOf(eMatches[eMatches.length - 1].toLowerCase());
+                if (lastP > lastE) return true;
+            }
+            continue;
+        }
+
+        if (hasPrePed || RE_HC_POST_PEDIDO.test(after)) return true;
+        if (isIndicacionesField && before.trim().length <= 18 && !/\b(control|sin|con\s+dolor)\b/i.test(before)) return true;
+    }
+    return false;
+}
+
+function isHcKineRequested(rawTxt, isIndicacionesField) {
+    const t = normHcText(rawTxt);
+    if (!t) return false;
+    if (/\b(indico|indioc|continua\w*\s+con|solicito|se\s+solicita|se\s+sta\.?|sto|mas\s+sesiones)\b[^.;\n]{0,45}\b(fkt|kinesi\w*|fisioter\w*|rehabilitacion|sesiones)\b/i.test(t)) {
+        return true;
+    }
+    RE_HC_KINE.lastIndex = 0;
+    let m;
+    while ((m = RE_HC_KINE.exec(t)) !== null) {
+        const idx = m.index;
+        const endIdx = idx + m[0].length;
+        const before = (t.slice(Math.max(0, idx - 80), idx).split(/[.;\n]/).pop() || '');
+        const after = (t.slice(endIdx, Math.min(t.length, endIdx + 50)).split(/[.;,\n]/)[0] || '');
+
+        if (/\b(realizo|hizo|hace|viene\s+de|termino|finalizo|completo|mejoro\s+con|mejoria\s+con|sin\s+mejoria\s+con|buena\s+respuesta\s+a)\s*$/i.test(before.trim())) continue;
+        if (/^\s*\b(previa|anterior|realizada|mejora\w*|sin\s+mejoria|con\s+mejoria|parcial\w*)\b/i.test(after)) continue;
+
+        if (RE_HC_PRE_PEDIDO.test(before)) return true;
+        if (/^\s*\b(para\s+\w+|x\s*\d+|\d+\s*sesiones|elongacion|fortalecimiento|motora|respiratoria)\b/i.test(after)) return true;
+        if (/\b(\d+\s*sesiones\s*(?:de)?)\s*$/i.test(before.trim())) return true;
+        if (isIndicacionesField || idx >= t.length - 35 || /[,+]\s*$/.test(before)) return true;
+    }
+    return false;
+}
+
 export async function syncTraumaCardio({ startYear = 2025, startMonth = 1 } = {}) {
     console.log(`[Sync Trauma/Cardio] Conectando a SALUS (${startYear}-${String(startMonth).padStart(2, '0')} -> hoy)...`);
     const pool = await sql.connect(SQL_CONFIG);
     const aggMap = new Map();
     const traumaVisitsByPatient = new Map();
+    const traumaVisitMetaById = new Map(); // idVisita -> { ym, prestador, sede, idPac }
     const months = buildMonthRanges(startYear, startMonth);
 
     try {
@@ -429,6 +506,14 @@ export async function syncTraumaCardio({ startYear = 2025, startMonth = 1 } = {}
                     }
                     tCount++;
 
+                    if ((asist === 'presente' || asist === 'sobreturno') && r.id_visita) {
+                        traumaVisitMetaById.set(Number(r.id_visita), {
+                            ym,
+                            prestador,
+                            sede,
+                            idPac,
+                        });
+                    }
                     if (idPac && (asist === 'presente' || asist === 'sobreturno') && r.fecha_visita) {
                         const dMs = new Date(r.fecha_visita).getTime();
                         if (Number.isFinite(dMs)) {
@@ -583,6 +668,59 @@ export async function syncTraumaCardio({ startYear = 2025, startMonth = 1 } = {}
                     categoria: catDer,
                 }, 'presente', idPac);
             }
+        }
+
+        // PASO 2B: Estudios SOLICITADOS en HC Evolutiva (PR InstRespVisitaPaciente) por consulta asistida de Traumatología/Neuro
+        const allTraumaVisitIds = Array.from(traumaVisitMetaById.keys());
+        if (allTraumaVisitIds.length > 0) {
+            console.log(`[Sync Trauma/Cardio] Escaneando pedidos en HC evolutiva (Solicitadas: RX / TAC / RMN / Kinesio) en ${allTraumaVisitIds.length} consultas...`);
+            const visitReqFlags = new Map(); // idVisita -> Set<'RX_SOLICITADA' | 'TAC_SOLICITADA' | 'RMN_SOLICITADA' | 'KINESIO_SOLICITADA'>
+            const ID_CHUNK = 1200;
+            for (let i = 0; i < allTraumaVisitIds.length; i += ID_CHUNK) {
+                const sliceIds = allTraumaVisitIds.slice(i, i + ID_CHUNK);
+                const qHc = `
+                    SELECT ir.idVisita, ir.idPreguntaPr, ir.valorM
+                    FROM [SALUS].[dbo].[PR InstRespVisitaPaciente] ir WITH (NOLOCK)
+                    WHERE ir.idVisita IN (${sliceIds.join(',')})
+                      AND ir.activo = 1
+                      AND ir.idPreguntaPr NOT IN (5699, 8156, 8251)
+                      AND ir.valorM IS NOT NULL
+                      AND DATALENGTH(ir.valorM) > 2
+                `;
+                const rHc = await pool.request().query(qHc);
+                for (const row of (rHc.recordset || [])) {
+                    const vid = Number(row.idVisita);
+                    if (!traumaVisitMetaById.has(vid)) continue;
+                    const isInd = Number(row.idPreguntaPr) === 6143;
+                    const txt = String(row.valorM || '');
+                    let flags = visitReqFlags.get(vid);
+                    if (!flags) {
+                        flags = new Set();
+                        visitReqFlags.set(vid, flags);
+                    }
+                    if (!flags.has('RX_SOLICITADA') && isHcImageRequested(txt, RE_HC_RX, isInd)) flags.add('RX_SOLICITADA');
+                    if (!flags.has('TAC_SOLICITADA') && isHcImageRequested(txt, RE_HC_TAC, isInd)) flags.add('TAC_SOLICITADA');
+                    if (!flags.has('RMN_SOLICITADA') && isHcImageRequested(txt, RE_HC_RMN, isInd)) flags.add('RMN_SOLICITADA');
+                    if (!flags.has('KINESIO_SOLICITADA') && isHcKineRequested(txt, isInd)) flags.add('KINESIO_SOLICITADA');
+                }
+            }
+
+            const totalsSolic = { RX_SOLICITADA: 0, TAC_SOLICITADA: 0, RMN_SOLICITADA: 0, KINESIO_SOLICITADA: 0 };
+            for (const [vid, flags] of visitReqFlags.entries()) {
+                if (flags.size === 0) continue;
+                const meta = traumaVisitMetaById.get(vid);
+                for (const catSolic of flags) {
+                    totalsSolic[catSolic] = (totalsSolic[catSolic] || 0) + 1;
+                    addAgg(aggMap, {
+                        servicio: 'TRAUMATOLOGIA',
+                        anio_mes: meta.ym,
+                        prestador: meta.prestador,
+                        sede: meta.sede,
+                        categoria: catSolic,
+                    }, 'presente', meta.idPac);
+                }
+            }
+            console.log(`[Sync Trauma/Cardio] ✅ Solicitadas en HC detectadas:`, totalsSolic);
         }
         // PASO 3A: Subir detalle nominal ambulatorio/prácticas (Cardiología + Traumatología desde 2025-11-01)
         const detAmbRows = Array.from(detalleByVisita.values());
