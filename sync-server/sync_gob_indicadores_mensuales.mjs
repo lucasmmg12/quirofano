@@ -13,6 +13,7 @@ import dotenv from 'dotenv';
 import { fileURLToPath } from 'url';
 import { extractAsistencialOla1 } from './salus_kpi_extractors/extract_asistencial.mjs';
 import { extractCalidadPadronOla1 } from './salus_kpi_extractors/extract_calidad_padron.mjs';
+import { extractFinancieroOla2 } from './salus_kpi_extractors/extract_financiero.mjs';
 
 const SALUS_SQL_CONFIG = {
   server: process.env.SALUS_DB_HOST || '128.223.16.29',
@@ -306,16 +307,17 @@ export async function syncGobIndicadoresMensuales(targetPeriodos = null) {
     console.warn('[GOB-KPI] GUARDIA skip:', e.message);
   }
 
-  // ── 9. EXTRACTORES DIRECTOS SALUS OLA 1 (NEO, UTIP, GCM, GGO, QUIR, FERT, REC_AMB, REC_INT, SGC, RRHH) ──
+  // ── 9. EXTRACTORES DIRECTOS SALUS OLA 1 + OLA 2 ──
   let salusPool = null;
   try {
-    console.log('[GOB-KPI] Conectando a SALUS para extractores Ola 1...');
+    console.log('[GOB-KPI] Conectando a SALUS para extractores Ola 1 y Ola 2...');
     salusPool = await sql.connect(SALUS_SQL_CONFIG);
     await extractAsistencialOla1(salusPool, periodos, pushMetric);
     await extractCalidadPadronOla1(salusPool, periodos, pushMetric);
-    console.log('[GOB-KPI] ✅ Extractores Ola 1 (SALUS directo) completados.');
+    await extractFinancieroOla2(salusPool, periodos, pushMetric);
+    console.log('[GOB-KPI] ✅ Extractores Ola 1 + Ola 2 (SALUS directo) completados.');
   } catch (e) {
-    console.warn('[GOB-KPI] Extractores SALUS Ola 1 skip:', e.message);
+    console.warn('[GOB-KPI] Extractores SALUS Ola 1/2 skip:', e.message);
   } finally {
     if (salusPool) {
       try { await salusPool.close(); } catch { /* noop */ }
