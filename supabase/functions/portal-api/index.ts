@@ -1318,6 +1318,60 @@ Deno.serve(async (req) => {
             return json({ ok: true, request: created });
         }
 
+        // 9B. VISUALIZACIÓN Y DESCARGA SEGURA DE DOCUMENTO CLÍNICO (DOC_DocumentosPaciente -> HTML Preview + Signed URL 5 min)
+        if (action === 'download_salus_doc') {
+            if (!profile.perms.can_hc) return json({ error: 'Sin permiso para descargar documentos de este perfil.' }, 403);
+            const docId = Number(body.docId);
+            if (!docId) return json({ error: 'ID de documento inválido.' }, 400);
+
+            const { data: reqRow } = await supabase
+                .from('salus_sync_requests')
+                .insert({
+                    mode: `portal_doc:${profile.dni}:${docId}`,
+                    status: 'pending',
+                    requested_at: new Date().toISOString(),
+                })
+                .select('id')
+                .single();
+
+            if (!reqRow?.id) return json({ error: 'No se pudo iniciar la carga del documento.' }, 500);
+
+            const deadline = Date.now() + 12000;
+            while (Date.now() < deadline) {
+                await new Promise((r) => setTimeout(r, 450));
+                const { data: check } = await supabase
+                    .from('salus_sync_requests')
+                    .select('status, results, error')
+                    .eq('id', reqRow.id)
+                    .maybeSingle();
+
+                if (check?.status === 'completed' && check?.results?.signedUrl) {
+                    await auditLog(supabase, {
+                        actorType: 'patient',
+                        actorRef: account.id,
+                        patientDni: profile.dni,
+                        action: 'salus_doc_viewed',
+                        metadata: { docId, fileName: check.results.fileName },
+                        ipHash,
+                        userAgent,
+                    });
+                    return json({
+                        ok: true,
+                        signedUrl: check.results.signedUrl,
+                        fileName: check.results.fileName,
+                        contentType: check.results.contentType,
+                        isPdf: Boolean(check.results.isPdf),
+                        previewHtml: check.results.previewHtml || null,
+                        titulo: check.results.titulo || '',
+                    });
+                }
+                if (check?.status === 'error') {
+                    return json({ error: check.error || 'No se pudo obtener el documento clínico.' }, 404);
+                }
+            }
+            return json({ error: 'El servidor de Historia Clínica tardó demasiado en responder. Reintentá en unos segundos.' }, 504);
+        }
+
         // 9. DESCARGA SEGURA DE PDF DE ESTUDIO DESDE SALUS (\\salusnew\Salus$\imagenes -> Signed URL 5 min)
         if (action === 'download_salus_pdf') {
             if (!profile.perms.can_hc) return json({ error: 'Sin permiso para descargar estudios de este perfil.' }, 403);

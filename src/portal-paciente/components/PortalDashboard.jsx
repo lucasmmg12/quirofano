@@ -4,7 +4,7 @@ import {
     LogOut, Sparkles, CheckCircle2, ShieldCheck, Download, Code2,
     Plus, Trash2, Copy, RefreshCw, ShieldAlert, Search, Stethoscope, Lock, Activity, Clock,
     PanelLeft, PanelLeftClose, X, MapPin, Upload, ExternalLink, CalendarX2, RotateCcw,
-    FileCheck2, Microscope, Send,
+    FileCheck2, Microscope, Send, Eye, Printer,
 } from 'lucide-react';
 import {
     portalAuthApi,
@@ -160,19 +160,87 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
     const [generatedShare, setGeneratedShare] = useState(null);
     const [auditLogs, setAuditLogs] = useState([]);
     const [downloadingPdfId, setDownloadingPdfId] = useState(null);
+    const [loadingDocId, setLoadingDocId] = useState(null);
+    const [docViewer, setDocViewer] = useState(null);
 
-    const handleDownloadSalusPdf = async (idImagen) => {
+    const handleDownloadSalusPdf = async (idImagen, title = 'Estudio PDF', date = '') => {
         setDownloadingPdfId(idImagen);
         try {
             const res = await portalDataApi.downloadSalusPdf(activeDni, idImagen);
             if (res?.signedUrl) {
-                window.open(res.signedUrl, '_blank', 'noopener,noreferrer');
-                showToast('Estudio PDF listo (enlace seguro válido por 5 min).');
+                setDocViewer({
+                    title,
+                    date,
+                    fileName: res.fileName || 'estudio.pdf',
+                    signedUrl: res.signedUrl,
+                    isPdf: true,
+                    previewHtml: null,
+                });
             }
         } catch (err) {
             showToast(err.message || 'No pudimos abrir el PDF del estudio.');
         } finally {
             setDownloadingPdfId(null);
+        }
+    };
+
+    const handleOpenSalusDoc = async (doc, mode = 'view') => {
+        if (!doc?.id) return;
+        setLoadingDocId(doc.id);
+        try {
+            const res = await portalDataApi.downloadSalusDoc(activeDni, doc.id);
+            if (!res?.signedUrl) throw new Error('No se pudo obtener el documento.');
+            if (mode === 'download') {
+                const a = document.createElement('a');
+                a.href = res.signedUrl;
+                a.download = res.fileName || 'documento';
+                a.target = '_blank';
+                a.rel = 'noopener noreferrer';
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                showToast('Descargando documento (enlace seguro 5 min).');
+            } else {
+                setDocViewer({
+                    title: cleanDocTitle(doc.documento || res.titulo || 'Documento clínico'),
+                    date: doc.fecha,
+                    fileName: res.fileName || 'documento',
+                    signedUrl: res.signedUrl,
+                    isPdf: Boolean(res.isPdf),
+                    previewHtml: res.previewHtml || null,
+                });
+            }
+        } catch (err) {
+            showToast(err.message || 'No pudimos abrir el documento clínico.');
+        } finally {
+            setLoadingDocId(null);
+        }
+    };
+
+    const handlePrintViewerDoc = () => {
+        if (!docViewer) return;
+        if (docViewer.isPdf && docViewer.signedUrl) {
+            window.open(docViewer.signedUrl, '_blank', 'noopener,noreferrer');
+            return;
+        }
+        if (docViewer.previewHtml) {
+            const iframe = document.createElement('iframe');
+            iframe.style.position = 'fixed';
+            iframe.style.right = '0';
+            iframe.style.bottom = '0';
+            iframe.style.width = '0';
+            iframe.style.height = '0';
+            iframe.style.border = '0';
+            document.body.appendChild(iframe);
+            const htmlDoc = `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"/><title>${docViewer.title}</title><style>body{font-family:Calibri,Arial,sans-serif;padding:24px;color:#0F172A;line-height:1.45;}table{border-collapse:collapse;width:100%;margin:10px 0;}td,th{border:1px solid #CBD5E1;padding:6px 8px;font-size:12px;}img{max-width:100%;height:auto;}</style></head><body>${docViewer.previewHtml}</body></html>`;
+            iframe.contentWindow.document.open();
+            iframe.contentWindow.document.write(htmlDoc);
+            iframe.contentWindow.document.close();
+            setTimeout(() => {
+                iframe.contentWindow.focus();
+                iframe.contentWindow.print();
+                setTimeout(() => iframe.remove(), 1500);
+            }, 250);
         }
     };
 
@@ -2079,7 +2147,7 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
                                                                             <button
                                                                                 type="button"
                                                                                 disabled={isBusy}
-                                                                                onClick={() => handleDownloadSalusPdf(pdf.idImagen)}
+                                                                                onClick={() => handleDownloadSalusPdf(pdf.idImagen, prettyFull(pdf.titulo), pdf.fecha)}
                                                                                 className="portal-btn-primary"
                                                                                 style={{ padding: '7px 14px', fontSize: '0.76rem', opacity: isBusy ? 0.7 : 1 }}
                                                                             >
@@ -2225,21 +2293,51 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
                                         {hcSection === 'documentos' && (
                                             <div className="portal-card">
                                                 <div className="portal-list">
-                                                    {(clinical.documentos || []).map((doc) => (
-                                                        <div key={doc.id} className="portal-list-row" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
-                                                            <div style={{ display: 'flex', alignItems: 'center', gap: '11px', minWidth: 0 }}>
-                                                                <span className="portal-squircle" style={{ width: '32px', height: '32px', background: '#F5F5F7' }}>
-                                                                    <FileText size={15} color="#6E6E73" />
-                                                                </span>
-                                                                <div style={{ fontSize: '0.84rem', fontWeight: 600, color: '#1D1D1F', lineHeight: 1.35 }}>
-                                                                    {cleanDocTitle(doc.documento)}
+                                                    {(clinical.documentos || []).map((doc) => {
+                                                        const isBusy = loadingDocId === doc.id;
+                                                        return (
+                                                            <div key={doc.id} className="portal-list-row" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
+                                                                <div style={{ display: 'flex', alignItems: 'center', gap: '11px', minWidth: 0, flex: 1 }}>
+                                                                    <span className="portal-squircle" style={{ width: '32px', height: '32px', background: '#EFF6FF', flexShrink: 0 }}>
+                                                                        <FileText size={15} color="#0D3B66" />
+                                                                    </span>
+                                                                    <div style={{ minWidth: 0 }}>
+                                                                        <div style={{ fontSize: '0.84rem', fontWeight: 600, color: '#1D1D1F', lineHeight: 1.35 }}>
+                                                                            {cleanDocTitle(doc.documento)}
+                                                                        </div>
+                                                                        <div className="portal-num" style={{ fontSize: '0.73rem', color: '#86868B', marginTop: '2px' }}>
+                                                                            {fmtDateAr(doc.fecha)}
+                                                                        </div>
+                                                                    </div>
+                                                                </div>
+                                                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                                                                    <button
+                                                                        type="button"
+                                                                        disabled={isBusy}
+                                                                        onClick={() => handleOpenSalusDoc(doc, 'view')}
+                                                                        className="portal-btn-primary"
+                                                                        style={{ padding: '7px 13px', fontSize: '0.75rem', opacity: isBusy ? 0.7 : 1 }}
+                                                                    >
+                                                                        <Eye size={13} /> {isBusy ? 'Cargando...' : 'Ver'}
+                                                                    </button>
+                                                                    <button
+                                                                        type="button"
+                                                                        disabled={isBusy}
+                                                                        onClick={() => handleOpenSalusDoc(doc, 'download')}
+                                                                        style={{
+                                                                            display: 'inline-flex', alignItems: 'center', gap: '5px',
+                                                                            padding: '7px 12px', borderRadius: '999px',
+                                                                            border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#0D3B66',
+                                                                            fontSize: '0.75rem', fontWeight: 700, cursor: isBusy ? 'wait' : 'pointer',
+                                                                            opacity: isBusy ? 0.7 : 1,
+                                                                        }}
+                                                                    >
+                                                                        <Download size={13} /> Descargar
+                                                                    </button>
                                                                 </div>
                                                             </div>
-                                                            <span className="portal-num" style={{ fontSize: '0.75rem', color: '#86868B', whiteSpace: 'nowrap' }}>
-                                                                {fmtDateAr(doc.fecha)}
-                                                            </span>
-                                                        </div>
-                                                    ))}
+                                                        );
+                                                    })}
                                                 </div>
                                             </div>
                                         )}
@@ -2819,6 +2917,137 @@ export default function PortalDashboard({ account, familyLinks, onAccountChange,
                 activeDni={activeDni}
                 profile={profile}
             />
+
+            {/* Visualizador Integrado de Documentos y Estudios PDF */}
+            {docViewer && (
+                <div
+                    onClick={() => setDocViewer(null)}
+                    style={{
+                        position: 'fixed', inset: 0, zIndex: 1200,
+                        background: 'rgba(15, 23, 42, 0.65)', backdropFilter: 'blur(4px)',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                        padding: '16px',
+                    }}
+                >
+                    <div
+                        onClick={(e) => e.stopPropagation()}
+                        style={{
+                            width: '100%', maxWidth: '920px', height: '88vh',
+                            background: '#FFFFFF', borderRadius: '14px',
+                            boxShadow: '0 24px 60px rgba(15, 23, 42, 0.35)',
+                            display: 'flex', flexDirection: 'column', overflow: 'hidden',
+                        }}
+                    >
+                        {/* Cabecera del Visualizador */}
+                        <div style={{
+                            background: '#0D3B66', color: '#FFFFFF',
+                            padding: '12px 18px', display: 'flex', alignItems: 'center',
+                            justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap',
+                        }}>
+                            <div style={{ minWidth: 0, flex: 1 }}>
+                                <div style={{ fontSize: '0.92rem', fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                    {docViewer.title}
+                                </div>
+                                <div style={{ fontSize: '0.72rem', opacity: 0.85, marginTop: '2px' }}>
+                                    {docViewer.date ? `${fmtDateAr(docViewer.date)} · ` : ''}{docViewer.fileName}
+                                </div>
+                            </div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                                {(docViewer.previewHtml || docViewer.isPdf) && (
+                                    <button
+                                        type="button"
+                                        onClick={handlePrintViewerDoc}
+                                        style={{
+                                            display: 'inline-flex', alignItems: 'center', gap: '6px',
+                                            padding: '7px 12px', borderRadius: '8px',
+                                            border: '1px solid rgba(255,255,255,0.3)', background: 'rgba(255,255,255,0.12)',
+                                            color: '#FFFFFF', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer',
+                                        }}
+                                    >
+                                        <Printer size={14} /> Imprimir / PDF
+                                    </button>
+                                )}
+                                {docViewer.signedUrl && (
+                                    <a
+                                        href={docViewer.signedUrl}
+                                        download={docViewer.fileName}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        style={{
+                                            display: 'inline-flex', alignItems: 'center', gap: '6px',
+                                            padding: '7px 13px', borderRadius: '8px',
+                                            background: '#10B981', color: '#FFFFFF', textDecoration: 'none',
+                                            fontSize: '0.76rem', fontWeight: 800,
+                                        }}
+                                    >
+                                        <Download size={14} /> Descargar
+                                    </a>
+                                )}
+                                <button
+                                    type="button"
+                                    onClick={() => setDocViewer(null)}
+                                    title="Cerrar visualizador"
+                                    style={{
+                                        width: '32px', height: '32px', borderRadius: '8px',
+                                        border: '1px solid rgba(255,255,255,0.28)', background: 'rgba(255,255,255,0.12)',
+                                        color: '#FFFFFF', display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                                        cursor: 'pointer',
+                                    }}
+                                >
+                                    <X size={16} />
+                                </button>
+                            </div>
+                        </div>
+
+                        {/* Cuerpo del Visualizador */}
+                        <div style={{ flex: 1, overflow: 'auto', background: '#F1F5F9', padding: docViewer.isPdf ? '0' : '20px' }}>
+                            {docViewer.isPdf && docViewer.signedUrl ? (
+                                <iframe
+                                    src={docViewer.signedUrl}
+                                    title={docViewer.title}
+                                    style={{ width: '100%', height: '100%', border: 'none', background: '#FFFFFF' }}
+                                />
+                            ) : docViewer.previewHtml ? (
+                                <div
+                                    style={{
+                                        maxWidth: '760px', margin: '0 auto', background: '#FFFFFF',
+                                        padding: '28px 34px', borderRadius: '10px',
+                                        boxShadow: '0 4px 16px rgba(15, 23, 42, 0.08)',
+                                        fontSize: '0.88rem', color: '#0F172A', lineHeight: 1.55,
+                                    }}
+                                    dangerouslySetInnerHTML={{ __html: docViewer.previewHtml }}
+                                />
+                            ) : (
+                                <div style={{
+                                    maxWidth: '520px', margin: '48px auto', textAlign: 'center',
+                                    background: '#FFFFFF', padding: '28px', borderRadius: '12px',
+                                    border: '1px solid #E2E8F0',
+                                }}>
+                                    <FileText size={32} color="#0D3B66" style={{ marginBottom: '10px' }} />
+                                    <div style={{ fontWeight: 700, color: '#0F172A', marginBottom: '6px' }}>
+                                        Vista previa no disponible para este formato
+                                    </div>
+                                    <div style={{ fontSize: '0.8rem', color: '#64748B', marginBottom: '16px' }}>
+                                        Podés descargar el archivo original directamente en tu dispositivo.
+                                    </div>
+                                    {docViewer.signedUrl && (
+                                        <a
+                                            href={docViewer.signedUrl}
+                                            download={docViewer.fileName}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="portal-btn-primary"
+                                            style={{ display: 'inline-flex', textDecoration: 'none' }}
+                                        >
+                                            <Download size={14} /> Descargar {docViewer.fileName}
+                                        </a>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
         </>
     );

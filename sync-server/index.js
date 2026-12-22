@@ -5465,6 +5465,132 @@ async function servePortalSalusPdf(dni, idImagen) {
     };
 }
 
+async function servePortalSalusDocument(dni, docId) {
+    const cleanDni = String(dni || '').replace(/\D/g, '');
+    const idDocNum = Number(docId);
+    if (!cleanDni || !idDocNum) throw new Error('Parámetros inválidos');
+
+    const dbPool = await getPool();
+    // Anti-IDOR estricto: verificar que el documento pertenezca al idPaciente de ese DNI exacto
+    const patRes = await dbPool.request()
+        .input('dni', sql.VarChar(50), cleanDni)
+        .query(`SELECT TOP 1 id FROM PR_FICHA_PACIENTE_QRY WHERE tipoEntidad = 1 AND REPLACE(REPLACE(ISNULL(NIF,''),'.',''),' ','') = @dni`);
+    if (!patRes.recordset?.length) throw new Error('Paciente no encontrado en SALUS');
+    const idPac = patRes.recordset[0].id;
+
+    const dRes = await dbPool.request()
+        .input('docId', sql.Int, idDocNum)
+        .input('idPac', sql.Int, idPac)
+        .query(`
+            SELECT TOP 1 id, documento, nombreFichero, NombreFicheroPDF, RutaEntidad, TextoHTML, fechaEmision
+            FROM [SALUS].[dbo].[DOC_DocumentosPaciente] WITH (NOLOCK)
+            WHERE id = @docId AND idPaciente = @idPac
+        `);
+    if (!dRes.recordset?.length) throw new Error('Documento no encontrado o no pertenece al paciente');
+
+    const doc = dRes.recordset[0];
+    const rutaEnt = String(doc.RutaEntidad || `PAC_${idPac}\\`).trim();
+    const rawFileName = String(doc.NombreFicheroPDF || doc.nombreFichero || `documento_${idDocNum}.docx`).trim();
+    const baseDirs = ['\\\\salusnew\\Salus$\\Documentos\\', '\\\\salusnew\\Salus$\\Imagenes\\'];
+    const candidates = [];
+    for (const base of baseDirs) {
+        if (doc.NombreFicheroPDF) {
+            if (rutaEnt) candidates.push(path.join(base, rutaEnt, String(doc.NombreFicheroPDF).trim()));
+            candidates.push(path.join(base, String(doc.NombreFicheroPDF).trim()));
+        }
+        if (doc.nombreFichero) {
+            if (rutaEnt) candidates.push(path.join(base, rutaEnt, String(doc.nombreFichero).trim()));
+            candidates.push(path.join(base, String(doc.nombreFichero).trim()));
+        }
+    }
+
+    let fileBuffer = null;
+    let resolvedPath = null;
+    for (const cand of candidates) {
+        if (cand && fs.existsSync(cand)) {
+            fileBuffer = fs.readFileSync(cand);
+            resolvedPath = cand;
+            break;
+        }
+    }
+
+    const htmlFallback = doc.TextoHTML ? String(doc.TextoHTML).trim() : '';
+    if (!fileBuffer && !htmlFallback) {
+        throw new Error('Archivo físico no disponible en el servidor SALUS');
+    }
+
+    let previewHtml = null;
+    let isPdf = false;
+    let outExt = '.docx';
+    let contentType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+    let uploadBuffer = fileBuffer;
+
+    if (fileBuffer && fileBuffer.length >= 4) {
+        const sigHex = fileBuffer.subarray(0, 4).toString('hex');
+        const sigAscii = fileBuffer.subarray(0, 5).toString('latin1');
+        if (sigAscii.startsWith('%PDF')) {
+            isPdf = true;
+            outExt = '.pdf';
+            contentType = 'application/pdf';
+        } else if (sigHex === '504b0304') {
+            // DOCX OpenXML (aunque SALUS lo guarde con extensión .doc)
+            outExt = '.docx';
+            contentType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+            try {
+                const { default: mammoth } = await import('mammoth');
+                const conv = await mammoth.convertToHtml({ buffer: fileBuffer });
+                if (conv?.value) previewHtml = conv.value;
+            } catch (mErr) {
+                console.warn('[PORTAL-DOC] No se pudo convertir DOCX a HTML:', mErr.message);
+            }
+        } else if (/^\s*<(!doctype|html|div|p|table)/i.test(fileBuffer.subarray(0, 200).toString('utf8'))) {
+            outExt = '.html';
+            contentType = 'text/html; charset=utf-8';
+            previewHtml = fileBuffer.toString('utf8');
+        } else {
+            outExt = path.extname(resolvedPath || rawFileName).toLowerCase() || '.doc';
+            contentType = outExt === '.pdf' ? 'application/pdf' : 'application/msword';
+        }
+    } else if (htmlFallback) {
+        outExt = '.html';
+        contentType = 'text/html; charset=utf-8';
+        previewHtml = htmlFallback;
+        uploadBuffer = Buffer.from(htmlFallback, 'utf8');
+    }
+
+    if (!portalPdfBucketReady) {
+        try {
+            await supabase.storage.createBucket('portal-temp-pdfs', { public: false });
+        } catch (_) { /* already exists */ }
+        portalPdfBucketReady = true;
+    }
+
+    const cleanBaseName = path.basename(rawFileName, path.extname(rawFileName)).replace(/[^a-zA-Z0-9._\-\s()]/g, '_');
+    const downloadFileName = `${cleanBaseName}${outExt}`;
+    const storagePath = `${cleanDni}/doc_${idDocNum}_${Date.now()}${outExt}`;
+
+    const { error: upErr } = await supabase.storage
+        .from('portal-temp-pdfs')
+        .upload(storagePath, uploadBuffer, { contentType, upsert: true });
+    if (upErr) throw new Error(`Storage upload error: ${upErr.message}`);
+
+    const { data: signed, error: signErr } = await supabase.storage
+        .from('portal-temp-pdfs')
+        .createSignedUrl(storagePath, 300);
+    if (signErr || !signed?.signedUrl) throw new Error('No se pudo firmar la descarga temporal');
+
+    return {
+        ok: true,
+        signedUrl: signed.signedUrl,
+        fileName: downloadFileName,
+        contentType,
+        isPdf,
+        previewHtml,
+        titulo: String(doc.documento || downloadFileName).trim(),
+        expiresInSeconds: 300,
+    };
+}
+
 async function processPortalPatientLiveQueue() {
     if (portalLiveBusy) return;
     portalLiveBusy = true;
@@ -5483,6 +5609,27 @@ async function processPortalPatientLiveQueue() {
         const t0 = Date.now();
 
         await supabase.from('salus_sync_requests').update({ status: 'running', started_at: new Date().toISOString() }).eq('id', item.id);
+
+        if (modeStr.startsWith('portal_doc:')) {
+            const [, dniRaw, docRaw] = modeStr.split(':');
+            try {
+                const res = await servePortalSalusDocument(dniRaw, docRaw);
+                await supabase.from('salus_sync_requests').update({
+                    status: 'completed',
+                    completed_at: new Date().toISOString(),
+                    elapsed: `${((Date.now() - t0) / 1000).toFixed(2)}s`,
+                    results: res,
+                }).eq('id', item.id);
+                console.log(`📄 [PORTAL-DOC] Documento #${docRaw} servido para DNI ${dniRaw} en ${Date.now() - t0}ms`);
+            } catch (err) {
+                await supabase.from('salus_sync_requests').update({
+                    status: 'error',
+                    completed_at: new Date().toISOString(),
+                    error: err.message,
+                }).eq('id', item.id);
+            }
+            return;
+        }
 
         if (modeStr.startsWith('portal_pdf:')) {
             const [, dniRaw, imgRaw] = modeStr.split(':');
