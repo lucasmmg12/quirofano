@@ -2112,16 +2112,30 @@ export default function ContactCenterChatConsole({
 
     // Cargar pacientes asociados al número de teléfono en segundo plano (Grupo Familiar)
     const autoMatchedChatPhoneRef = useRef(new Set());
+    const activePhoneRef = useRef('');
+    const associatedPatientsPhoneRef = useRef('');
 
     const loadAssociatedPatients = async (phone, force = false) => {
-        if (!phone) {
+        const reqPhone = normalizeArgentinePhone(phone || '');
+        if (!reqPhone) {
+            associatedPatientsPhoneRef.current = '';
             setAssociatedPatients([]);
             return;
+        }
+        // Limpiar de inmediato si cambiamos de teléfono para evitar cruce con el chat anterior
+        if (associatedPatientsPhoneRef.current !== reqPhone) {
+            associatedPatientsPhoneRef.current = '';
+            setAssociatedPatients([]);
         }
         setIsLoadingAssociated(true);
         try {
             const list = await getAssociatedPatientsByPhone(phone, force);
+            // Guarda anti-race-condition: descartar respuesta si el agente ya cambió a otro chat
+            if (normalizeArgentinePhone(activePhoneRef.current || '') !== reqPhone) {
+                return;
+            }
             const safeList = list || [];
+            associatedPatientsPhoneRef.current = reqPhone;
             setAssociatedPatients(safeList);
             // Si hay más de 1 contacto asociado al teléfono, expandir automáticamente el panel de asociados
             if (safeList.length > 1) {
@@ -2129,16 +2143,21 @@ export default function ContactCenterChatConsole({
             }
         } catch (err) {
             console.error('Error al cargar pacientes asociados:', err);
-            setAssociatedPatients([]);
+            if (normalizeArgentinePhone(activePhoneRef.current || '') === reqPhone) {
+                associatedPatientsPhoneRef.current = '';
+                setAssociatedPatients([]);
+            }
         } finally {
             setIsLoadingAssociated(false);
         }
     };
 
     useEffect(() => {
+        activePhoneRef.current = selectedChat?.phone || '';
         if (selectedChat?.phone) {
             loadAssociatedPatients(selectedChat.phone);
         } else {
+            associatedPatientsPhoneRef.current = '';
             setAssociatedPatients([]);
         }
     }, [selectedChat?.phone, selectedChat?.id]);
@@ -2146,6 +2165,9 @@ export default function ContactCenterChatConsole({
     // Auto-asociar el paciente correcto según lo escrito en el chat cuando el teléfono tiene varios contactos en SALUS
     useEffect(() => {
         if (!selectedChat?.phone || !Array.isArray(associatedPatients) || associatedPatients.length <= 1) return;
+        const currentNormPhone = normalizeArgentinePhone(selectedChat.phone || '');
+        // GUARDA CRÍTICA ANTI-CRUCE: nunca evaluar associatedPatients si pertenecen al chat anterior
+        if (!currentNormPhone || associatedPatientsPhoneRef.current !== currentNormPhone) return;
         const msgs = Array.isArray(selectedChat.messages) ? selectedChat.messages : [];
         if (msgs.length === 0) return;
 
@@ -2202,6 +2224,9 @@ export default function ContactCenterChatConsole({
             const isFemaleStudy = /\b(mamograf\w*|ecograf\w*\s+mamari\w*|eco\s+mamari\w*|transvaginal\w*|ginecolog\w*|obstetric\w*|papanicolaou|pap\b|colposcop\w*|control\s+embarazo|para\s+mi\s+esposa|para\s+mi\s+mujer|para\s+mi\s+mama|para\s+mi\s+madre)\b/i.test(normText);
             if (isFemaleStudy) {
                 const femaleCandidates = associatedPatients.filter(p => {
+                    // Excluir menores de 14 años para estudios ginecológicos/mamarios
+                    const edadNum = Number(p.edad);
+                    if (Number.isFinite(edadNum) && edadNum > 0 && edadNum < 14) return false;
                     const sx = String(p.sexo || '').toUpperCase();
                     if (sx === 'F' || sx === 'FEMENINO' || sx === 'MUJER') return true;
                     const words = String(p.nombre || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/,/g, ' ').trim().split(/\s+/);
