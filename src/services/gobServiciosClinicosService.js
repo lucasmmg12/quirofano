@@ -440,6 +440,7 @@ export async function exportServicioExcel({
     detalleRows = [],
     detalleSheetName = 'Detalle Procedimientos',
     detalleSubtitle = 'Detalle Nominal de Procedimientos, Admisión y Cirugía',
+    extraDetalleSheets = [],
     indicadoresRows = [],
     metodologiaRows = [],
 }) {
@@ -508,14 +509,25 @@ export async function exportServicioExcel({
     }
 
     // ─── HOJA (OPCIONAL): DETALLE NOMINAL DE PROCEDIMIENTOS / ADMISIÓN / CIRUGÍA ───
+    const allDetalleSheets = [];
     if (Array.isArray(detalleRows) && detalleRows.length > 0) {
-        const safeDetName = `${sheetIdx++}. ${detalleSheetName}`.slice(0, 31);
+        allDetalleSheets.push({ sheetName: detalleSheetName, subtitle: detalleSubtitle, rows: detalleRows });
+    }
+    if (Array.isArray(extraDetalleSheets) && extraDetalleSheets.length > 0) {
+        extraDetalleSheets.forEach(s => {
+            if (s && Array.isArray(s.rows) && s.rows.length > 0) {
+                allDetalleSheets.push(s);
+            }
+        });
+    }
+    for (const detSheet of allDetalleSheets) {
+        const safeDetName = `${sheetIdx++}. ${detSheet.sheetName || 'Detalle'}`.slice(0, 31);
         const wsDet = wb.addWorksheet(safeDetName, { views: [{ state: 'frozen', ySplit: 6 }] });
-        const dHeaders = Object.keys(detalleRows[0] || { Fecha: '' });
-        applyInstitutionalBanner(wsDet, { title: safeTitle, subtitle: sanitizeCellValue(detalleSubtitle), periodoBanner: bannerText, numCols: dHeaders.length });
+        const dHeaders = Object.keys(detSheet.rows[0] || { Fecha: '' });
+        applyInstitutionalBanner(wsDet, { title: safeTitle, subtitle: sanitizeCellValue(detSheet.subtitle || 'Detalle Nominal'), periodoBanner: bannerText, numCols: dHeaders.length });
         setColumnWidths(wsDet, dHeaders.map((h) => {
             const u = h.toUpperCase();
-            if (u.includes('COMENTARIO') || u.includes('PROCEDIMIENTO') || u.includes('MOTIVO')) return 38;
+            if (u.includes('COMENTARIO') || u.includes('PROCEDIMIENTO') || u.includes('PRESTACI') || u.includes('MOTIVO')) return 38;
             if (u.includes('PACIENTE') || u.includes('PRESTADOR') || u.includes('CIRUJANO') || u.includes('OBRA SOCIAL')) return 28;
             if (u.includes('FECHA') || u.includes('ADMISI') || u.includes('SEDE') || u.includes('AGENDA')) return 18;
             return 14;
@@ -523,11 +535,11 @@ export async function exportServicioExcel({
         const hDet = wsDet.addRow(dHeaders);
         styleTableHeader(hDet);
         const dStatusCols = new Set(dHeaders.map((h, i) => (h.toUpperCase().includes('ESTADO') || h.toUpperCase().includes('ASISTENCIA') ? i + 1 : -1)).filter(x => x > 0));
-        detalleRows.forEach((obj, idx) => {
+        detSheet.rows.forEach((obj, idx) => {
             const row = wsDet.addRow(dHeaders.map(k => sanitizeCellValue(obj[k])));
             styleDataRow(row, idx, { statusCols: dStatusCols, boldFirst: true });
         });
-        wsDet.autoFilter = { from: { row: 6, column: 1 }, to: { row: 6 + detalleRows.length, column: dHeaders.length } };
+        wsDet.autoFilter = { from: { row: 6, column: 1 }, to: { row: 6 + detSheet.rows.length, column: dHeaders.length } };
     }
 
     // ─── HOJA: INDICADORES ───

@@ -110,6 +110,7 @@ export default function TraumatologiaDashboard({
     const [expandedPrestador, setExpandedPrestador] = useState(null);
     const [editingFranja, setEditingFranja] = useState(null); // { prestador, val }
     const [savingFranja, setSavingFranja] = useState(false);
+    const [exportingExcel, setExportingExcel] = useState(false);
     const [selectedKpiFilter, setSelectedKpiFilter] = useState(null); // null | 'CONSULTAS' | 'CIRUGIAS' | 'CONVERSION' | 'FRANJAS' | 'AUSENTISMO'
     const [derivChartMode, setDerivChartMode] = useState('CAPTADAS_VS_SOLIC_RX'); // 'CAPTADAS' | 'SOLICITADAS' | 'CAPTADAS_VS_SOLIC_RX' | 'CAPTADAS_VS_SOLIC_TAC' | 'CAPTADAS_VS_SOLIC_KINE'
 
@@ -513,7 +514,30 @@ export default function TraumatologiaDashboard({
             'Motivo / Obs': s.motivo || '',
         }));
 
+    const mapTraumaConsultasToExcelRows = (rows) => (rows || [])
+        .filter(r => isAsistenciaPresenteValida(r.asistencia))
+        .map(r => ({
+            'Fecha': r.fecha || '',
+            'Hora Inicio': r.hora_inicio || '',
+            'ID Visita': r.id_visita || '',
+            'NHC': r.nhc || '',
+            'DNI': r.dni || '',
+            'Paciente': r.paciente || '',
+            'Edad': r.edad ?? '',
+            'Sexo': r.sexo || '',
+            'Obra Social': r.obra_social || '',
+            'N° Afiliado': r.numero_asegurado || '',
+            'Prestador': r.prestador || '',
+            'Prestación / Tipo Visita': r.procedimiento || '',
+            'Agenda': r.agenda || '',
+            'Sede': r.sede || '',
+            'Asistencia': r.asistencia || '',
+            'Comentarios': r.comentarios || '',
+        }));
+
     const handleExportExcel = async () => {
+        if (exportingExcel) return;
+        setExportingExcel(true);
         const activeFilter = selectedKpiFilter;
         const addMonthlyCols = (p, getter) => {
             const cols = {};
@@ -524,36 +548,47 @@ export default function TraumatologiaDashboard({
             return cols;
         };
 
-        if (activeFilter) {
-            const filterConfigs = {
-                CONSULTAS: {
-                    slug: 'Consultas',
-                    title: 'Consultas Asistidas (Presente + Sobreturno)',
-                    bannerMetric: `CONSULTAS: ${analytics.totalConsultas.toLocaleString('es-AR')}  |  PROM: ${analytics.consultasMesProm.toFixed(1)}/MES`,
-                    resumen: [
-                        ['Consultas totales', analytics.totalConsultas, `Presente: ${analytics.totalPresente} | Sobreturno: ${analytics.totalSobreturno}`],
-                        ['Promedio mensual', Number(analytics.consultasMesProm.toFixed(1)), `${monthsCount} meses analizados`],
-                        ['Prestadores con consultas', analytics.prestadores.filter(p => p.consultas > 0).length, 'Traumatología/Ortopedia + Neurocirugía'],
-                    ],
-                    evolucion: [
-                        ...analytics.monthlySeries.map(m => ({ 'Mes': m.ym, 'Consultas Presente': m.presente, 'Sobreturno': m.sobreturno, 'Total Consultas': m.consultas })),
-                        { 'Mes': 'TOTAL', 'Consultas Presente': analytics.totalPresente, 'Sobreturno': analytics.totalSobreturno, 'Total Consultas': analytics.totalConsultas },
-                    ],
-                    prestadores: analytics.prestadores
-                        .filter(p => p.consultas > 0)
-                        .sort((a, b) => b.consultas - a.consultas)
-                        .map((p, idx) => ({
-                            '#': idx + 1,
-                            'Prestador': p.prestador,
-                            'Sede': p.sedesLabel,
-                            'Consultas': p.consultas,
-                            'Presente': p.presente,
-                            'Sobreturno': p.sobreturno,
-                            '% Consultas': `${p.pctConsultas.toFixed(1)}%`,
-                            'Prom. Mensual': Number(p.consultasMes.toFixed(1)),
-                            ...addMonthlyCols(p, pm => pm.consultas || 0),
-                        })),
-                },
+        try {
+            const needsConsultasDetalle = !activeFilter || activeFilter === 'CONSULTAS' || activeFilter === 'FRANJAS';
+            let consultasDetalleRows = [];
+            if (needsConsultasDetalle) {
+                const rawConsultas = await fetchServicioProcedimientosDetalle('TRAUMATOLOGIA', 'CONSULTA', effectiveDesde, effectiveHasta);
+                consultasDetalleRows = mapTraumaConsultasToExcelRows(rawConsultas);
+            }
+
+            if (activeFilter) {
+                const filterConfigs = {
+                    CONSULTAS: {
+                        slug: 'Consultas',
+                        title: 'Consultas Asistidas (Presente + Sobreturno)',
+                        bannerMetric: `CONSULTAS: ${analytics.totalConsultas.toLocaleString('es-AR')}  |  PROM: ${analytics.consultasMesProm.toFixed(1)}/MES`,
+                        resumen: [
+                            ['Consultas totales', analytics.totalConsultas, `Presente: ${analytics.totalPresente} | Sobreturno: ${analytics.totalSobreturno}`],
+                            ['Promedio mensual', Number(analytics.consultasMesProm.toFixed(1)), `${monthsCount} meses analizados`],
+                            ['Prestadores con consultas', analytics.prestadores.filter(p => p.consultas > 0).length, 'Traumatología/Ortopedia + Neurocirugía'],
+                        ],
+                        evolucion: [
+                            ...analytics.monthlySeries.map(m => ({ 'Mes': m.ym, 'Consultas Presente': m.presente, 'Sobreturno': m.sobreturno, 'Total Consultas': m.consultas })),
+                            { 'Mes': 'TOTAL', 'Consultas Presente': analytics.totalPresente, 'Sobreturno': analytics.totalSobreturno, 'Total Consultas': analytics.totalConsultas },
+                        ],
+                        prestadores: analytics.prestadores
+                            .filter(p => p.consultas > 0)
+                            .sort((a, b) => b.consultas - a.consultas)
+                            .map((p, idx) => ({
+                                '#': idx + 1,
+                                'Prestador': p.prestador,
+                                'Sede': p.sedesLabel,
+                                'Consultas': p.consultas,
+                                'Presente': p.presente,
+                                'Sobreturno': p.sobreturno,
+                                '% Consultas': `${p.pctConsultas.toFixed(1)}%`,
+                                'Prom. Mensual': Number(p.consultasMes.toFixed(1)),
+                                ...addMonthlyCols(p, pm => pm.consultas || 0),
+                            })),
+                        detalle: consultasDetalleRows,
+                        detalleSheetName: 'Detalle Consultas',
+                        detalleSubtitle: `Detalle Nominal de Todas las Consultas Asistidas (${consultasDetalleRows.length.toLocaleString('es-AR')} registros)`,
+                    },
                 CIRUGIAS: {
                     slug: 'Cirugias',
                     title: 'Cirugías Realizadas (Traumatología + Neurocirugía)',
@@ -641,6 +676,9 @@ export default function TraumatologiaDashboard({
                             'Consultas / Mes': Number(p.consultasMes.toFixed(1)),
                             'Consultas / Franja / Mes': p.consultasFranjaMes != null ? Number(p.consultasFranjaMes.toFixed(1)) : '',
                         })),
+                    detalle: consultasDetalleRows,
+                    detalleSheetName: 'Detalle Consultas',
+                    detalleSubtitle: `Detalle Nominal de Consultas Asistidas (${consultasDetalleRows.length.toLocaleString('es-AR')} registros)`,
                 },
                 AUSENTISMO: {
                     slug: 'Ausentismo',
@@ -670,29 +708,25 @@ export default function TraumatologiaDashboard({
 
             const cfg = filterConfigs[activeFilter];
             if (cfg) {
-                try {
-                    await exportServicioExcel({
-                        filename: `Traumatologia_${cfg.slug}_${effectiveDesde}_${effectiveHasta}.xlsx`,
-                        tituloServicio: `Traumatología — ${cfg.title}`,
-                        periodoBanner: `PERÍODO: ${effectiveDesde} AL ${effectiveHasta} (${monthsCount} MESES)  |  FILTRO ACTIVO: ${cfg.title.toUpperCase()}  |  ${cfg.bannerMetric}`,
-                        resumenRows: cfg.resumen,
-                        evolucionRows: cfg.evolucion,
-                        evolucionSubtitle: `Evolución Mensual — ${cfg.title}`,
-                        prestadoresRows: cfg.prestadores,
-                        prestadoresSubtitle: `Ranking y Detalle — ${cfg.title}`,
-                        detalleRows: cfg.detalle || [],
-                        detalleSheetName: cfg.detalleSheetName || 'Detalle Cirugias',
-                        detalleSubtitle: cfg.detalleSubtitle || `Detalle Nominal — ${cfg.title}`,
-                        indicadoresRows: [],
-                        metodologiaRows: [
-                            ['Tema', 'Definición', 'Uso práctico', 'Alerta'],
-                            ['Criterio Traumatología', 'Prestadores con especialidad Traumatología/Ortopedia y Neurocirugía (columna) desde SALUS + surgeries', 'Auditoría específica del indicador seleccionado', 'Excluye plásticos/maxilofaciales'],
-                        ],
-                    });
-                    addToast?.(`Excel filtrado de ${cfg.title} generado`, 'success');
-                } catch (err) {
-                    addToast?.('Error al exportar Excel: ' + err.message, 'error');
-                }
+                await exportServicioExcel({
+                    filename: `Traumatologia_${cfg.slug}_${effectiveDesde}_${effectiveHasta}.xlsx`,
+                    tituloServicio: `Traumatología — ${cfg.title}`,
+                    periodoBanner: `PERÍODO: ${effectiveDesde} AL ${effectiveHasta} (${monthsCount} MESES)  |  FILTRO ACTIVO: ${cfg.title.toUpperCase()}  |  ${cfg.bannerMetric}`,
+                    resumenRows: cfg.resumen,
+                    evolucionRows: cfg.evolucion,
+                    evolucionSubtitle: `Evolución Mensual — ${cfg.title}`,
+                    prestadoresRows: cfg.prestadores,
+                    prestadoresSubtitle: `Ranking y Detalle — ${cfg.title}`,
+                    detalleRows: cfg.detalle || [],
+                    detalleSheetName: cfg.detalleSheetName || 'Detalle Cirugias',
+                    detalleSubtitle: cfg.detalleSubtitle || `Detalle Nominal — ${cfg.title}`,
+                    indicadoresRows: [],
+                    metodologiaRows: [
+                        ['Tema', 'Definición', 'Uso práctico', 'Alerta'],
+                        ['Criterio Traumatología', 'Prestadores con especialidad Traumatología/Ortopedia y Neurocirugía (columna) desde SALUS + surgeries', 'Auditoría específica del indicador seleccionado', 'Excluye plásticos/maxilofaciales'],
+                    ],
+                });
+                addToast?.(`Excel filtrado de ${cfg.title} generado`, 'success');
                 return;
             }
         }
@@ -795,7 +829,6 @@ export default function TraumatologiaDashboard({
             ['Estudios CAPTADOS en Sanatorio (0–45d)', 'Turnos efectivamente asistidos (Presente/Sobreturno) en agendas de RX, TAC o Kinesiología dentro de 0–45 días', 'Medir producción real que quedó dentro del Sanatorio', 'Incluye pacientes atendidos con orden en papel aunque el médico no lo haya escrito en la HC'],
         ];
 
-        try {
             await exportServicioExcel({
                 filename: `Informe_Indicadores_Traumatologia_${effectiveDesde}_${effectiveHasta}.xlsx`,
                 tituloServicio: 'Servicio de Traumatología y Ortopedia',
@@ -804,15 +837,24 @@ export default function TraumatologiaDashboard({
                 evolucionRows,
                 evolucionSubtitle: 'Evolución Mensual Integral',
                 prestadoresRows,
-                detalleRows: mapTraumaSurgeriesToExcelRows(surgeriesRows),
-                detalleSheetName: 'Detalle Cirugias',
-                detalleSubtitle: 'Detalle Nominal de Cirugías Traumatológicas y Neurocirugía',
+                detalleRows: consultasDetalleRows,
+                detalleSheetName: 'Detalle Consultas',
+                detalleSubtitle: `Detalle Nominal de Todas las Consultas Asistidas (${consultasDetalleRows.length.toLocaleString('es-AR')} registros)`,
+                extraDetalleSheets: [
+                    {
+                        sheetName: 'Detalle Cirugias',
+                        subtitle: 'Detalle Nominal de Cirugías Traumatológicas y Neurocirugía',
+                        rows: mapTraumaSurgeriesToExcelRows(surgeriesRows),
+                    },
+                ],
                 indicadoresRows,
                 metodologiaRows,
             });
-            addToast?.('Excel institucional de Traumatología generado (5 hojas)', 'success');
+            addToast?.('Excel institucional de Traumatología generado (con Detalle de Consultas y Cirugías)', 'success');
         } catch (err) {
             addToast?.('Error al exportar Excel: ' + err.message, 'error');
+        } finally {
+            setExportingExcel(false);
         }
     };
 
@@ -999,16 +1041,17 @@ export default function TraumatologiaDashboard({
                     <button
                         type="button"
                         onClick={handleExportExcel}
-                        disabled={loading || analytics.prestadores.length === 0}
+                        disabled={loading || exportingExcel || analytics.prestadores.length === 0}
                         title={selectedKpiFilter ? `Exportar Excel filtrado de ${KPI_EXPORT_LABELS[selectedKpiFilter] || selectedKpiFilter}` : 'Exportar Excel general de Traumatología'}
                         style={{
                             display: 'inline-flex', alignItems: 'center', gap: '6px',
                             padding: '8px 13px', borderRadius: '8px',
                             border: '1px solid #059669', background: '#ECFDF5', color: '#065F46',
-                            fontSize: '0.77rem', fontWeight: 700, cursor: 'pointer',
+                            fontSize: '0.77rem', fontWeight: 700, cursor: exportingExcel ? 'wait' : 'pointer',
+                            opacity: exportingExcel ? 0.75 : 1,
                         }}
                     >
-                        <Download size={14} /> {selectedKpiFilter ? `Exportar Excel (${KPI_EXPORT_LABELS[selectedKpiFilter] || selectedKpiFilter})` : 'Exportar Excel'}
+                        <Download size={14} /> {exportingExcel ? 'Generando Excel...' : (selectedKpiFilter ? `Exportar Excel (${KPI_EXPORT_LABELS[selectedKpiFilter] || selectedKpiFilter})` : 'Exportar Excel')}
                     </button>
 
                     <button
