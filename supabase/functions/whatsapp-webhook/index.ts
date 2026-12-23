@@ -1303,17 +1303,30 @@ DIRECTIVAS CLÍNICAS OBLIGATORIAS:
                 triageResult = { error: triageError?.message || String(triageError), stack: triageError?.stack };
             }
         } else if (direction === 'incoming' && phone && lineId === 'line_b') {
-            // Auto-respuesta activable ON/OFF para Control de Cirugías (line_b)
+            // Auto-respuesta manual de 3 estados para Control de Cirugías (line_b):
+            // 'off' (Activo/Operando) | 'reposo' (Pausa temporal) | 'fuera_horario' (Fuera de horario laboral)
             try {
                 const { data: cfgRows } = await supabase
                     .from('app_config')
                     .select('key, value')
-                    .in('key', ['cirugias_auto_reply_enabled', 'cirugias_auto_reply_message', 'cirugias_auto_reply_cooldown_min']);
+                    .in('key', [
+                        'cirugias_auto_reply_mode',
+                        'cirugias_auto_reply_enabled',
+                        'cirugias_auto_reply_message',
+                        'cirugias_auto_reply_msg_reposo',
+                        'cirugias_auto_reply_msg_fuera_horario',
+                        'cirugias_auto_reply_cooldown_min',
+                    ]);
                 const cfgMap: Record<string, string> = {};
                 for (const r of (cfgRows || [])) cfgMap[r.key] = String(r.value || '');
-                const isEnabled = cfgMap['cirugias_auto_reply_enabled'] === 'true';
 
-                if (isEnabled) {
+                // Resolver modo efectivo (con retrocompatibilidad sobre cirugias_auto_reply_enabled)
+                let mode = (cfgMap['cirugias_auto_reply_mode'] || '').trim().toLowerCase();
+                if (!mode) {
+                    mode = cfgMap['cirugias_auto_reply_enabled'] === 'true' ? 'reposo' : 'off';
+                }
+
+                if (mode === 'reposo' || mode === 'fuera_horario') {
                     const cooldownMin = Math.max(5, parseInt(cfgMap['cirugias_auto_reply_cooldown_min'] || '60', 10) || 60);
                     const cutoffIso = new Date(Date.now() - cooldownMin * 60 * 1000).toISOString();
                     const { data: recentOut } = await supabase
@@ -1326,18 +1339,26 @@ DIRECTIVAS CLÍNICAS OBLIGATORIAS:
                         .limit(1);
 
                     if (!recentOut || recentOut.length === 0) {
-                        const autoMsg = (cfgMap['cirugias_auto_reply_message'] || '').trim() ||
-                            'Hemos recibido su mensaje y/o documentación.\n\nNuestro equipo de Control de Cirugías le responderá a la brevedad para continuar con la gestión y confirmación de su turno quirúrgico.\n\nAgradecemos su paciencia y comprensión.';
+                        const defaultReposo = 'Gracias por su respuesta. En este momento el sector de Control de Cirugías se encuentra en una breve pausa; en cuanto retomemos, un operador verificará la información enviada. ¡Muchas gracias!';
+                        const defaultFueraHorario = 'Gracias por comunicarse con Administración de Cirugías de Sanatorio Argentino. Nuestro horario de atención es de lunes a viernes de 07:00 a 16:00 hs. Su mensaje fue recibido y será verificado a la brevedad en el próximo horario hábil.';
+
+                        const autoMsg = mode === 'fuera_horario'
+                            ? ((cfgMap['cirugias_auto_reply_msg_fuera_horario'] || '').trim() || defaultFueraHorario)
+                            : ((cfgMap['cirugias_auto_reply_msg_reposo'] || cfgMap['cirugias_auto_reply_message'] || '').trim() || defaultReposo);
+
+                        const senderLabel = mode === 'fuera_horario'
+                            ? 'Control de Cirugías (Fuera de Horario)'
+                            : 'Control de Cirugías (Reposo)';
 
                         await supabase.from('whatsapp_messages').insert({
                             phone,
                             direction: 'outgoing',
                             content: autoMsg,
                             media_type: 'text',
-                            sender_name: 'Control de Cirugías (Auto)',
+                            sender_name: senderLabel,
                             is_read: true,
                             line_id: 'line_b',
-                            raw_payload: { source: 'cirugias_auto_reply', bot: true },
+                            raw_payload: { source: 'cirugias_auto_reply', mode, bot: true },
                         });
 
                         const sendRes = await fetch(`${SUPABASE_URL}/functions/v1/send-whatsapp`, {
@@ -1348,10 +1369,10 @@ DIRECTIVAS CLÍNICAS OBLIGATORIAS:
                             },
                             body: JSON.stringify({ number: phone, content: autoMsg, lineId: 'line_b' }),
                         });
-                        triageResult = { cirugiasAutoReply: true, status: sendRes.status };
-                        console.log(`[cirugias-auto-reply] ✅ Enviado a ${phone} (line_b) | HTTP ${sendRes.status}`);
+                        triageResult = { cirugiasAutoReply: true, mode, status: sendRes.status };
+                        console.log(`[cirugias-auto-reply] ✅ Enviado (${mode}) a ${phone} (line_b) | HTTP ${sendRes.status}`);
                     } else {
-                        triageResult = { cirugiasAutoReply: false, reason: 'cooldown_active' };
+                        triageResult = { cirugiasAutoReply: false, mode, reason: 'cooldown_active' };
                     }
                 }
             } catch (autoErr: any) {

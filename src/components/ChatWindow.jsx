@@ -17,6 +17,7 @@ import { fetchMessages, markAsRead, saveOutgoingMessage, subscribeToMessages, up
 import { sendWhatsAppMessage } from '../services/builderbotApi';
 import { fetchShortcuts } from '../services/shortcutService';
 import { fetchMetaTemplates, sendMetaTemplate } from '../services/metaTemplateService';
+import { markTemplateSentIfPending } from '../services/surgeryService';
 import { supabase } from '../lib/supabase';
 import ShortcutManager from './ShortcutManager';
 
@@ -272,7 +273,7 @@ function getDocumentMeta(url, explicitType = '', caption = '', text = '') {
     };
 }
 
-export default function ChatWindow({ open, onClose, patientName, patientPhone, defaultLineId, lockLineId, patientContext = {}, addToast }) {
+export default function ChatWindow({ open, onClose, patientName, patientPhone, defaultLineId, lockLineId, patientContext = {}, addToast, onSurgeryStatusChanged }) {
     // Identificación estricta de contexto: Contact Center vs Cirugías
     const isContactCenter = lockLineId === 'contact_center' ||
         defaultLineId === 'contact_center' ||
@@ -599,6 +600,11 @@ export default function ChatWindow({ open, onClose, patientName, patientPhone, d
                 mediaType: 'text',
                 lineId: assignedLineId,
             });
+            const surgeryIdCtx = patientContext?.surgery?.id || patientContext?.surgeryId;
+            if (surgeryIdCtx) {
+                const res = await markTemplateSentIfPending(surgeryIdCtx, pendingMetaTemplate.name || pendingMetaTemplate.templateName);
+                if (res?.transitioned) onSurgeryStatusChanged?.(surgeryIdCtx, 'enviado');
+            }
             addToast?.('Plantilla enviada exitosamente ✅', 'success');
             setPendingMetaTemplate(null);
         } catch (err) {
@@ -646,6 +652,11 @@ export default function ChatWindow({ open, onClose, patientName, patientPhone, d
                 mediaType: 'text',
                 lineId: assignedLineId,
             });
+            const surgeryIdCtx = patientContext?.surgery?.id || patientContext?.surgeryId;
+            if (surgeryIdCtx) {
+                const res = await markTemplateSentIfPending(surgeryIdCtx, tpl.name || tpl.templateName);
+                if (res?.transitioned) onSurgeryStatusChanged?.(surgeryIdCtx, 'enviado');
+            }
             setTemplateJustSent(true);
             addToast?.('Plantilla enviada ✅ — Esperando respuesta del paciente', 'success');
         } catch (err) {
@@ -699,6 +710,12 @@ export default function ChatWindow({ open, onClose, patientName, patientPhone, d
                 mediaType: 'text',
                 lineId: assignedLineId,
             });
+
+            const surgeryIdCtx = patientContext?.surgery?.id || patientContext?.surgeryId;
+            if (surgeryIdCtx) {
+                const res = await markTemplateSentIfPending(surgeryIdCtx, tplName);
+                if (res?.transitioned) onSurgeryStatusChanged?.(surgeryIdCtx, 'enviado');
+            }
 
             setTemplateJustSent(true);
             addToast?.('Plantilla enviada con variables ✅', 'success');

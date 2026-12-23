@@ -298,7 +298,7 @@ export default function QuirofanoBloquePanel() {
         return positioned;
     };
 
-    const legendStatuses = ['azul', 'amarillo', 'precaucion', 'verde', 'rojo', 'suspendida'];
+    const legendStatuses = ['enviado', 'amarillo', 'seguimiento', 'precaucion', 'verde', 'azul', 'rojo', 'suspendida'];
 
     return (
         <div

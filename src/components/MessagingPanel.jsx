@@ -238,16 +238,19 @@ export default function MessagingPanel({ addToast, currentUser }) {
         supabase
             .from('app_config')
             .select('key, value')
-            .in('key', ['cirugias_auto_reply_enabled', 'cirugias_auto_reply_message', 'cirugias_auto_reply_cooldown_min'])
+            .in('key', ['cirugias_auto_reply_mode', 'cirugias_auto_reply_enabled', 'cirugias_auto_reply_msg_reposo', 'cirugias_auto_reply_message', 'cirugias_auto_reply_cooldown_min'])
             .then(({ data }) => {
                 if (!data) return;
-                for (const row of data) {
-                    if (row.key === 'cirugias_auto_reply_enabled') setAutoReplyEnabled(row.value === 'true');
-                    if (row.key === 'cirugias_auto_reply_message' && row.value) setAutoReplyMessage(row.value);
-                    if (row.key === 'cirugias_auto_reply_cooldown_min' && row.value) {
-                        const n = parseInt(row.value, 10);
-                        if (!isNaN(n) && n >= 5) setAutoReplyCooldown(n);
-                    }
+                const m = {};
+                for (const row of data) m[row.key] = row.value;
+                const resolvedMode = (m.cirugias_auto_reply_mode || '').trim().toLowerCase();
+                if (resolvedMode) setAutoReplyEnabled(resolvedMode !== 'off');
+                else if (m.cirugias_auto_reply_enabled != null) setAutoReplyEnabled(m.cirugias_auto_reply_enabled === 'true');
+                const msgVal = m.cirugias_auto_reply_msg_reposo || m.cirugias_auto_reply_message;
+                if (msgVal) setAutoReplyMessage(msgVal);
+                if (m.cirugias_auto_reply_cooldown_min) {
+                    const n = parseInt(m.cirugias_auto_reply_cooldown_min, 10);
+                    if (!isNaN(n) && n >= 5) setAutoReplyCooldown(n);
                 }
             })
             .catch(console.warn);
@@ -258,8 +261,10 @@ export default function MessagingPanel({ addToast, currentUser }) {
         setAutoReplySaving(true);
         try {
             const { error } = await supabase.from('app_config').upsert([
+                { key: 'cirugias_auto_reply_mode', value: next ? 'reposo' : 'off', updated_at: new Date().toISOString() },
                 { key: 'cirugias_auto_reply_enabled', value: next ? 'true' : 'false', updated_at: new Date().toISOString() },
                 { key: 'cirugias_auto_reply_message', value: autoReplyMessage.trim() || DEFAULT_CIRUGIAS_AUTO_MSG, updated_at: new Date().toISOString() },
+                { key: 'cirugias_auto_reply_msg_reposo', value: autoReplyMessage.trim() || DEFAULT_CIRUGIAS_AUTO_MSG, updated_at: new Date().toISOString() },
                 { key: 'cirugias_auto_reply_cooldown_min', value: String(autoReplyCooldown || 60), updated_at: new Date().toISOString() },
             ], { onConflict: 'key' });
             if (error) throw error;

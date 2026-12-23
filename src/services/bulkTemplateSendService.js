@@ -14,6 +14,7 @@
 
 import { sendMetaTemplate } from './metaTemplateService';
 import { saveOutgoingMessage } from './chatService';
+import { markTemplateSentIfPending } from './surgeryService';
 import { normalizeArgentinePhone } from './builderbotApi';
 import { supabase } from '../lib/supabase';
 
@@ -290,6 +291,13 @@ export async function sendBulkTemplates({
                         senderName,
                     });
                 } catch (_) { /* webhook outgoing también lo guarda */ }
+
+                // Transición automática lila → enviado (Mensaje Enviado) al enviar plantilla
+                try {
+                    if (surgery?.id) {
+                        await markTemplateSentIfPending(surgery.id, templateName, senderName);
+                    }
+                } catch (_) { /* no bloquear envío masivo */ }
 
                 // Log in surgery_events for audit
                 try {

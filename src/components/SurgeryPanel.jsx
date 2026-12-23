@@ -38,6 +38,8 @@ import { sendWhatsAppMessage, normalizeArgentinePhone } from '../services/builde
 import { bulkUpsertBudgets } from '../services/budgetService';
 import { fetchUnreadCounts, saveOutgoingMessage, subscribeToAllIncoming } from '../services/chatService';
 import ChatWindow from './ChatWindow';
+import CirugiasAutoReplyBar from './CirugiasAutoReplyBar';
+import CirugiasChatsTab from './CirugiasChatsTab';
 import BudgetCollapsible from './BudgetCollapsible';
 import DescartablesModuleCollapsible from './DescartablesModuleCollapsible';
 import { fetchPatientsByIds } from '../services/patientService';
@@ -324,8 +326,9 @@ export default function SurgeryPanel({ addToast, currentUser }) {
 
     // Far days collapsible
     const [showFarDays, setShowFarDays] = useState(false);
-    // History month filter (YYYY-MM or 'all')
+    // History month filter (YYYY-MM or 'all') & sort order ('asc' = pasado → futuro por defecto)
     const [historyMonth, setHistoryMonth] = useState('all');
+    const [historySortOrder, setHistorySortOrder] = useState('asc');
     // Purge modal
     const [showPurgeModal, setShowPurgeModal] = useState(false);
     const [purgeConfirmText, setPurgeConfirmText] = useState('');
@@ -347,17 +350,22 @@ export default function SurgeryPanel({ addToast, currentUser }) {
             const ausenteFilter = 'all';
             const today = new Date().toISOString().split('T')[0];
 
-            // En modo historial con filtro de mes, usar fromDate/toDate para acotar el query
+            // En modo historial, acotar siempre hasta hoy para no mezclar fechas futuras arriba
             let historyFromDate = undefined;
             let historyToDate = undefined;
-            if (viewMode === 'history' && historyMonth && historyMonth !== 'all') {
-                historyFromDate = `${historyMonth}-01`;
-                const [y, m] = historyMonth.split('-').map(Number);
-                const lastDay = new Date(y, m, 0).getDate();
-                historyToDate = `${historyMonth}-${String(lastDay).padStart(2, '0')}`;
+            if (viewMode === 'history') {
+                if (historyMonth && historyMonth !== 'all') {
+                    historyFromDate = `${historyMonth}-01`;
+                    const [y, m] = historyMonth.split('-').map(Number);
+                    const lastDay = new Date(y, m, 0).getDate();
+                    const monthEnd = `${historyMonth}-${String(lastDay).padStart(2, '0')}`;
+                    historyToDate = monthEnd < today ? monthEnd : today;
+                } else {
+                    historyToDate = today;
+                }
             }
 
-            const fromDateParam = viewMode === 'upcoming' ? today : historyFromDate;
+            const fromDateParam = viewMode === 'history' ? historyFromDate : today;
 
             const [surgeriesData, statsData] = await Promise.all([
                 fetchSurgeries({
@@ -419,6 +427,8 @@ export default function SurgeryPanel({ addToast, currentUser }) {
     // Abrir chat de un paciente
     const openChat = (surgery) => {
         setChatPatient({
+            surgeryId: surgery.id,
+            surgery,
             name: surgery.nombre,
             phone: surgery.telefono,
             obraSocial: surgery.obra_social || '',
@@ -472,11 +482,13 @@ export default function SurgeryPanel({ addToast, currentUser }) {
     const viewStats = useMemo(() => {
         const counts = {
             lila: 0,
+            enviado: 0,
             amarillo: 0,
+            seguimiento: 0,
+            precaucion: 0,
             verde: 0,
             azul: 0,
             rojo: 0,
-            precaucion: 0,
             fertilidad: 0,
             realizada: 0,
             suspendida: 0,
@@ -512,11 +524,14 @@ export default function SurgeryPanel({ addToast, currentUser }) {
         return surgeries.filter(s => s.ausente === '0' || s.ausente === '1' || (s.fecha_cirugia && s.fecha_cirugia < new Date().toISOString().split('T')[0]));
     }, [surgeries]);
 
-    const groups = useMemo(() => groupSurgeriesByDate(filtered, viewMode === 'history'), [filtered, viewMode]);
+    const groups = useMemo(
+        () => groupSurgeriesByDate(filtered, viewMode === 'history' && historySortOrder === 'desc'),
+        [filtered, viewMode, historySortOrder]
+    );
 
-    // Split: próximos 7 días vs resto (para no sobrecargar DOM en Próximas)
+    // Split: próximos 7 días vs resto (cuando hay filtro por color activo, mostrar TODAS las fechas sin ocultar en farGroups)
     const { nearGroups, farGroups } = useMemo(() => {
-        if (viewMode === 'history') {
+        if (viewMode === 'history' || filter !== 'all') {
             return { nearGroups: groups, farGroups: [] };
         }
         const today = new Date();
@@ -1009,7 +1024,8 @@ export default function SurgeryPanel({ addToast, currentUser }) {
             default: break;
         }
         actions.push({ label: 'Problema', icon: AlertTriangle, action: () => handleFlag(surgery.id), color: '#EF4444' });
-        actions.push({ label: 'Precaución', icon: AlertCircle, action: () => handleManualChange(surgery.id, 'precaucion'), color: '#EAB308' });
+        actions.push({ label: 'Problema Administrativo', icon: AlertCircle, action: () => handleManualChange(surgery.id, 'precaucion'), color: '#CA8A04' });
+        actions.push({ label: 'Seguimiento Especial', icon: BellRing, action: () => handleManualChange(surgery.id, 'seguimiento'), color: '#EA580C' });
         return actions;
     };
 
@@ -1030,7 +1046,7 @@ export default function SurgeryPanel({ addToast, currentUser }) {
     // ============================================================
     const renderGroup = (group) => {
         const gcd = group.countdown;
-        const isDayExpanded = expandedDays.has(group.date);
+        const isDayExpanded = filter !== 'all' || expandedDays.has(group.date);
         return [
             <tr key={`group-${group.date}`}
                 onClick={() => {
@@ -2175,6 +2191,9 @@ export default function SurgeryPanel({ addToast, currentUser }) {
                         <p style={{ margin: 0, fontSize: '0.85rem', color: '#64748B' }}>
                             Seguimiento de cirugías programadas, autorización administrativa y confirmación de asistencia vía WhatsApp.
                         </p>
+                        <div style={{ marginTop: '10px' }}>
+                            <CirugiasAutoReplyBar currentUser={currentUser} addToast={addToast} showBanner={true} />
+                        </div>
                     </div>
 
                     <div style={{
@@ -2450,9 +2469,15 @@ export default function SurgeryPanel({ addToast, currentUser }) {
                         <div className="cart__title-group">
                             <div className="cart__icon-badge"><Calendar size={18} /></div>
                             <h3 className="cart__title">
-                                {viewMode === 'upcoming' ? 'Cirugías Programadas' : 'Historial de Cirugías'}
+                                {viewMode === 'upcoming'
+                                    ? 'Cirugías Programadas'
+                                    : viewMode === 'chats'
+                                        ? 'Chats de Control de Cirugías'
+                                        : 'Historial de Cirugías'}
                             </h3>
-                            <span className="cart__badge">{filtered.length} registro{filtered.length !== 1 ? 's' : ''}</span>
+                            {viewMode !== 'chats' && (
+                                <span className="cart__badge">{filtered.length} registro{filtered.length !== 1 ? 's' : ''}</span>
+                            )}
                         </div>
 
                         {/* Controls: View Mode Tabs & Agenda Filter */}
@@ -2476,6 +2501,29 @@ export default function SurgeryPanel({ addToast, currentUser }) {
                                         background: viewMode === 'upcoming' ? 'var(--primary-500)' : 'var(--neutral-300)',
                                         color: '#fff', padding: '1px 7px', borderRadius: '8px', fontSize: '0.7rem',
                                     }}>{viewMode === 'upcoming' ? filtered.length : '⚡'}</span>
+                                </button>
+                                <button
+                                    onClick={() => setViewMode('chats')}
+                                    style={{
+                                        padding: '6px 14px', borderRadius: 'var(--radius-sm)',
+                                        fontSize: '0.78rem', fontWeight: 700, border: 'none', cursor: 'pointer',
+                                        background: viewMode === 'chats' ? '#0D3B66' : 'transparent',
+                                        color: viewMode === 'chats' ? '#fff' : '#0D3B66',
+                                        boxShadow: viewMode === 'chats' ? 'var(--shadow-sm)' : 'none',
+                                        transition: 'all 0.2s',
+                                        display: 'flex', alignItems: 'center', gap: '5px',
+                                    }}
+                                >
+                                    <MessageSquare size={13} /> Chats
+                                    {Object.values(unreadCounts).reduce((a, b) => a + b, 0) > 0 && (
+                                        <span style={{
+                                            background: viewMode === 'chats' ? '#FFFFFF' : '#DC2626',
+                                            color: viewMode === 'chats' ? '#0D3B66' : '#FFFFFF',
+                                            padding: '1px 7px', borderRadius: '8px', fontSize: '0.7rem', fontWeight: 800,
+                                        }}>
+                                            {Object.values(unreadCounts).reduce((a, b) => a + b, 0)}
+                                        </span>
+                                    )}
                                 </button>
                                 <button
                                     onClick={() => setViewMode('history')}
@@ -2596,16 +2644,39 @@ export default function SurgeryPanel({ addToast, currentUser }) {
                                     return opts;
                                 })()}
                             </select>
+                            <button
+                                type="button"
+                                onClick={() => setHistorySortOrder((prev) => prev === 'asc' ? 'desc' : 'asc')}
+                                title="Cambiar orden cronológico del historial"
+                                style={{
+                                    padding: '5px 10px', borderRadius: 'var(--radius-sm)',
+                                    border: '1px solid var(--neutral-200)', fontSize: '0.75rem',
+                                    fontWeight: 700, color: '#0D3B66', background: '#EFF6FF', cursor: 'pointer',
+                                }}
+                            >
+                                {historySortOrder === 'asc' ? '↑ Orden: Pasado → Hoy' : '↓ Orden: Hoy → Pasado'}
+                            </button>
                             <span style={{
                                 fontSize: '0.72rem', color: 'var(--neutral-400)', fontWeight: 500,
                             }}>
-                                {historyMonth === 'all' ? 'Mostrando todas las cirugías' : `${filtered.length} cirugías en el mes`}
+                                {historyMonth === 'all' ? 'Mostrando historial hasta hoy (sin fechas futuras)' : `${filtered.length} cirugías en el mes`}
                             </span>
                         </div>
                     )}
                 </div>
 
-                {loading && !initialLoadDone ? (
+                {viewMode === 'chats' ? (
+                    <div style={{ padding: '12px' }}>
+                        <CirugiasChatsTab
+                            currentUser={currentUser}
+                            addToast={addToast}
+                            onStatusChanged={(surgeryId, newStatus) => {
+                                setSurgeries((prev) => prev.map((s) => s.id === surgeryId ? { ...s, status: newStatus } : s));
+                            }}
+                            onOpenFullChat={(surgery) => openChat(surgery)}
+                        />
+                    </div>
+                ) : loading && !initialLoadDone ? (
                     <div style={{ padding: '8px' }}>
                         <SkeletonTable rows={8} cols={8} />
                     </div>
@@ -3368,11 +3439,16 @@ export default function SurgeryPanel({ addToast, currentUser }) {
                 defaultLineId="line_b"
                 lockLineId="line_b"
                 patientContext={{
+                    surgeryId: chatPatient.surgeryId,
+                    surgery: chatPatient.surgery,
                     obraSocial: chatPatient.obraSocial,
                     fechaCirugia: chatPatient.fechaCirugia,
                     medico: chatPatient.medico,
                     idPaciente: chatPatient.idPaciente,
                     dni: chatPatient.dni,
+                }}
+                onSurgeryStatusChanged={(surgeryId, newStatus) => {
+                    setSurgeries((prev) => prev.map((s) => s.id === surgeryId ? { ...s, status: newStatus } : s));
                 }}
                 addToast={addToast}
             />

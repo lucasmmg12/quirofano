@@ -680,9 +680,9 @@ export async function sendInitialNotification(surgeryId) {
         whatsappError = waError.message;
     }
 
-    // SIEMPRE transicionar el status (no depende de WhatsApp)
+    // SIEMPRE transicionar el status a 'enviado' (Mensaje Enviado)
     await supabase.from('surgeries').update({
-        status: 'amarillo',
+        status: 'enviado',
         notificado_at: new Date().toISOString(),
         ultimo_mensaje_at: new Date().toISOString(),
     }).eq('id', surgeryId);
@@ -693,7 +693,7 @@ export async function sendInitialNotification(surgeryId) {
         id_paciente: surgery.id_paciente || null,
         event_type: 'notificacion',
         from_status: 'lila',
-        to_status: 'amarillo',
+        to_status: 'enviado',
         details: whatsappOk
             ? `Notificación enviada a ${surgery.telefono}. Tipo doc: ${docType}`
             : `Transición sin WA (error: ${whatsappError}). Tel: ${surgery.telefono}`,
@@ -701,6 +701,60 @@ export async function sendInitialNotification(surgeryId) {
     });
 
     return { sent: whatsappOk, telefono: surgery.telefono, docType, whatsappError };
+}
+
+/**
+ * Transición automática a 'enviado' (Mensaje Enviado) al enviar la primera plantilla WhatsApp.
+ * Solo actúa si la cirugía está actualmente en 'lila' (Sin Mensaje) o sin estado,
+ * evitando pisar estados posteriores (En Revisión, Autorizado, Confirmado, etc.).
+ */
+export async function markTemplateSentIfPending(surgeryId, templateName = '', performedBy = 'Operador') {
+    if (!surgeryId) return { transitioned: false };
+    try {
+        const { data: surgery, error } = await supabase
+            .from('surgeries')
+            .select('id, id_paciente, status')
+            .eq('id', surgeryId)
+            .single();
+        if (error || !surgery) return { transitioned: false };
+
+        const currentStatus = surgery.status || 'lila';
+        const nowIso = new Date().toISOString();
+
+        if (currentStatus !== 'lila') {
+            // Actualizar solo ultimo_mensaje_at sin pisar el estado avanzado
+            await supabase.from('surgeries').update({ ultimo_mensaje_at: nowIso }).eq('id', surgeryId);
+            return { transitioned: false, currentStatus };
+        }
+
+        const { error: upErr } = await supabase
+            .from('surgeries')
+            .update({
+                status: 'enviado',
+                notificado_at: nowIso,
+                ultimo_mensaje_at: nowIso,
+            })
+            .eq('id', surgeryId);
+
+        if (upErr) throw upErr;
+
+        await supabase.from('surgery_events').insert({
+            surgery_id: surgeryId,
+            id_paciente: surgery.id_paciente || null,
+            event_type: 'notificacion',
+            from_status: 'lila',
+            to_status: 'enviado',
+            details: templateName
+                ? `Primer mensaje enviado con plantilla "${templateName}" (transición automática a Mensaje Enviado)`
+                : 'Primer mensaje enviado con plantilla (transición automática a Mensaje Enviado)',
+            performed_by: performedBy,
+        });
+
+        return { transitioned: true, newStatus: 'enviado' };
+    } catch (err) {
+        console.warn('[markTemplateSentIfPending] Error:', err?.message || err);
+        return { transitioned: false, error: err?.message };
+    }
 }
 
 /**
