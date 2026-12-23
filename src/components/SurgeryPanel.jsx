@@ -38,6 +38,7 @@ import { sendWhatsAppMessage, normalizeArgentinePhone } from '../services/builde
 import { bulkUpsertBudgets } from '../services/budgetService';
 import { fetchUnreadCounts, saveOutgoingMessage, subscribeToAllIncoming } from '../services/chatService';
 import ChatWindow from './ChatWindow';
+import SurgeryDrawer360 from './SurgeryDrawer360';
 import CirugiasAutoReplyBar from './CirugiasAutoReplyBar';
 import CirugiasChatsTab from './CirugiasChatsTab';
 import BudgetCollapsible from './BudgetCollapsible';
@@ -322,6 +323,9 @@ export default function SurgeryPanel({ addToast, currentUser }) {
     const [chatOpen, setChatOpen] = useState(false);
     const [chatPatient, setChatPatient] = useState({ name: '', phone: '' });
     const [unreadCounts, setUnreadCounts] = useState({});
+    // Drawer 360° lateral animado
+    const [drawerSurgeryId, setDrawerSurgeryId] = useState(null);
+    const [drawerInitialTab, setDrawerInitialTab] = useState('gestion');
 
 
     // Far days collapsible
@@ -424,7 +428,29 @@ export default function SurgeryPanel({ addToast, currentUser }) {
         return () => unsub();
     }, []);
 
-    // Abrir chat de un paciente
+    // Abrir Drawer 360° animado desde la derecha
+    const openDrawer360 = (surgery, tab = 'gestion') => {
+        if (!surgery) return;
+        setDrawerSurgeryId(surgery.id);
+        setDrawerInitialTab(tab);
+        setExpandedRowId(null);
+        setCustomMessage('');
+        setCommentText('');
+        loadComments(surgery.id_paciente, surgery.id);
+        if (tab === 'whatsapp' && surgery.telefono) {
+            const normalized = normalizeArgentinePhone(surgery.telefono);
+            if (normalized) {
+                setUnreadCounts(prev => { const n = { ...prev }; delete n[normalized]; return n; });
+            }
+        }
+    };
+
+    const activeDrawerSurgery = useMemo(
+        () => surgeries.find(s => s.id === drawerSurgeryId) || null,
+        [surgeries, drawerSurgeryId]
+    );
+
+    // Abrir chat completo (modal ChatWindow con Plantillas Meta / Adjuntos / Audio)
     const openChat = (surgery) => {
         setChatPatient({
             surgeryId: surgery.id,
@@ -504,9 +530,15 @@ export default function SurgeryPanel({ addToast, currentUser }) {
     const filtered = useMemo(() => {
         let list = baseViewSurgeries;
 
-        // Status filter (supports virtual statuses from ausente column)
+        // Status filter (supports macro-groups + exact statuses + virtual ausente statuses)
         if (filter !== 'all') {
-            if (filter === 'realizada') {
+            if (filter === 'macro_pendientes') {
+                list = list.filter(s => ['lila', 'enviado', 'amarillo'].includes(getEffectiveStatus(s)));
+            } else if (filter === 'macro_alertas') {
+                list = list.filter(s => ['seguimiento', 'precaucion', 'rojo'].includes(getEffectiveStatus(s)));
+            } else if (filter === 'macro_listas') {
+                list = list.filter(s => ['verde', 'azul'].includes(getEffectiveStatus(s)));
+            } else if (filter === 'realizada') {
                 list = list.filter(s => s.ausente === '0');
             } else if (filter === 'suspendida') {
                 list = list.filter(s => s.ausente === '1');
@@ -1123,16 +1155,12 @@ export default function SurgeryPanel({ addToast, currentUser }) {
         const isRepro = isReproduccionAsistida(surgery);
         const rows = [
             <tr key={surgery.id} className="cart__row"
-                onClick={() => {
-                    const expanding = expandedRowId !== surgery.id;
-                    setExpandedRowId(expanding ? surgery.id : null);
-                    setCustomMessage('');
-                    setCommentText('');
-                    if (expanding) loadComments(surgery.id_paciente, surgery.id);
-                }}
+                onClick={() => openDrawer360(surgery, 'gestion')}
                 style={{
                     cursor: 'pointer', transition: 'background 0.15s',
-                    ...(isSuspended ? {
+                    ...(drawerSurgeryId === surgery.id ? {
+                        background: '#EFF6FF',
+                    } : isSuspended ? {
                         background: '#FEF2F2',
                         opacity: 0.75,
                     } : isRepro ? {
@@ -1465,22 +1493,53 @@ export default function SurgeryPanel({ addToast, currentUser }) {
                                 📵 SIN TELÉFONO (Editar)
                             </span>
                         )}
-                        {/* Badge de mensajes no leídos */}
+                        {/* Acceso directo al Chat + Presupuestos en Drawer 360° */}
                         {(() => {
                             const norm = surgery.telefono ? normalizeArgentinePhone(surgery.telefono) : '';
                             const count = norm ? (unreadCounts[norm] || 0) : 0;
-                            return count > 0 ? (
-                                <span style={{
-                                    display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                                    minWidth: '20px', height: '20px', padding: '0 5px',
-                                    borderRadius: '10px', background: '#EF4444', color: '#fff',
-                                    fontSize: '0.65rem', fontWeight: 800,
-                                    animation: 'pulse 2s infinite',
-                                    boxShadow: '0 0 6px rgba(239,68,68,0.4)',
-                                }}>
-                                    {count}
-                                </span>
-                            ) : null;
+                            return (
+                                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', marginLeft: 'auto' }} onClick={(e) => e.stopPropagation()}>
+                                    <button
+                                        type="button"
+                                        onClick={() => openDrawer360(surgery, 'whatsapp')}
+                                        title="Abrir Chat WhatsApp de este paciente"
+                                        style={{
+                                            display: 'inline-flex', alignItems: 'center', gap: '5px',
+                                            padding: '5px 10px', borderRadius: '8px', border: 'none',
+                                            background: count > 0 ? '#16A34A' : '#0D3B66',
+                                            color: '#FFFFFF', fontSize: '0.72rem', fontWeight: 700,
+                                            cursor: 'pointer', whiteSpace: 'nowrap',
+                                            boxShadow: '0 1px 4px rgba(15, 23, 42, 0.14)',
+                                        }}
+                                    >
+                                        <MessageSquare size={12} />
+                                        <span>Chat</span>
+                                        {count > 0 && (
+                                            <span style={{
+                                                display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                                                minWidth: '17px', height: '17px', padding: '0 4px',
+                                                borderRadius: '999px', background: '#FFFFFF', color: '#15803D',
+                                                fontSize: '0.64rem', fontWeight: 800,
+                                            }}>
+                                                {count}
+                                            </span>
+                                        )}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => openDrawer360(surgery, 'presupuestos')}
+                                        title="Ver Presupuestos y Descartables"
+                                        style={{
+                                            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                                            width: '28px', height: '28px', borderRadius: '8px',
+                                            border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#047857',
+                                            cursor: 'pointer',
+                                        }}
+                                    >
+                                        <DollarSign size={13} />
+                                    </button>
+                                </div>
+                            );
                         })()}
                     </div>
                 </td>
@@ -2196,49 +2255,97 @@ export default function SurgeryPanel({ addToast, currentUser }) {
                         </div>
                     </div>
 
-                    <div style={{
-                        display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap',
-                    }}>
-                        {/* All filter */}
-                        <button
-                            onClick={() => setFilter('all')}
-                            style={{
-                                padding: '6px 14px', borderRadius: 'var(--radius-full)', cursor: 'pointer',
-                                fontSize: '0.78rem', fontWeight: 600, border: '1.5px solid',
-                                borderColor: filter === 'all' ? 'var(--primary-500)' : 'var(--neutral-200)',
-                                background: filter === 'all' ? 'var(--primary-500)' : '#FFFFFF',
-                                color: filter === 'all' ? '#fff' : 'var(--neutral-600)',
-                                transition: 'all 0.2s',
-                            }}
-                        >
-                            Todos <span style={{ opacity: 0.8 }}>({viewStats.total})</span>
-                        </button>
+                    {/* Filtros Limpios: 4 Macro-Grupos + Botón Rápido Seguimiento Especial + Desplegable de Color Exacto */}
+                    {(() => {
+                        const cntPendientes = (viewStats.lila || 0) + (viewStats.enviado || 0) + (viewStats.amarillo || 0);
+                        const cntAlertas = (viewStats.seguimiento || 0) + (viewStats.precaucion || 0) + (viewStats.rojo || 0);
+                        const cntListas = (viewStats.verde || 0) + (viewStats.azul || 0);
+                        const isExactColor = filter !== 'all' && !filter.startsWith('macro_') && filter !== 'seguimiento';
+                        return (
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                {/* 4 Macro-Grupos */}
+                                {[
+                                    { id: 'all', label: 'Todos', count: viewStats.total || 0, activeBg: '#0D3B66', activeColor: '#FFFFFF' },
+                                    { id: 'macro_pendientes', label: '⏳ Pendientes', count: cntPendientes, activeBg: '#0284C7', activeColor: '#FFFFFF', title: 'Sin Mensaje + Mensaje Enviado + En Revisión' },
+                                    { id: 'macro_alertas', label: '⚠️ Alertas', count: cntAlertas, activeBg: '#CA8A04', activeColor: '#FFFFFF', title: 'Seguimiento Especial + Problema Administrativo + Problema' },
+                                    { id: 'macro_listas', label: '✅ Listas', count: cntListas, activeBg: '#16A34A', activeColor: '#FFFFFF', title: 'Autorizado + Confirmado' },
+                                ].map((m) => {
+                                    const active = filter === m.id;
+                                    return (
+                                        <button
+                                            key={m.id}
+                                            type="button"
+                                            title={m.title}
+                                            onClick={() => setFilter(active && m.id !== 'all' ? 'all' : m.id)}
+                                            style={{
+                                                display: 'inline-flex', alignItems: 'center', gap: '6px',
+                                                padding: '6px 13px', borderRadius: '999px', cursor: 'pointer',
+                                                fontSize: '0.78rem', fontWeight: 700,
+                                                border: `1.5px solid ${active ? m.activeBg : '#CBD5E1'}`,
+                                                background: active ? m.activeBg : '#FFFFFF',
+                                                color: active ? m.activeColor : '#334155',
+                                                transition: 'all 0.15s',
+                                            }}
+                                        >
+                                            <span>{m.label}</span>
+                                            <span style={{
+                                                padding: '1px 7px', borderRadius: '999px', fontSize: '0.7rem',
+                                                background: active ? 'rgba(255,255,255,0.22)' : '#F1F5F9',
+                                                color: active ? '#FFFFFF' : '#475569',
+                                            }}>
+                                                {m.count}
+                                            </span>
+                                        </button>
+                                    );
+                                })}
 
-                        {Object.entries(STATUS_CONFIG).map(([key, cfg]) => (
-                            <button
-                                key={key}
-                                onClick={() => setFilter(filter === key ? 'all' : key)}
-                                style={{
-                                    display: 'inline-flex', alignItems: 'center', gap: '5px',
-                                    padding: '6px 12px', borderRadius: 'var(--radius-full)', cursor: 'pointer',
-                                    fontSize: '0.76rem', fontWeight: 600,
-                                    border: `1.5px solid ${filter === key ? cfg.color : 'transparent'}`,
-                                    background: filter === key ? cfg.color : cfg.bg,
-                                    color: filter === key ? '#fff' : cfg.color,
-                                    transition: 'all 0.2s',
-                                }}
-                            >
-                                <span style={{ fontSize: '0.65rem' }}>{cfg.icon}</span>
-                                {cfg.label}
-                                <span style={{
-                                    background: filter === key ? 'rgba(255,255,255,0.25)' : cfg.color + '18',
-                                    padding: '1px 7px', borderRadius: '10px', fontSize: '0.7rem',
-                                }}>
-                                    {viewStats[key] || 0}
-                                </span>
-                            </button>
-                        ))}
-                    </div>
+                                {/* Acceso rápido destacado: Seguimiento Especial (global sin fecha) */}
+                                <button
+                                    type="button"
+                                    title="Ver todos los pacientes en Seguimiento Especial (todas las fechas)"
+                                    onClick={() => setFilter(filter === 'seguimiento' ? 'all' : 'seguimiento')}
+                                    style={{
+                                        display: 'inline-flex', alignItems: 'center', gap: '5px',
+                                        padding: '6px 13px', borderRadius: '999px', cursor: 'pointer',
+                                        fontSize: '0.77rem', fontWeight: 800,
+                                        border: `1.5px solid ${filter === 'seguimiento' ? '#EA580C' : '#FDBA74'}`,
+                                        background: filter === 'seguimiento' ? '#EA580C' : '#FFF7ED',
+                                        color: filter === 'seguimiento' ? '#FFFFFF' : '#EA580C',
+                                        transition: 'all 0.15s',
+                                    }}
+                                >
+                                    <span>🟠 Seguimiento Especial</span>
+                                    <span style={{
+                                        padding: '1px 7px', borderRadius: '999px', fontSize: '0.7rem',
+                                        background: filter === 'seguimiento' ? 'rgba(255,255,255,0.25)' : 'rgba(234,88,12,0.14)',
+                                    }}>
+                                        {viewStats.seguimiento || 0}
+                                    </span>
+                                </button>
+
+                                {/* Desplegable compacto de Color Exacto */}
+                                <select
+                                    value={isExactColor ? filter : ''}
+                                    onChange={(e) => setFilter(e.target.value || 'all')}
+                                    aria-label="Filtrar por color exacto"
+                                    style={{
+                                        padding: '6px 12px', borderRadius: '999px', cursor: 'pointer',
+                                        fontSize: '0.77rem', fontWeight: 700,
+                                        border: `1.5px solid ${isExactColor ? (STATUS_CONFIG[filter]?.color || '#0D3B66') : '#CBD5E1'}`,
+                                        background: isExactColor ? (STATUS_CONFIG[filter]?.bg || '#EFF6FF') : '#FFFFFF',
+                                        color: isExactColor ? (STATUS_CONFIG[filter]?.color || '#0D3B66') : '#334155',
+                                    }}
+                                >
+                                    <option value="">🎨 Color exacto...</option>
+                                    {Object.entries(STATUS_CONFIG).map(([key, cfg]) => (
+                                        <option key={key} value={key}>
+                                            {cfg.icon} {cfg.label} ({viewStats[key] || 0})
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                        );
+                    })()}
                 </div>
 
                 {/* Ilustración Dr. Beto — Control de Cirugías (Sin Fondo) */}
@@ -3429,6 +3536,55 @@ export default function SurgeryPanel({ addToast, currentUser }) {
                     </div>
                 </div>
             )}
+
+            {/* ==================== DRAWER 360° ANIMADO ==================== */}
+            <SurgeryDrawer360
+                open={Boolean(activeDrawerSurgery)}
+                surgery={activeDrawerSurgery}
+                patientData={activeDrawerSurgery ? patientDataMap[activeDrawerSurgery.id_paciente] : null}
+                initialTab={drawerInitialTab}
+                matchedOsRules={activeDrawerSurgery ? getMatchingParticularidades(osParticularidades, activeDrawerSurgery) : []}
+                unreadCount={(() => {
+                    if (!activeDrawerSurgery?.telefono) return 0;
+                    const norm = normalizeArgentinePhone(activeDrawerSurgery.telefono);
+                    return norm ? (unreadCounts[norm] || 0) : 0;
+                })()}
+                comments={comments}
+                loadingComments={loadingComments}
+                onAddComment={async (texto) => {
+                    if (!activeDrawerSurgery) return;
+                    await addComment(
+                        activeDrawerSurgery.id,
+                        activeDrawerSurgery.id_paciente,
+                        currentUser?.nombre || currentUser?.full_name || 'Administración',
+                        texto
+                    );
+                    await loadComments(activeDrawerSurgery.id_paciente, activeDrawerSurgery.id);
+                }}
+                onDeleteComment={async (commentId) => {
+                    if (!activeDrawerSurgery) return;
+                    await handleDeleteComment(commentId, activeDrawerSurgery.id_paciente, activeDrawerSurgery.id);
+                }}
+                currentUser={currentUser}
+                processing={processing}
+                onClose={() => setDrawerSurgeryId(null)}
+                onStatusChange={(id, nextStatus) => handleManualChange(id, nextStatus)}
+                onAusenteChange={(id, val) => handleAusenteChange(id, val)}
+                onSurgeryUpdated={(id, patch) => {
+                    setSurgeries(prev => prev.map(s => s.id === id ? { ...s, ...patch } : s));
+                }}
+                onOpenFullChat={(s) => openChat(s)}
+                onOpenEditModal={(s) => {
+                    setDrawerSurgeryId(null);
+                    handleOpenEdit(s);
+                }}
+                onDeleteSurgery={(s) => {
+                    setDrawerSurgeryId(null);
+                    handleDeleteSurgery(s.id);
+                }}
+                onOpenPhoneModal={(e, s) => handleQuickEditPhone(e, s)}
+                addToast={addToast}
+            />
 
             {/* ==================== CHAT WINDOW ==================== */}
             <ChatWindow

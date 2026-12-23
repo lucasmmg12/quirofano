@@ -3,17 +3,20 @@
  * Estética Calidad-QOAG · 100% estilos nativos (sin dependencias de Tailwind)
  * Animación fluida slide-over cubic-bezier(0.22, 1, 0.36, 1) + cross-fade al cambiar de paciente.
  */
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
     X, Bell, MessageSquare, Clock, CheckCircle2, Edit3, Phone,
-    Send, Loader2, Stethoscope, Lock, ExternalLink, Ban, Trash2, ArrowRight
+    Send, Loader2, Stethoscope, Lock, ExternalLink, Ban, Trash2, ArrowRight,
+    DollarSign, FileText, Sparkles, CheckCheck
 } from 'lucide-react';
 import { SURGERY_STATUS_CONFIG, getEffectiveSurgeryStatus } from '../utils/surgeryStatusConfig';
 import { updateSurgery, updateInstruccionesQuirofano } from '../services/surgeryService';
-import { fetchMessages, saveOutgoingMessage } from '../services/chatService';
+import { fetchMessages, saveOutgoingMessage, markAsRead, subscribeToMessages } from '../services/chatService';
 import { sendWhatsAppMessage, normalizeArgentinePhone } from '../services/builderbotApi';
+import BudgetCollapsible from './BudgetCollapsible';
+import DescartablesModuleCollapsible from './DescartablesModuleCollapsible';
 
-const EDITABLE_STATUS_KEYS = ['lila', 'rosa', 'amarillo', 'azul', 'verde'];
+const EDITABLE_STATUS_KEYS = ['lila', 'enviado', 'amarillo', 'seguimiento', 'precaucion', 'verde', 'azul', 'rojo', 'fertilidad'];
 
 export default function SurgeryDrawer360({
     open,
@@ -34,6 +37,7 @@ export default function SurgeryDrawer360({
     onSurgeryUpdated,
     onOpenFullChat,
     onOpenEditModal,
+    onDeleteSurgery,
     onOpenPhoneModal,
     addToast,
 }) {
@@ -44,11 +48,13 @@ export default function SurgeryDrawer360({
     const [newCommentDraft, setNewCommentDraft] = useState('');
     const [submittingComment, setSubmittingComment] = useState(false);
 
-    // Inline WhatsApp mini-feed
+    // Inline WhatsApp Contact-Center style feed
     const [waMessages, setWaMessages] = useState([]);
     const [waLoading, setWaLoading] = useState(false);
     const [waDraft, setWaDraft] = useState('');
     const [waSending, setWaSending] = useState(false);
+    const [lightboxUrl, setLightboxUrl] = useState(null);
+    const waEndRef = useRef(null);
 
     useEffect(() => {
         if (open) setActiveTab(initialTab || 'gestion');
@@ -80,7 +86,8 @@ export default function SurgeryDrawer360({
         setWaLoading(true);
         try {
             const msgs = await fetchMessages(normalizedPhone, 'line_b');
-            setWaMessages((msgs || []).slice(-25));
+            setWaMessages((msgs || []).slice(-60));
+            markAsRead(normalizedPhone, 'line_b').catch(() => {});
         } catch (err) {
             console.warn('[SurgeryDrawer360] Error cargando WA:', err);
         } finally {
@@ -89,10 +96,22 @@ export default function SurgeryDrawer360({
     }, [normalizedPhone]);
 
     useEffect(() => {
-        if (open && activeTab === 'whatsapp' && surgery?.id) {
-            loadWaMessages();
+        if (!open || activeTab !== 'whatsapp' || !surgery?.id) return;
+        loadWaMessages();
+        if (!normalizedPhone) return;
+        const unsub = subscribeToMessages(normalizedPhone, (msg) => {
+            if (msg?.line_id && msg.line_id !== 'line_b') return;
+            setWaMessages((prev) => (prev.some((x) => x.id === msg.id) ? prev : [...prev, msg]));
+            if (msg.direction === 'incoming') markAsRead(normalizedPhone, 'line_b').catch(() => {});
+        }, 'line_b');
+        return () => { unsub?.(); };
+    }, [open, activeTab, surgery?.id, normalizedPhone, loadWaMessages]);
+
+    useEffect(() => {
+        if (activeTab === 'whatsapp') {
+            waEndRef.current?.scrollIntoView({ behavior: 'smooth' });
         }
-    }, [open, activeTab, surgery?.id, loadWaMessages]);
+    }, [waMessages, activeTab]);
 
     const handleSaveNotes = async () => {
         if (!surgery) return;
@@ -191,7 +210,7 @@ export default function SurgeryDrawer360({
                     top: 0;
                     right: 0;
                     bottom: 0;
-                    width: 450px;
+                    width: min(760px, 96vw);
                     max-width: 100vw;
                     background: #FFFFFF;
                     border-left: 1px solid #E2E8F0;
@@ -350,8 +369,9 @@ export default function SurgeryDrawer360({
                             flexShrink: 0,
                         }}>
                             {[
-                                { id: 'gestion', label: 'Gestión', icon: Stethoscope },
-                                { id: 'whatsapp', label: 'WhatsApp', icon: MessageSquare, badge: unreadCount, badgeBg: '#16A34A' },
+                                { id: 'whatsapp', label: 'Chat WhatsApp', icon: MessageSquare, badge: unreadCount, badgeBg: '#16A34A' },
+                                { id: 'gestion', label: 'Ficha e Instrucciones', icon: Stethoscope },
+                                { id: 'presupuestos', label: 'Presupuestos y Desc.', icon: DollarSign },
                                 { id: 'historial', label: 'Historial', icon: Clock, badge: totalHistoryCount, badgeBg: '#0056A6' },
                             ].map((t) => {
                                 const Icon = t.icon;
@@ -489,6 +509,50 @@ export default function SurgeryDrawer360({
                                                 <CheckCircle2 size={12} />
                                                 {isRealizada ? 'Realizada ✓' : 'Marcar Realizada'}
                                             </button>
+                                            <button
+                                                type="button"
+                                                disabled={processing}
+                                                onClick={() => onOpenEditModal?.(surgery)}
+                                                style={{
+                                                    display: 'inline-flex',
+                                                    alignItems: 'center',
+                                                    gap: '5px',
+                                                    padding: '5px 10px',
+                                                    borderRadius: '8px',
+                                                    border: '1px solid #CBD5E1',
+                                                    background: '#FFFFFF',
+                                                    color: '#334155',
+                                                    fontSize: '0.72rem',
+                                                    fontWeight: 700,
+                                                    cursor: 'pointer',
+                                                }}
+                                            >
+                                                <Edit3 size={12} />
+                                                Editar
+                                            </button>
+                                            {onDeleteSurgery && (
+                                                <button
+                                                    type="button"
+                                                    disabled={processing}
+                                                    onClick={() => onDeleteSurgery(surgery)}
+                                                    style={{
+                                                        display: 'inline-flex',
+                                                        alignItems: 'center',
+                                                        gap: '5px',
+                                                        padding: '5px 10px',
+                                                        borderRadius: '8px',
+                                                        border: '1px solid #FECACA',
+                                                        background: '#FEF2F2',
+                                                        color: '#B91C1C',
+                                                        fontSize: '0.72rem',
+                                                        fontWeight: 700,
+                                                        cursor: 'pointer',
+                                                    }}
+                                                >
+                                                    <Trash2 size={12} />
+                                                    Borrar
+                                                </button>
+                                            )}
                                         </div>
                                     </div>
 
@@ -622,142 +686,269 @@ export default function SurgeryDrawer360({
                                 </div>
                             )}
 
-                            {activeTab === 'whatsapp' && (
-                                <div className="sd360-swap" style={{ display: 'flex', flexDirection: 'column', height: '100%', gap: '12px' }}>
-                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-                                        <span style={{ fontSize: '0.74rem', fontWeight: 700, color: '#334155' }}>
-                                            Línea Control de Cirugías (line_b)
-                                        </span>
+                            {activeTab === 'presupuestos' && (
+                                <div className="sd360-swap" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                                    <div style={{
+                                        padding: '12px 14px',
+                                        borderRadius: '10px',
+                                        background: '#F0FDF4',
+                                        border: '1px solid #BBF7D0',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'space-between',
+                                        flexWrap: 'wrap',
+                                        gap: '8px',
+                                    }}>
+                                        <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#166534' }}>
+                                            Presupuestos Quirúrgicos y Descartables de {surgery.nombre}
+                                        </div>
                                         <button
                                             type="button"
-                                            onClick={() => onOpenFullChat?.(surgery)}
+                                            onClick={() => setActiveTab('whatsapp')}
                                             style={{
-                                                display: 'inline-flex',
-                                                alignItems: 'center',
-                                                gap: '5px',
-                                                padding: '5px 10px',
-                                                borderRadius: '8px',
-                                                border: '1px solid #BFDBFE',
-                                                background: '#EFF6FF',
-                                                color: '#0056A6',
-                                                fontSize: '0.72rem',
-                                                fontWeight: 700,
-                                                cursor: 'pointer',
+                                                display: 'inline-flex', alignItems: 'center', gap: '5px',
+                                                padding: '5px 10px', borderRadius: '8px', border: 'none',
+                                                background: '#16A34A', color: '#FFFFFF',
+                                                fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer',
                                             }}
                                         >
-                                            <ExternalLink size={12} />
-                                            Chat completo / Plantillas
+                                            <MessageSquare size={12} />
+                                            Ir al Chat
                                         </button>
                                     </div>
 
-                                    {!normalizedPhone ? (
-                                        <div style={{
-                                            padding: '24px 16px',
-                                            textAlign: 'center',
-                                            borderRadius: '12px',
-                                            background: '#F8FAFC',
-                                            border: '1px dashed #CBD5E1',
-                                            fontSize: '0.78rem',
-                                            color: '#64748B',
-                                        }}>
-                                            Este paciente no tiene teléfono cargado. Tocá el botón de teléfono arriba para agregarlo.
-                                        </div>
-                                    ) : waLoading ? (
-                                        <div style={{ padding: '30px', textAlign: 'center', color: '#64748B', fontSize: '0.78rem' }}>
-                                            <Loader2 size={18} style={{ animation: 'spin 1s linear infinite' }} /> Cargando mensajes...
-                                        </div>
-                                    ) : (
-                                        <>
-                                            <div style={{
-                                                flex: 1,
-                                                minHeight: '220px',
-                                                maxHeight: '420px',
-                                                overflowY: 'auto',
-                                                display: 'flex',
-                                                flexDirection: 'column',
-                                                gap: '8px',
-                                                padding: '10px',
-                                                borderRadius: '12px',
-                                                background: '#F8FAFC',
-                                                border: '1px solid #E2E8F0',
-                                            }}>
-                                                {waMessages.length === 0 ? (
-                                                    <div style={{ textAlign: 'center', padding: '24px 10px', fontSize: '0.76rem', color: '#94A3B8' }}>
-                                                        Sin mensajes previos con este paciente en la línea de Cirugías.
-                                                    </div>
-                                                ) : waMessages.map((m) => {
-                                                    const isOut = m.direction === 'outgoing';
-                                                    return (
-                                                        <div key={m.id} style={{ display: 'flex', justifyContent: isOut ? 'flex-end' : 'flex-start' }}>
-                                                            <div style={{
-                                                                maxWidth: '86%',
-                                                                padding: '8px 11px',
-                                                                borderRadius: '12px',
-                                                                background: isOut ? '#003B73' : '#FFFFFF',
-                                                                color: isOut ? '#FFFFFF' : '#0F172A',
-                                                                border: isOut ? 'none' : '1px solid #E2E8F0',
-                                                                fontSize: '0.76rem',
-                                                                lineHeight: 1.4,
-                                                                whiteSpace: 'pre-wrap',
-                                                            }}>
-                                                                <div>{m.content || (m.media_type ? `[${m.media_type}]` : '')}</div>
-                                                                <div style={{
-                                                                    fontSize: '0.62rem',
-                                                                    opacity: 0.7,
-                                                                    marginTop: '3px',
-                                                                    textAlign: 'right',
-                                                                }}>
-                                                                    {m.created_at ? new Date(m.created_at).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''}
-                                                                </div>
-                                                            </div>
-                                                        </div>
-                                                    );
-                                                })}
-                                            </div>
+                                    <BudgetCollapsible
+                                        idPaciente={surgery.id_paciente}
+                                        patientName={surgery.nombre}
+                                    />
 
-                                            <div style={{ display: 'flex', gap: '8px' }}>
-                                                <input
-                                                    type="text"
-                                                    value={waDraft}
-                                                    onChange={(e) => setWaDraft(e.target.value)}
-                                                    onKeyDown={(e) => { if (e.key === 'Enter') handleSendQuickWa(); }}
-                                                    placeholder="Responder por WhatsApp..."
-                                                    style={{
-                                                        flex: 1,
-                                                        padding: '8px 11px',
-                                                        borderRadius: '9px',
-                                                        border: '1px solid #CBD5E1',
-                                                        fontSize: '0.78rem',
-                                                        outline: 'none',
-                                                    }}
-                                                />
-                                                <button
-                                                    type="button"
-                                                    disabled={waSending || !waDraft.trim()}
-                                                    onClick={handleSendQuickWa}
-                                                    style={{
-                                                        display: 'inline-flex',
-                                                        alignItems: 'center',
-                                                        gap: '5px',
-                                                        padding: '8px 13px',
-                                                        borderRadius: '9px',
-                                                        border: 'none',
-                                                        background: '#16A34A',
-                                                        color: '#FFFFFF',
-                                                        fontSize: '0.76rem',
-                                                        fontWeight: 700,
-                                                        cursor: waSending ? 'wait' : 'pointer',
-                                                        opacity: (!waDraft.trim() || waSending) ? 0.6 : 1,
-                                                    }}
-                                                >
-                                                    <Send size={13} />
-                                                    Enviar
-                                                </button>
-                                            </div>
-                                        </>
-                                    )}
+                                    <DescartablesModuleCollapsible
+                                        surgery={surgery}
+                                        patient={patientData}
+                                        currentUser={currentUser}
+                                    />
                                 </div>
                             )}
+
+                            {activeTab === 'whatsapp' && (() => {
+                                const lastIn = [...waMessages].reverse().find((m) => m.direction === 'incoming');
+                                const within24h = lastIn?.created_at && (Date.now() - new Date(lastIn.created_at).getTime()) < 24 * 60 * 60 * 1000;
+                                return (
+                                    <div className="sd360-swap" style={{ display: 'flex', flexDirection: 'column', height: '100%', gap: '10px' }}>
+                                        {/* Cabecera estilo Contact Center */}
+                                        <div style={{
+                                            display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px',
+                                            padding: '8px 12px', borderRadius: '10px', background: '#F8FAFC', border: '1px solid #E2E8F0',
+                                        }}>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                                <span style={{ fontSize: '0.75rem', fontWeight: 800, color: '#0D3B66' }}>
+                                                    Línea B (Control de Cirugías)
+                                                </span>
+                                                <span style={{
+                                                    fontSize: '0.68rem', fontWeight: 700, padding: '2px 8px', borderRadius: '999px',
+                                                    background: within24h ? '#ECFDF5' : '#FEF3C7',
+                                                    color: within24h ? '#047857' : '#92400E',
+                                                    border: `1px solid ${within24h ? '#A7F3D0' : '#FDE68A'}`,
+                                                }}>
+                                                    {within24h ? '● Ventana 24h Meta Activa' : '○ Requiere Plantilla Meta (>24h)'}
+                                                </span>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => onOpenFullChat?.(surgery)}
+                                                style={{
+                                                    display: 'inline-flex', alignItems: 'center', gap: '5px',
+                                                    padding: '5px 11px', borderRadius: '8px',
+                                                    border: '1px solid #93C5FD', background: '#EFF6FF', color: '#0D3B66',
+                                                    fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer',
+                                                }}
+                                            >
+                                                <ExternalLink size={12} />
+                                                Plantillas Meta / Adjuntos / Audio
+                                            </button>
+                                        </div>
+
+                                        {!normalizedPhone ? (
+                                            <div style={{
+                                                padding: '28px 16px', textAlign: 'center', borderRadius: '12px',
+                                                background: '#F8FAFC', border: '1px dashed #CBD5E1', fontSize: '0.8rem', color: '#64748B',
+                                            }}>
+                                                Este paciente no tiene teléfono cargado. Tocá el botón de teléfono arriba para agregarlo.
+                                            </div>
+                                        ) : waLoading ? (
+                                            <div style={{ padding: '36px', textAlign: 'center', color: '#64748B', fontSize: '0.8rem' }}>
+                                                <Loader2 size={18} style={{ animation: 'spin 1s linear infinite' }} /> Cargando conversación...
+                                            </div>
+                                        ) : (
+                                            <>
+                                                <div style={{
+                                                    flex: 1, minHeight: '280px', overflowY: 'auto',
+                                                    display: 'flex', flexDirection: 'column', gap: '9px',
+                                                    padding: '14px', borderRadius: '12px',
+                                                    background: '#F0F4F8', border: '1px solid #E2E8F0',
+                                                }}>
+                                                    {waMessages.length === 0 ? (
+                                                        <div style={{ textAlign: 'center', padding: '32px 10px', fontSize: '0.78rem', color: '#64748B' }}>
+                                                            Sin mensajes previos con este paciente en la línea de Cirugías.
+                                                            <div style={{ marginTop: '10px' }}>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => onOpenFullChat?.(surgery)}
+                                                                    style={{
+                                                                        padding: '7px 14px', borderRadius: '8px', border: 'none',
+                                                                        background: '#0D3B66', color: '#FFFFFF', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer',
+                                                                    }}
+                                                                >
+                                                                    📋 Enviar primera Plantilla Meta
+                                                                </button>
+                                                            </div>
+                                                        </div>
+                                                    ) : waMessages.map((m) => {
+                                                        const isOut = m.direction === 'outgoing';
+                                                        const isAuto = Boolean(m.raw_payload?.source === 'cirugias_auto_reply' || m.raw_payload?.bot);
+                                                        const isTpl = isOut && String(m.content || '').includes('[Plantilla');
+                                                        return (
+                                                            <div key={m.id} style={{ display: 'flex', justifyContent: isOut ? 'flex-end' : 'flex-start' }}>
+                                                                <div style={{
+                                                                    maxWidth: '82%',
+                                                                    padding: '9px 13px',
+                                                                    borderRadius: isOut ? '13px 13px 3px 13px' : '13px 13px 13px 3px',
+                                                                    background: isOut ? (isAuto ? '#FEF3C7' : isTpl ? '#EFF6FF' : '#0D3B66') : '#FFFFFF',
+                                                                    color: isOut ? (isAuto ? '#78350F' : isTpl ? '#0F172A' : '#FFFFFF') : '#0F172A',
+                                                                    border: isOut ? (isAuto ? '1px solid #FCD34D' : isTpl ? '1px solid #BFDBFE' : 'none') : '1px solid #E2E8F0',
+                                                                    boxShadow: '0 1px 2px rgba(15,23,42,0.06)',
+                                                                    fontSize: '0.8rem',
+                                                                    lineHeight: 1.45,
+                                                                    whiteSpace: 'pre-wrap',
+                                                                    wordBreak: 'break-word',
+                                                                }}>
+                                                                    {isAuto && (
+                                                                        <div style={{ fontSize: '0.66rem', fontWeight: 800, marginBottom: '3px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                                                            <Sparkles size={11} /> {m.sender_name || 'Respuesta Automática'}
+                                                                        </div>
+                                                                    )}
+
+                                                                    {m.media_url && m.media_type === 'image' && (
+                                                                        <img
+                                                                            src={m.media_url}
+                                                                            alt="Adjunto"
+                                                                            onClick={() => setLightboxUrl(m.media_url)}
+                                                                            style={{
+                                                                                maxWidth: '260px', maxHeight: '220px', borderRadius: '8px',
+                                                                                display: 'block', marginBottom: m.content ? '6px' : 0, cursor: 'zoom-in',
+                                                                            }}
+                                                                        />
+                                                                    )}
+
+                                                                    {m.media_url && m.media_type === 'audio' && (
+                                                                        <audio controls src={m.media_url} style={{ maxWidth: '250px', marginBottom: m.content ? '6px' : 0 }} />
+                                                                    )}
+
+                                                                    {m.media_url && m.media_type !== 'image' && m.media_type !== 'audio' && (
+                                                                        <a
+                                                                            href={m.media_url}
+                                                                            target="_blank"
+                                                                            rel="noopener noreferrer"
+                                                                            style={{
+                                                                                display: 'inline-flex', alignItems: 'center', gap: '6px',
+                                                                                padding: '6px 10px', borderRadius: '8px',
+                                                                                background: isOut && !isAuto && !isTpl ? 'rgba(255,255,255,0.18)' : '#F1F5F9',
+                                                                                color: isOut && !isAuto && !isTpl ? '#FFFFFF' : '#0D3B66',
+                                                                                fontSize: '0.75rem', fontWeight: 700, textDecoration: 'none',
+                                                                                marginBottom: m.content ? '6px' : 0,
+                                                                            }}
+                                                                        >
+                                                                            <FileText size={14} />
+                                                                            <span>Ver / Descargar archivo</span>
+                                                                            <ExternalLink size={12} />
+                                                                        </a>
+                                                                    )}
+
+                                                                    {m.content && <div>{m.content}</div>}
+
+                                                                    <div style={{
+                                                                        fontSize: '0.64rem', opacity: 0.72, marginTop: '4px',
+                                                                        display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '4px',
+                                                                    }}>
+                                                                        <span>{m.created_at ? new Date(m.created_at).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''}</span>
+                                                                        {isOut && <CheckCheck size={12} />}
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                        );
+                                                    })}
+                                                    <div ref={waEndRef} />
+                                                </div>
+
+                                                {/* Respuestas rápidas */}
+                                                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                                                    {[
+                                                        { label: '⚡ Pedir autorización', text: 'Hola, por favor enviarnos foto o PDF de la autorización vigente para confirmar tu cirugía.' },
+                                                        { label: '⚡ Recordatorio ayuno', text: 'Recordá concurrir con 8 horas de ayuno, DNI físico y estudios prequirúrgicos.' },
+                                                        { label: '⚡ Recibido OK', text: '¡Recibido! Ya estamos verificando la documentación enviada, te avisamos a la brevedad.' },
+                                                    ].map((q) => (
+                                                        <button
+                                                            key={q.label}
+                                                            type="button"
+                                                            onClick={() => setWaDraft(q.text)}
+                                                            style={{
+                                                                padding: '4px 10px', borderRadius: '999px',
+                                                                border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#0D3B66',
+                                                                fontSize: '0.71rem', fontWeight: 700, cursor: 'pointer',
+                                                            }}
+                                                        >
+                                                            {q.label}
+                                                        </button>
+                                                    ))}
+                                                </div>
+
+                                                <div style={{ display: 'flex', gap: '8px' }}>
+                                                    <input
+                                                        type="text"
+                                                        value={waDraft}
+                                                        onChange={(e) => setWaDraft(e.target.value)}
+                                                        onKeyDown={(e) => { if (e.key === 'Enter') handleSendQuickWa(); }}
+                                                        placeholder="Responder por WhatsApp (Línea B)..."
+                                                        style={{
+                                                            flex: 1, padding: '9px 12px', borderRadius: '9px',
+                                                            border: '1px solid #CBD5E1', fontSize: '0.82rem', outline: 'none',
+                                                        }}
+                                                    />
+                                                    <button
+                                                        type="button"
+                                                        disabled={waSending || !waDraft.trim()}
+                                                        onClick={handleSendQuickWa}
+                                                        style={{
+                                                            display: 'inline-flex', alignItems: 'center', gap: '6px',
+                                                            padding: '9px 16px', borderRadius: '9px', border: 'none',
+                                                            background: '#0D3B66', color: '#FFFFFF',
+                                                            fontSize: '0.8rem', fontWeight: 700,
+                                                            cursor: waSending ? 'wait' : 'pointer',
+                                                            opacity: (!waDraft.trim() || waSending) ? 0.55 : 1,
+                                                        }}
+                                                    >
+                                                        <Send size={14} />
+                                                        Enviar
+                                                    </button>
+                                                </div>
+                                            </>
+                                        )}
+
+                                        {lightboxUrl && (
+                                            <div
+                                                onClick={() => setLightboxUrl(null)}
+                                                style={{
+                                                    position: 'fixed', inset: 0, zIndex: 10200,
+                                                    background: 'rgba(15, 23, 42, 0.85)',
+                                                    display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px',
+                                                }}
+                                            >
+                                                <img src={lightboxUrl} alt="Vista ampliada" style={{ maxWidth: '90vw', maxHeight: '88vh', borderRadius: '10px' }} />
+                                            </div>
+                                        )}
+                                    </div>
+                                );
+                            })()}
 
                             {activeTab === 'historial' && (
                                 <div className="sd360-swap" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>

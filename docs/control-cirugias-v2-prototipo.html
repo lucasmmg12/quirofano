@@ -1,0 +1,1312 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Control de Cirugías v2 — Prototipo Interactivo | Sanatorio Argentino</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --brand: #0D3B66;
+    --brand-light: #EFF6FF;
+    --brand-mid: #1E40AF;
+    --bg: #F4F7FB;
+    --surface: #FFFFFF;
+    --border: #E2E8F0;
+    --text: #0F172A;
+    --muted: #64748B;
+    --radius: 10px;
+    --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06);
+    --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.08);
+    --shadow-drawer: -12px 0 40px rgba(15, 23, 42, 0.16);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Top Institutional Bar */
+  .topbar {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 12px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    position: sticky;
+    top: 0;
+    z-index: 30;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .brand-badge {
+    width: 38px; height: 38px;
+    border-radius: 10px;
+    background: var(--brand);
+    color: #fff;
+    display: grid; place-items: center;
+    font-weight: 800; font-size: 16px;
+    box-shadow: 0 3px 10px rgba(13,59,102,0.22);
+  }
+  .brand h1 { margin: 0; font-size: 1.05rem; font-weight: 800; color: var(--brand); }
+  .brand p { margin: 2px 0 0; font-size: 0.74rem; color: var(--muted); }
+
+  /* 3-State Auto-Reply Bar */
+  .autoreply-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px;
+    background: #F1F5F9;
+    border: 1px solid #CBD5E1;
+    border-radius: 10px;
+  }
+  .autoreply-label {
+    font-size: 0.68rem; font-weight: 800; color: #475569;
+    text-transform: uppercase; padding: 0 6px; letter-spacing: 0.04em;
+  }
+  .ar-btn {
+    border: 1px solid transparent;
+    background: transparent;
+    padding: 5px 11px;
+    border-radius: 7px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #475569;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .ar-btn.active-off { background: #ECFDF5; color: #047857; border-color: #6EE7B7; font-weight: 800; }
+  .ar-btn.active-reposo { background: #FFFBEB; color: #B45309; border-color: #FCD34D; font-weight: 800; }
+  .ar-btn.active-fuera { background: #EEF2FF; color: #3730A3; border-color: #A5B4FC; font-weight: 800; }
+
+  .ar-banner {
+    display: none;
+    margin: 12px 24px 0;
+    padding: 10px 16px;
+    border-radius: 10px;
+    font-size: 0.8rem;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .ar-banner.show { display: flex; }
+  .ar-banner.reposo { background: #FFFBEB; border: 1.5px solid #F59E0B; color: #92400E; }
+  .ar-banner.fuera { background: #EEF2FF; border: 1.5px solid #6366F1; color: #312E81; }
+
+  /* Main Container */
+  .container {
+    max-width: 1480px;
+    margin: 0 auto;
+    padding: 18px 24px 40px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  /* Filter & Status Strip */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: var(--shadow-sm);
+  }
+  .controls-card {
+    padding: 14px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .controls-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .tabs-group {
+    display: inline-flex;
+    background: #F1F5F9;
+    padding: 3px;
+    border-radius: 9px;
+    gap: 3px;
+  }
+  .tab-btn {
+    border: none;
+    background: transparent;
+    padding: 7px 14px;
+    border-radius: 7px;
+    font-size: 0.79rem;
+    font-weight: 700;
+    color: #475569;
+    cursor: pointer;
+    display: inline-flex; align-items: center; gap: 6px;
+    transition: all 0.15s;
+  }
+  .tab-btn.active {
+    background: #fff;
+    color: var(--brand);
+    box-shadow: 0 1px 3px rgba(15,23,42,0.1);
+  }
+  .tab-btn.chat-active {
+    background: var(--brand);
+    color: #fff;
+  }
+  .badge-count {
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: 0.69rem;
+    font-weight: 800;
+    background: #E2E8F0;
+    color: #334155;
+  }
+  .badge-unread {
+    background: #DC2626;
+    color: #fff;
+  }
+
+  .search-input {
+    padding: 8px 12px 8px 34px;
+    border: 1px solid #CBD5E1;
+    border-radius: 9px;
+    font-size: 0.82rem;
+    width: 280px;
+    background: #F8FAFC url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='15' height='15' viewBox='0 0 24 24' fill='none' stroke='%2394A3B8' stroke-width='2'%3E%3Ccircle cx='11' cy='11' r='8'/%3E%3Cpath d='m21 21-4.3-4.3'/%3E%3C/svg%3E") no-repeat 10px center;
+  }
+  .search-input:focus { outline: none; border-color: var(--brand); background-color: #fff; }
+
+  .status-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+  }
+  .s-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    border: 1.5px solid transparent;
+    cursor: pointer;
+    transition: transform 0.12s, box-shadow 0.12s;
+  }
+  .s-pill:hover { transform: translateY(-1px); }
+  .s-pill.active { box-shadow: 0 2px 8px rgba(15,23,42,0.14); }
+
+  /* Table (Master List) */
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th {
+    text-align: left;
+    padding: 10px 14px;
+    font-size: 0.69rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #64748B;
+    background: #F8FAFC;
+    border-bottom: 1px solid var(--border);
+  }
+  tr.group-row td {
+    background: #F1F5F9;
+    padding: 8px 16px;
+    font-size: 0.78rem;
+    font-weight: 800;
+    color: var(--brand);
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+  }
+  tr.data-row {
+    border-bottom: 1px solid #F1F5F9;
+    cursor: pointer;
+    transition: background 0.12s;
+  }
+  tr.data-row:hover { background: #F8FAFF; }
+  tr.data-row.selected { background: #EFF6FF; }
+  tr.data-row td {
+    padding: 12px 14px;
+    vertical-align: middle;
+    font-size: 0.82rem;
+  }
+  .patient-name { font-weight: 800; color: #0F172A; font-size: 0.86rem; }
+  .patient-proc { font-size: 0.74rem; color: #475569; margin-top: 2px; max-width: 340px; }
+  .mini-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+  .mini-tag {
+    font-size: 0.66rem;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 6px;
+    display: inline-flex; align-items: center; gap: 3px;
+  }
+  .tag-budget { background: #ECFDF5; color: #047857; border: 1px solid #A7F3D0; }
+  .tag-qx { background: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE; }
+  .tag-os { background: #FEF3C7; color: #92400E; border: 1px solid #FDE68A; }
+  .tag-desc { background: #F3E8FF; color: #6B21A8; border: 1px solid #DDD6FE; }
+
+  .status-chip {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 0.73rem;
+    font-weight: 800;
+    white-space: nowrap;
+  }
+  .btn-chat-quick {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 7px 12px;
+    border-radius: 8px;
+    border: none;
+    background: #10B981;
+    color: #fff;
+    font-size: 0.75rem;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 2px 6px rgba(16, 185, 129, 0.28);
+    transition: background 0.15s, transform 0.12s;
+  }
+  .btn-chat-quick:hover { background: #059669; transform: translateY(-1px); }
+  .btn-detail {
+    padding: 7px 10px;
+    border-radius: 8px;
+    border: 1px solid #CBD5E1;
+    background: #fff;
+    color: var(--brand);
+    font-size: 0.74rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .btn-detail:hover { background: #EFF6FF; border-color: #93C5FD; }
+
+  /* ═══════════ DRAWER 360° ANIMADO (SLIDE-OVER) ═══════════ */
+  .drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.35);
+    backdrop-filter: blur(2px);
+    z-index: 90;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s ease;
+  }
+  .drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+
+  .drawer {
+    position: fixed;
+    top: 0; right: 0; bottom: 0;
+    width: min(820px, 96vw);
+    background: var(--surface);
+    z-index: 100;
+    box-shadow: var(--shadow-drawer);
+    display: flex;
+    flex-direction: column;
+    transform: translateX(100%);
+    transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .drawer.open { transform: translateX(0); }
+
+  .drawer-header {
+    padding: 16px 22px;
+    background: linear-gradient(135deg, #0D3B66 0%, #164E85 100%);
+    color: #fff;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .drawer-top-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .drawer-title { margin: 0; font-size: 1.12rem; font-weight: 800; }
+  .drawer-sub { font-size: 0.77rem; opacity: 0.9; margin-top: 3px; }
+  .drawer-close {
+    width: 34px; height: 34px; border-radius: 50%;
+    border: none; background: rgba(255,255,255,0.18); color: #fff;
+    font-size: 18px; cursor: pointer; flex-shrink: 0;
+  }
+  .drawer-close:hover { background: rgba(255,255,255,0.3); }
+
+  .drawer-actions-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 22px;
+    background: #F8FAFC;
+    border-bottom: 1px solid var(--border);
+  }
+  .status-select {
+    padding: 6px 12px;
+    border-radius: 8px;
+    font-size: 0.78rem;
+    font-weight: 800;
+    border: 1.5px solid #93C5FD;
+    background: #EFF6FF;
+    color: #1D4ED8;
+    cursor: pointer;
+  }
+  .act-chip {
+    padding: 5px 10px;
+    border-radius: 7px;
+    font-size: 0.73rem;
+    font-weight: 700;
+    border: 1px solid #CBD5E1;
+    background: #fff;
+    color: #334155;
+    cursor: pointer;
+  }
+  .act-chip.ok { border-color: #86EFAC; color: #15803D; background: #F0FDF4; }
+  .act-chip.danger { border-color: #FCA5A5; color: #B91C1C; background: #FEF2F2; }
+
+  /* Drawer Tabs */
+  .drawer-tabs {
+    display: flex;
+    gap: 4px;
+    padding: 0 22px;
+    background: #fff;
+    border-bottom: 1px solid var(--border);
+    overflow-x: auto;
+  }
+  .d-tab {
+    padding: 11px 14px;
+    border: none;
+    background: transparent;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: #64748B;
+    border-bottom: 2.5px solid transparent;
+    cursor: pointer;
+    display: inline-flex; align-items: center; gap: 6px;
+    white-space: nowrap;
+  }
+  .d-tab.active {
+    color: var(--brand);
+    border-bottom-color: var(--brand);
+  }
+  .drawer-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 18px 22px;
+    background: #F8FAFC;
+  }
+  .drawer-body.chat-mode {
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* ═══════════ CONTACT-CENTER STYLE CHAT INSIDE DRAWER ═══════════ */
+  .cc-chat-wrap {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    background: #F0F4F8;
+  }
+  .cc-chat-meta {
+    padding: 10px 18px;
+    background: #FFFFFF;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 0.74rem;
+  }
+  .cc-window-badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 9px; border-radius: 999px;
+    background: #ECFDF5; color: #047857; border: 1px solid #A7F3D0;
+    font-weight: 700;
+  }
+  .cc-messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .msg {
+    max-width: 78%;
+    padding: 10px 14px;
+    border-radius: 14px;
+    font-size: 0.83rem;
+    line-height: 1.48;
+    box-shadow: 0 1px 2px rgba(15,23,42,0.06);
+  }
+  .msg.in {
+    align-self: flex-start;
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-bottom-left-radius: 4px;
+  }
+  .msg.out {
+    align-self: flex-end;
+    background: #0D3B66;
+    color: #FFFFFF;
+    border-bottom-right-radius: 4px;
+  }
+  .msg.tpl {
+    align-self: flex-end;
+    background: #EFF6FF;
+    color: #0F172A;
+    border: 1px solid #BFDBFE;
+    border-bottom-right-radius: 4px;
+  }
+  .msg-tag {
+    font-size: 0.67rem; font-weight: 800; text-transform: uppercase;
+    letter-spacing: 0.03em; margin-bottom: 4px; opacity: 0.85;
+  }
+  .msg-time {
+    font-size: 0.66rem; opacity: 0.7; text-align: right; margin-top: 5px;
+  }
+  .msg-attachment {
+    margin-top: 6px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: #F1F5F9;
+    border: 1px solid #CBD5E1;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    font-size: 0.76rem; font-weight: 700; color: #0D3B66;
+  }
+
+  .cc-quick-bar {
+    padding: 8px 16px;
+    background: #FFFFFF;
+    border-top: 1px solid var(--border);
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+  }
+  .quick-chip {
+    padding: 5px 10px;
+    border-radius: 999px;
+    border: 1px solid #CBD5E1;
+    background: #F8FAFC;
+    color: #0D3B66;
+    font-size: 0.72rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .quick-chip:hover { background: #EFF6FF; border-color: #93C5FD; }
+
+  .cc-composer {
+    padding: 10px 16px 14px;
+    background: #FFFFFF;
+    border-top: 1px solid #F1F5F9;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .cc-icon-btn {
+    width: 36px; height: 36px;
+    border-radius: 9px;
+    border: 1px solid #CBD5E1;
+    background: #F8FAFC;
+    color: #475569;
+    cursor: pointer;
+    display: grid; place-items: center;
+    font-size: 15px;
+  }
+  .cc-icon-btn:hover { background: #EFF6FF; color: var(--brand); }
+  .cc-input {
+    flex: 1;
+    padding: 9px 14px;
+    border-radius: 10px;
+    border: 1px solid #CBD5E1;
+    font-size: 0.84rem;
+    font-family: inherit;
+  }
+  .cc-input:focus { outline: none; border-color: var(--brand); }
+  .cc-send {
+    padding: 9px 18px;
+    border-radius: 10px;
+    border: none;
+    background: var(--brand);
+    color: #fff;
+    font-weight: 700;
+    font-size: 0.82rem;
+    cursor: pointer;
+  }
+
+  /* Info Cards inside Drawer Tabs */
+  .section-card {
+    background: #FFFFFF;
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    padding: 15px 17px;
+    margin-bottom: 14px;
+    box-shadow: var(--shadow-sm);
+  }
+  .section-title {
+    font-size: 0.73rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--brand);
+    margin: 0 0 11px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .kv-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px 18px;
+  }
+  .kv-item .k { font-size: 0.69rem; font-weight: 700; color: #64748B; text-transform: uppercase; }
+  .kv-item .v { font-size: 0.84rem; font-weight: 700; color: #0F172A; margin-top: 2px; }
+  .kv-item.full { grid-column: 1 / -1; }
+
+  .qx-box {
+    padding: 12px 14px;
+    border-radius: 9px;
+    background: #ECFDF5;
+    border: 1px solid #A7F3D0;
+    color: #065F46;
+    font-size: 0.82rem;
+    font-weight: 700;
+    white-space: pre-line;
+  }
+  .adm-qx-box textarea, .notes-textarea {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 9px;
+    border: 1px solid #CBD5E1;
+    font-family: inherit;
+    font-size: 0.82rem;
+    resize: vertical;
+  }
+  .btn-primary {
+    padding: 8px 15px;
+    border-radius: 8px;
+    border: none;
+    background: var(--brand);
+    color: #fff;
+    font-size: 0.78rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .btn-primary:hover { background: var(--brand-mid); }
+
+  /* Budget Box */
+  .budget-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 14px;
+    border-radius: 10px;
+    background: #F0FDF4;
+    border: 1px solid #86EFAC;
+    margin-bottom: 12px;
+  }
+  .budget-amount { font-size: 1.25rem; font-weight: 800; color: #166534; }
+  .budget-table { width: 100%; border-collapse: collapse; font-size: 0.79rem; }
+  .budget-table th, .budget-table td { padding: 8px 10px; border-bottom: 1px solid #F1F5F9; text-align: left; }
+  .budget-table th { background: #F8FAFC; font-size: 0.7rem; }
+
+  /* Timeline */
+  .timeline { display: flex; flex-direction: column; gap: 10px; }
+  .tl-item {
+    padding: 11px 14px;
+    border-radius: 10px;
+    background: #FFFFFF;
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--brand);
+  }
+  .tl-meta { font-size: 0.7rem; color: #64748B; font-weight: 600; display: flex; justify-content: space-between; margin-bottom: 4px; }
+  .tl-text { font-size: 0.81rem; color: #0F172A; line-height: 1.45; }
+  .tl-transition { margin-top: 6px; display: flex; align-items: center; gap: 6px; font-size: 0.72rem; font-weight: 700; }
+
+  .toast {
+    position: fixed;
+    bottom: 20px; left: 50%;
+    transform: translateX(-50%) translateY(80px);
+    background: #0F172A; color: #fff;
+    padding: 10px 18px; border-radius: 10px;
+    font-size: 0.82rem; font-weight: 600;
+    z-index: 200;
+    opacity: 0;
+    transition: all 0.25s;
+  }
+  .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+</style>
+</head>
+<body>
+
+  <!-- ═══════════ CABECERA INSTITUCIONAL + AUTO-RESPUESTA 3 ESTADOS ═══════════ -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">SA</div>
+      <div>
+        <h1>Control de Cirugías — Nueva Versión 360° (Sin Pérdida de Datos)</h1>
+        <p>Sanatorio Argentino · Lista limpia + Drawer lateral animado + Chat completo estilo Contact Center + Presupuestos</p>
+      </div>
+    </div>
+
+    <div class="autoreply-pill" id="arPill">
+      <span class="autoreply-label">Auto-Respuesta:</span>
+      <button class="ar-btn active-off" data-mode="off" onclick="setAutoReply('off')">🟢 Activo</button>
+      <button class="ar-btn" data-mode="reposo" onclick="setAutoReply('reposo')">⏸️ En Reposo</button>
+      <button class="ar-btn" data-mode="fuera" onclick="setAutoReply('fuera')">🌙 Fuera de Horario</button>
+    </div>
+  </header>
+
+  <div id="arBanner" class="ar-banner">
+    <div id="arBannerText"></div>
+    <button class="btn-primary" onclick="setAutoReply('off')">Volver a Activo</button>
+  </div>
+
+  <!-- ═══════════ CONTENEDOR PRINCIPAL ═══════════ -->
+  <main class="container">
+
+    <!-- Controles superiores -->
+    <section class="card controls-card">
+      <div class="controls-row">
+        <div class="tabs-group">
+          <button class="tab-btn active" onclick="showToast('Vista Próximas activa')">⚡ Próximas <span class="badge-count">5</span></button>
+          <button class="tab-btn" onclick="openDrawer(0, 'chat')">💬 Chats <span class="badge-count badge-unread">3</span></button>
+          <button class="tab-btn" onclick="showToast('Historial: ordenado Pasado → Hoy (sin fechas futuras)')">📋 Historial</button>
+        </div>
+
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <input type="text" id="searchBox" class="search-input" placeholder="Buscar paciente, DNI, médico u obra social..." oninput="renderTable()" />
+          <button class="btn-primary" onclick="showToast('Envío masivo de plantillas (pasa automáticamente a Mensaje Enviado 🩵)')">📨 Plantilla Masiva</button>
+        </div>
+      </div>
+
+      <!-- Filtros por Color (Globales — independientes de fecha) -->
+      <div class="status-pills" id="statusPills"></div>
+    </section>
+
+    <!-- Tabla Maestra Ultra-Limpia -->
+    <section class="card">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:155px;">Estado</th>
+              <th>Paciente &amp; Procedimiento</th>
+              <th>DNI / Obra Social</th>
+              <th>Fecha &amp; Sala</th>
+              <th>Cirujano</th>
+              <th style="text-align:right; width:210px;">Acceso Rápido</th>
+            </tr>
+          </thead>
+          <tbody id="surgeryTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ═══════════ DRAWER 360° ANIMADO (TODA LA INFORMACIÓN SIN PÉRDIDAS) ═══════════ -->
+  <div id="drawerBackdrop" class="drawer-backdrop" onclick="closeDrawer()"></div>
+  <aside id="drawer" class="drawer" aria-hidden="true">
+    <div class="drawer-header">
+      <div class="drawer-top-row">
+        <div>
+          <h2 class="drawer-title" id="dName">—</h2>
+          <div class="drawer-sub" id="dSub">—</div>
+        </div>
+        <button class="drawer-close" onclick="closeDrawer()" title="Cerrar">✕</button>
+      </div>
+    </div>
+
+    <!-- Barra rápida de Estado, Resultado y Gestión -->
+    <div class="drawer-actions-bar">
+      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+        <span style="font-size:0.72rem; font-weight:800; color:#64748B;">ESTADO:</span>
+        <select id="dStatusSelect" class="status-select" onchange="changeStatusFromDrawer(this.value)"></select>
+      </div>
+      <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+        <button class="act-chip ok" onclick="showToast('Marcada como Realizada ✅')">✅ Realizada</button>
+        <button class="act-chip danger" onclick="showToast('Marcada como Suspendida ⛔')">⛔ Suspendida</button>
+        <button class="act-chip" onclick="showToast('Editar datos de cirugía')">✏️ Editar</button>
+        <button class="act-chip danger" onclick="showToast('Eliminar cirugía')">🗑️ Borrar</button>
+      </div>
+    </div>
+
+    <!-- Pestañas del Drawer: TODO organizado y sin scroll infinito -->
+    <nav class="drawer-tabs">
+      <button class="d-tab active" data-tab="chat" onclick="switchDrawerTab('chat')">💬 Chat WhatsApp <span class="badge-count badge-unread" id="dUnreadBadge">2</span></button>
+      <button class="d-tab" data-tab="ficha" onclick="switchDrawerTab('ficha')">📋 Ficha, Instrucciones y Notas</button>
+      <button class="d-tab" data-tab="presupuesto" onclick="switchDrawerTab('presupuesto')">💰 Presupuestos &amp; Descartables <span class="badge-count" id="dBudgetBadge">1</span></button>
+      <button class="d-tab" data-tab="historial" onclick="switchDrawerTab('historial')">📜 Historial <span class="badge-count" id="dHistBadge">3</span></button>
+    </nav>
+
+    <div id="drawerBody" class="drawer-body"></div>
+  </aside>
+
+  <div id="toast" class="toast"></div>
+
+<script>
+const STATUSES = {
+  lila:        { label: 'Sin Mensaje',             icon: '⚪', color: '#6B7280', bg: '#F3F4F6', border: '#CBD5E1' },
+  enviado:     { label: 'Mensaje Enviado',         icon: '🩵', color: '#0284C7', bg: '#E0F2FE', border: '#7DD3FC' },
+  amarillo:    { label: 'En Revisión',             icon: '🩷', color: '#EC4899', bg: '#FDF2F8', border: '#F9A8D4' },
+  seguimiento: { label: 'Seguimiento Especial',    icon: '🟠', color: '#EA580C', bg: '#FFF7ED', border: '#FDBA74' },
+  precaucion:  { label: 'Problema Administrativo', icon: '🟡', color: '#CA8A04', bg: '#FEFCE8', border: '#FDE047' },
+  verde:       { label: 'Autorizado',              icon: '🟢', color: '#16A34A', bg: '#F0FDF4', border: '#86EFAC' },
+  azul:        { label: 'Confirmado',              icon: '🔵', color: '#2563EB', bg: '#EFF6FF', border: '#93C5FD' },
+  rojo:        { label: 'Problema',                icon: '🔴', color: '#DC2626', bg: '#FEF2F2', border: '#FCA5A5' },
+};
+
+const SURGERIES = [
+  {
+    id: 0,
+    nombre: 'AHUMADA MARIA CELESTE',
+    procedimiento: '(CX) ARTROSCOPIA MANDIBULAR / ARTROSCOPIA DE LA ARTICULACION TEMPOROMANDIBULAR UNILATERAL',
+    dni: '33269070',
+    idPaciente: '87359',
+    edad: 39,
+    sexo: 'F',
+    obraSocial: '005 - OSDE BINARIO',
+    fecha: '2026-12-23',
+    fechaLabel: 'Mié 23/12/2026',
+    hora: '08:00 hs',
+    sala: 'Q2 · QUIRÓFANOS CENTRALES',
+    centro: 'SANATORIO ARGENTINO - Santa Fe',
+    medico: 'MOLINA MRAD, SANTIAGO ARIEL',
+    telefono: '5492644677016',
+    creado: '27/11/2026',
+    operador: 'Administración',
+    status: 'azul',
+    unread: 2,
+    instruccionesSalus: 'ORTOPEDIA ARTEN\nTURNO MJP',
+    instruccionesAdmQx: 'Paciente confirmada con autorización OSDE en carpeta. Prótesis entregada por Ortopedia Arten el 22/12.',
+    notasPaciente: '—',
+    notasCirugia: '—',
+    comentarios: [
+      { autor: 'A. Medawar', fecha: '18/12/26 09:30', texto: 'Confirmó asistencia 07:00 hs en ayunas. Se verificó autorización completa.' }
+    ],
+    presupuestos: [
+      {
+        nro: 'PRE-2026-4418',
+        estado: 'Aprobado por paciente',
+        fecha: '16/12/2026',
+        total: '$ 485.000',
+        items: [
+          { desc: 'Derechos de Quirófano + Internación HdD', importe: '$ 290.000' },
+          { desc: 'Insumos descartables artroscopía ATM', importe: '$ 145.000' },
+          { desc: 'Coseguro / Diferencia cobertura', importe: '$ 50.000' },
+        ]
+      }
+    ],
+    descartables: [
+      { insumo: 'Kit Artroscopía ATM (Ortopedia Arten)', estado: 'Confirmado en Quirófano' },
+      { insumo: 'Bomba de irrigación estéril', estado: 'Stock Sanatorio OK' }
+    ],
+    osReglas: [
+      '005 - OSDE BINARIO: Requiere autorización emitida con vigencia ≤ 30 días y conformidad de materiales.'
+    ],
+    historial: [
+      { fecha: '18/12/26, 09:34 a. m.', tipo: 'Intervención manual: Cambio manual a Confirmado', from: 'amarillo', to: 'azul', por: 'Administración' },
+      { fecha: '18/12/26, 07:28 a. m.', tipo: 'Intervención manual: Cambio manual a En Revisión', from: 'lila', to: 'amarillo', por: 'Administración' },
+      { fecha: '17/12/26, 04:47 p. m.', tipo: 'Plantilla masiva "confirmacion_personalizada" enviada a 5492644677016: "Hola AHUMADA MARIA CELESTE 👋 Nos comunicamos desde Administración de Sanatorio Argentino..."', from: 'lila', to: 'enviado', por: 'A. Medawar' },
+    ],
+    mensajes: [
+      { dir: 'tpl', tag: 'Plantilla Meta · confirmacion_personalizada', text: 'Hola AHUMADA MARIA CELESTE 👋 Nos comunicamos desde Administración de Sanatorio Argentino en relación a su turno de cirugía programado para el 23/12/2026.', time: '17/12 16:47' },
+      { dir: 'in', text: 'Hola buenas tardes! Sí, ya tengo la autorización de OSDE y los estudios prequirúrgicos. Se los mando por acá.', time: '18/12 07:25', attach: 'Autorizacion_OSDE_33269070.pdf (420 KB)' },
+      { dir: 'out', text: '¡Perfecto María Celeste! Ya verificamos la autorización y el presupuesto. Te esperamos el miércoles 23/12 a las 07:00 hs con 8 hs de ayuno en Sede Santa Fe.', time: '18/12 09:35' },
+      { dir: 'in', text: 'Genial, muchas gracias! ¿Debo llevar la orden impresa además del PDF?', time: 'Hoy 09:42' },
+    ]
+  },
+  {
+    id: 1,
+    nombre: 'ECHEVARRIA ADRIANA DEL CARMEN',
+    procedimiento: '(CX) COLECISTECTOMIA LAPAROSCOPICA CON O SIN BIOPSIA HEPATICA',
+    dni: '25410982',
+    idPaciente: '61420',
+    edad: 49,
+    sexo: 'F',
+    obraSocial: '001 - OBRA SOCIAL PROVINCIA',
+    fecha: '2026-12-23',
+    fechaLabel: 'Mié 23/12/2026',
+    hora: '08:30 hs',
+    sala: 'Q4 · QUIRÓFANOS CENTRALES',
+    centro: 'SANATORIO ARGENTINO - Santa Fe',
+    medico: 'AFFRONTI, LEONARDO',
+    telefono: '5492645123400',
+    creado: '10/12/2026',
+    operador: 'Administración',
+    status: 'precaucion',
+    unread: 1,
+    instruccionesSalus: 'LAPAROSCOPIA ESTANDAR',
+    instruccionesAdmQx: 'Falta firma de coseguro OSP en admisión antes de pasar a quirófano.',
+    notasPaciente: 'Hipertensa controlada',
+    notasCirugia: 'Revisar coseguro OSP',
+    comentarios: [],
+    presupuestos: [
+      { nro: 'PRE-2026-4502', estado: 'Pendiente firma coseguro', fecha: '20/12/2026', total: '$ 92.500', items: [{ desc: 'Coseguro OSP Laparoscopía', importe: '$ 92.500' }] }
+    ],
+    descartables: [{ insumo: 'Set Clips Titanio', estado: 'Pendiente autorización OSP' }],
+    osReglas: ['001 - PROVINCIA: Validar bono de internación y coseguro antes de ingreso a quirófano.'],
+    historial: [
+      { fecha: '22/12/26, 14:15 p. m.', tipo: 'Marcado como Problema Administrativo (falta autorización de clips)', from: 'amarillo', to: 'precaucion', por: 'Administración' }
+    ],
+    mensajes: [
+      { dir: 'in', text: 'Hola, en OSP me dijeron que mañana a primera hora me entregan el bono de los clips.', time: 'Hoy 08:10' }
+    ]
+  },
+  {
+    id: 2,
+    nombre: 'GARCIA AURORA ARACELIS',
+    procedimiento: '(CX) CUADRANTECTOMIA O TUMORECTOMIA CON VACIAMIENTO AXILAR',
+    dni: '22198330',
+    idPaciente: '99112',
+    edad: 54,
+    sexo: 'F',
+    obraSocial: '001 - OBRA SOCIAL PROVINCIA',
+    fecha: '2026-12-23',
+    fechaLabel: 'Mié 23/12/2026',
+    hora: '13:00 hs',
+    sala: 'Q4 · QUIRÓFANOS CENTRALES',
+    centro: 'SANATORIO ARGENTINO - Santa Fe',
+    medico: 'MARQUEZ RUIZ, RUBEN',
+    telefono: '5492644881200',
+    creado: '02/12/2026',
+    operador: 'Administración',
+    status: 'enviado',
+    unread: 0,
+    instruccionesSalus: 'BIOPSIA POR CONGELACION',
+    instruccionesAdmQx: '',
+    notasPaciente: '—',
+    notasCirugia: '—',
+    comentarios: [],
+    presupuestos: [],
+    descartables: [],
+    osReglas: [],
+    historial: [
+      { fecha: '21/12/26, 11:05 a. m.', tipo: 'Primer mensaje enviado con plantilla (transición automática a Mensaje Enviado)', from: 'lila', to: 'enviado', por: 'Administración' }
+    ],
+    mensajes: [
+      { dir: 'tpl', tag: 'Plantilla Meta · confirmacion_personalizada', text: 'Hola GARCIA AURORA ARACELIS 👋 Nos comunicamos desde Administración de Sanatorio Argentino por su cirugía del 23/12/2026.', time: '21/12 11:05' }
+    ]
+  },
+  {
+    id: 3,
+    nombre: 'MORALES HECTOR RAUL',
+    procedimiento: '(CX) REEMPLAZO TOTAL DE CADERA CON PROTESIS NO CEMENTADA',
+    dni: '16904211',
+    idPaciente: '44210',
+    edad: 63,
+    sexo: 'M',
+    obraSocial: '004 - DAMSU',
+    fecha: '2027-01-14',
+    fechaLabel: 'Jue 14/01/2027',
+    hora: '08:00 hs',
+    sala: 'Q1 · QUIRÓFANOS CENTRALES',
+    centro: 'SANATORIO ARGENTINO - Santa Fe',
+    medico: 'PONS BELMONTE, ADOLFO RODRIGO',
+    telefono: '5492644199012',
+    creado: '15/12/2026',
+    operador: 'Quirófano / ADM',
+    status: 'seguimiento',
+    unread: 0,
+    instruccionesSalus: 'PROTESIS ESPECIAL IMPORTADA — PEDIDO POR QUIROFANO SEGUIMIENTO ANTICIPADO',
+    instruccionesAdmQx: 'Quirófano pidió seguimiento especial desde diciembre por provisión de prótesis importada.',
+    notasPaciente: 'Requiere reserva de UCI post-op',
+    notasCirugia: 'Seguimiento anticipado prótesis DAMSU',
+    comentarios: [
+      { autor: 'Jefatura Quirófano', fecha: '19/12/26 10:15', texto: 'Por favor hacer seguimiento semanal de la prótesis importada.' }
+    ],
+    presupuestos: [
+      { nro: 'PRE-2026-4610', estado: 'En evaluación DAMSU', fecha: '18/12/2026', total: '$ 1.850.000', items: [{ desc: 'Módulo Reemplazo Total Cadera + UCI 24hs', importe: '$ 1.850.000' }] }
+    ],
+    descartables: [{ insumo: 'Prótesis de Cadera No Cementada Importada', estado: 'En trámite proveedor' }],
+    osReglas: ['004 - DAMSU: Presentar 3 presupuestos de prótesis con 15 días de anticipación.'],
+    historial: [
+      { fecha: '19/12/26, 10:20 a. m.', tipo: 'Cambio a Seguimiento Especial (visible en filtro global sin fecha)', from: 'amarillo', to: 'seguimiento', por: 'Administración' }
+    ],
+    mensajes: [
+      { dir: 'out', text: 'Hola Héctor, te escribimos para confirmar que ya iniciamos el seguimiento especial de tu prótesis con DAMSU para el 14/01.', time: '19/12 10:25' }
+    ]
+  }
+];
+
+let activeFilter = 'all';
+let currentIdx = 0;
+let currentTab = 'chat';
+
+function renderPills() {
+  const wrap = document.getElementById('statusPills');
+  const counts = { all: SURGERIES.length };
+  SURGERIES.forEach(s => counts[s.status] = (counts[s.status] || 0) + 1);
+
+  let html = `<button class="s-pill ${activeFilter === 'all' ? 'active' : ''}"
+    style="background:${activeFilter==='all'?'#0D3B66':'#fff'}; color:${activeFilter==='all'?'#fff':'#334155'}; border-color:${activeFilter==='all'?'#0D3B66':'#CBD5E1'}"
+    onclick="setFilter('all')">Todos (${counts.all})</button>`;
+
+  Object.entries(STATUSES).forEach(([k, cfg]) => {
+    const isAct = activeFilter === k;
+    html += `<button class="s-pill ${isAct ? 'active' : ''}"
+      style="background:${isAct ? cfg.color : cfg.bg}; color:${isAct ? '#fff' : cfg.color}; border-color:${isAct ? cfg.color : cfg.border}"
+      onclick="setFilter('${k}')">${cfg.icon} ${cfg.label} (${counts[k] || 0})</button>`;
+  });
+  wrap.innerHTML = html;
+}
+
+function setFilter(k) {
+  activeFilter = activeFilter === k ? 'all' : k;
+  renderPills();
+  renderTable();
+  if (activeFilter === 'seguimiento') {
+    showToast('Filtro global activo: mostrando Seguimiento Especial de TODAS las fechas (incluyendo Enero 2027)');
+  }
+}
+
+function renderTable() {
+  const q = (document.getElementById('searchBox').value || '').trim().toLowerCase();
+  const tbody = document.getElementById('surgeryTableBody');
+  const list = SURGERIES.filter(s => {
+    if (activeFilter !== 'all' && s.status !== activeFilter) return false;
+    if (q && !(`${s.nombre} ${s.dni} ${s.obraSocial} ${s.medico} ${s.procedimiento}`).toLowerCase().includes(q)) return false;
+    return true;
+  });
+
+  const groups = {};
+  list.forEach(s => {
+    if (!groups[s.fechaLabel]) groups[s.fechaLabel] = [];
+    groups[s.fechaLabel].push(s);
+  });
+
+  let html = '';
+  Object.entries(groups).forEach(([dateLbl, items]) => {
+    html += `<tr class="group-row"><td colspan="6">📅 ${dateLbl} — ${items.length} cirugía${items.length>1?'s':''}</td></tr>`;
+    items.forEach(s => {
+      const st = STATUSES[s.status];
+      html += `
+        <tr class="data-row ${currentIdx === s.id && document.getElementById('drawer').classList.contains('open') ? 'selected' : ''}" onclick="openDrawer(${s.id}, 'ficha')">
+          <td>
+            <span class="status-chip" style="background:${st.bg}; color:${st.color}; border:1px solid ${st.border};">
+              ${st.icon} ${st.label}
+            </span>
+          </td>
+          <td>
+            <div class="patient-name">${s.nombre}</div>
+            <div class="patient-proc">${s.procedimiento}</div>
+            <div class="mini-tags">
+              ${s.presupuestos.length ? `<span class="mini-tag tag-budget">💰 Presupuesto ${s.presupuestos[0].total}</span>` : ''}
+              ${s.descartables.length ? `<span class="mini-tag tag-desc">🧪 ${s.descartables.length} Descartables</span>` : ''}
+              ${s.instruccionesAdmQx ? `<span class="mini-tag tag-qx">📋 Inst. Quirófano</span>` : ''}
+              ${s.osReglas.length ? `<span class="mini-tag tag-os">⚠️ Regla OS</span>` : ''}
+            </div>
+          </td>
+          <td>
+            <div style="font-weight:700; color:#0F172A;">DNI ${s.dni}</div>
+            <div style="font-size:0.74rem; color:#475569; margin-top:2px;">${s.obraSocial}</div>
+          </td>
+          <td>
+            <div style="font-weight:800; color:#0D3B66;">${s.hora}</div>
+            <div style="font-size:0.73rem; color:#64748B;">${s.sala}</div>
+          </td>
+          <td style="font-weight:600; color:#334155;">${s.medico}</td>
+          <td style="text-align:right;" onclick="event.stopPropagation()">
+            <button class="btn-chat-quick" onclick="openDrawer(${s.id}, 'chat')">
+              💬 Chat ${s.unread ? `<span style="background:#fff;color:#059669;padding:1px 6px;border-radius:999px;font-size:0.68rem;">${s.unread}</span>` : ''}
+            </button>
+            <button class="btn-detail" onclick="openDrawer(${s.id}, 'presupuesto')" title="Ver Presupuestos y Ficha 360°">360°</button>
+          </td>
+        </tr>`;
+    });
+  });
+
+  tbody.innerHTML = html || `<tr><td colspan="6" style="text-align:center;padding:36px;color:#64748B;">Sin cirugías para este filtro.</td></tr>`;
+}
+
+function openDrawer(idx, tab = 'chat') {
+  currentIdx = idx;
+  currentTab = tab;
+  const s = SURGERIES[idx];
+  document.getElementById('dName').textContent = s.nombre;
+  document.getElementById('dSub').textContent = `${s.fechaLabel} · ${s.hora} · ${s.sala} · ${s.obraSocial} · ${s.medico}`;
+
+  const sel = document.getElementById('dStatusSelect');
+  sel.innerHTML = Object.entries(STATUSES).map(([k, cfg]) => `<option value="${k}" ${s.status===k?'selected':''}>${cfg.icon} ${cfg.label}</option>`).join('');
+  updateSelectStyle(sel, s.status);
+
+  document.getElementById('dUnreadBadge').textContent = s.unread;
+  document.getElementById('dUnreadBadge').style.display = s.unread > 0 ? 'inline-block' : 'none';
+  document.getElementById('dBudgetBadge').textContent = s.presupuestos.length + s.descartables.length;
+  document.getElementById('dHistBadge').textContent = s.historial.length;
+
+  document.getElementById('drawerBackdrop').classList.add('open');
+  document.getElementById('drawer').classList.add('open');
+  switchDrawerTab(tab);
+  renderTable();
+}
+
+function closeDrawer() {
+  document.getElementById('drawerBackdrop').classList.remove('open');
+  document.getElementById('drawer').classList.remove('open');
+  renderTable();
+}
+
+function updateSelectStyle(sel, statusKey) {
+  const cfg = STATUSES[statusKey];
+  sel.style.background = cfg.bg;
+  sel.style.color = cfg.color;
+  sel.style.borderColor = cfg.border;
+}
+
+function changeStatusFromDrawer(newVal) {
+  const s = SURGERIES[currentIdx];
+  const old = s.status;
+  s.status = newVal;
+  s.historial.unshift({
+    fecha: 'Hoy, ahora',
+    tipo: `Cambio manual a ${STATUSES[newVal].label}`,
+    from: old,
+    to: newVal,
+    por: 'Administración'
+  });
+  updateSelectStyle(document.getElementById('dStatusSelect'), newVal);
+  document.getElementById('dHistBadge').textContent = s.historial.length;
+  renderPills();
+  renderTable();
+  if (currentTab === 'historial') renderDrawerContent();
+  showToast(`Estado actualizado a ${STATUSES[newVal].icon} ${STATUSES[newVal].label}`);
+}
+
+function switchDrawerTab(tab) {
+  currentTab = tab;
+  document.querySelectorAll('.d-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  renderDrawerContent();
+}
+
+function renderDrawerContent() {
+  const s = SURGERIES[currentIdx];
+  const body = document.getElementById('drawerBody');
+  body.classList.toggle('chat-mode', currentTab === 'chat');
+
+  if (currentTab === 'chat') {
+    body.innerHTML = `
+      <div class="cc-chat-wrap">
+        <div class="cc-chat-meta">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <strong>📱 +${s.telefono}</strong>
+            <span style="color:#64748B;">· Línea B (Control de Cirugías)</span>
+          </div>
+          <span class="cc-window-badge">● Ventana 24h Meta Activa</span>
+        </div>
+
+        <div class="cc-messages" id="ccMsgs">
+          ${s.mensajes.map(m => `
+            <div class="msg ${m.dir}">
+              ${m.tag ? `<div class="msg-tag">📋 ${m.tag}</div>` : ''}
+              <div>${m.text}</div>
+              ${m.attach ? `<div class="msg-attachment"><span>📄 ${m.attach}</span><button class="act-chip" onclick="showToast('Descargando ${m.attach}')">Abrir PDF</button></div>` : ''}
+              <div class="msg-time">${m.time} ${m.dir !== 'in' ? '✓✓' : ''}</div>
+            </div>
+          `).join('')}
+        </div>
+
+        <div class="cc-quick-bar">
+          <button class="quick-chip" onclick="sendQuick('📋 Plantilla: Confirmación Quirúrgica')">📋 Enviar Plantilla Meta</button>
+          <button class="quick-chip" onclick="sendQuick('💰 Te comparto el presupuesto quirúrgico actualizado.')">💰 Enviar Presupuesto</button>
+          <button class="quick-chip" onclick="sendQuick('Recordá concurrir con 8 horas de ayuno y DNI físico.')">⚡ Ayuno 8hs</button>
+          <button class="quick-chip" onclick="sendQuick('Por favor envianos foto de la autorización vigente.')">⚡ Pedir Autorización</button>
+        </div>
+
+        <div class="cc-composer">
+          <button class="cc-icon-btn" title="Adjuntar PDF / Imagen" onclick="showToast('Selector de archivos / PDF / imágenes')">📎</button>
+          <button class="cc-icon-btn" title="Grabar Audio" onclick="showToast('Grabación de audio WhatsApp')">🎤</button>
+          <button class="cc-icon-btn" title="Atajos (/)" onclick="showToast('Atajos rápidos /')">⚡</button>
+          <input id="chatInput" class="cc-input" placeholder="Escribí un mensaje o / para atajos..." onkeydown="if(event.key==='Enter') sendChatMsg()" />
+          <button class="cc-send" onclick="sendChatMsg()">Enviar</button>
+        </div>
+      </div>`;
+    return;
+  }
+
+  if (currentTab === 'ficha') {
+    body.innerHTML = `
+      ${s.osReglas.length ? `
+        <div class="section-card" style="background:#FFFBEB;border-color:#FCD34D;">
+          <div class="section-title" style="color:#92400E;">⚠️ Particularidades de Obra Social (${s.obraSocial})</div>
+          ${s.osReglas.map(r => `<div style="font-size:0.81rem;color:#78350F;font-weight:600;">• ${r}</div>`).join('')}
+        </div>` : ''}
+
+      <div class="section-card">
+        <div class="section-title">📋 Datos Adicionales Completos</div>
+        <div class="kv-grid">
+          <div class="kv-item full"><div class="k">Procedimiento / Módulo</div><div class="v">${s.procedimiento}</div></div>
+          <div class="kv-item"><div class="k">Servicio / Agenda</div><div class="v">${s.sala}</div></div>
+          <div class="kv-item"><div class="k">Centro</div><div class="v">${s.centro}</div></div>
+          <div class="kv-item"><div class="k">ID Paciente (NHC)</div><div class="v">${s.idPaciente}</div></div>
+          <div class="kv-item"><div class="k">DNI · Edad · Sexo</div><div class="v">${s.dni} · ${s.edad} años · ${s.sexo}</div></div>
+          <div class="kv-item"><div class="k">Operador</div><div class="v">${s.operador}</div></div>
+          <div class="kv-item"><div class="k">Creado en sistema</div><div class="v">${s.creado}</div></div>
+          <div class="kv-item"><div class="k" style="color:#DC2626;">Notas (Paciente)</div><div class="v">${s.notasPaciente}</div></div>
+          <div class="kv-item"><div class="k">Notas (Cirugía)</div><div class="v">${s.notasCirugia}</div></div>
+        </div>
+      </div>
+
+      <div class="section-card">
+        <div class="section-title">🏥 Instrucciones de Quirófano (SALUS)</div>
+        <div class="qx-box">${s.instruccionesSalus || 'Sin instrucciones cargadas en SALUS.'}</div>
+      </div>
+
+      <div class="section-card adm-qx-box">
+        <div class="section-title">
+          <span>📌 Instrucciones de Administración para Quirófano</span>
+          <span style="font-size:0.68rem;color:#64748B;text-transform:none;font-weight:600;">Visible en solo lectura en el monitor del Bloque Quirúrgico</span>
+        </div>
+        <textarea rows="3" id="admQxInput" placeholder="Escribí indicaciones visibles en el monitor del Bloque Quirúrgico...">${s.instruccionesAdmQx || ''}</textarea>
+        <div style="margin-top:8px;display:flex;justify-content:flex-end;">
+          <button class="btn-primary" onclick="saveAdmQx()">Guardar para Quirófano</button>
+        </div>
+      </div>
+
+      <div class="section-card">
+        <div class="section-title">🗒️ Seguimiento Interno de ${s.nombre}</div>
+        ${s.comentarios.length ? s.comentarios.map(c => `
+          <div style="padding:8px 10px;background:#F8FAFC;border-radius:8px;border:1px solid #E2E8F0;margin-bottom:8px;font-size:0.8rem;">
+            <div style="font-size:0.7rem;color:#64748B;font-weight:700;">${c.autor} · ${c.fecha}</div>
+            <div style="margin-top:3px;">${c.texto}</div>
+          </div>`).join('') : '<div style="font-size:0.78rem;color:#94A3B8;margin-bottom:8px;">Sin comentarios internos aún.</div>'}
+        <textarea class="notes-textarea" rows="2" id="newCommentInput" placeholder="Escribir comentario interno (solo visible para Administración)..."></textarea>
+        <div style="margin-top:8px;display:flex;justify-content:flex-end;">
+          <button class="btn-primary" onclick="addInternalComment()">Guardar Nota</button>
+        </div>
+      </div>`;
+    return;
+  }
+
+  if (currentTab === 'presupuesto') {
+    body.innerHTML = `
+      <div class="section-card">
+        <div class="section-title">
+          <span>💰 Presupuestos Quirúrgicos</span>
+          <button class="act-chip ok" onclick="showToast('Presupuesto enviado al WhatsApp del paciente')">📤 Enviar al Chat</button>
+        </div>
+        ${s.presupuestos.length ? s.presupuestos.map(p => `
+          <div class="budget-header">
+            <div>
+              <div style="font-size:0.74rem;font-weight:800;color:#166534;">${p.nro} · ${p.estado}</div>
+              <div style="font-size:0.72rem;color:#475569;">Emitido: ${p.fecha}</div>
+            </div>
+            <div class="budget-amount">${p.total}</div>
+          </div>
+          <table class="budget-table">
+            <thead><tr><th>Concepto / Módulo</th><th style="text-align:right;">Importe</th></tr></thead>
+            <tbody>
+              ${p.items.map(it => `<tr><td>${it.desc}</td><td style="text-align:right;font-weight:700;">${it.importe}</td></tr>`).join('')}
+            </tbody>
+          </table>`).join('') : '<div style="font-size:0.82rem;color:#64748B;padding:12px 0;">Sin presupuestos quirúrgicos asociados todavía.</div>'}
+      </div>
+
+      <div class="section-card">
+        <div class="section-title">🧪 Descartables &amp; Prótesis</div>
+        ${s.descartables.length ? s.descartables.map(d => `
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:9px 12px;border-radius:8px;background:#F8FAFC;border:1px solid #E2E8F0;margin-bottom:7px;font-size:0.81rem;">
+            <strong>${d.insumo}</strong>
+            <span class="mini-tag tag-desc">${d.estado}</span>
+          </div>`).join('') : '<div style="font-size:0.82rem;color:#64748B;">Sin descartables o prótesis cargados.</div>'}
+      </div>`;
+    return;
+  }
+
+  if (currentTab === 'historial') {
+    body.innerHTML = `
+      <div class="timeline">
+        ${s.historial.map(h => {
+          const f = STATUSES[h.from] || STATUSES.lila;
+          const t = STATUSES[h.to] || STATUSES.lila;
+          return `
+            <div class="tl-item">
+              <div class="tl-meta"><span>${h.fecha}</span><span>por ${h.por}</span></div>
+              <div class="tl-text">${h.tipo}</div>
+              <div class="tl-transition">
+                <span class="status-chip" style="background:${f.bg};color:${f.color};border:1px solid ${f.border};padding:2px 8px;">${f.icon} ${f.label}</span>
+                <span>→</span>
+                <span class="status-chip" style="background:${t.bg};color:${t.color};border:1px solid ${t.border};padding:2px 8px;">${t.icon} ${t.label}</span>
+              </div>
+            </div>`;
+        }).join('')}
+      </div>`;
+  }
+}
+
+function sendChatMsg() {
+  const inp = document.getElementById('chatInput');
+  const txt = (inp.value || '').trim();
+  if (!txt) return;
+  SURGERIES[currentIdx].mensajes.push({ dir: 'out', text: txt, time: 'Ahora' });
+  SURGERIES[currentIdx].unread = 0;
+  inp.value = '';
+  renderDrawerContent();
+  renderTable();
+}
+
+function sendQuick(txt) {
+  SURGERIES[currentIdx].mensajes.push({ dir: 'out', text: txt, time: 'Ahora' });
+  renderDrawerContent();
+  showToast('Mensaje enviado por WhatsApp (Línea B)');
+}
+
+function saveAdmQx() {
+  SURGERIES[currentIdx].instruccionesAdmQx = document.getElementById('admQxInput').value;
+  renderTable();
+  showToast('Instrucción guardada para el monitor de Quirófano ✅');
+}
+
+function addInternalComment() {
+  const txt = (document.getElementById('newCommentInput').value || '').trim();
+  if (!txt) return;
+  SURGERIES[currentIdx].comentarios.unshift({ autor: 'Administración', fecha: 'Ahora', texto: txt });
+  renderDrawerContent();
+  showToast('Nota interna guardada');
+}
+
+function setAutoReply(mode) {
+  document.querySelectorAll('.ar-btn').forEach(b => {
+    b.className = 'ar-btn';
+    if (b.dataset.mode === mode) {
+      b.classList.add(mode === 'off' ? 'active-off' : mode === 'reposo' ? 'active-reposo' : 'active-fuera');
+    }
+  });
+  const banner = document.getElementById('arBanner');
+  const bText = document.getElementById('arBannerText');
+  if (mode === 'off') {
+    banner.className = 'ar-banner';
+    showToast('Control de Cirugías en modo ACTIVO');
+  } else if (mode === 'reposo') {
+    banner.className = 'ar-banner show reposo';
+    bText.innerHTML = '⏸️ <strong>MODO EN REPOSO ACTIVO</strong> — Todo paciente que escriba recibirá aviso de pausa temporal (cooldown 60 min).';
+  } else {
+    banner.className = 'ar-banner show fuera';
+    bText.innerHTML = '🌙 <strong>MODO FUERA DE HORARIO ACTIVO</strong> — Aviso automático de atención Lun–Vie 07:00 a 16:00 hs.';
+  }
+}
+
+let toastTimer;
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
+}
+
+renderPills();
+renderTable();
+// Abrir automáticamente el Drawer de AHUMADA MARIA CELESTE para que veas la animación y el layout 360°
+setTimeout(() => openDrawer(0, 'chat'), 350);
+</script>
+</body>
+</html>
