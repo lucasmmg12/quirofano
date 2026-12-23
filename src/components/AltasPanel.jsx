@@ -19,7 +19,8 @@ import {
     fetchCarritoTraspaso, marcarParaTraspaso, quitarDeCarritoTraspaso,
     generarTraspaso, fetchTraspasos, fetchTraspasoDetalle, firmarTraspaso,
     cerrarPeriodoFacturacion, reabrirPeriodoFacturacion, ejecutarCorteDeMesProlongadas,
-    setReingresoReal, resolveEffectiveAltaEstado, isAltaRowEstadoVacio
+    setReingresoReal, resolveEffectiveAltaEstado, isAltaRowEstadoVacio,
+    marcarEntregadaAManoFac
 } from '../services/altasService';
 import { devolverFichaARecepcion, cancelarDevolucionFicha } from '../services/fichasAdmisionesService';
 import { fetchAsignaciones, matchAsignacion } from '../services/asignacionService';
@@ -190,6 +191,32 @@ export default function AltasPanel({ addToast, currentUser }) {
     const [motivoDevolucion, setMotivoDevolucion] = useState('');
     const [responsableDevolucion, setResponsableDevolucion] = useState('');
     const [submittingDevolucion, setSubmittingDevolucion] = useState(false);
+
+    // ── Saldar devolución desde Facturación (Entrega a mano sin Carrito) ──
+    const [entregaManoModalData, setEntregaManoModalData] = useState(null);
+    const [entregaManoNota, setEntregaManoNota] = useState('');
+    const [entregaManoLoading, setEntregaManoLoading] = useState(false);
+
+    const handleConfirmarEntregaMano = async () => {
+        if (!entregaManoModalData || entregaManoLoading) return;
+        setEntregaManoLoading(true);
+        try {
+            const operador = currentUser?.full_name || currentUser?.nombre || currentUser?.usuario || 'Control de Altas';
+            const updated = await marcarEntregadaAManoFac(entregaManoModalData.id, {
+                operador,
+                nota: entregaManoNota,
+            });
+            setAltas(prev => prev.map(a => a.id === entregaManoModalData.id ? { ...a, ...updated } : a));
+            addToast?.(`Ficha de ${entregaManoModalData.paciente} marcada como entregada a mano a Facturación (sin carrito)`, 'success');
+            setEntregaManoModalData(null);
+            setEntregaManoNota('');
+        } catch (err) {
+            console.error('[AltasPanel] Error marcando entrega a mano:', err);
+            addToast?.('Error al saldar devolución: ' + (err.message || err), 'error');
+        } finally {
+            setEntregaManoLoading(false);
+        }
+    };
 
     // ── Carrito & Traspaso ──
     const [selectedIds, setSelectedIds] = useState(new Set());
@@ -2591,6 +2618,36 @@ export default function AltasPanel({ addToast, currentUser }) {
                                                         <span style={{ color: 'var(--neutral-300)', fontSize: '0.72rem' }}>—</span>
                                                     )}
 
+                                                    {/* Botón directo para saldar devolución de Facturación por entrega a mano (sin Carrito) */}
+                                                    {alta._isDevueltaFac && !isReadOnly && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={e => {
+                                                                e.stopPropagation();
+                                                                setEntregaManoNota('');
+                                                                setEntregaManoModalData(alta);
+                                                            }}
+                                                            title="Quitar estado de devolución sin rendir en carrito (ficha entregada a mano a Facturación)"
+                                                            style={{
+                                                                display: 'inline-flex', alignItems: 'center', gap: '4px',
+                                                                padding: '2px 7px', borderRadius: '6px',
+                                                                background: '#ECFDF5', border: '1px solid #6EE7B7',
+                                                                color: '#047857', fontSize: '0.65rem', fontWeight: 700,
+                                                                cursor: 'pointer', transition: 'all 0.15s', whiteSpace: 'nowrap',
+                                                            }}
+                                                            onMouseOver={e => {
+                                                                e.currentTarget.style.background = '#059669';
+                                                                e.currentTarget.style.color = '#FFFFFF';
+                                                            }}
+                                                            onMouseOut={e => {
+                                                                e.currentTarget.style.background = '#ECFDF5';
+                                                                e.currentTarget.style.color = '#047857';
+                                                            }}
+                                                        >
+                                                            🤝 Entregada a mano
+                                                        </button>
+                                                    )}
+
                                                     {/* Indicador o Botón de Devolución a Recepción */}
                                                     {alta.ficha_estado === 'devuelta_a_recepcion' ? (
                                                         <span
@@ -3432,6 +3489,87 @@ export default function AltasPanel({ addToast, currentUser }) {
                                         Confirmar Devolución a Recepción
                                     </>
                                 )}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Modal: Saldar Devolución de Facturación (Entrega a mano sin Carrito) */}
+            {entregaManoModalData && (
+                <div
+                    onClick={(e) => { if (e.target === e.currentTarget && !entregaManoLoading) setEntregaManoModalData(null); }}
+                    style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.5)', backdropFilter: 'blur(3px)', zIndex: 1050, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}
+                >
+                    <div style={{ background: '#FFFFFF', borderRadius: '14px', width: '460px', maxWidth: '94vw', overflow: 'hidden', boxShadow: '0 24px 50px rgba(15, 23, 42, 0.25)', border: '1px solid #CBD5E1' }}>
+                        <div style={{ padding: '14px 18px', background: '#0D3B66', color: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                            <div>
+                                <div style={{ fontSize: '0.68rem', fontWeight: 700, opacity: 0.85, textTransform: 'uppercase' }}>
+                                    Saldar Devolución de Facturación
+                                </div>
+                                <h3 style={{ margin: '2px 0 0', fontSize: '0.98rem', fontWeight: 800 }}>
+                                    🤝 Entrega a Mano (Sin Carrito)
+                                </h3>
+                            </div>
+                            <button
+                                type="button"
+                                disabled={entregaManoLoading}
+                                onClick={() => setEntregaManoModalData(null)}
+                                style={{ width: '28px', height: '28px', borderRadius: '50%', border: 'none', background: 'rgba(255,255,255,0.18)', color: '#FFFFFF', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+                            >
+                                <X size={15} />
+                            </button>
+                        </div>
+
+                        <div style={{ padding: '18px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                            <div style={{ padding: '10px 12px', borderRadius: '9px', background: '#F8FAFC', border: '1px solid #E2E8F0', fontSize: '0.8rem' }}>
+                                <div style={{ fontWeight: 800, color: '#0F172A' }}>{entregaManoModalData.paciente}</div>
+                                <div style={{ color: '#475569', marginTop: '2px' }}>
+                                    Adm: <strong>{entregaManoModalData.numero_admision || '—'}</strong> · {entregaManoModalData.cliente || '—'}
+                                </div>
+                            </div>
+
+                            <div style={{ fontSize: '0.78rem', color: '#334155', lineHeight: 1.45, padding: '8px 10px', borderRadius: '8px', background: '#ECFDF5', border: '1px solid #A7F3D0' }}>
+                                Esta acción quitará la etiqueta <strong>Devuelta FAC</strong> y dejará registrada la entrega a mano en las notas internas, <strong>sin volver a rendir la ficha en el Carrito de Traspaso</strong>.
+                            </div>
+
+                            <div>
+                                <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#334155', marginBottom: '5px' }}>
+                                    A quién se entrega / Comentario (opcional)
+                                </label>
+                                <input
+                                    type="text"
+                                    value={entregaManoNota}
+                                    onChange={(e) => setEntregaManoNota(e.target.value)}
+                                    onKeyDown={(e) => { if (e.key === 'Enter') handleConfirmarEntregaMano(); }}
+                                    placeholder="Ej: Entregada en mano a Victoria con presupuesto adjunto..."
+                                    style={{ width: '100%', boxSizing: 'border-box', padding: '8px 11px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.82rem' }}
+                                />
+                            </div>
+                        </div>
+
+                        <div style={{ padding: '12px 18px', background: '#F8FAFC', borderTop: '1px solid #E2E8F0', display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+                            <button
+                                type="button"
+                                disabled={entregaManoLoading}
+                                onClick={() => setEntregaManoModalData(null)}
+                                style={{ padding: '7px 14px', borderRadius: '8px', border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#334155', fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer' }}
+                            >
+                                Cancelar
+                            </button>
+                            <button
+                                type="button"
+                                disabled={entregaManoLoading}
+                                onClick={handleConfirmarEntregaMano}
+                                style={{
+                                    display: 'inline-flex', alignItems: 'center', gap: '6px',
+                                    padding: '7px 16px', borderRadius: '8px', border: 'none',
+                                    background: '#059669', color: '#FFFFFF', fontSize: '0.8rem', fontWeight: 700,
+                                    cursor: entregaManoLoading ? 'wait' : 'pointer',
+                                }}
+                            >
+                                {entregaManoLoading && <Loader2 size={14} style={{ animation: 'spin 1s linear infinite' }} />}
+                                Confirmar Entrega a Mano
                             </button>
                         </div>
                     </div>

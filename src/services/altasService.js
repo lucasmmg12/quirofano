@@ -1054,6 +1054,68 @@ export async function generarDevolucion({ responsableDevuelve, responsableRecibe
 }
 
 /**
+ * Salda una devolución desde Facturación marcándola como "Entregada a mano"
+ * sin necesidad de volver a rendirla en el Carrito de Traspaso.
+ */
+export async function marcarEntregadaAManoFac(id, { operador = 'Control de Altas', nota = '' } = {}) {
+    if (!id) throw new Error('ID de alta requerido');
+
+    const { data: current, error: fetchErr } = await supabase
+        .from('altas_administrativas')
+        .select('id, paciente, fecha_ingreso, notas_internas')
+        .eq('id', id)
+        .single();
+    if (fetchErr) throw fetchErr;
+
+    const ahora = new Date().toISOString();
+    const fechaTxt = new Date().toLocaleString('es-AR', {
+        day: '2-digit', month: '2-digit', year: 'numeric',
+        hour: '2-digit', minute: '2-digit',
+    });
+    const cleanNota = String(nota || '').trim();
+    const logLine = `[${fechaTxt}] 🤝 Entregada a mano a Facturación por ${operador}${cleanNota ? ` — ${cleanNota}` : ''}`;
+    const nextNotas = current?.notas_internas
+        ? `${current.notas_internas.trim()}\n${logLine}`
+        : logLine;
+
+    const updatePayload = {
+        estado_fac: 'Pendiente',
+        devolucion_id: null,
+        traspasada_at: ahora,
+        traspasada_por: `${operador} (Entrega a mano)`,
+        en_carrito_traspaso: false,
+        notas_internas: nextNotas,
+    };
+
+    const { data, error } = await supabase
+        .from('altas_administrativas')
+        .update(updatePayload)
+        .eq('id', id)
+        .select()
+        .single();
+    if (error) throw error;
+
+    // Si hubiera admisiones hermanas/gemelas del mismo paciente y fecha también en Devuelta, limpiarlas juntas
+    if (current?.paciente && current?.fecha_ingreso) {
+        await supabase
+            .from('altas_administrativas')
+            .update({
+                estado_fac: 'Pendiente',
+                devolucion_id: null,
+                traspasada_at: ahora,
+                traspasada_por: `${operador} (Entrega a mano)`,
+                en_carrito_traspaso: false,
+            })
+            .eq('paciente', current.paciente)
+            .eq('fecha_ingreso', current.fecha_ingreso)
+            .eq('estado_fac', 'Devuelta')
+            .neq('id', id);
+    }
+
+    return data;
+}
+
+/**
  * Historial de devoluciones
  */
 export async function fetchDevoluciones({ search, limit = 100 } = {}) {
