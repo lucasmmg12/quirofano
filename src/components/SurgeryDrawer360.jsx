@@ -49,6 +49,22 @@ export default function SurgeryDrawer360({
     const [newCommentDraft, setNewCommentDraft] = useState('');
     const [submittingComment, setSubmittingComment] = useState(false);
 
+    // Plantillas de texto internas guardadas por el usuario (misma key que el panel clásico)
+    const [commentTemplates, setCommentTemplates] = useState(() => {
+        try {
+            const saved = localStorage.getItem('surgery_comment_templates');
+            return saved ? JSON.parse(saved) : [];
+        } catch {
+            return [];
+        }
+    });
+
+    useEffect(() => {
+        try {
+            localStorage.setItem('surgery_comment_templates', JSON.stringify(commentTemplates));
+        } catch { /* ignore */ }
+    }, [commentTemplates]);
+
     // Inline WhatsApp Contact-Center style feed
     const [waMessages, setWaMessages] = useState([]);
     const [waLoading, setWaLoading] = useState(false);
@@ -722,6 +738,84 @@ export default function SurgeryDrawer360({
                                                 outline: 'none',
                                             }}
                                         />
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginTop: '8px' }}>
+                                            {commentTemplates.length > 0 && (
+                                                <select
+                                                    defaultValue=""
+                                                    onChange={(e) => {
+                                                        if (e.target.value) {
+                                                            setObsAdm((prev) => prev.trim() ? `${prev.trim()}\n${e.target.value}` : e.target.value);
+                                                            e.target.value = '';
+                                                        }
+                                                    }}
+                                                    style={{
+                                                        padding: '5px 10px',
+                                                        borderRadius: '8px',
+                                                        border: '1px solid #86EFAC',
+                                                        fontSize: '0.74rem',
+                                                        fontWeight: 600,
+                                                        color: '#166534',
+                                                        background: '#FFFFFF',
+                                                        outline: 'none',
+                                                        cursor: 'pointer',
+                                                    }}
+                                                >
+                                                    <option value="">📋 Plantillas guardadas...</option>
+                                                    {commentTemplates.map((t, i) => (
+                                                        <option key={i} value={t}>
+                                                            {t.length > 42 ? t.substring(0, 42) + '...' : t}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            )}
+                                            {obsAdm.trim() && !commentTemplates.includes(obsAdm.trim()) && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setCommentTemplates((prev) => [...prev, obsAdm.trim()]);
+                                                        addToast?.('Plantilla guardada ✅', 'success');
+                                                    }}
+                                                    title="Guardar este texto como plantilla reutilizable"
+                                                    style={{
+                                                        padding: '5px 10px',
+                                                        borderRadius: '8px',
+                                                        background: '#FFFFFF',
+                                                        border: '1px dashed #4ADE80',
+                                                        color: '#15803D',
+                                                        fontSize: '0.72rem',
+                                                        fontWeight: 700,
+                                                        cursor: 'pointer',
+                                                    }}
+                                                >
+                                                    + Guardar como plantilla
+                                                </button>
+                                            )}
+                                            {obsAdm.trim() && commentTemplates.includes(obsAdm.trim()) && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setCommentTemplates((prev) => prev.filter((t) => t !== obsAdm.trim()));
+                                                        addToast?.('Plantilla eliminada', 'info');
+                                                    }}
+                                                    title="Eliminar esta plantilla"
+                                                    style={{
+                                                        padding: '5px 9px',
+                                                        borderRadius: '8px',
+                                                        background: '#FEF2F2',
+                                                        border: '1px dashed #FCA5A5',
+                                                        color: '#DC2626',
+                                                        fontSize: '0.72rem',
+                                                        fontWeight: 700,
+                                                        cursor: 'pointer',
+                                                        display: 'inline-flex',
+                                                        alignItems: 'center',
+                                                        gap: '4px',
+                                                    }}
+                                                >
+                                                    <Trash2 size={12} /> Quitar plantilla
+                                                </button>
+                                            )}
+                                        </div>
                                     </div>
                                 </div>
                             )}

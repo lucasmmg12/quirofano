@@ -543,17 +543,22 @@ export default function ChatWindow({ open, onClose, patientName, patientPhone, d
     // Fetch Meta templates when line is Meta
     useEffect(() => {
         if (!isMetaLine || !open) return;
+        const effectiveLineId = assignedLineId || currentLine?.id || 'line_b';
+        let cancelled = false;
         setMetaTemplateError(null);
-        fetchMetaTemplates(assignedLineId).then(templates => {
+        fetchMetaTemplates(effectiveLineId).then(templates => {
+            if (cancelled) return;
             setMetaTemplates(templates);
             if (templates._apiError) {
                 setMetaTemplateError(templates._apiError);
             }
         }).catch(err => {
+            if (cancelled) return;
             console.warn('[ChatWindow] Error fetching Meta templates:', err);
             setMetaTemplateError(err.message || 'Error cargando plantillas');
         });
-    }, [isMetaLine, open, assignedLineId]);
+        return () => { cancelled = true; };
+    }, [isMetaLine, open, assignedLineId, currentLine?.id]);
 
     // Lines available for this system (exclude recepciones, autorizaciones line_b y line_a exclusiva de autenticación)
     const availableLines = whatsappLines.filter(l => l.id !== 'line_recepciones' && l.id !== 'line_b' && l.id !== 'line_a');
@@ -2185,6 +2190,67 @@ export default function ChatWindow({ open, onClose, patientName, patientPhone, d
                     display: 'flex', flexDirection: 'column', gap: '8px',
                     borderTop: '1px solid #E9EDEF',
                 }}>
+                    {/* Selector desplegable de Plantillas Meta (disponible siempre en línea Meta, incluso con ventana abierta) */}
+                    {isMetaLine && showMetaTemplatePicker && (
+                        <div style={{
+                            padding: '8px 10px',
+                            borderRadius: '10px',
+                            background: '#F0FDF4',
+                            border: '1px solid #BBF7D0',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '6px',
+                        }}>
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                                <span style={{ fontSize: '0.73rem', fontWeight: 800, color: '#166534', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                                    <FileText size={13} /> Plantillas Meta Oficiales
+                                </span>
+                                <button
+                                    type="button"
+                                    onClick={() => setShowMetaTemplatePicker(false)}
+                                    style={{ background: 'none', border: 'none', color: '#15803D', cursor: 'pointer', padding: '2px', display: 'inline-flex' }}
+                                    title="Cerrar plantillas"
+                                >
+                                    <X size={14} />
+                                </button>
+                            </div>
+                            {sendingMetaTemplate ? (
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.75rem', color: '#166534', padding: '4px 0' }}>
+                                    <RefreshCw size={13} style={{ animation: 'spin 1s linear infinite' }} />
+                                    Enviando plantilla...
+                                </div>
+                            ) : metaTemplates.filter(t => t.status === 'APPROVED').length === 0 ? (
+                                <div style={{ fontSize: '0.72rem', color: '#92400E', fontStyle: 'italic' }}>
+                                    {metaTemplateError ? `⚠️ ${metaTemplateError}` : 'Cargando o sin plantillas aprobadas disponibles...'}
+                                </div>
+                            ) : (
+                                <div style={{ display: 'flex', gap: '6px', overflowX: 'auto', padding: '2px 0', flexWrap: 'wrap' }}>
+                                    {metaTemplates.filter(t => t.status === 'APPROVED').map((tpl, idx) => (
+                                        <button
+                                            key={tpl.id || tpl.name || idx}
+                                            type="button"
+                                            onClick={() => { setShowMetaTemplatePicker(false); quickSendMetaTemplate(tpl); }}
+                                            style={{
+                                                flexShrink: 0, padding: '6px 11px',
+                                                borderRadius: '8px', border: '1px solid #86EFAC',
+                                                background: '#FFFFFF', cursor: 'pointer',
+                                                fontSize: '0.73rem', fontWeight: 700,
+                                                color: '#166534', display: 'inline-flex', alignItems: 'center', gap: '5px',
+                                                maxWidth: '260px',
+                                            }}
+                                            title={tpl.components?.find(c => c.type === 'BODY')?.text || tpl.name}
+                                        >
+                                            <FileText size={12} style={{ flexShrink: 0 }} />
+                                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                                {tpl.name || tpl.templateName}
+                                            </span>
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    )}
+
                     {/* Chip / Card de Archivo Adjunto Seleccionado (Idéntico a Contact Center) */}
                     {selectedFile && (
                         <div style={{
@@ -2412,6 +2478,34 @@ export default function ChatWindow({ open, onClose, patientName, patientPhone, d
                                 >
                                     <ImageIcon size={19} />
                                 </button>
+
+                                {/* Meta Templates button (always accessible on Meta line) */}
+                                {isMetaLine && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowMetaTemplatePicker((v) => !v)}
+                                        style={{
+                                            height: '32px',
+                                            padding: '0 9px',
+                                            borderRadius: '16px',
+                                            background: showMetaTemplatePicker ? '#DCFCE7' : '#FFFFFF',
+                                            border: showMetaTemplatePicker ? '1px solid #22C55E' : '1px solid #CBD5E1',
+                                            color: '#166534',
+                                            cursor: 'pointer',
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            gap: '4px',
+                                            fontSize: '0.72rem',
+                                            fontWeight: 700,
+                                            flexShrink: 0,
+                                            marginLeft: '2px',
+                                        }}
+                                        title="Enviar Plantilla Oficial de WhatsApp (Meta)"
+                                    >
+                                        <FileText size={14} />
+                                        <span>Plantillas</span>
+                                    </button>
+                                )}
                             </div>
 
                             {/* Text input + Shortcuts popup */}
