@@ -225,7 +225,9 @@ export default function SurgeryDrawer360({
                     display: flex;
                     flex-direction: column;
                     z-index: 9996;
-                    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+                    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+                    -webkit-font-smoothing: antialiased;
+                    -moz-osx-font-smoothing: grayscale;
                 }
                 .sd360-panel.is-open {
                     transform: translateX(0);
@@ -265,29 +267,51 @@ export default function SurgeryDrawer360({
                         }}>
                             <div style={{ minWidth: 0 }}>
                                 <div style={{
-                                    fontSize: '0.7rem',
-                                    fontWeight: 700,
+                                    fontSize: '0.72rem',
+                                    fontWeight: 600,
                                     color: '#BAE6FD',
                                     textTransform: 'uppercase',
-                                    letterSpacing: '0.05em',
+                                    letterSpacing: '0.06em',
                                 }}>
                                     {formatDateAr(surgery.fecha_cirugia)}
                                     {surgery.hora ? ` · ${String(surgery.hora).slice(0, 5)} hs` : ''}
                                     {surgery.quirofano || surgery.grupo_agendas ? ` · ${surgery.quirofano || surgery.grupo_agendas}` : ''}
                                 </div>
                                 <h3 style={{
-                                    margin: '3px 0 2px',
-                                    fontSize: '1.05rem',
-                                    fontWeight: 800,
+                                    margin: '4px 0 6px',
+                                    fontFamily: "'Montserrat', 'Inter', sans-serif",
+                                    fontSize: '1.16rem',
+                                    fontWeight: 700,
                                     color: '#FFFFFF',
                                     lineHeight: 1.25,
+                                    letterSpacing: '-0.015em',
                                     textDecoration: isSuspended ? 'line-through' : 'none',
                                 }}>
                                     {surgery.nombre || surgery.paciente || 'Paciente'}
                                 </h3>
-                                <div style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.86)' }}>
-                                    {displayDni ? `DNI ${displayDni}` : 'Sin DNI'}
-                                    {surgery.obra_social ? ` · ${surgery.obra_social}` : ''}
+                                <div style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    flexWrap: 'wrap',
+                                    gap: '6px',
+                                    fontSize: '0.78rem',
+                                    fontWeight: 500,
+                                    color: '#E0F2FE',
+                                }}>
+                                    <span style={{
+                                        padding: '2px 8px',
+                                        borderRadius: '6px',
+                                        background: 'rgba(255,255,255,0.14)',
+                                        color: '#FFFFFF',
+                                        fontWeight: 600,
+                                    }}>
+                                        {displayDni ? `DNI ${displayDni}` : 'Sin DNI'}
+                                    </span>
+                                    {surgery.obra_social && (
+                                        <span style={{ color: '#F0F9FF', fontWeight: 600 }}>
+                                            · {surgery.obra_social}
+                                        </span>
+                                    )}
                                 </div>
                             </div>
 
@@ -326,15 +350,21 @@ export default function SurgeryDrawer360({
                         }}>
                             <div style={{ minWidth: 0 }}>
                                 <div style={{
-                                    fontSize: '0.8rem',
+                                    fontSize: '0.84rem',
                                     fontWeight: 700,
                                     color: '#0F172A',
-                                    lineHeight: 1.3,
+                                    lineHeight: 1.35,
+                                    letterSpacing: '-0.01em',
                                 }}>
                                     {surgery.modulo || surgery.descripcion || 'Procedimiento quirúrgico'}
                                 </div>
-                                <div style={{ fontSize: '0.73rem', color: '#64748B', marginTop: '2px' }}>
-                                    {surgery.medico || 'Sin médico asignado'}
+                                <div style={{
+                                    fontSize: '0.76rem',
+                                    fontWeight: 600,
+                                    color: '#475569',
+                                    marginTop: '3px',
+                                }}>
+                                    Dr/a. {surgery.medico || 'Sin médico asignado'}
                                 </div>
                             </div>
                             <button
