@@ -137,14 +137,11 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
 
     const handleToggleExpand = async (row) => {
         const id = row.id_admision;
-        const next = new Set(expandedIds);
-        if (next.has(id)) {
-            next.delete(id);
-            setExpandedIds(next);
+        if (expandedIds.has(id)) {
+            setExpandedIds(new Set());
             return;
         }
-        next.add(id);
-        setExpandedIds(next);
+        setExpandedIds(new Set([id]));
 
         if (!editDrafts[id]) {
             setEditDrafts((prev) => ({
@@ -679,8 +676,9 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
 
                 {/* ─── DRAWER LATERAL DE AUDITORÍA HC v2 (Heatmap + GAPs + Foja + Dictamen) ─── */}
                 {(() => {
-                    const activeRow = rows.find((x) => x.id_admision === expandedId) || null;
-                    const activeDet = activeRow ? detalleCache[activeRow.id_admision] : null;
+                    const activeAdmId = Array.from(expandedIds)[0] || null;
+                    const activeRow = activeAdmId ? (rows.find((x) => x.id_admision === activeAdmId) || null) : null;
+                    const activeDet = activeRow ? detallesMap[activeRow.id_admision] : null;
                     const activeDraft = activeRow
                         ? (editDrafts[activeRow.id_admision] || {
                             estado_gestion: activeRow.estado_gestion || 'En Revisión',
@@ -692,7 +690,7 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
                             open={Boolean(activeRow)}
                             row={activeRow}
                             detalle={activeDet}
-                            loadingDetalle={Boolean(activeRow && loadingDetalleId === activeRow.id_admision)}
+                            loadingDetalle={Boolean(activeRow && loadingDetalleIds.has(activeRow.id_admision))}
                             draft={activeDraft}
                             saving={Boolean(activeRow && savingId === activeRow.id_admision)}
                             onDraftChange={(nextDraft) => {
@@ -700,7 +698,7 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
                                 setEditDrafts((prev) => ({ ...prev, [activeRow.id_admision]: nextDraft }));
                             }}
                             onSaveGestion={(r) => handleSaveGestion(r)}
-                            onClose={() => setExpandedId(null)}
+                            onClose={() => setExpandedIds(new Set())}
                             addToast={addToast}
                         />
                     );
