@@ -540,8 +540,8 @@ export default function SurgeryPanel({ addToast, currentUser }) {
             } else if (filter === 'suspendida') {
                 list = list.filter(s => s.ausente === '1');
             } else {
-                // Filtro por status real, excluyendo solo suspendidas
-                list = list.filter(s => (s.status || 'lila') === filter && s.ausente !== '1');
+                // Filtro por estado efectivo (incluye detección automática de Teléfono Erróneo)
+                list = list.filter(s => getEffectiveStatus(s) === filter);
             }
         }
 
@@ -1052,7 +1052,7 @@ export default function SurgeryPanel({ addToast, currentUser }) {
                 break;
             default: break;
         }
-        actions.push({ label: 'Problema', icon: AlertTriangle, action: () => handleFlag(surgery.id), color: '#EF4444' });
+        actions.push({ label: 'Teléfono Erróneo', icon: AlertTriangle, action: () => handleFlag(surgery.id), color: '#EF4444' });
         actions.push({ label: 'Problema Administrativo', icon: AlertCircle, action: () => handleManualChange(surgery.id, 'precaucion'), color: '#CA8A04' });
         actions.push({ label: 'Seguimiento Especial', icon: BellRing, action: () => handleManualChange(surgery.id, 'seguimiento'), color: '#EA580C' });
         return actions;
@@ -2261,7 +2261,7 @@ export default function SurgeryPanel({ addToast, currentUser }) {
                                 {[
                                     { id: 'all', label: 'Todos', count: viewStats.total || 0, activeBg: '#0D3B66', activeColor: '#FFFFFF' },
                                     { id: 'macro_pendientes', label: '⏳ Pendientes', count: cntPendientes, activeBg: '#0284C7', activeColor: '#FFFFFF', title: 'Sin Mensaje + Mensaje Enviado + En Revisión' },
-                                    { id: 'macro_alertas', label: '⚠️ Alertas', count: cntAlertas, activeBg: '#CA8A04', activeColor: '#FFFFFF', title: 'Seguimiento Especial + Problema Administrativo + Problema' },
+                                    { id: 'macro_alertas', label: '⚠️ Alertas', count: cntAlertas, activeBg: '#CA8A04', activeColor: '#FFFFFF', title: 'Seguimiento Especial + Problema Administrativo + Teléfono Erróneo' },
                                     { id: 'macro_listas', label: '✅ Listas', count: cntListas, activeBg: '#16A34A', activeColor: '#FFFFFF', title: 'Autorizado + Confirmado' },
                                 ].map((m) => {
                                     const active = filter === m.id;
