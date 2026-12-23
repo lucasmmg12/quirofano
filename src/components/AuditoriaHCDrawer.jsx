@@ -377,31 +377,6 @@ export default function AuditoriaHCDrawer({
                                     </strong>
                                 </div>
                             </div>
-
-                            {/* CTA Principal WhatsApp */}
-                            <button
-                                type="button"
-                                onClick={handleCopyReclamo}
-                                style={{
-                                    marginTop: 'auto',
-                                    padding: '11px 14px',
-                                    borderRadius: '10px',
-                                    border: 'none',
-                                    background: copied ? '#059669' : '#0077CC',
-                                    color: '#FFFFFF',
-                                    fontSize: '0.8rem',
-                                    fontWeight: 700,
-                                    cursor: 'pointer',
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    gap: '7px',
-                                    boxShadow: '0 4px 14px rgba(0, 119, 204, 0.35)',
-                                }}
-                            >
-                                {copied ? <Check size={15} /> : <ClipboardCopy size={15} />}
-                                <span>{copied ? 'Reclamo copiado ✓' : 'Copiar reclamo WhatsApp'}</span>
-                            </button>
                         </div>
 
                         {/* ═══════════ ÁREA CLÍNICA DERECHA (TARJETAS BLANCAS) ═══════════ */}
