@@ -125,8 +125,8 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
     const [page, setPage] = useState(1);
     const pageSize = 30;
 
-    // Sectores colapsados en vista agrupada
-    const [collapsedSectors, setCollapsedSectors] = useState(new Set());
+    // Sectores colapsados en vista agrupada (todos colapsados por defecto)
+    const [collapsedSectors, setCollapsedSectors] = useState(() => new Set(SECTOR_ORDER));
 
     // Datos cargados del scope actual (solo columnas escalares, ultra-liviano)
     const [allRows, setAllRows] = useState([]);
@@ -570,9 +570,9 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
 
     return (
         <div style={{
-            padding: '18px 22px',
-            maxWidth: '1560px',
-            margin: '0 auto',
+            padding: '14px 18px',
+            width: '100%',
+            boxSizing: 'border-box',
             fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
         }}>
             <div style={{
@@ -748,7 +748,19 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
                             <button
                                 key={s.id}
                                 type="button"
-                                onClick={() => { setSector(s.id); setPage(1); }}
+                                onClick={() => {
+                                    setSector(s.id);
+                                    setPage(1);
+                                    if (s.id === 'todos') {
+                                        setCollapsedSectors(new Set(SECTOR_ORDER));
+                                    } else {
+                                        setCollapsedSectors((prev) => {
+                                            const next = new Set(prev);
+                                            next.delete(s.id);
+                                            return next;
+                                        });
+                                    }
+                                }}
                                 style={{
                                     padding: '10px 12px',
                                     borderRadius: '10px',
