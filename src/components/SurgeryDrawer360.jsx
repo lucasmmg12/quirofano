@@ -636,20 +636,43 @@ export default function SurgeryDrawer360({
                                         )}
                                     </div>
 
-                                    {/* Observaciones Internas ADM */}
-                                    <div>
-                                        <label style={{
+                                    {/* Observaciones Internas ADM (encuadre verde igual a Instrucciones para Quirófano) */}
+                                    <div style={{
+                                        padding: '13px 14px',
+                                        borderRadius: '12px',
+                                        background: '#F0FDF4',
+                                        border: '1px solid #BBF7D0',
+                                    }}>
+                                        <div style={{
                                             display: 'flex',
                                             alignItems: 'center',
-                                            gap: '6px',
-                                            fontSize: '0.75rem',
-                                            fontWeight: 700,
-                                            color: '#334155',
+                                            justifyContent: 'space-between',
+                                            gap: '8px',
                                             marginBottom: '6px',
                                         }}>
-                                            <Lock size={13} color="#64748B" />
-                                            Observaciones internas (solo Administración)
-                                        </label>
+                                            <label style={{
+                                                display: 'inline-flex',
+                                                alignItems: 'center',
+                                                gap: '6px',
+                                                fontSize: '0.75rem',
+                                                fontWeight: 800,
+                                                color: '#166534',
+                                            }}>
+                                                <Lock size={13} color="#15803D" />
+                                                Observaciones internas (solo Administración)
+                                            </label>
+                                            <span style={{
+                                                fontSize: '0.64rem',
+                                                fontWeight: 700,
+                                                padding: '2px 7px',
+                                                borderRadius: '999px',
+                                                background: '#FFFFFF',
+                                                color: '#15803D',
+                                                border: '1px solid #BBF7D0',
+                                            }}>
+                                                Privado ADM
+                                            </span>
+                                        </div>
                                         <textarea
                                             rows={3}
                                             value={obsAdm}
@@ -660,8 +683,8 @@ export default function SurgeryDrawer360({
                                                 boxSizing: 'border-box',
                                                 padding: '8px 10px',
                                                 borderRadius: '9px',
-                                                border: '1px solid #CBD5E1',
-                                                background: '#F8FAFC',
+                                                border: '1px solid #86EFAC',
+                                                background: '#FFFFFF',
                                                 fontSize: '0.78rem',
                                                 color: '#0F172A',
                                                 fontFamily: 'inherit',
