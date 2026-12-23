@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Auditoría de Historias Clínicas v2 — Prototipo Interactivo | Sanatorio Argentino</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --brand: #0D3B66;
+    --brand-mid: #1E40AF;
+    --bg: #F4F7FB;
+    --surface: #FFFFFF;
+    --border: #E2E8F0;
+    --text: #0F172A;
+    --muted: #64748B;
+    --ok-bg: #ECFDF5;
+    --ok-border: #86EFAC;
+    --ok-text: #15803D;
+    --gap-bg: #FEF2F2;
+    --gap-border: #FCA5A5;
+    --gap-text: #DC2626;
+    --dup-bg: #FFFBEB;
+    --dup-border: #FCD34D;
+    --dup-text: #B45309;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Header */
+  .topbar {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 13px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    position: sticky;
+    top: 0;
+    z-index: 30;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand-badge {
+    width: 38px; height: 38px; border-radius: 10px;
+    background: var(--brand); color: #fff;
+    display: grid; place-items: center;
+    font-weight: 800; font-size: 15px;
+    box-shadow: 0 3px 10px rgba(13,59,102,0.22);
+  }
+  .brand h1 { margin: 0; font-size: 1.04rem; font-weight: 800; color: var(--brand); }
+  .brand p { margin: 2px 0 0; font-size: 0.74rem; color: var(--muted); }
+
+  .container {
+    max-width: 1440px;
+    margin: 0 auto;
+    padding: 18px 24px 40px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+  }
+
+  /* Toolbar */
+  .toolbar {
+    padding: 12px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .seg-group {
+    display: inline-flex; background: #F1F5F9; padding: 3px; border-radius: 9px; gap: 3px;
+  }
+  .seg-btn {
+    border: none; background: transparent; padding: 6px 13px; border-radius: 7px;
+    font-size: 0.78rem; font-weight: 700; color: #475569; cursor: pointer;
+  }
+  .seg-btn.active { background: #fff; color: var(--brand); box-shadow: 0 1px 3px rgba(15,23,42,0.1); }
+  .search {
+    padding: 7px 12px 7px 32px; border: 1px solid #CBD5E1; border-radius: 9px;
+    font-size: 0.8rem; width: 260px;
+    background: #F8FAFC url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2394A3B8' stroke-width='2'%3E%3Ccircle cx='11' cy='11' r='8'/%3E%3Cpath d='m21 21-4.3-4.3'/%3E%3C/svg%3E") no-repeat 10px center;
+  }
+
+  /* Main Table */
+  table { width: 100%; border-collapse: collapse; }
+  th {
+    text-align: left; padding: 10px 14px;
+    font-size: 0.69rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em;
+    color: #64748B; background: #F8FAFC; border-bottom: 1px solid var(--border);
+  }
+  tr.row-item {
+    border-bottom: 1px solid #F1F5F9; cursor: pointer; transition: background 0.12s;
+  }
+  tr.row-item:hover { background: #F8FAFF; }
+  tr.row-item.selected { background: #EFF6FF; }
+  tr.row-item td { padding: 12px 14px; font-size: 0.81rem; vertical-align: middle; }
+
+  .adm-code {
+    display: inline-block; padding: 2px 7px; border-radius: 6px;
+    background: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE;
+    font-family: monospace; font-size: 0.72rem; font-weight: 700;
+  }
+  .pill {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 3px 9px; border-radius: 999px; font-size: 0.71rem; font-weight: 800; white-space: nowrap;
+  }
+  .pill-crit { background: #FEF2F2; color: #DC2626; border: 1px solid #FECACA; }
+  .pill-med { background: #FFFBEB; color: #B45309; border: 1px solid #FDE68A; }
+  .pill-ok { background: #ECFDF5; color: #15803D; border: 1px solid #BBF7D0; }
+  .pill-blue { background: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE; }
+  .pill-gray { background: #F1F5F9; color: #475569; border: 1px solid #CBD5E1; }
+
+  /* Mini Sparkbar in table row */
+  .sparkbar {
+    display: flex; gap: 2px; align-items: center; max-width: 190px; flex-wrap: wrap;
+  }
+  .spark-dot {
+    width: 6px; height: 12px; border-radius: 2px;
+  }
+
+  /* ═══════════ DRAWER LATERAL DE AUDITORÍA ═══════════ */
+  .backdrop {
+    position: fixed; inset: 0; background: rgba(15, 23, 42, 0.3);
+    backdrop-filter: blur(2px); z-index: 90;
+    opacity: 0; pointer-events: none; transition: opacity 0.25s ease;
+  }
+  .backdrop.open { opacity: 1; pointer-events: auto; }
+
+  .drawer {
+    position: fixed; top: 0; right: 0; bottom: 0;
+    width: min(860px, 96vw);
+    background: var(--surface); z-index: 100;
+    box-shadow: -14px 0 44px rgba(15, 23, 42, 0.18);
+    display: flex; flex-direction: column;
+    transform: translateX(100%);
+    transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .drawer.open { transform: translateX(0); }
+
+  .d-header {
+    padding: 16px 22px;
+    background: linear-gradient(135deg, #0D3B66 0%, #164E85 100%);
+    color: #fff;
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+  }
+  .d-header h2 { margin: 0; font-size: 1.08rem; font-weight: 800; }
+  .d-header .sub { font-size: 0.76rem; opacity: 0.9; margin-top: 4px; }
+  .d-close {
+    width: 34px; height: 34px; border-radius: 50%; border: none;
+    background: rgba(255,255,255,0.18); color: #fff; font-size: 18px; cursor: pointer;
+  }
+
+  /* Tabs */
+  .d-tabs {
+    display: flex; gap: 4px; padding: 0 22px; background: #fff; border-bottom: 1px solid var(--border);
+  }
+  .d-tab {
+    padding: 11px 14px; border: none; background: transparent;
+    font-size: 0.8rem; font-weight: 700; color: #64748B;
+    border-bottom: 2.5px solid transparent; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .d-tab.active { color: var(--brand); border-bottom-color: var(--brand); }
+
+  .d-body {
+    flex: 1; overflow-y: auto; padding: 18px 22px; background: #F8FAFC;
+    display: flex; flex-direction: column; gap: 14px;
+  }
+
+  /* Resumen de GAPs + Copiar Reclamo */
+  .gap-summary-box {
+    background: #FEF2F2;
+    border: 1.5px solid #FCA5A5;
+    border-radius: 11px;
+    padding: 12px 15px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .gap-summary-top {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+  }
+  .gap-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+  .gap-chip {
+    padding: 3px 9px; border-radius: 7px;
+    background: #FFFFFF; color: #B91C1C; border: 1px solid #FCA5A5;
+    font-size: 0.73rem; font-weight: 800; cursor: pointer;
+    transition: all 0.12s;
+  }
+  .gap-chip:hover, .gap-chip.active { background: #DC2626; color: #FFFFFF; border-color: #DC2626; }
+
+  .btn-copy {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 12px; border-radius: 8px; border: none;
+    background: #991B1B; color: #FFFFFF;
+    font-size: 0.74rem; font-weight: 700; cursor: pointer;
+  }
+  .btn-copy:hover { background: #7F1D1D; }
+
+  /* ═══════════ HEATMAP CLÍNICO POR MES ═══════════ */
+  .section-card {
+    background: #FFFFFF;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 16px;
+    box-shadow: 0 1px 2px rgba(15,23,42,0.04);
+  }
+  .section-head {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+    margin-bottom: 12px;
+  }
+  .section-title {
+    font-size: 0.74rem; font-weight: 800; color: var(--brand);
+    text-transform: uppercase; letter-spacing: 0.04em;
+  }
+  .legend { display: flex; gap: 10px; font-size: 0.7rem; font-weight: 600; color: #475569; }
+  .legend span { display: inline-flex; align-items: center; gap: 4px; }
+  .lg-box { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
+
+  .months-wrap {
+    display: flex; flex-wrap: wrap; gap: 16px;
+  }
+  .month-block {
+    background: #F8FAFC;
+    border: 1px solid #E2E8F0;
+    border-radius: 10px;
+    padding: 10px 12px;
+    min-width: 220px;
+    flex: 1;
+  }
+  .month-label {
+    font-size: 0.72rem; font-weight: 800; color: #334155;
+    margin-bottom: 8px; display: flex; justify-content: space-between;
+  }
+  .day-grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 5px;
+  }
+  .day-cell {
+    height: 30px;
+    border-radius: 7px;
+    font-size: 0.74rem;
+    font-weight: 800;
+    border: 1.5px solid transparent;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: transform 0.1s, box-shadow 0.1s;
+    position: relative;
+  }
+  .day-cell:hover { transform: scale(1.08); z-index: 2; }
+  .day-cell.ok { background: var(--ok-bg); color: var(--ok-text); border-color: var(--ok-border); }
+  .day-cell.gap { background: var(--gap-bg); color: var(--gap-text); border-color: var(--gap-border); }
+  .day-cell.dup { background: var(--dup-bg); color: var(--dup-text); border-color: var(--dup-border); }
+  .day-cell.selected {
+    box-shadow: 0 0 0 2.5px var(--brand);
+    transform: scale(1.08);
+  }
+
+  /* Visor de lectura completa del día seleccionado */
+  .day-reader {
+    background: #FFFFFF;
+    border: 1.5px solid #BFDBFE;
+    border-radius: 12px;
+    padding: 14px 16px;
+  }
+  .day-reader.is-gap {
+    background: #FFF5F5;
+    border-color: #FCA5A5;
+  }
+  .reader-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid #E2E8F0;
+  }
+  .reader-text {
+    font-size: 0.83rem; line-height: 1.58; color: #1E293B; white-space: pre-wrap;
+  }
+
+  /* Lista compacta filtrable (Solo Desvíos vs Todos) */
+  .timeline-list { display: flex; flex-direction: column; gap: 6px; }
+  .tl-row {
+    display: grid;
+    grid-template-columns: 92px 92px 1fr auto;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 12px;
+    border-radius: 9px;
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    font-size: 0.78rem;
+    cursor: pointer;
+    transition: background 0.12s;
+  }
+  .tl-row:hover { background: #F8FAFF; }
+  .tl-row.is-gap { background: #FEF2F2; border-color: #FECACA; }
+  .tl-row.is-dup { background: #FFFBEB; border-color: #FDE68A; }
+
+  .btn-primary {
+    padding: 8px 15px; border-radius: 8px; border: none;
+    background: var(--brand); color: #fff; font-size: 0.79rem; font-weight: 700; cursor: pointer;
+  }
+  .toast {
+    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%) translateY(80px);
+    background: #0F172A; color: #fff; padding: 10px 18px; border-radius: 10px;
+    font-size: 0.82rem; font-weight: 600; z-index: 200; opacity: 0; transition: all 0.25s;
+  }
+  .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+</style>
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">HC</div>
+      <div>
+        <h1>Auditoría de Historias Clínicas — Propuesta Estética v2</h1>
+        <p>Sanatorio Argentino · Heatmap Clínico por Mes + Resumen de GAPs copiables + Drawer Lateral sin scroll infinito</p>
+      </div>
+    </div>
+    <div style="display:flex; gap:8px;">
+      <button class="btn-primary" onclick="showToast('Exportando Excel profesional (ExcelJS)...')">📥 Exportar Excel</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="card toolbar">
+      <div class="seg-group">
+        <button class="seg-btn active">🏥 Internados Activos (3)</button>
+        <button class="seg-btn" onclick="showToast('Vista Altas últimos 60 días')">📋 Altas 60 días</button>
+      </div>
+      <input class="search" placeholder="Buscar paciente, admisión, médico..." />
+    </section>
+
+    <section class="card" style="overflow:hidden;">
+      <table>
+        <thead>
+          <tr>
+            <th>Admisión &amp; Paciente</th>
+            <th>Servicio / Hab.</th>
+            <th>Obra Social</th>
+            <th>Estadía &amp; Mapa Rápido</th>
+            <th>Desvíos</th>
+            <th>Estado</th>
+          </tr>
+        </thead>
+        <tbody id="tableBody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <!-- ═══════════ DRAWER LATERAL DE AUDITORÍA ═══════════ -->
+  <div id="backdrop" class="backdrop" onclick="closeDrawer()"></div>
+  <aside id="drawer" class="drawer">
+    <div class="d-header">
+      <div>
+        <h2 id="dTitle">—</h2>
+        <div class="sub" id="dSub">—</div>
+      </div>
+      <button class="d-close" onclick="closeDrawer()">✕</button>
+    </div>
+
+    <nav class="d-tabs">
+      <button class="d-tab active" data-tab="evoluciones" onclick="switchTab('evoluciones')">📊 Evoluciones (Mapa + GAPs)</button>
+      <button class="d-tab" data-tab="foja" onclick="switchTab('foja')">✂️ Foja Quirúrgica &amp; Alta</button>
+      <button class="d-tab" data-tab="dictamen" onclick="switchTab('dictamen')">📝 Dictamen del Auditor</button>
+    </nav>
+
+    <div id="dBody" class="d-body"></div>
+  </aside>
+
+  <div id="toast" class="toast"></div>
+
+<script>
+// Generar los 58 días reales de FUENTES, LUCCA GIOVANI (19/10/2026 → 15/12/2026) con 11 GAPs y 1 copy-paste
+function generateNeoDays() {
+  const gaps = new Set(['2026-10-29','2026-11-07','2026-11-14','2026-11-19','2026-11-23','2026-11-28','2026-12-01','2026-12-05','2026-12-08','2026-12-11','2026-12-14']);
+  const dups = new Set(['2026-11-11']);
+  const docs = ['AGUILAR, MARIA EUGENIA','CASTRO, MONICA BEATRIZ','CORREA, ANDREA','MANRIQUE, CLAUDIA MARIELA','URIZAR, ANALIA ESTELA','DOMINGUEZ, GLADYS','RUARTE, SONIA ALEJANDRA','RAMELLA, FERNANDO JOSE'];
+  const days = [];
+  const start = new Date('2026-10-19T12:00:00');
+  for (let i = 0; i < 58; i++) {
+    const dt = new Date(start);
+    dt.setDate(start.getDate() + i);
+    const iso = dt.toISOString().slice(0, 10);
+    const dd = String(dt.getDate()).padStart(2, '0');
+    const mm = String(dt.getMonth() + 1).padStart(2, '0');
+    const yyyy = dt.getFullYear();
+    const isGap = gaps.has(iso);
+    const isDup = dups.has(iso);
+    const peso = 920 + i * 16;
+    days.push({
+      iso,
+      dd,
+      monthKey: `${yyyy}-${mm}`,
+      monthLabel: mm === '10' ? 'Octubre 2026' : mm === '11' ? 'Noviembre 2026' : 'Diciembre 2026',
+      fechaAr: `${dd}/${mm}/${yyyy}`,
+      status: isGap ? 'gap' : isDup ? 'dup' : 'ok',
+      medico: isGap ? null : docs[i % docs.length],
+      hora: isGap ? null : '09:15 hs',
+      servicio: 'Evolución Terapia NEO',
+      texto: isGap
+        ? 'No se registró evolución médica en Terapia Intensiva Neonatal durante las 24 hs de esta jornada (incluyendo guardia nocturna 00:00–06:00).'
+        : `Días de vida: ${i + 1} · Días de internación: ${i + 1}\nPeso actual: ${peso} gr (+15 gr) · Edad post-concepcional: ${(27 + i/7).toFixed(1)} semanas.\nASPECTO GENERAL: Buen estado general, reactivo, rosado. VNI 7/6/0.30/25% Sat 94-96% FC 132 lpm.\nTOLERANCIA ALIMENTARIA: Alimentación enteral por SNG con buena tolerancia, abdomen blando depresible.\nCONDUCTA: Continuar control estricto de signos vitales, balance hídrico y seguimiento de ganancia ponderal.`
+    });
+  }
+  return days;
+}
+
+const CASES = [
+  {
+    id: 0,
+    adm: 'N002682',
+    paciente: 'FUENTES, LUCCA GIOVANI',
+    estadoInt: 'INTERNADO',
+    servicio: 'Terapia NEO',
+    hab: 'CUNA 04-A',
+    os: '200 - ASOCIACION MUTUAL SANCOR SALUD',
+    medico: 'DOMINGUEZ, GLADYS',
+    ingreso: '19/10/2026',
+    estadia: '58 días',
+    riesgo: 'CRITICO',
+    gestion: 'En Revisión',
+    resumenDesvios: '11 días sin evolución · 1 copy-paste',
+    fojaInfo: 'No aplica (internación clínica neonatal sin cirugía programada).',
+    altaInfo: 'Paciente actualmente internado — Alta médica/Epicrisis aún no requerida.',
+    days: generateNeoDays()
+  },
+  {
+    id: 1,
+    adm: 'I054812',
+    paciente: 'PEREZ, ROBERTO CARLOS',
+    estadoInt: 'INTERNADO',
+    servicio: 'UCI Adultos',
+    hab: 'UCI-03',
+    os: '001 - OBRA SOCIAL PROVINCIA',
+    medico: 'MOLINA, FERNANDO',
+    ingreso: '12/12/2026',
+    estadia: '11 días',
+    riesgo: 'CRITICO',
+    gestion: 'Notificado',
+    resumenDesvios: '2 días sin evolución · Foja Quirúrgica faltante',
+    fojaInfo: '⚠️ Falta Foja Quirúrgica para procedimiento registrado el 14/12/2026 (Traqueostomía).',
+    altaInfo: 'Paciente actualmente internado en UCI.',
+    days: generateNeoDays().slice(47)
+  },
+  {
+    id: 2,
+    adm: 'I054901',
+    paciente: 'GOMEZ, MARIA LAURA',
+    estadoInt: 'ALTA',
+    servicio: 'Piso Quirúrgico',
+    hab: 'HAB 204',
+    os: '005 - OSDE BINARIO',
+    medico: 'AFFRONTI, LEONARDO',
+    ingreso: '18/12/2026',
+    estadia: '4 días',
+    riesgo: 'MEDIO',
+    gestion: 'En Revisión',
+    resumenDesvios: 'Falta Epicrisis al alta',
+    fojaInfo: '✅ Foja Quirúrgica completa (Colecistectomía Laparoscópica · 18/12/2026).',
+    altaInfo: '⚠️ Alta administrativa cargada el 21/12/2026 pero sin Epicrisis firmada en SALUS.',
+    days: generateNeoDays().slice(54).map(d => ({ ...d, status: 'ok', servicio: 'Evolución Piso' }))
+  }
+];
+
+let activeCase = 0;
+let activeTab = 'evoluciones';
+let selectedDayIso = null;
+let listFilter = 'desvios'; // 'desvios' | 'todos'
+
+function renderTable() {
+  const tbody = document.getElementById('tableBody');
+  tbody.innerHTML = CASES.map(c => {
+    const spark = c.days.slice(-28).map(d =>
+      `<span class="spark-dot" title="${d.fechaAr}: ${d.status.toUpperCase()}" style="background:${d.status==='gap'?'#EF4444':d.status==='dup'?'#F59E0B':'#22C55E'}"></span>`
+    ).join('');
+    return `
+      <tr class="row-item ${activeCase===c.id && document.getElementById('drawer').classList.contains('open') ? 'selected' : ''}" onclick="openDrawer(${c.id})">
+        <td>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span class="adm-code">${c.adm}</span>
+            <strong style="color:#0F172A;">${c.paciente}</strong>
+            <span class="pill ${c.estadoInt==='INTERNADO'?'pill-blue':'pill-gray'}" style="font-size:0.64rem;">${c.estadoInt}</span>
+          </div>
+          <div style="font-size:0.72rem;color:#64748B;margin-top:3px;">Dr/a. ${c.medico} · Ingreso ${c.ingreso}</div>
+        </td>
+        <td><strong>${c.servicio}</strong><div style="font-size:0.72rem;color:#64748B;">${c.hab}</div></td>
+        <td style="font-size:0.76rem;color:#334155;">${c.os}</td>
+        <td>
+          <div style="font-size:0.74rem;font-weight:700;margin-bottom:4px;">${c.estadia}</div>
+          <div class="sparkbar">${spark}</div>
+        </td>
+        <td><span class="pill ${c.riesgo==='CRITICO'?'pill-crit':'pill-med'}">${c.resumenDesvios}</span></td>
+        <td><span class="pill pill-gray">${c.gestion}</span></td>
+      </tr>`;
+  }).join('');
+}
+
+function openDrawer(id) {
+  activeCase = id;
+  const c = CASES[id];
+  const firstGap = c.days.find(d => d.status === 'gap') || c.days[0];
+  selectedDayIso = firstGap ? firstGap.iso : null;
+  document.getElementById('dTitle').textContent = `${c.adm} · ${c.paciente}`;
+  document.getElementById('dSub').textContent = `${c.servicio} (${c.hab}) · ${c.os} · Dr/a. ${c.medico} · ${c.ingreso} → Actual (${c.estadia})`;
+  document.getElementById('backdrop').classList.add('open');
+  document.getElementById('drawer').classList.add('open');
+  switchTab('evoluciones');
+  renderTable();
+}
+
+function closeDrawer() {
+  document.getElementById('backdrop').classList.remove('open');
+  document.getElementById('drawer').classList.remove('open');
+  renderTable();
+}
+
+function switchTab(t) {
+  activeTab = t;
+  document.querySelectorAll('.d-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
+  renderBody();
+}
+
+function selectDay(iso) {
+  selectedDayIso = iso;
+  renderBody();
+}
+
+function copyReclamo() {
+  const c = CASES[activeCase];
+  const gapDates = c.days.filter(d => d.status === 'gap').map(d => d.fechaAr.slice(0,5)).join(', ');
+  const msg = `Auditoría HC — Paciente ${c.paciente} (${c.adm}, ${c.hab}): faltan ${c.days.filter(d=>d.status==='gap').length} evoluciones (${gapDates}). Por favor regularizar en SALUS.`;
+  navigator.clipboard?.writeText(msg).catch(()=>{});
+  showToast('📋 Resumen de desvíos copiado listo para pegar en WhatsApp');
+}
+
+function renderBody() {
+  const c = CASES[activeCase];
+  const body = document.getElementById('dBody');
+
+  if (activeTab === 'evoluciones') {
+    const gapDays = c.days.filter(d => d.status === 'gap');
+    const dupDays = c.days.filter(d => d.status === 'dup');
+    const months = {};
+    c.days.forEach(d => {
+      if (!months[d.monthKey]) months[d.monthKey] = { label: d.monthLabel, items: [] };
+      months[d.monthKey].items.push(d);
+    });
+
+    const curDay = c.days.find(d => d.iso === selectedDayIso) || c.days[0];
+    const filteredList = listFilter === 'desvios'
+      ? c.days.filter(d => d.status !== 'ok')
+      : c.days;
+
+    body.innerHTML = `
+      ${gapDays.length > 0 ? `
+        <div class="gap-summary-box">
+          <div class="gap-summary-top">
+            <div style="font-size:0.82rem;font-weight:800;color:#991B1B;">
+              ⚠️ Faltan ${gapDays.length} evoluciones en esta internación${dupDays.length ? ` (+ ${dupDays.length} copy-paste)` : ''}
+            </div>
+            <button class="btn-copy" onclick="copyReclamo()">📋 Copiar reclamo para WhatsApp</button>
+          </div>
+          <div class="gap-chips">
+            ${gapDays.map(d => `<button class="gap-chip ${selectedDayIso===d.iso?'active':''}" onclick="selectDay('${d.iso}')">${d.fechaAr.slice(0,5)}</button>`).join('')}
+          </div>
+        </div>` : ''}
+
+      <!-- HEATMAP CLÍNICO POR MES -->
+      <div class="section-card">
+        <div class="section-head">
+          <span class="section-title">Mapa Clínico de Evoluciones (${c.days.length} días — tocá cualquier día para leerlo completo)</span>
+          <div class="legend">
+            <span><i class="lg-box" style="background:#ECFDF5;border:1px solid #86EFAC;"></i> OK (${c.days.length - gapDays.length - dupDays.length})</span>
+            <span><i class="lg-box" style="background:#FEF2F2;border:1px solid #FCA5A5;"></i> GAP (${gapDays.length})</span>
+            <span><i class="lg-box" style="background:#FFFBEB;border:1px solid #FCD34D;"></i> Copy-Paste (${dupDays.length})</span>
+          </div>
+        </div>
+        <div class="months-wrap">
+          ${Object.values(months).map(m => `
+            <div class="month-block">
+              <div class="month-label">
+                <span>${m.label}</span>
+                <span style="color:#DC2626;">${m.items.filter(x=>x.status==='gap').length} GAP</span>
+              </div>
+              <div class="day-grid">
+                ${m.items.map(d => `
+                  <button class="day-cell ${d.status} ${selectedDayIso===d.iso?'selected':''}"
+                    title="${d.fechaAr} — ${d.status==='gap'?'Falta evolución':d.medico}"
+                    onclick="selectDay('${d.iso}')">${d.dd}</button>
+                `).join('')}
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+
+      <!-- VISOR COMPLETO DEL DÍA SELECCIONADO -->
+      ${curDay ? `
+        <div class="day-reader ${curDay.status==='gap'?'is-gap':''}">
+          <div class="reader-head">
+            <div>
+              <strong style="font-size:0.9rem;color:#0F172A;">📅 ${curDay.fechaAr}</strong>
+              <span style="font-size:0.78rem;color:#475569;margin-left:8px;">
+                ${curDay.status==='gap' ? 'Sin evolución registrada' : `${curDay.servicio} · Dr/a. ${curDay.medico} (${curDay.hora})`}
+              </span>
+            </div>
+            <span class="pill ${curDay.status==='gap'?'pill-crit':curDay.status==='dup'?'pill-med':'pill-ok'}">
+              ${curDay.status==='gap'?'GAP · FALTANTE':curDay.status==='dup'?'COPY-PASTE 100%':'EVOLUCIÓN OK'}
+            </span>
+          </div>
+          <div class="reader-text">${curDay.texto}</div>
+        </div>` : ''}
+
+      <!-- LISTA COMPACTA: SOLO DESVÍOS (POR DEFECTO) VS TODOS -->
+      <div class="section-card">
+        <div class="section-head">
+          <span class="section-title">Listado Detallado</span>
+          <div class="seg-group">
+            <button class="seg-btn ${listFilter==='desvios'?'active':''}" onclick="listFilter='desvios';renderBody()">Solo desvíos (${gapDays.length + dupDays.length})</button>
+            <button class="seg-btn ${listFilter==='todos'?'active':''}" onclick="listFilter='todos';renderBody()">Todos los días (${c.days.length})</button>
+          </div>
+        </div>
+        <div class="timeline-list">
+          ${filteredList.map(d => `
+            <div class="tl-row ${d.status==='gap'?'is-gap':d.status==='dup'?'is-dup':''}" onclick="selectDay('${d.iso}')">
+              <strong>${d.fechaAr}</strong>
+              <span class="pill ${d.status==='gap'?'pill-crit':d.status==='dup'?'pill-med':'pill-ok'}" style="justify-content:center;">
+                ${d.status==='gap'?'GAP':d.status==='dup'?'DUP':'OK'}
+              </span>
+              <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#334155;">
+                ${d.status==='gap' ? 'Falta Evolución NEO' : `${d.medico} — ${d.texto.replace(/\n/g,' ')}`}
+              </span>
+              <span style="font-size:0.7rem;color:#0D3B66;font-weight:700;">Ver →</span>
+            </div>
+          `).join('')}
+        </div>
+      </div>`;
+    return;
+  }
+
+  if (activeTab === 'foja') {
+    body.innerHTML = `
+      <div class="section-card">
+        <div class="section-title" style="margin-bottom:8px;">✂️ Control de Foja Quirúrgica</div>
+        <div style="font-size:0.84rem;color:#1E293B;line-height:1.5;">${c.fojaInfo}</div>
+      </div>
+      <div class="section-card">
+        <div class="section-title" style="margin-bottom:8px;">📄 Control de Alta Médica / Epicrisis</div>
+        <div style="font-size:0.84rem;color:#1E293B;line-height:1.5;">${c.altaInfo}</div>
+      </div>`;
+    return;
+  }
+
+  if (activeTab === 'dictamen') {
+    body.innerHTML = `
+      <div class="section-card">
+        <div class="section-title" style="margin-bottom:10px;">📝 Dictamen y Gestión del Auditor</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+          ${['En Revisión','Notificado','Corregido','Aprobado'].map(st => `
+            <button class="seg-btn ${c.gestion===st?'active':''}" style="border:1px solid #CBD5E1;" onclick="CASES[activeCase].gestion='${st}';renderTable();renderBody();showToast('Estado actualizado a ${st}')">${st}</button>
+          `).join('')}
+        </div>
+        <textarea rows="4" style="width:100%;padding:10px;border-radius:9px;border:1px solid #CBD5E1;font-family:inherit;font-size:0.82rem;" placeholder="Observaciones del auditor médico..."></textarea>
+        <div style="margin-top:10px;display:flex;justify-content:space-between;">
+          <button class="btn-copy" onclick="copyReclamo()">📋 Copiar reclamo WhatsApp</button>
+          <button class="btn-primary" onclick="showToast('Dictamen guardado ✅')">Guardar Dictamen</button>
+        </div>
+      </div>`;
+  }
+}
+
+let toastT;
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastT);
+  toastT = setTimeout(() => el.classList.remove('show'), 2600);
+}
+
+renderTable();
+setTimeout(() => openDrawer(0), 300);
+</script>
+</body>
+</html>

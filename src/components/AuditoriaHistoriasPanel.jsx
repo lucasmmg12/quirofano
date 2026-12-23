@@ -27,6 +27,7 @@ import {
     pollSalusSyncStatus,
 } from '../services/hcSalusAuditoriaService';
 import { generarExcelAuditoriaHC } from '../utils/hcAuditoriaExcelExporter';
+import AuditoriaHCDrawer from './AuditoriaHCDrawer';
 
 const ESTADOS_GESTION = ['En Revisión', 'Notificado', 'Corregido', 'Aprobado'];
 
@@ -668,238 +669,42 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
                                             </div>
                                         </button>
 
-                                        {/* Contenido Desplegable */}
-                                        {isOpen && (
-                                            <div style={{
-                                                padding: '16px 20px',
-                                                background: '#F8FAFC',
-                                                borderTop: '1px solid #E2E8F0',
-                                                display: 'flex',
-                                                flexDirection: 'column',
-                                                gap: '14px',
-                                            }}>
-                                                {loadingDet ? (
-                                                    <div style={{ padding: '18px 0', textAlign: 'center', fontSize: '0.8rem', color: '#64748B' }}>
-                                                        Cargando línea de tiempo, fojas quirúrgicas y evoluciones...
-                                                    </div>
-                                                ) : (
-                                                    <>
-                                                        {/* 1. Línea de tiempo día por día */}
-                                                        <div>
-                                                            <div style={{
-                                                                fontSize: '0.72rem', fontWeight: 800, color: '#0D3B66',
-                                                                textTransform: 'uppercase', letterSpacing: '0.04em',
-                                                                marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px',
-                                                            }}>
-                                                                <Stethoscope size={14} />
-                                                                <span>Evoluciones Día por Día ({det?.timeline?.length || 0} días)</span>
-                                                            </div>
-                                                            {!det?.timeline?.length ? (
-                                                                <p style={{ margin: 0, fontSize: '0.78rem', color: '#64748B' }}>Sin línea de tiempo disponible.</p>
-                                                            ) : (
-                                                                <div style={{
-                                                                    display: 'grid',
-                                                                    gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
-                                                                    gap: '8px',
-                                                                }}>
-                                                                    {det.timeline.map((d, idx) => {
-                                                                        const isGap = d.status === 'GAP';
-                                                                        const isDup = d.status === 'DUPLICADO';
-                                                                        const isExento = d.status === 'EXENTO';
-                                                                        return (
-                                                                            <div
-                                                                                key={idx}
-                                                                                style={{
-                                                                                    padding: '10px 12px',
-                                                                                    borderRadius: '9px',
-                                                                                    border: isGap ? '1px solid #FECACA' : isDup ? '1px solid #FDE68A' : '1px solid #E2E8F0',
-                                                                                    background: isGap ? '#FEF2F2' : isDup ? '#FFFBEB' : isExento ? '#F1F5F9' : '#FFFFFF',
-                                                                                }}
-                                                                            >
-                                                                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
-                                                                                    <span style={{ fontSize: '0.78rem', fontWeight: 800, color: '#0F172A' }}>{d.fecha}</span>
-                                                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                                                                        {d.hasFoja && (
-                                                                                            <span style={{ fontSize: '0.64rem', fontWeight: 800, padding: '2px 6px', borderRadius: '5px', background: '#DBEAFE', color: '#1D4ED8' }}>
-                                                                                                FQ
-                                                                                            </span>
-                                                                                        )}
-                                                                                        <span style={{
-                                                                                            fontSize: '0.65rem', fontWeight: 800, padding: '2px 6px', borderRadius: '5px',
-                                                                                            background: isGap ? '#FEE2E2' : isDup ? '#FEF3C7' : isExento ? '#E2E8F0' : '#DCFCE7',
-                                                                                            color: isGap ? '#B91C1C' : isDup ? '#92400E' : isExento ? '#475569' : '#166534',
-                                                                                        }}>
-                                                                                            {d.status}
-                                                                                        </span>
-                                                                                    </div>
-                                                                                </div>
-                                                                                <div style={{ fontSize: '0.73rem', color: '#475569', marginTop: '4px', fontWeight: 500 }}>
-                                                                                    {d.detalle}{d.profesional ? ` · ${d.profesional}` : ''}
-                                                                                </div>
-                                                                                {d.extracto && (
-                                                                                    <div style={{
-                                                                                        fontSize: '0.71rem', color: '#64748B', marginTop: '4px', lineHeight: 1.35,
-                                                                                        display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden',
-                                                                                    }}>
-                                                                                        {d.extracto}
-                                                                                    </div>
-                                                                                )}
-                                                                            </div>
-                                                                        );
-                                                                    })}
-                                                                </div>
-                                                            )}
-                                                        </div>
-
-                                                        {/* 2. Foja Quirúrgica + Alta Médica / Epicrisis */}
-                                                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '12px' }}>
-                                                            <div style={{ padding: '12px 14px', borderRadius: '10px', background: '#FFFFFF', border: '1px solid #E2E8F0' }}>
-                                                                <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#0D3B66', textTransform: 'uppercase', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                                                    <Scissors size={14} /> Foja Quirúrgica y Quirófano
-                                                                </div>
-                                                                {r.es_video_endoscopia ? (
-                                                                    <div style={{ padding: '8px 10px', borderRadius: '8px', background: '#F0FDFA', border: '1px solid #99F6E4', color: '#115E59', fontSize: '0.76rem', display: 'flex', alignItems: 'flex-start', gap: '7px' }}>
-                                                                        <Info size={15} style={{ flexShrink: 0, marginTop: '1px' }} />
-                                                                        <span>Procedimiento de <strong>Video Endoscopía</strong> ({r.proceso || det?.cirugias?.[0]?.nombre || 'Endoscopía'}). No requiere Foja Quirúrgica.</span>
-                                                                    </div>
-                                                                ) : r.foja_faltante ? (
-                                                                    <div style={{ padding: '8px 10px', borderRadius: '8px', background: '#FEF2F2', border: '1px solid #FECACA', color: '#991B1B', fontSize: '0.76rem', display: 'flex', alignItems: 'flex-start', gap: '7px' }}>
-                                                                        <AlertCircle size={15} style={{ flexShrink: 0, marginTop: '1px' }} />
-                                                                        <div>
-                                                                            <strong>Falta Foja Quirúrgica</strong> para cirugía registrada en quirófano:
-                                                                            {(det?.cirugias || []).map((c, i) => (
-                                                                                <div key={i} style={{ fontSize: '0.72rem', marginTop: '2px' }}>
-                                                                                    • {c.fecha} — {c.nombre} (Dr/a. {c.cirujano || '—'})
-                                                                                </div>
-                                                                            ))}
-                                                                        </div>
-                                                                    </div>
-                                                                ) : (det?.fojas || []).length > 0 ? (
-                                                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
-                                                                        {det.fojas.map((f, idx) => (
-                                                                            <div key={idx} style={{
-                                                                                padding: '8px 10px', borderRadius: '8px', fontSize: '0.75rem',
-                                                                                background: f.incompleta ? '#FFFBEB' : '#F8FAFC',
-                                                                                border: f.incompleta ? '1px solid #FDE68A' : '1px solid #E2E8F0',
-                                                                            }}>
-                                                                                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', fontWeight: 700, color: '#0F172A' }}>
-                                                                                    <span>{f.procedimiento || 'Procedimiento sin especificar'}</span>
-                                                                                    <span>{f.fecha_cirugia} {f.hora_comienzo && `(${f.hora_comienzo}–${f.hora_fin || '?'})`}</span>
-                                                                                </div>
-                                                                                <div style={{ fontSize: '0.72rem', color: '#475569', marginTop: '2px' }}>
-                                                                                    Cirujano: {f.cirujano || '—'} · Anestesista: {f.anestesista || '—'}
-                                                                                </div>
-                                                                                {f.incompleta && (
-                                                                                    <div style={{ fontSize: '0.72rem', color: '#B45309', fontWeight: 700, marginTop: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                                                                        <AlertTriangle size={13} /> Campos faltantes: {f.campos_faltantes.join(', ')}
-                                                                                    </div>
-                                                                                )}
-                                                                            </div>
-                                                                        ))}
-                                                                    </div>
-                                                                ) : (
-                                                                    <p style={{ margin: 0, fontSize: '0.76rem', color: '#64748B' }}>Internación clínica / no quirúrgica.</p>
-                                                                )}
-                                                            </div>
-
-                                                            <div style={{ padding: '12px 14px', borderRadius: '10px', background: '#FFFFFF', border: '1px solid #E2E8F0' }}>
-                                                                <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#0D3B66', textTransform: 'uppercase', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                                                    <ShieldCheck size={14} /> Alta Médica y Epicrisis
-                                                                </div>
-                                                                {r.es_internado_activo ? (
-                                                                    <p style={{ margin: 0, fontSize: '0.76rem', color: '#475569', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                                                        <Clock size={14} color="#2563EB" /> Paciente actualmente internado (auditoría concurrente).
-                                                                    </p>
-                                                                ) : (
-                                                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '0.76rem' }}>
-                                                                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
-                                                                            <span style={{ color: '#475569', fontWeight: 600 }}>Alta Médica:</span>
-                                                                            {det?.alta_medica ? (
-                                                                                <span style={{ color: '#047857', fontWeight: 700 }}>OK · {det.alta_medica.fecha} ({det.alta_medica.profesional})</span>
-                                                                            ) : (
-                                                                                <span style={{ color: r.alta_medica_faltante ? '#B91C1C' : '#64748B', fontWeight: r.alta_medica_faltante ? 800 : 500 }}>
-                                                                                    {r.alta_medica_faltante ? 'Faltante' : 'No requerida / Exenta'}
-                                                                                </span>
-                                                                            )}
-                                                                        </div>
-                                                                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
-                                                                            <span style={{ color: '#475569', fontWeight: 600 }}>Epicrisis:</span>
-                                                                            {det?.epicrisis ? (
-                                                                                <span style={{ color: '#047857', fontWeight: 700 }}>OK · {det.epicrisis.fecha} ({det.epicrisis.profesional})</span>
-                                                                            ) : (
-                                                                                <span style={{ color: r.epicrisis_faltante ? '#B45309' : '#64748B', fontWeight: r.epicrisis_faltante ? 700 : 500 }}>
-                                                                                    {r.epicrisis_faltante ? 'Sin epicrisis registrada' : '—'}
-                                                                                </span>
-                                                                            )}
-                                                                        </div>
-                                                                        {r.motivo_alta && (
-                                                                            <div style={{ fontSize: '0.72rem', color: '#64748B', paddingTop: '6px', borderTop: '1px solid #F1F5F9' }}>
-                                                                                Motivo alta adm.: <strong>{r.motivo_alta}</strong>
-                                                                            </div>
-                                                                        )}
-                                                                    </div>
-                                                                )}
-                                                            </div>
-                                                        </div>
-
-                                                        {/* 3. Workflow de Gestión */}
-                                                        <div style={{
-                                                            padding: '10px 12px', borderRadius: '10px', background: '#FFFFFF',
-                                                            border: '1px solid #E2E8F0', display: 'flex', flexWrap: 'wrap',
-                                                            alignItems: 'center', gap: '8px',
-                                                        }}>
-                                                            <select
-                                                                value={draft.estado_gestion}
-                                                                onChange={(e) => setEditDrafts((prev) => ({
-                                                                    ...prev,
-                                                                    [r.id_admision]: { ...draft, estado_gestion: e.target.value },
-                                                                }))}
-                                                                style={selectStyle}
-                                                            >
-                                                                {ESTADOS_GESTION.map((est) => (
-                                                                    <option key={est} value={est}>{est}</option>
-                                                                ))}
-                                                            </select>
-                                                            <input
-                                                                type="text"
-                                                                value={draft.observaciones_auditor}
-                                                                onChange={(e) => setEditDrafts((prev) => ({
-                                                                    ...prev,
-                                                                    [r.id_admision]: { ...draft, observaciones_auditor: e.target.value },
-                                                                }))}
-                                                                placeholder="Observaciones del auditor (ej: Notificado al Dr. para completar foja)..."
-                                                                style={{
-                                                                    flex: '1 1 260px', height: '34px', padding: '0 12px',
-                                                                    borderRadius: '8px', border: '1px solid #CBD5E1',
-                                                                    fontSize: '0.78rem', color: '#0F172A', outline: 'none',
-                                                                }}
-                                                            />
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => handleSaveGestion(r)}
-                                                                disabled={savingId === r.id_admision}
-                                                                style={{
-                                                                    display: 'inline-flex', alignItems: 'center', gap: '6px',
-                                                                    height: '34px', padding: '0 14px', borderRadius: '8px',
-                                                                    border: 'none', background: '#0D3B66', color: '#FFFFFF',
-                                                                    fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer',
-                                                                    opacity: savingId === r.id_admision ? 0.65 : 1,
-                                                                }}
-                                                            >
-                                                                <Save size={14} />
-                                                                <span>{savingId === r.id_admision ? 'Guardando...' : 'Guardar'}</span>
-                                                            </button>
-                                                        </div>
-                                                    </>
-                                                )}
-                                            </div>
-                                        )}
+                                        {/* Contenido ahora en Drawer Lateral Animado (AuditoriaHCDrawer) */}
                                     </div>
                                 );
                             })}
                         </div>
                     )}
                 </div>
+
+                {/* ─── DRAWER LATERAL DE AUDITORÍA HC v2 (Heatmap + GAPs + Foja + Dictamen) ─── */}
+                {(() => {
+                    const activeRow = rows.find((x) => x.id_admision === expandedId) || null;
+                    const activeDet = activeRow ? detalleCache[activeRow.id_admision] : null;
+                    const activeDraft = activeRow
+                        ? (editDrafts[activeRow.id_admision] || {
+                            estado_gestion: activeRow.estado_gestion || 'En Revisión',
+                            observaciones_auditor: activeRow.observaciones_auditor || '',
+                        })
+                        : null;
+                    return (
+                        <AuditoriaHCDrawer
+                            open={Boolean(activeRow)}
+                            row={activeRow}
+                            detalle={activeDet}
+                            loadingDetalle={Boolean(activeRow && loadingDetalleId === activeRow.id_admision)}
+                            draft={activeDraft}
+                            saving={Boolean(activeRow && savingId === activeRow.id_admision)}
+                            onDraftChange={(nextDraft) => {
+                                if (!activeRow) return;
+                                setEditDrafts((prev) => ({ ...prev, [activeRow.id_admision]: nextDraft }));
+                            }}
+                            onSaveGestion={(r) => handleSaveGestion(r)}
+                            onClose={() => setExpandedId(null)}
+                            addToast={addToast}
+                        />
+                    );
+                })()}
 
                 {/* ─── PAGINACIÓN COMPACTA ─── */}
                 {total > pageSize && (
