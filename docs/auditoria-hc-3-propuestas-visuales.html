@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>3 Propuestas Visuales — Auditoría HC | Sanatorio Argentino</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --sa-navy: #003B73;
+    --sa-blue: #0056A6;
+    --sa-sky: #0077CC;
+    --sa-ice: #EFF6FF;
+    --sa-bg: #F3F6FA;
+    --sa-white: #FFFFFF;
+    --sa-border: #E2E8F0;
+    --sa-text: #0F172A;
+    --sa-muted: #64748B;
+    --ok: #059669;
+    --gap: #DC2626;
+    --dup: #D97706;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: 'Inter', sans-serif;
+    background: #0B192C;
+    color: var(--sa-text);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Selector superior de propuestas */
+  .switcher-bar {
+    position: sticky; top: 0; z-index: 50;
+    background: rgba(11, 25, 44, 0.94);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid rgba(255,255,255,0.1);
+    padding: 14px 28px;
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+  }
+  .switcher-brand {
+    color: #fff; display: flex; align-items: center; gap: 12px;
+  }
+  .sa-emblem {
+    width: 36px; height: 36px; border-radius: 9px;
+    background: linear-gradient(135deg, #0056A6, #0077CC);
+    display: grid; place-items: center; font-family: 'Montserrat', sans-serif;
+    font-weight: 800; font-size: 14px; color: #fff;
+    box-shadow: 0 4px 12px rgba(0, 119, 204, 0.35);
+  }
+  .switcher-brand h1 { margin: 0; font-family: 'Montserrat', sans-serif; font-size: 0.98rem; font-weight: 700; }
+  .switcher-brand p { margin: 2px 0 0; font-size: 0.72rem; color: #94A3B8; }
+
+  .prop-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+  .prop-btn {
+    border: 1px solid rgba(255,255,255,0.18);
+    background: rgba(255,255,255,0.06);
+    color: #CBD5E1;
+    padding: 8px 16px; border-radius: 9px;
+    font-size: 0.78rem; font-weight: 700; cursor: pointer;
+    transition: all 0.18s;
+  }
+  .prop-btn:hover { background: rgba(255,255,255,0.12); color: #fff; }
+  .prop-btn.active {
+    background: #FFFFFF; color: var(--sa-navy); border-color: #FFFFFF;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.25);
+  }
+
+  .stage {
+    max-width: 1180px;
+    margin: 26px auto 48px;
+    padding: 0 20px;
+  }
+  .proposal-meta {
+    color: #E2E8F0;
+    margin-bottom: 14px;
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+  }
+  .proposal-meta h2 { margin: 0; font-family: 'Montserrat', sans-serif; font-size: 1.15rem; font-weight: 700; color: #fff; }
+  .proposal-meta p { margin: 3px 0 0; font-size: 0.8rem; color: #94A3B8; }
+
+  .frame {
+    background: var(--sa-white);
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+    border: 1px solid rgba(255,255,255,0.12);
+    display: none;
+  }
+  .frame.active { display: block; animation: fadeUp 0.25s ease; }
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
+  /* ════════════════════════════════════════════════════════════════
+     PROPUESTA 1: EXPEDIENTE CLÍNICO SANATORIO (TIMELINE VERTICAL)
+     ════════════════════════════════════════════════════════════════ */
+  .p1-header {
+    padding: 20px 26px;
+    background: linear-gradient(135deg, #003B73 0%, #0056A6 100%);
+    color: #fff;
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  }
+  .p1-header-left { display: flex; align-items: center; gap: 16px; }
+  .p1-cross {
+    width: 46px; height: 46px; border-radius: 12px;
+    background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.22);
+    display: grid; place-items: center; font-size: 20px; font-weight: 800;
+  }
+  .p1-name { font-family: 'Montserrat', sans-serif; font-size: 1.2rem; font-weight: 700; margin: 2px 0; }
+  .p1-sub { font-size: 0.78rem; color: #DBEAFE; }
+  .p1-ring-wrap {
+    display: flex; align-items: center; gap: 14px;
+    background: rgba(255,255,255,0.1); padding: 10px 16px; border-radius: 12px;
+    border: 1px solid rgba(255,255,255,0.18);
+  }
+  .p1-ring {
+    width: 48px; height: 48px; border-radius: 50%;
+    background: conic-gradient(#38BDF8 0% 60%, rgba(255,255,255,0.2) 60% 100%);
+    display: grid; place-items: center;
+  }
+  .p1-ring-inner {
+    width: 36px; height: 36px; border-radius: 50%; background: #004280;
+    display: grid; place-items: center; font-size: 0.72rem; font-weight: 800; color: #fff;
+  }
+
+  .p1-body {
+    display: grid; grid-template-columns: 340px 1fr; min-height: 540px; background: #F8FAFC;
+  }
+  .p1-timeline {
+    background: #FFFFFF; border-right: 1px solid var(--sa-border);
+    padding: 18px 16px; overflow-y: auto; max-height: 560px;
+  }
+  .p1-tl-item {
+    display: flex; gap: 12px; padding: 9px 10px; border-radius: 9px;
+    cursor: pointer; transition: background 0.12s; position: relative;
+  }
+  .p1-tl-item:hover { background: #F1F5F9; }
+  .p1-tl-item.active { background: #EFF6FF; }
+  .p1-dot-col { display: flex; flex-direction: column; align-items: center; padding-top: 4px; }
+  .p1-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+  .p1-line { width: 2px; flex: 1; background: #E2E8F0; margin-top: 4px; min-height: 18px; }
+
+  .p1-reader {
+    padding: 22px 26px; display: flex; flex-direction: column; gap: 16px;
+  }
+  .p1-sheet {
+    background: #FFFFFF; border: 1px solid var(--sa-border); border-radius: 12px;
+    padding: 20px 22px; box-shadow: 0 2px 10px rgba(15,23,42,0.04);
+  }
+  .p1-sheet-top {
+    display: flex; align-items: center; justify-content: space-between;
+    padding-bottom: 12px; margin-bottom: 14px; border-bottom: 1px solid #F1F5F9;
+  }
+
+  /* ════════════════════════════════════════════════════════════════
+     PROPUESTA 2: MONITOR CLÍNICO 2 COLUMNAS (CAMA + TRAZABILIDAD)
+     ════════════════════════════════════════════════════════════════ */
+  .p2-layout {
+    display: grid; grid-template-columns: 310px 1fr; min-height: 580px;
+  }
+  .p2-sidebar {
+    background: linear-gradient(180deg, #003B73 0%, #002B54 100%);
+    color: #fff; padding: 24px 20px; display: flex; flex-direction: column; gap: 18px;
+  }
+  .p2-bed-card {
+    background: rgba(255,255,255,0.09); border: 1px solid rgba(255,255,255,0.16);
+    border-radius: 12px; padding: 14px;
+  }
+  .p2-ticks {
+    display: grid; grid-template-columns: repeat(15, 1fr); gap: 4px; margin-top: 10px;
+  }
+  .p2-tick {
+    height: 28px; border-radius: 4px; display: flex; align-items: flex-end; justify-content: center;
+    font-size: 0.6rem; font-weight: 700; padding-bottom: 3px; cursor: pointer;
+  }
+  .p2-stat-row {
+    display: flex; justify-content: space-between; padding: 9px 12px;
+    border-radius: 8px; background: rgba(255,255,255,0.07); font-size: 0.8rem;
+  }
+  .p2-main {
+    background: #F4F7FB; padding: 22px 26px; display: flex; flex-direction: column; gap: 14px;
+  }
+  .p2-card {
+    background: #FFFFFF; border-radius: 11px; border: 1px solid var(--sa-border);
+    padding: 15px 18px; border-left: 4px solid var(--sa-blue);
+    box-shadow: 0 1px 3px rgba(15,23,42,0.04);
+  }
+  .p2-card.gap { border-left-color: var(--gap); }
+  .p2-card.dup { border-left-color: var(--dup); }
+
+  /* ════════════════════════════════════════════════════════════════
+     PROPUESTA 3: HOJA CALIDAD-QOAG (CINTA HORIZONTAL + TABLA LIMPIA)
+     ════════════════════════════════════════════════════════════════ */
+  .p3-top {
+    padding: 18px 26px; background: #FFFFFF; border-bottom: 1px solid var(--sa-border);
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    border-top: 5px solid var(--sa-navy);
+  }
+  .p3-ribbon {
+    padding: 14px 26px; background: #F8FAFC; border-bottom: 1px solid var(--sa-border);
+    display: flex; align-items: center; gap: 6px; overflow-x: auto;
+  }
+  .p3-day {
+    min-width: 48px; padding: 7px 6px; border-radius: 10px; background: #FFFFFF;
+    border: 1px solid #E2E8F0; text-align: center; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+  }
+  .p3-day.active { background: var(--sa-navy); border-color: var(--sa-navy); color: #fff; }
+  .p3-day .num { font-size: 0.82rem; font-weight: 800; }
+  .p3-day .dot { width: 7px; height: 7px; border-radius: 50%; }
+  .p3-split {
+    display: grid; grid-template-columns: 1.35fr 1fr; min-height: 440px;
+  }
+  .p3-table-col { padding: 18px 22px; border-right: 1px solid var(--sa-border); background: #FFFFFF; }
+  .p3-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+  .p3-table th { text-align: left; padding: 8px 10px; font-size: 0.69rem; text-transform: uppercase; color: #64748B; border-bottom: 1px solid #E2E8F0; }
+  .p3-table td { padding: 11px 10px; border-bottom: 1px solid #F1F5F9; }
+  .p3-right { padding: 18px 22px; background: #F8FAFC; display: flex; flex-direction: column; gap: 14px; }
+
+  /* Shared micro UI */
+  .tag {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 9px; border-radius: 999px; font-size: 0.7rem; font-weight: 700;
+  }
+  .tag-ok { background: #ECFDF5; color: #047857; }
+  .tag-gap { background: #FEF2F2; color: #B91C1C; }
+  .tag-dup { background: #FFFBEB; color: #B45309; }
+  .tag-sa { background: #EFF6FF; color: var(--sa-navy); }
+  .btn-sa {
+    padding: 8px 15px; border-radius: 8px; border: none;
+    background: var(--sa-navy); color: #fff; font-size: 0.78rem; font-weight: 700; cursor: pointer;
+  }
+  .btn-outline {
+    padding: 7px 13px; border-radius: 8px; border: 1px solid #CBD5E1;
+    background: #fff; color: var(--sa-navy); font-size: 0.76rem; font-weight: 700; cursor: pointer;
+  }
+</style>
+</head>
+<body>
+
+  <header class="switcher-bar">
+    <div class="switcher-brand">
+      <div class="sa-emblem">SA</div>
+      <div>
+        <h1>Sanatorio Argentino · 3 Propuestas Visuales de Auditoría HC</h1>
+        <p>Compará los 3 estilos institucionales aplicados a CASTRO, PATRICIA VALERIA (UCI001121 · BOX 8)</p>
+      </div>
+    </div>
+    <div class="prop-tabs">
+      <button class="prop-btn active" onclick="showProp(1, this)">1. Expediente Clínico (Timeline Vertical)</button>
+      <button class="prop-btn" onclick="showProp(2, this)">2. Monitor Hospitalario (Sidebar Azul SA)</button>
+      <button class="prop-btn" onclick="showProp(3, this)">3. Hoja Calidad-QOAG (Cinta + Tabla)</button>
+    </div>
+  </header>
+
+  <main class="stage">
+
+    <!-- ══════════════ PROPUESTA 1 ══════════════ -->
+    <div id="meta-1" class="proposal-meta">
+      <div>
+        <h2>Propuesta 1 — Expediente Clínico Sanatorio Argentino (Timeline Vertical)</h2>
+        <p>Cero cajitas de colores chillones. Fondo blanco clínico, cabecera azul institucional con aro de cumplimiento y línea de tiempo médica real a la izquierda.</p>
+      </div>
+    </div>
+    <section id="prop-1" class="frame active">
+      <div class="p1-header">
+        <div class="p1-header-left">
+          <div class="p1-cross">✚</div>
+          <div>
+            <div style="font-size:0.7rem;font-weight:700;letter-spacing:0.06em;color:#BAE6FD;text-transform:uppercase;">SANATORIO ARGENTINO · AUDITORÍA DE HISTORIA CLÍNICA · UCI001121</div>
+            <div class="p1-name">CASTRO, PATRICIA VALERIA</div>
+            <div class="p1-sub">BOX 8 (UCI Adultos) · 186 - BOREAL · Dr/a. LUEJE, PABLO EDUARDO · 01/12/2026 → Actual (14d)</div>
+          </div>
+        </div>
+        <div class="p1-ring-wrap">
+          <div class="p1-ring"><div class="p1-ring-inner">60%</div></div>
+          <div style="font-size:0.74rem;line-height:1.45;">
+            <div style="font-weight:800;">9 / 15 días OK</div>
+            <div style="color:#FCA5A5;">2 faltantes · 3 copy-paste</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="p1-body">
+        <div class="p1-timeline">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+            <span style="font-size:0.71rem;font-weight:800;color:#003B73;text-transform:uppercase;">Línea de Tiempo · Dic 2026</span>
+            <span class="tag tag-gap">5 desvíos</span>
+          </div>
+
+          <div class="p1-tl-item" style="background:#FFF5F5;">
+            <div class="p1-dot-col"><span class="p1-dot" style="background:#DC2626;"></span><span class="p1-line"></span></div>
+            <div><strong style="font-size:0.8rem;color:#B91C1C;">14/12/2026 · GAP</strong><div style="font-size:0.72rem;color:#64748B;">Falta Hoja de Evolución de UCI</div></div>
+          </div>
+          <div class="p1-tl-item" style="background:#FFF5F5;">
+            <div class="p1-dot-col"><span class="p1-dot" style="background:#DC2626;"></span><span class="p1-line"></span></div>
+            <div><strong style="font-size:0.8rem;color:#B91C1C;">13/12/2026 · GAP</strong><div style="font-size:0.72rem;color:#64748B;">Falta Hoja de Evolución de UCI</div></div>
+          </div>
+          <div class="p1-tl-item">
+            <div class="p1-dot-col"><span class="p1-dot" style="background:#D97706;"></span><span class="p1-line"></span></div>
+            <div><strong style="font-size:0.8rem;color:#92400E;">12/12/2026 · Copy-Paste</strong><div style="font-size:0.72rem;color:#64748B;">Dra. QUINTERO SANDEZ, MARIA</div></div>
+          </div>
+          <div class="p1-tl-item active">
+            <div class="p1-dot-col"><span class="p1-dot" style="background:#003B73;"></span><span class="p1-line"></span></div>
+            <div><strong style="font-size:0.8rem;color:#003B73;">11/12/2026 · Copy-Paste · FQ</strong><div style="font-size:0.72rem;color:#475569;">Dra. ATENCIO ROSAS, MICAELA</div></div>
+          </div>
+          <div class="p1-tl-item">
+            <div class="p1-dot-col"><span class="p1-dot" style="background:#059669;"></span><span class="p1-line"></span></div>
+            <div><strong style="font-size:0.8rem;">10/12/2026 · Evolución OK</strong><div style="font-size:0.72rem;color:#64748B;">Dr. LUEJE, PABLO EDUARDO</div></div>
+          </div>
+          <div class="p1-tl-item">
+            <div class="p1-dot-col"><span class="p1-dot" style="background:#059669;"></span><span class="p1-line"></span></div>
+            <div><strong style="font-size:0.8rem;">09/12/2026 · Evolución OK</strong><div style="font-size:0.72rem;color:#64748B;">Dr. LUEJE, PABLO EDUARDO</div></div>
+          </div>
+          <div class="p1-tl-item">
+            <div class="p1-dot-col"><span class="p1-dot" style="background:#D97706;"></span></div>
+            <div><strong style="font-size:0.8rem;color:#92400E;">03/12/2026 · Copy-Paste</strong><div style="font-size:0.72rem;color:#64748B;">Dra. ATENCIO ROSAS, MICAELA</div></div>
+          </div>
+        </div>
+
+        <div class="p1-reader">
+          <div class="p1-sheet">
+            <div class="p1-sheet-top">
+              <div>
+                <div style="font-size:0.7rem;font-weight:700;color:#0056A6;text-transform:uppercase;">Hoja de Evolución de UCI · 11/12/2026</div>
+                <div style="font-size:0.95rem;font-weight:700;color:#0F172A;margin-top:2px;">Dra. ATENCIO ROSAS, MICAELA NOELIS</div>
+              </div>
+              <div style="display:flex;gap:6px;">
+                <span class="tag tag-sa">Foja Qx OK</span>
+                <span class="tag tag-dup">Copy-Paste 100%</span>
+              </div>
+            </div>
+            <div style="font-size:0.86rem;line-height:1.65;color:#1E293B;">
+              Orientado en tiempo y espacio. LÚCIDA, VIGIL, SIN DÉFICIT MOTOR O SENSITIVO.<br/>
+              <strong>Cardiovascular:</strong> R1 R2 NF, no soplos, IY-, PP+, simétricos, edemas (-).<br/>
+              <strong>Respiratorio:</strong> MV+, SRSA.<br/>
+              <strong>Abdomen:</strong> Blando, depresible, impresiona doloroso a la palpación superficial y profunda.
+            </div>
+          </div>
+
+          <div class="p1-sheet" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+            <div>
+              <div style="font-size:0.72rem;font-weight:800;color:#003B73;text-transform:uppercase;">Acción de Auditoría</div>
+              <div style="font-size:0.78rem;color:#64748B;margin-top:2px;">Faltan evoluciones del 13/12 y 14/12 · 3 evoluciones duplicadas</div>
+            </div>
+            <div style="display:flex;gap:8px;">
+              <button class="btn-outline">Estado: En Revisión ▾</button>
+              <button class="btn-sa">📋 Copiar reclamo WhatsApp</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════════════ PROPUESTA 2 ══════════════ -->
+    <div id="meta-2" class="proposal-meta" style="display:none;">
+      <div>
+        <h2>Propuesta 2 — Monitor Hospitalario con Sidebar Azul Sanatorio Argentino</h2>
+        <p>Identidad institucional fuerte: barra lateral azul marino con datos de cama, trazabilidad de los 15 días en barras verticales limpias y tarjetas médicas blancas con solo una línea lateral de color.</p>
+      </div>
+    </div>
+    <section id="prop-2" class="frame">
+      <div class="p2-layout">
+        <aside class="p2-sidebar">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <div class="sa-emblem" style="width:32px;height:32px;font-size:12px;">SA</div>
+            <span style="font-size:0.72rem;font-weight:700;letter-spacing:0.06em;color:#BAE6FD;text-transform:uppercase;">Sanatorio Argentino</span>
+          </div>
+
+          <div class="p2-bed-card">
+            <div style="font-size:0.68rem;font-weight:700;color:#7DD3FC;text-transform:uppercase;">🛏️ BOX 8 · UCI ADULTOS · INTERNADO</div>
+            <div style="font-family:'Montserrat',sans-serif;font-size:1.05rem;font-weight:700;margin:5px 0 3px;">CASTRO, PATRICIA VALERIA</div>
+            <div style="font-size:0.75rem;color:#CBD5E1;">UCI001121 · 186 - BOREAL</div>
+            <div style="font-size:0.74rem;color:#94A3B8;margin-top:4px;">Dr. LUEJE, PABLO EDUARDO</div>
+          </div>
+
+          <div>
+            <div style="font-size:0.69rem;font-weight:700;color:#BAE6FD;text-transform:uppercase;display:flex;justify-content:space-between;">
+              <span>Trazabilidad (15 días)</span><span>Dic 2026</span>
+            </div>
+            <div class="p2-ticks">
+              <div class="p2-tick" style="background:#10B981;">1</div>
+              <div class="p2-tick" style="background:#10B981;">2</div>
+              <div class="p2-tick" style="background:#F59E0B;">3</div>
+              <div class="p2-tick" style="background:#10B981;">4</div>
+              <div class="p2-tick" style="background:#10B981;">5</div>
+              <div class="p2-tick" style="background:#10B981;">6</div>
+              <div class="p2-tick" style="background:#10B981;">7</div>
+              <div class="p2-tick" style="background:#10B981;">8</div>
+              <div class="p2-tick" style="background:#10B981;">9</div>
+              <div class="p2-tick" style="background:#10B981;">10</div>
+              <div class="p2-tick" style="background:#F59E0B;outline:2px solid #fff;">11</div>
+              <div class="p2-tick" style="background:#F59E0B;">12</div>
+              <div class="p2-tick" style="background:#EF4444;">13</div>
+              <div class="p2-tick" style="background:#EF4444;">14</div>
+              <div class="p2-tick" style="background:#64748B;">15</div>
+            </div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:7px;">
+            <div class="p2-stat-row"><span>Evoluciones OK</span><strong style="color:#6EE7B7;">9 días</strong></div>
+            <div class="p2-stat-row"><span>Días sin evolución (GAP)</span><strong style="color:#FCA5A5;">2 días (13/12, 14/12)</strong></div>
+            <div class="p2-stat-row"><span>Copy-Paste 100%</span><strong style="color:#FDE68A;">3 días</strong></div>
+          </div>
+
+          <button style="margin-top:auto;padding:10px;border-radius:9px;border:none;background:#0077CC;color:#fff;font-weight:700;font-size:0.8rem;cursor:pointer;">
+            📋 Copiar reclamo WhatsApp
+          </button>
+        </aside>
+
+        <div class="p2-main">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div style="display:flex;gap:8px;">
+              <button class="btn-sa">Solo Desvíos (5)</button>
+              <button class="btn-outline">Todas las Evoluciones (15)</button>
+              <button class="btn-outline">Foja Quirúrgica &amp; Alta</button>
+            </div>
+            <span class="tag tag-sa">Estado: En Revisión</span>
+          </div>
+
+          <div class="p2-card gap">
+            <div style="display:flex;justify-content:space-between;margin-bottom:4px;">
+              <strong>14/12/2026 — Falta Hoja de Evolución de UCI</strong>
+              <span class="tag tag-gap">GAP</span>
+            </div>
+            <div style="font-size:0.79rem;color:#64748B;">No se registró evolución médica en la jornada ni en guardia nocturna (00:00–06:00).</div>
+          </div>
+
+          <div class="p2-card gap">
+            <div style="display:flex;justify-content:space-between;margin-bottom:4px;">
+              <strong>13/12/2026 — Falta Hoja de Evolución de UCI</strong>
+              <span class="tag tag-gap">GAP</span>
+            </div>
+            <div style="font-size:0.79rem;color:#64748B;">No se registró evolución médica en la jornada ni en guardia nocturna (00:00–06:00).</div>
+          </div>
+
+          <div class="p2-card dup">
+            <div style="display:flex;justify-content:space-between;margin-bottom:5px;">
+              <strong>11/12/2026 — Dra. ATENCIO ROSAS, MICAELA NOELIS</strong>
+              <div style="display:flex;gap:6px;"><span class="tag tag-sa">FQ</span><span class="tag tag-dup">Copy-Paste 100%</span></div>
+            </div>
+            <div style="font-size:0.81rem;color:#334155;line-height:1.5;">
+              Orientado en tiempo y espacio. LÚCIDA, VIGIL, SIN DÉFICIT MOTOR O SENSITIVO | R1R2 NF NO SOPLOS IY- PP+ SIMÉTRICOS EDEMAS - | MV+ SRSA | BLANDO DEPRESIBLE, IMPRESIONA DOLOROSO A LA PALPACIÓN.
+            </div>
+          </div>
+
+          <div class="p2-card dup">
+            <div style="display:flex;justify-content:space-between;margin-bottom:5px;">
+              <strong>12/12/2026 — Dra. QUINTERO SANDEZ, MARIA FERNANDA</strong>
+              <span class="tag tag-dup">Copy-Paste 100%</span>
+            </div>
+            <div style="font-size:0.81rem;color:#334155;line-height:1.5;">
+              Texto idéntico al día anterior (11/12/2026). Verificar actualización de examen físico y plan terapéutico.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════════════ PROPUESTA 3 ══════════════ -->
+    <div id="meta-3" class="proposal-meta" style="display:none;">
+      <div>
+        <h2>Propuesta 3 — Hoja de Auditoría Calidad-QOAG (Cinta Temporal + Tabla Clínica)</h2>
+        <p>Máxima limpieza visual: fondo blanco puro, franja superior azul Sanatorio Argentino, cinta horizontal minimalista con puntitos de estado y tabla + lector fijo a la derecha.</p>
+      </div>
+    </div>
+    <section id="prop-3" class="frame">
+      <div class="p3-top">
+        <div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span class="tag tag-sa">UCI001121</span>
+            <strong style="font-family:'Montserrat',sans-serif;font-size:1.12rem;color:#003B73;">CASTRO, PATRICIA VALERIA</strong>
+            <span class="tag tag-sa">INTERNADO · BOX 8</span>
+          </div>
+          <div style="font-size:0.78rem;color:#64748B;margin-top:4px;">186 - BOREAL · Dr/a. LUEJE, PABLO EDUARDO · Ingreso 01/12/2026 (14 días)</div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button class="btn-outline">Foja Qx &amp; Alta</button>
+          <button class="btn-sa">📋 Copiar reclamo WhatsApp</button>
+        </div>
+      </div>
+
+      <div class="p3-ribbon">
+        <span style="font-size:0.7rem;font-weight:800;color:#003B73;margin-right:6px;">DIC 2026</span>
+        <div class="p3-day"><span class="num">01</span><span class="dot" style="background:#059669;"></span></div>
+        <div class="p3-day"><span class="num">02</span><span class="dot" style="background:#059669;"></span></div>
+        <div class="p3-day"><span class="num">03</span><span class="dot" style="background:#D97706;"></span></div>
+        <div class="p3-day"><span class="num">04</span><span class="dot" style="background:#059669;"></span></div>
+        <div class="p3-day"><span class="num">05</span><span class="dot" style="background:#059669;"></span></div>
+        <div class="p3-day"><span class="num">06</span><span class="dot" style="background:#059669;"></span></div>
+        <div class="p3-day"><span class="num">07</span><span class="dot" style="background:#059669;"></span></div>
+        <div class="p3-day"><span class="num">08</span><span class="dot" style="background:#059669;"></span></div>
+        <div class="p3-day"><span class="num">09</span><span class="dot" style="background:#059669;"></span></div>
+        <div class="p3-day"><span class="num">10</span><span class="dot" style="background:#059669;"></span></div>
+        <div class="p3-day active"><span class="num">11</span><span class="dot" style="background:#FBBF24;"></span></div>
+        <div class="p3-day"><span class="num">12</span><span class="dot" style="background:#D97706;"></span></div>
+        <div class="p3-day"><span class="num">13</span><span class="dot" style="background:#DC2626;"></span></div>
+        <div class="p3-day"><span class="num">14</span><span class="dot" style="background:#DC2626;"></span></div>
+        <div class="p3-day"><span class="num">15</span><span class="dot" style="background:#94A3B8;"></span></div>
+      </div>
+
+      <div class="p3-split">
+        <div class="p3-table-col">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+            <strong style="font-size:0.78rem;color:#003B73;text-transform:uppercase;">Hallazgos de Auditoría (5)</strong>
+            <span style="font-size:0.74rem;color:#0077CC;font-weight:700;">Ver los 15 días →</span>
+          </div>
+          <table class="p3-table">
+            <thead><tr><th>Fecha</th><th>Hallazgo</th><th>Profesional</th></tr></thead>
+            <tbody>
+              <tr style="background:#EFF6FF;">
+                <td><strong>11/12/2026</strong></td>
+                <td><span class="tag tag-dup">Copy-Paste</span></td>
+                <td>ATENCIO ROSAS, MICAELA</td>
+              </tr>
+              <tr>
+                <td><strong>12/12/2026</strong></td>
+                <td><span class="tag tag-dup">Copy-Paste</span></td>
+                <td>QUINTERO SANDEZ, MARIA</td>
+              </tr>
+              <tr>
+                <td><strong>13/12/2026</strong></td>
+                <td><span class="tag tag-gap">GAP · Falta</span></td>
+                <td style="color:#94A3B8;">Sin evolución registrada</td>
+              </tr>
+              <tr>
+                <td><strong>14/12/2026</strong></td>
+                <td><span class="tag tag-gap">GAP · Falta</span></td>
+                <td style="color:#94A3B8;">Sin evolución registrada</td>
+              </tr>
+              <tr>
+                <td><strong>03/12/2026</strong></td>
+                <td><span class="tag tag-dup">Copy-Paste</span></td>
+                <td>ATENCIO ROSAS, MICAELA</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="p3-right">
+          <div style="background:#fff;border:1px solid #E2E8F0;border-radius:10px;padding:14px;">
+            <div style="font-size:0.7rem;font-weight:800;color:#003B73;text-transform:uppercase;margin-bottom:6px;">Lectura Completa · 11/12/2026</div>
+            <div style="font-size:0.8rem;line-height:1.55;color:#1E293B;">
+              Orientado en tiempo y espacio. LÚCIDA, VIGIL, SIN DÉFICIT MOTOR O SENSITIVO | R1R2 NF NO SOPLOS IY- PP+ SIMÉTRICOS EDEMAS - | MV+ SRSA | BLANDO DEPRESIBLE IMPRESIONA DOLOROSO A LA PALPACIÓN.
+            </div>
+          </div>
+          <div style="background:#fff;border:1px solid #E2E8F0;border-radius:10px;padding:14px;">
+            <div style="font-size:0.7rem;font-weight:800;color:#003B73;text-transform:uppercase;margin-bottom:8px;">Dictamen Rápido</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+              <button class="btn-sa" style="padding:5px 10px;font-size:0.72rem;">En Revisión</button>
+              <button class="btn-outline" style="padding:5px 10px;font-size:0.72rem;">Notificado</button>
+              <button class="btn-outline" style="padding:5px 10px;font-size:0.72rem;">Corregido</button>
+              <button class="btn-outline" style="padding:5px 10px;font-size:0.72rem;">Aprobado</button>
+            </div>
+            <button class="btn-sa" style="width:100%;">Guardar Dictamen</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+<script>
+function showProp(n, btn) {
+  document.querySelectorAll('.prop-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  [1,2,3].forEach(i => {
+    document.getElementById('prop-' + i).classList.toggle('active', i === n);
+    document.getElementById('meta-' + i).style.display = i === n ? 'flex' : 'none';
+  });
+}
+</script>
+</body>
+</html>
