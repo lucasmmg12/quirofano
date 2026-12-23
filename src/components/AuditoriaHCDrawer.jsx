@@ -258,27 +258,6 @@ export default function AuditoriaHCDrawer({
                             gap: '16px',
                             overflowY: 'auto',
                         }}>
-                            {/* Marca Institucional */}
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                                    <div style={{
-                                        width: '32px', height: '32px', borderRadius: '8px',
-                                        background: 'linear-gradient(135deg, #0077CC, #0EA5E9)',
-                                        display: 'grid', placeItems: 'center',
-                                        fontFamily: "'Montserrat', sans-serif", fontWeight: 800, fontSize: '0.78rem',
-                                        boxShadow: '0 3px 10px rgba(0, 119, 204, 0.35)',
-                                    }}>
-                                        SA
-                                    </div>
-                                    <span style={{
-                                        fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.07em',
-                                        color: '#BAE6FD', textTransform: 'uppercase',
-                                    }}>
-                                        Sanatorio Argentino
-                                    </span>
-                                </div>
-                            </div>
-
                             {/* Tarjeta de Cama & Paciente */}
                             <div style={{
                                 background: 'rgba(255, 255, 255, 0.09)',
