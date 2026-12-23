@@ -145,7 +145,7 @@ export default function SurgeryDrawer360({
             await saveOutgoingMessage({
                 phone: normalizedPhone,
                 content: txt,
-                senderName: currentUser?.nombre || currentUser?.usuario || 'Control de Cirugías',
+                senderName: currentUser?.full_name || currentUser?.nombre || currentUser?.usuario || currentUser?.email || 'Administración',
                 lineId: 'line_b',
             });
             setWaDraft('');
@@ -867,9 +867,14 @@ export default function SurgeryDrawer360({
                                                                     {m.content && <div>{m.content}</div>}
 
                                                                     <div style={{
-                                                                        fontSize: '0.64rem', opacity: 0.72, marginTop: '4px',
-                                                                        display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '4px',
+                                                                        fontSize: '0.65rem', opacity: 0.82, marginTop: '5px',
+                                                                        display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '5px', flexWrap: 'wrap',
                                                                     }}>
+                                                                        {isOut && m.sender_name && !isAuto && (
+                                                                            <span style={{ fontWeight: 700 }}>
+                                                                                {m.sender_name} ·
+                                                                            </span>
+                                                                        )}
                                                                         <span>{m.created_at ? new Date(m.created_at).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''}</span>
                                                                         {isOut && <CheckCheck size={12} />}
                                                                     </div>

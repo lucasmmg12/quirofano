@@ -272,7 +272,7 @@ export default function CirugiasChatsTab({
 
         setSending(true);
         const phone = normalizeArgentinePhone(activeSurgery.telefono) || activeSurgery.telefono;
-        const senderName = currentUser?.full_name || currentUser?.nombre || 'Control de Cirugías';
+        const senderName = currentUser?.full_name || currentUser?.nombre || currentUser?.usuario || currentUser?.email || 'Administración';
         try {
             await sendWhatsAppMessage({ content: text, number: phone, lineId: 'line_b' });
             const saved = await saveOutgoingMessage({
@@ -774,9 +774,14 @@ export default function CirugiasChatsTab({
                                                 )}
 
                                                 <div style={{
-                                                    marginTop: '4px', fontSize: '0.64rem', opacity: 0.75,
-                                                    display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '4px',
+                                                    marginTop: '5px', fontSize: '0.65rem', opacity: 0.82,
+                                                    display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '5px', flexWrap: 'wrap',
                                                 }}>
+                                                    {isOut && m.sender_name && !isAuto && (
+                                                        <span style={{ fontWeight: 700 }}>
+                                                            {m.sender_name} ·
+                                                        </span>
+                                                    )}
                                                     <span>{formatMsgTime(m.created_at)}</span>
                                                     {isOut && <CheckCheck size={12} />}
                                                 </div>
