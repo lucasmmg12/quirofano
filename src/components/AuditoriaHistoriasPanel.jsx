@@ -754,7 +754,7 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
                 <div style={{
                     display: 'grid',
                     gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))',
-                    gap: '8px',
+                    gap: '9px',
                 }}>
                     {SECTORS.map((s) => {
                         const Icon = s.icon;
@@ -778,31 +778,38 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
                                     }
                                 }}
                                 style={{
-                                    padding: '10px 12px',
-                                    borderRadius: '10px',
-                                    border: active ? `2px solid ${s.accent}` : '1px solid #E2E8F0',
-                                    background: active ? '#EFF6FF' : '#FFFFFF',
+                                    padding: '11px 13px',
+                                    borderRadius: '11px',
+                                    border: active ? '1px solid #003B73' : '1px solid #DBEAFE',
+                                    borderTop: active ? '3px solid #38BDF8' : '3px solid #93C5FD',
+                                    background: active
+                                        ? 'linear-gradient(135deg, #003B73 0%, #0056A6 100%)'
+                                        : 'linear-gradient(180deg, #FFFFFF 0%, #F8FBFF 100%)',
                                     display: 'flex',
                                     flexDirection: 'column',
-                                    gap: '6px',
+                                    gap: '7px',
                                     textAlign: 'left',
                                     cursor: 'pointer',
-                                    transition: 'all 0.14s ease',
-                                    boxShadow: active ? '0 3px 10px rgba(0, 59, 115, 0.10)' : '0 1px 2px rgba(15, 23, 42, 0.03)',
+                                    transition: 'all 0.15s ease',
+                                    boxShadow: active
+                                        ? '0 6px 16px rgba(0, 59, 115, 0.22)'
+                                        : '0 1px 3px rgba(0, 59, 115, 0.05)',
                                 }}
                             >
                                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', width: '100%' }}>
                                     <span style={{
                                         display: 'inline-flex', alignItems: 'center', gap: '6px',
                                         fontSize: '0.76rem', fontWeight: 800,
-                                        color: active ? s.accent : '#334155',
+                                        color: active ? '#FFFFFF' : '#003B73',
                                     }}>
-                                        <Icon size={14} color={s.accent} />
+                                        <Icon size={14} color={active ? '#7DD3FC' : '#0056A6'} />
                                         {s.short}
                                     </span>
                                     <span style={{
-                                        fontSize: '0.72rem', fontWeight: 800,
-                                        color: active ? '#003B73' : '#64748B',
+                                        fontSize: '0.73rem', fontWeight: 800,
+                                        padding: '1px 7px', borderRadius: '999px',
+                                        background: active ? 'rgba(255,255,255,0.18)' : '#EFF6FF',
+                                        color: active ? '#FFFFFF' : '#003B73',
                                     }}>
                                         {st.total}
                                     </span>
@@ -811,8 +818,9 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
                                     {st.conFallas > 0 ? (
                                         <span style={{
                                             fontSize: '0.68rem', fontWeight: 800,
-                                            padding: '2px 7px', borderRadius: '999px',
-                                            background: '#FEE2E2', color: '#B91C1C',
+                                            padding: '2px 8px', borderRadius: '999px',
+                                            background: active ? 'rgba(254, 226, 226, 0.95)' : '#FEE2E2',
+                                            color: '#B91C1C',
                                             border: '1px solid #FECACA',
                                         }}>
                                             {st.conFallas} con fallas
@@ -820,8 +828,9 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
                                     ) : (
                                         <span style={{
                                             fontSize: '0.68rem', fontWeight: 700,
-                                            padding: '2px 7px', borderRadius: '999px',
-                                            background: '#ECFDF5', color: '#047857',
+                                            padding: '2px 8px', borderRadius: '999px',
+                                            background: active ? 'rgba(236, 253, 245, 0.95)' : '#ECFDF5',
+                                            color: '#047857',
                                             border: '1px solid #A7F3D0',
                                         }}>
                                             Todo OK
@@ -834,7 +843,13 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
                 </div>
 
                 {/* ─── 2. FILA PRINCIPAL LIMPIA: ALCANCE + MODO DE VISTA + BUSCADOR + MÁS FILTROS ─── */}
-                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
+                <div style={{
+                    display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px',
+                    padding: '10px 12px',
+                    borderRadius: '11px',
+                    background: '#F0F6FC',
+                    border: '1px solid #DBEAFE',
+                }}>
                     {/* Segmentado de alcance */}
                     <div style={{
                         display: 'inline-flex', padding: '3px', borderRadius: '9px',
@@ -1125,10 +1140,15 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
                                 <div
                                     key={sectorId}
                                     style={{
-                                        border: '1px solid #E2E8F0',
+                                        border: isCollapsed ? '1px solid #BFDBFE' : '1px solid #0056A6',
+                                        borderLeft: '4px solid #003B73',
                                         borderRadius: '11px',
                                         overflow: 'hidden',
                                         background: '#FFFFFF',
+                                        boxShadow: isCollapsed
+                                            ? '0 1px 4px rgba(0, 59, 115, 0.05)'
+                                            : '0 4px 14px rgba(0, 59, 115, 0.10)',
+                                        transition: 'all 0.15s ease',
                                     }}
                                 >
                                     <button
@@ -1136,34 +1156,53 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
                                         onClick={() => toggleSectorCollapse(sectorId)}
                                         style={{
                                             width: '100%',
-                                            padding: '10px 16px',
-                                            background: '#F8FAFC',
+                                            padding: '11px 16px',
+                                            background: isCollapsed
+                                                ? 'linear-gradient(90deg, #EFF6FF 0%, #F8FBFF 55%, #FFFFFF 100%)'
+                                                : 'linear-gradient(90deg, #003B73 0%, #0056A6 100%)',
                                             border: 'none',
-                                            borderBottom: isCollapsed ? 'none' : '1px solid #E2E8F0',
+                                            borderBottom: isCollapsed ? 'none' : '1px solid #003B73',
                                             display: 'flex',
                                             alignItems: 'center',
                                             justifyContent: 'space-between',
                                             gap: '10px',
                                             cursor: 'pointer',
+                                            transition: 'background 0.15s ease',
                                         }}
                                     >
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                            {isCollapsed ? <ChevronRight size={16} color="#64748B" /> : <ChevronDown size={16} color="#003B73" />}
-                                            <Icon size={15} color={meta.accent} />
-                                            <span style={{ fontSize: '0.84rem', fontWeight: 800, color: '#003B73' }}>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                            {isCollapsed
+                                                ? <ChevronRight size={16} color="#0056A6" />
+                                                : <ChevronDown size={16} color="#BAE6FD" />}
+                                            <span style={{
+                                                width: '28px', height: '28px', borderRadius: '8px',
+                                                background: isCollapsed ? '#DBEAFE' : 'rgba(255,255,255,0.16)',
+                                                display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                                            }}>
+                                                <Icon size={15} color={isCollapsed ? '#003B73' : '#7DD3FC'} />
+                                            </span>
+                                            <span style={{
+                                                fontSize: '0.86rem', fontWeight: 800,
+                                                color: isCollapsed ? '#003B73' : '#FFFFFF',
+                                                letterSpacing: '-0.01em',
+                                            }}>
                                                 {meta.label}
                                             </span>
                                             <span style={{
-                                                fontSize: '0.72rem', fontWeight: 700, padding: '2px 8px',
-                                                borderRadius: '999px', background: '#E2E8F0', color: '#334155',
+                                                fontSize: '0.72rem', fontWeight: 700, padding: '2px 9px',
+                                                borderRadius: '999px',
+                                                background: isCollapsed ? '#DBEAFE' : 'rgba(255,255,255,0.18)',
+                                                color: isCollapsed ? '#003B73' : '#FFFFFF',
                                             }}>
                                                 {items.length} {items.length === 1 ? 'historia' : 'historias'}
                                             </span>
                                         </div>
                                         {criticos > 0 && (
                                             <span style={{
-                                                fontSize: '0.71rem', fontWeight: 800, padding: '2px 9px',
-                                                borderRadius: '999px', background: '#FEE2E2', color: '#B91C1C',
+                                                fontSize: '0.71rem', fontWeight: 800, padding: '3px 10px',
+                                                borderRadius: '999px',
+                                                background: isCollapsed ? '#FEE2E2' : 'rgba(254, 226, 226, 0.95)',
+                                                color: '#B91C1C',
                                                 border: '1px solid #FECACA',
                                             }}>
                                                 {criticos} {criticos === 1 ? 'crítico' : 'críticos'}
