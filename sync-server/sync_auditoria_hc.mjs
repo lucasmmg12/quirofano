@@ -51,7 +51,7 @@ const supabaseUrl = process.env.VITE_SUPABASE_URL || 'https://hakysnqiryimxbwdsl
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY;
 const supabase = createClient(supabaseUrl, supabaseKey);
 
-const VIDEO_ENDOSCOPIA_REGEX = /\b(VEDA|VCC|CPRE|VIDEO\s*ENDOSCOP\w*|ENDOSCOP\w*|COLONOSCOP\w*|GASTROSCO\w*|BRONCOSCOP\w*|CISTOSCOP\w*|RECTOSIGMOID\w*|FIBROGASTROSCO\w*|FIBROCOLONOSCO\w*|FIBROBRONCOSCO\w*|POLIPECTOM\w*)\b/i;
+const VIDEO_ENDOSCOPIA_REGEX = /(\b(VEDA|VCC|CPRE|200137|200138)\b|ENDOSCOP\w*|COLONOSCOP\w*|GASTROSCO\w*|BRONCOSCOP\w*|CISTOSCOP\w*|RECTOSIGMOID\w*|POLIPECTOM\w*)/i;
 
 function log(msg) {
     const ts = new Date().toISOString().replace('T', ' ').substring(0, 19);
@@ -546,9 +546,9 @@ export async function syncAuditoriaHC({ daysBack = 60, existingPool = null } = {
                 || matchedCirugias.length > 0
                 || cleanStr(adm.servicio).toUpperCase().includes('QUIROFAN');
 
-            // Si es Video Endoscopía, NO requiere foja quirúrgica y está bien!
+            // Si es Video Endoscopía (VEDA, VCC, Fibroendoscopía, etc.), NO requiere foja quirúrgica y está bien!
             const fojaFaltante = esQuirurgica && !esVideoEndoscopia && fojas.length === 0;
-            const fojaIncompleta = fojas.some((f) => f.incompleta);
+            const fojaIncompleta = !esVideoEndoscopia && fojas.some((f) => f.incompleta);
 
             // Alta Médica / Epicrisis (solo pacientes ya dados de alta con >= 1 día de estadía y que no sean solo endoscopía ambulatoria)
             const requiereAltaDoc = !esActivo && diasEstadia >= 1 && !esVideoEndoscopia;
