@@ -516,7 +516,6 @@ export default function SurgeryPanel({ addToast, currentUser }) {
             azul: 0,
             rojo: 0,
             fertilidad: 0,
-            realizada: 0,
             suspendida: 0,
             total: baseViewSurgeries.length
         };
@@ -538,13 +537,11 @@ export default function SurgeryPanel({ addToast, currentUser }) {
                 list = list.filter(s => ['seguimiento', 'precaucion', 'rojo'].includes(getEffectiveStatus(s)));
             } else if (filter === 'macro_listas') {
                 list = list.filter(s => ['verde', 'azul'].includes(getEffectiveStatus(s)));
-            } else if (filter === 'realizada') {
-                list = list.filter(s => s.ausente === '0');
             } else if (filter === 'suspendida') {
                 list = list.filter(s => s.ausente === '1');
             } else {
-                // Filtro por status real, solo si ausente no aplica
-                list = list.filter(s => (s.status || 'lila') === filter && s.ausente !== '0' && s.ausente !== '1');
+                // Filtro por status real, excluyendo solo suspendidas
+                list = list.filter(s => (s.status || 'lila') === filter && s.ausente !== '1');
             }
         }
 
@@ -1063,12 +1060,9 @@ export default function SurgeryPanel({ addToast, currentUser }) {
 
     const getResultActions = (surgery) => {
         const actions = [];
-        if (surgery.ausente !== '0') actions.push({ label: 'Realizada', icon: CheckCircle, action: () => handleAusenteChange(surgery.id, '0'), color: '#16A34A' });
         if (surgery.ausente !== '1') actions.push({ label: 'Suspendida', icon: XCircle, action: () => handleAusenteChange(surgery.id, '1'), color: '#DC2626' });
         if (surgery.ausente === '1') {
             actions.push({ label: 'Reactivar Turno', icon: RefreshCw, action: () => handleAusenteChange(surgery.id, null), color: '#3B82F6' });
-        } else if (surgery.ausente === '0') {
-            actions.push({ label: 'Desmarcar Realizada', icon: RefreshCw, action: () => handleAusenteChange(surgery.id, null), color: '#6B7280' });
         }
         return actions;
     };

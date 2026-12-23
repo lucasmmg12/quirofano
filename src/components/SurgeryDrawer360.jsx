@@ -444,7 +444,7 @@ export default function SurgeryDrawer360({
                                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                                             {EDITABLE_STATUS_KEYS.filter((k) => SURGERY_STATUS_CONFIG[k]).map((k) => {
                                                 const cfg = SURGERY_STATUS_CONFIG[k];
-                                                const active = effectiveStatus === k && !isSuspended && !isRealizada;
+                                                const active = effectiveStatus === k && !isSuspended;
                                                 return (
                                                     <button
                                                         key={k}
@@ -495,27 +495,6 @@ export default function SurgeryDrawer360({
                                             >
                                                 <Ban size={12} />
                                                 {isSuspended ? 'Quitar Suspensión' : 'Marcar Suspendida'}
-                                            </button>
-                                            <button
-                                                type="button"
-                                                disabled={processing}
-                                                onClick={() => onAusenteChange?.(surgery.id, isRealizada ? null : '0')}
-                                                style={{
-                                                    display: 'inline-flex',
-                                                    alignItems: 'center',
-                                                    gap: '5px',
-                                                    padding: '5px 10px',
-                                                    borderRadius: '8px',
-                                                    border: `1px solid ${isRealizada ? '#059669' : '#A7F3D0'}`,
-                                                    background: isRealizada ? '#059669' : '#ECFDF5',
-                                                    color: isRealizada ? '#FFFFFF' : '#047857',
-                                                    fontSize: '0.72rem',
-                                                    fontWeight: 700,
-                                                    cursor: 'pointer',
-                                                }}
-                                            >
-                                                <CheckCircle2 size={12} />
-                                                {isRealizada ? 'Realizada ✓' : 'Marcar Realizada'}
                                             </button>
                                             <button
                                                 type="button"
