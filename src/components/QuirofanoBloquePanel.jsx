@@ -46,6 +46,7 @@ const QUIROFANO_SELECT_COLS = [
     'descripcion',
     'status',
     'ausente',
+    'motivo',
     'grupo_agendas',
     'sala_quirofano',
     'hora_inicio',
@@ -809,17 +810,70 @@ export default function QuirofanoBloquePanel() {
 
                             {/* Body Modal */}
                             <div style={{ padding: '18px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                                {isSuspended && (
-                                    <div style={{
-                                        padding: '10px 12px', borderRadius: '10px',
-                                        background: '#FEF2F2', border: '1.5px solid #F87171',
-                                        color: '#991B1B', fontSize: '0.82rem', fontWeight: 800,
-                                        display: 'flex', alignItems: 'center', gap: '8px',
-                                    }}>
-                                        <AlertOctagon size={18} color="#DC2626" />
-                                        <span>CIRUGÍA SUSPENDIDA — Verificar reprogramación con Administración</span>
-                                    </div>
-                                )}
+                                {isSuspended && (() => {
+                                    const rawMotivo = (selectedSurgery.motivo || '').trim();
+                                    const tagMatch = rawMotivo.match(/^\[([^\]]+)\]\s*(.*)$/s);
+                                    const suspTipo = tagMatch ? tagMatch[1].trim() : null;
+                                    const suspTexto = tagMatch ? tagMatch[2].trim() : rawMotivo;
+                                    return (
+                                        <div style={{
+                                            padding: '10px 12px', borderRadius: '10px',
+                                            background: '#FEF2F2', border: '1.5px solid #F87171',
+                                            color: '#991B1B',
+                                            display: 'flex', flexDirection: 'column', gap: '8px',
+                                        }}>
+                                            <div style={{
+                                                fontSize: '0.82rem', fontWeight: 800,
+                                                display: 'flex', alignItems: 'center', gap: '8px',
+                                            }}>
+                                                <AlertOctagon size={18} color="#DC2626" style={{ flexShrink: 0 }} />
+                                                <span>CIRUGÍA SUSPENDIDA — Verificar reprogramación con Administración</span>
+                                            </div>
+                                            <div style={{
+                                                padding: '8px 10px', borderRadius: '8px',
+                                                background: '#FFFFFF', border: '1px solid #FECACA',
+                                                display: 'flex', flexDirection: 'column', gap: '4px',
+                                            }}>
+                                                <div style={{
+                                                    display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px',
+                                                }}>
+                                                    <span style={{
+                                                        fontSize: '0.68rem', fontWeight: 800, color: '#991B1B',
+                                                        textTransform: 'uppercase', letterSpacing: '0.04em',
+                                                    }}>
+                                                        Motivo de Suspensión
+                                                    </span>
+                                                    {suspTipo && (
+                                                        <span style={{
+                                                            fontSize: '0.66rem', fontWeight: 800,
+                                                            padding: '2px 7px', borderRadius: '999px',
+                                                            background: '#FEE2E2', color: '#B91C1C',
+                                                            border: '1px solid #FCA5A5',
+                                                        }}>
+                                                            {suspTipo}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                {suspTexto ? (
+                                                    <div style={{
+                                                        fontSize: '0.84rem', fontWeight: 700, color: '#7F1D1D',
+                                                        whiteSpace: 'pre-wrap', lineHeight: 1.4,
+                                                    }}>
+                                                        {suspTexto}
+                                                    </div>
+                                                ) : suspTipo ? (
+                                                    <div style={{ fontSize: '0.78rem', fontWeight: 600, color: '#991B1B', fontStyle: 'italic' }}>
+                                                        Sin detalle adicional registrado en SALUS.
+                                                    </div>
+                                                ) : (
+                                                    <div style={{ fontSize: '0.78rem', fontWeight: 500, color: '#94A3B8', fontStyle: 'italic' }}>
+                                                        Sin motivo de suspensión registrado en SALUS.
+                                                    </div>
+                                                )}
+                                            </div>
+                                        </div>
+                                    );
+                                })()}
 
                                 {/* Estado Administrativo */}
                                 <div style={{

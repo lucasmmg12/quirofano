@@ -1090,6 +1090,8 @@ async function syncCirugias(db) {
             A.idVisita, A.Agenda, A.Agenda_abrv, A.HoraInici, A.HoraFi,
             A.idPaciente, A.nombre, A.telefono1, A.Descrip,
             A.mutua, A.Ausente, A.GrupoAgendas,
+            VV.Asistencia AS Asistencia_Salus,
+            VV.Motivo_Ausencia,
             COALESCE(
                 CASE 
                     WHEN Q.Doctor LIKE '%RX%' OR Q.Doctor IS NULL OR LEN(LTRIM(RTRIM(Q.Doctor))) = 0 THEN NULL 
@@ -1100,6 +1102,8 @@ async function syncCirugias(db) {
             ) AS Doctor,
             V.Instrucciones AS Instrucciones_RTF
         FROM _PR_AGENDA_QRY_SENZILL A
+        LEFT JOIN dbo.VLISE_Visitas VV WITH (NOLOCK)
+            ON A.idVisita = VV.idVisita AND A.idPaciente = VV.IdPaciente
         LEFT JOIN _PR_AGENDA_QRY_QUIROFAN Q 
             ON A.idPaciente = Q.idPaciente 
             AND CAST(A.Data AS DATE) = CAST(Q.Data AS DATE)
@@ -1181,6 +1185,15 @@ async function syncCirugias(db) {
         const duracionMinutos = computeSalusDurationMin(r.HoraInici, r.HoraFi);
         const idVisitaSalus = r.idVisita != null && !isNaN(Number(r.idVisita)) ? Number(r.idVisita) : null;
 
+        const asistSalus = r.Asistencia_Salus ? String(r.Asistencia_Salus).trim() : '';
+        const motAus = r.Motivo_Ausencia ? String(r.Motivo_Ausencia).trim() : '';
+        let motivo = null;
+        if (ausente === '1') {
+            if (asistSalus && motAus) motivo = `[${asistSalus}] ${motAus}`;
+            else if (motAus) motivo = motAus;
+            else if (asistSalus) motivo = `[${asistSalus}]`;
+        }
+
         records.push({
             id_paciente: String(r.idPaciente),
             id_visita_salus: idVisitaSalus,
@@ -1195,6 +1208,7 @@ async function syncCirugias(db) {
             modulo: descripcion,
             obra_social: r.mutua || null,
             ausente,
+            motivo,
             status: ausente === '1' ? 'rojo' : 'lila',
             grupo_agendas: r.GrupoAgendas || null,
             medico: r.Doctor || r.GrupoAgendas || null,
