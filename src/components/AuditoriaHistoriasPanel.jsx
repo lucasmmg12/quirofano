@@ -31,16 +31,25 @@ import AuditoriaHCDrawer from './AuditoriaHCDrawer';
 const ESTADOS_GESTION = ['En Revisión', 'Notificado', 'Corregido', 'Aprobado'];
 
 const SECTORS = [
-    { id: 'todos',       label: 'Todos los sectores',  short: 'Todos',        icon: LayoutGrid,  accent: '#003B73' },
-    { id: 'uci',         label: 'UCI Adultos',         short: 'UCI Adultos',  icon: Activity,    accent: '#7E22CE' },
-    { id: 'neo',         label: 'Neonatología',        short: 'Neonatología', icon: Baby,        accent: '#0284C7' },
-    { id: 'pediatria',   label: 'Pediatría',           short: 'Pediatría',    icon: Stethoscope, accent: '#0D9488' },
-    { id: 'internacion', label: 'Internación Adultos', short: 'Internación',  icon: BedDouble,   accent: '#0056A6' },
-    { id: 'hdd',         label: 'Hospital de Día',     short: 'Hosp. de Día', icon: Building2,   accent: '#D97706' },
-    { id: 'otros',       label: 'Guardia / Otros',     short: 'Guardia/Otros', icon: ShieldAlert, accent: '#475569' },
+    { id: 'todos', label: 'Todos los sectores', short: 'Todos', icon: LayoutGrid, accent: '#003B73' },
+    { id: 'uci', label: 'UCI Adultos', short: 'UCI Adultos', icon: Activity, accent: '#7E22CE' },
+    { id: 'neo', label: 'Neonatología', short: 'Neonatología', icon: Baby, accent: '#0284C7' },
+    { id: 'pediatria', label: 'Pediatría', short: 'Pediatría', icon: Stethoscope, accent: '#0D9488' },
+    { id: 'internacion', label: 'Internación Adultos', short: 'Internación', icon: BedDouble, accent: '#0056A6' },
+    { id: 'hdd', label: 'Hospital de Día', short: 'Hosp. de Día', icon: Building2, accent: '#D97706' },
+    { id: 'otros', label: 'Guardia / Otros', short: 'Guardia/Otros', icon: ShieldAlert, accent: '#475569' },
 ];
 
 const SECTOR_ORDER = ['uci', 'neo', 'pediatria', 'internacion', 'hdd', 'otros'];
+
+const EXCLUDED_NON_INPATIENT_RE = /(TOMOGRAF|ECOGRAF|RAYOS|RESONANC|MAMOGRAF|HEMOTERAP|LABORAT|CONSULTOR)/i;
+
+function isExcludedNonInpatient(row) {
+    const num = String(row.numero_admision || '').toUpperCase().trim();
+    if (/^A\d/.test(num)) return true;
+    const text = `${row.habitacion || ''} ${row.servicio || ''}`;
+    return EXCLUDED_NON_INPATIENT_RE.test(text);
+}
 
 function classifySector(row) {
     const num = String(row.numero_admision || '').toUpperCase().trim();
@@ -179,9 +188,10 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
     useEffect(() => { loadScopeRows(); setPage(1); }, [loadScopeRows]);
     useEffect(() => () => { if (pollRef.current) clearInterval(pollRef.current); }, []);
 
-    // Enriquecer filas con sector calculado y filtrar por rango Desde/Hasta si está activo
+    // Enriquecer filas con sector calculado, excluir habitaciones no-internación y filtrar por Desde/Hasta
     const enrichedRows = useMemo(() => {
         return allRows
+            .filter((r) => !isExcludedNonInpatient(r))
             .map((r) => ({ ...r, _sector: classifySector(r) }))
             .filter((r) => {
                 if (!fechaDesde && !fechaHasta) return true;
@@ -1065,11 +1075,11 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
                 <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
                     <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px' }}>
                         {[
-                            { id: 'todas',       label: soloConFallas ? 'Todas las fallas' : 'Todas las historias', count: soloConFallas ? chipCounts.conFallas : chipCounts.total, dot: '#003B73' },
-                            { id: 'gaps',        label: 'Sin Evolución (Gaps)', count: chipCounts.gaps,        dot: '#DC2626' },
-                            { id: 'duplicados',  label: 'Copy-Paste',           count: chipCounts.duplicados,  dot: '#D97706' },
-                            { id: 'fojas',       label: 'Fojas Quirúrgicas',    count: chipCounts.fojas,       dot: '#2563EB' },
-                            { id: 'alta_medica', label: 'Sin Alta Médica',      count: chipCounts.alta_medica, dot: '#7E22CE' },
+                            { id: 'todas', label: soloConFallas ? 'Todas las fallas' : 'Todas las historias', count: soloConFallas ? chipCounts.conFallas : chipCounts.total, dot: '#003B73' },
+                            { id: 'gaps', label: 'Sin Evolución (Gaps)', count: chipCounts.gaps, dot: '#DC2626' },
+                            { id: 'duplicados', label: 'Copy-Paste', count: chipCounts.duplicados, dot: '#D97706' },
+                            { id: 'fojas', label: 'Fojas Quirúrgicas', count: chipCounts.fojas, dot: '#2563EB' },
+                            { id: 'alta_medica', label: 'Sin Alta Médica', count: chipCounts.alta_medica, dot: '#7E22CE' },
                         ].map((c) => {
                             const active = fallaChip === c.id;
                             return (

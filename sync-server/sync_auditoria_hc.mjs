@@ -165,11 +165,22 @@ export async function syncAuditoriaHC({ daysBack = 60, existingPool = null } = {
             FROM [SALUS].[dbo].[TABLEAU_Admisiones] a WITH (NOLOCK)
             LEFT JOIN Ubicaciones u ON u.id_admision = a.idAdmision
             WHERE ISNULL(a.Servicio, '') NOT IN ('CHEQUEO', 'LABORATORIO', 'IMAGENES')
+              AND ISNULL(a.Servicio, '') NOT LIKE '%TOMOGRAF%'
+              AND ISNULL(a.Servicio, '') NOT LIKE '%ECOGRAF%'
+              AND ISNULL(a.Servicio, '') NOT LIKE '%CONSULTORIO%'
+              AND ISNULL(a.Servicio, '') NOT LIKE '%HEMOTERAP%'
+              AND ISNULL(a.Habitación, '') NOT LIKE '%TOMOGRAF%'
+              AND ISNULL(a.Habitación, '') NOT LIKE '%ECOGRAF%'
+              AND ISNULL(a.Habitación, '') NOT LIKE '%RAYOS%'
+              AND ISNULL(a.Habitación, '') NOT LIKE '%RESONANC%'
+              AND ISNULL(a.Habitación, '') NOT LIKE '%MAMOGRAF%'
+              AND ISNULL(a.Habitación, '') NOT LIKE '%HEMOTERAP%'
+              AND ISNULL(a.[Número admisión], '') NOT LIKE 'A%'
               AND (
                   (a.[Fecha alta] IS NULL AND a.[Fecha ingreso] >= DATEADD(DAY, -120, GETDATE()))
                   OR (a.[Fecha alta] >= DATEADD(DAY, -${Number(daysBack)}, GETDATE()))
               )
-              AND (a.[Número admisión] LIKE 'I%' OR a.[Número admisión] LIKE 'H%' OR a.Habitación IS NOT NULL)
+              AND (a.[Número admisión] LIKE 'I%' OR a.[Número admisión] LIKE 'H%' OR a.[Número admisión] LIKE 'UCI%' OR a.[Número admisión] LIKE 'N%' OR a.[Número admisión] LIKE 'P%' OR a.[Número admisión] LIKE 'T%' OR a.[Número admisión] LIKE 'SR%' OR a.Habitación IS NOT NULL)
             ORDER BY a.[Fecha ingreso] DESC
         `;
         const resAdm = await pool.request().query(qAdm);
