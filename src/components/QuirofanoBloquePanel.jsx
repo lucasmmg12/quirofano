@@ -29,9 +29,20 @@ const CENTRAL_ROOMS = [
     { key: 'SALA DE PARTO', label: 'SALA DE PARTO', headerBg: '#BBF7D0', headerText: '#14532D', border: '#86EFAC' },
 ];
 
-const START_HOUR = 7;  // 07:00
-const END_HOUR = 22;   // 22:00
-const TOTAL_MINUTES = (END_HOUR - START_HOUR) * 60;
+const HDD_ROOMS = [
+    { key: 'Q5 - HDD', label: 'Q5 - HDD', headerBg: '#FEF08A', headerText: '#713F12', border: '#FDE047' },
+    { key: 'Q6 - HDD', label: 'Q6 - HDD', headerBg: '#FED7AA', headerText: '#7C2D12', border: '#FDBA74' },
+];
+
+const HEMODINAMIA_ROOMS = [
+    { key: 'HEMODINAMIA', label: 'HEMODINAMIA', headerBg: '#BAE6FD', headerText: '#0C4A6E', border: '#7DD3FC' },
+];
+
+// Orden canónico para "Todos los sectores": Q1..Q4 → SALA DE PARTO → Q5-HDD, Q6-HDD → HEMODINAMIA
+const ALL_ROOMS = [...CENTRAL_ROOMS, ...HDD_ROOMS, ...HEMODINAMIA_ROOMS];
+
+const DEFAULT_START_HOUR = 7;  // 07:00
+const DEFAULT_END_HOUR = 22;   // 22:00
 
 // Solo campos autorizados para Quirófano (EXCLUYE `notas` internas de ADM)
 const QUIROFANO_SELECT_COLS = [
@@ -86,16 +97,18 @@ function normalizeRoomKey(rawSala) {
     if (/^(Q2|QX\s*2|QUIROFANO\s*2|QUIRÓFANO\s*2)$/.test(s)) return 'Q2';
     if (/^(Q3|QX\s*3|QUIROFANO\s*3|QUIRÓFANO\s*3)$/.test(s)) return 'Q3';
     if (/^(Q4|QX\s*4|QUIROFANO\s*4|QUIRÓFANO\s*4)$/.test(s)) return 'Q4';
+    if (/^(Q5|QX\s*5)\b.*HDD/.test(s) || s === 'Q5 - HDD' || s === 'QX 5 - HDD') return 'Q5 - HDD';
+    if (/^(Q6|QX\s*6)\b.*HDD/.test(s) || s === 'Q6 - HDD' || s === 'QX 6 - HDD') return 'Q6 - HDD';
     if (s.includes('PARTO') || s === 'SP') return 'SALA DE PARTO';
+    if (s.includes('HEMOD')) return 'HEMODINAMIA';
     return s;
 }
 
-function parseMinutesFromStart(horaStr) {
+function parseMinutesOfDay(horaStr) {
     if (!horaStr) return null;
     const m = String(horaStr).match(/(\d{1,2}):(\d{2})/);
     if (!m) return null;
-    const mins = Number(m[1]) * 60 + Number(m[2]);
-    return mins - START_HOUR * 60;
+    return Number(m[1]) * 60 + Number(m[2]);
 }
 
 function computeEndTime(horaStr, durMin) {
@@ -116,9 +129,9 @@ export default function QuirofanoBloquePanel() {
     const [lastUpdated, setLastUpdated] = useState(null);
     const [selectedSurgery, setSelectedSurgery] = useState(null);
     const [isFullscreen, setIsFullscreen] = useState(false);
-    const [nowMinutes, setNowMinutes] = useState(() => {
+    const [nowMinutesOfDay, setNowMinutesOfDay] = useState(() => {
         const n = new Date();
-        return n.getHours() * 60 + n.getMinutes() - START_HOUR * 60;
+        return n.getHours() * 60 + n.getMinutes();
     });
 
     const containerRef = useRef(null);
@@ -171,7 +184,7 @@ export default function QuirofanoBloquePanel() {
         const interval = setInterval(() => {
             loadSurgeries(true);
             const n = new Date();
-            setNowMinutes(n.getHours() * 60 + n.getMinutes() - START_HOUR * 60);
+            setNowMinutesOfDay(n.getHours() * 60 + n.getMinutes());
         }, 60000);
 
         return () => {
@@ -208,52 +221,62 @@ export default function QuirofanoBloquePanel() {
             byRoom.get(rk).push(s);
         }
 
-        if (sector === 'QUIRÓFANOS CENTRALES') {
-            const baseKeys = new Set(CENTRAL_ROOMS.map((r) => r.key));
+        const buildWithBase = (baseList) => {
+            const baseKeys = new Set(baseList.map((r) => r.key));
             const extras = Array.from(byRoom.keys())
                 .filter((k) => !baseKeys.has(k))
+                .sort()
                 .map((k) => ({ key: k, label: k, headerBg: '#E2E8F0', headerText: '#1E293B', border: '#CBD5E1' }));
-            return [...CENTRAL_ROOMS, ...extras].map((col) => ({
+            return [...baseList, ...extras].map((col) => ({
                 ...col,
                 items: byRoom.get(col.key) || [],
             }));
-        }
+        };
 
-        const keys = Array.from(byRoom.keys()).sort();
-        if (keys.length === 0) {
-            return [{ key: 'SIN SALAS', label: sector === 'TODOS' ? 'Salas' : sector, headerBg: '#E2E8F0', headerText: '#1E293B', border: '#CBD5E1', items: [] }];
-        }
-        return keys.map((k, idx) => {
-            const palette = CENTRAL_ROOMS[idx % CENTRAL_ROOMS.length];
-            return {
-                key: k,
-                label: k,
-                headerBg: palette.headerBg,
-                headerText: palette.headerText,
-                border: palette.border,
-                items: byRoom.get(k) || [],
-            };
-        });
+        if (sector === 'QUIRÓFANOS CENTRALES') return buildWithBase(CENTRAL_ROOMS);
+        if (sector === 'QUIRÓFANOS HdD') return buildWithBase(HDD_ROOMS);
+        if (sector === 'HEMODINAMIA') return buildWithBase(HEMODINAMIA_ROOMS);
+        return buildWithBase(ALL_ROOMS);
     }, [surgeries, sector]);
+
+    // Rango horario dinámico: 07:00–22:00 por defecto, pero se expande automáticamente
+    // si hay partos o urgencias de madrugada (ej: 00:00–06:59) o después de las 22:00
+    const { startHour, endHour, totalMinutes } = useMemo(() => {
+        let minH = DEFAULT_START_HOUR;
+        let maxH = DEFAULT_END_HOUR;
+        for (const s of surgeries) {
+            const mins = parseMinutesOfDay(s.hora_inicio);
+            if (mins != null) {
+                const hStart = Math.floor(mins / 60);
+                const hEnd = Math.ceil((mins + Math.max(30, Number(s.duracion_minutos) || 60)) / 60);
+                if (hStart < minH) minH = Math.max(0, hStart);
+                if (hEnd > maxH) maxH = Math.min(24, hEnd);
+            }
+        }
+        return { startHour: minH, endHour: maxH, totalMinutes: (maxH - minH) * 60 };
+    }, [surgeries]);
+
+    const nowMinutes = nowMinutesOfDay - startHour * 60;
 
     // Altura por minuto (más amplia en pantalla completa para leer a distancia)
     const pxPerMin = isFullscreen ? 1.55 : 1.3;
-    const gridHeight = TOTAL_MINUTES * pxPerMin;
+    const gridHeight = totalMinutes * pxPerMin;
     const hourSlots = useMemo(() => {
         const arr = [];
-        for (let h = START_HOUR; h < END_HOUR; h++) arr.push(h);
+        for (let h = startHour; h < endHour; h++) arr.push(h);
         return arr;
-    }, []);
+    }, [startHour, endHour]);
 
     const isToday = selectedDate === getTodayIsoArg();
 
     // Calcular layout de columnas solapadas dentro de una misma sala
     const layoutRoomItems = (items) => {
         const positioned = items.map((s, idx) => {
-            const startMinRaw = parseMinutesFromStart(s.hora_inicio);
+            const minsOfDay = parseMinutesOfDay(s.hora_inicio);
+            const startMinRaw = minsOfDay != null ? minsOfDay - startHour * 60 : null;
             const startMin = startMinRaw != null ? Math.max(0, startMinRaw) : idx * 65;
             const dur = Math.max(30, Number(s.duracion_minutos) || 60);
-            const endMin = Math.min(TOTAL_MINUTES, startMin + dur);
+            const endMin = Math.min(totalMinutes, startMin + dur);
             return { surgery: s, startMin, endMin, dur, colIdx: 0, totalCols: 1 };
         }).sort((a, b) => a.startMin - b.startMin);
 
@@ -564,7 +587,7 @@ export default function QuirofanoBloquePanel() {
                                         key={h}
                                         style={{
                                             position: 'absolute',
-                                            top: `${(h - START_HOUR) * 60 * pxPerMin}px`,
+                                            top: `${(h - startHour) * 60 * pxPerMin}px`,
                                             left: 0, right: 0,
                                             height: `${60 * pxPerMin}px`,
                                             borderBottom: '1px solid #CBD5E1',
@@ -599,13 +622,13 @@ export default function QuirofanoBloquePanel() {
                                             <div key={h}>
                                                 <div style={{
                                                     position: 'absolute',
-                                                    top: `${(h - START_HOUR) * 60 * pxPerMin}px`,
+                                                    top: `${(h - startHour) * 60 * pxPerMin}px`,
                                                     left: 0, right: 0, height: '1px',
                                                     background: '#E2E8F0',
                                                 }} />
                                                 <div style={{
                                                     position: 'absolute',
-                                                    top: `${((h - START_HOUR) * 60 + 30) * pxPerMin}px`,
+                                                    top: `${((h - startHour) * 60 + 30) * pxPerMin}px`,
                                                     left: 0, right: 0, height: '1px',
                                                     background: '#F1F5F9',
                                                 }} />
@@ -613,7 +636,7 @@ export default function QuirofanoBloquePanel() {
                                         ))}
 
                                         {/* Línea de hora actual */}
-                                        {isToday && nowMinutes >= 0 && nowMinutes <= TOTAL_MINUTES && (
+                                        {isToday && nowMinutes >= 0 && nowMinutes <= totalMinutes && (
                                             <div style={{
                                                 position: 'absolute',
                                                 top: `${nowMinutes * pxPerMin}px`,

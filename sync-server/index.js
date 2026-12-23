@@ -1085,7 +1085,7 @@ async function syncUci(db, fastSync = false) {
 async function syncCirugias(db) {
     console.log('📋 [1/7] Extrayendo cirugías de SALUS...');
     const result = await db.request().query(`
-        SELECT TOP 1000
+        SELECT TOP 2500
             CAST(A.Data AS DATE) AS Data_Fecha,
             A.idVisita, A.Agenda, A.Agenda_abrv, A.HoraInici, A.HoraFi,
             A.idPaciente, A.nombre, A.telefono1, A.Descrip,
@@ -1093,10 +1093,7 @@ async function syncCirugias(db) {
             VV.Asistencia AS Asistencia_Salus,
             VV.Motivo_Ausencia,
             COALESCE(
-                CASE 
-                    WHEN Q.Doctor LIKE '%RX%' OR Q.Doctor IS NULL OR LEN(LTRIM(RTRIM(Q.Doctor))) = 0 THEN NULL 
-                    ELSE Q.Doctor 
-                END,
+                Q.Doctor,
                 P.Nombre,
                 A.GrupoAgendas
             ) AS Doctor,
@@ -1104,9 +1101,15 @@ async function syncCirugias(db) {
         FROM _PR_AGENDA_QRY_SENZILL A
         LEFT JOIN dbo.VLISE_Visitas VV WITH (NOLOCK)
             ON A.idVisita = VV.idVisita AND A.idPaciente = VV.IdPaciente
-        LEFT JOIN _PR_AGENDA_QRY_QUIROFAN Q 
-            ON A.idPaciente = Q.idPaciente 
-            AND CAST(A.Data AS DATE) = CAST(Q.Data AS DATE)
+        OUTER APPLY (
+            SELECT TOP 1 Q_Sub.Doctor
+            FROM _PR_AGENDA_QRY_QUIROFAN Q_Sub
+            WHERE A.idPaciente = Q_Sub.idPaciente
+              AND CAST(A.Data AS DATE) = CAST(Q_Sub.Data AS DATE)
+              AND Q_Sub.Doctor IS NOT NULL
+              AND Q_Sub.Doctor NOT LIKE '%RX%'
+              AND LEN(LTRIM(RTRIM(Q_Sub.Doctor))) > 0
+        ) Q
         LEFT JOIN Visitas Vis ON A.idVisita = Vis.id
         LEFT JOIN Personal P ON Vis.idPersonal = P.id
         OUTER APPLY (
@@ -1425,6 +1428,38 @@ async function syncCirugias(db) {
             }
         }
         if (renamedCleaned > 0) console.log(`   🧹 ${renamedCleaned} duplicados por edición de nombre eliminados`);
+    }
+
+    // Limpiar filas obsoletas con el mismo id_visita_salus pero distinta fecha/nombre
+    // (evita error 23505 en idx_surgeries_id_visita_salus_unique cuando una visita cambia de día o cruza medianoche)
+    const canonicalByVisita = new Map();
+    for (const row of deduped.values()) {
+        if (row.id_visita_salus != null) {
+            canonicalByVisita.set(Number(row.id_visita_salus), `${row.id_paciente}|${row.nombre}|${row.fecha_cirugia}`);
+        }
+    }
+    const visitaIds = [...canonicalByVisita.keys()];
+    if (visitaIds.length > 0) {
+        const V_BATCH = 200;
+        let visitaMovedCleaned = 0;
+        for (let i = 0; i < visitaIds.length; i += V_BATCH) {
+            const batch = visitaIds.slice(i, i + V_BATCH);
+            const { data: existingV } = await supabase
+                .from('surgeries')
+                .select('id, id_visita_salus, id_paciente, nombre, fecha_cirugia')
+                .in('id_visita_salus', batch);
+            if (existingV) {
+                for (const row of existingV) {
+                    const expectedKey = canonicalByVisita.get(Number(row.id_visita_salus));
+                    const actualKey = `${row.id_paciente}|${normalizeNameForUpsert(row.nombre)}|${row.fecha_cirugia}`;
+                    if (expectedKey && actualKey !== expectedKey) {
+                        const { error: delErr } = await supabase.from('surgeries').delete().eq('id', row.id);
+                        if (!delErr) visitaMovedCleaned++;
+                    }
+                }
+            }
+        }
+        if (visitaMovedCleaned > 0) console.log(`   🧹 ${visitaMovedCleaned} visitas reprogramadas/movidas de fecha limpiadas (anti-23505)`);
     }
 
     // Upsert en lotes
