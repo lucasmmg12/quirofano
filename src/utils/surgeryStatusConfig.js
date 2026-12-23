@@ -18,6 +18,49 @@ export const SURGERY_STATUS_CONFIG = {
     suspendida:  { label: 'Suspendida',              color: '#DC2626', bg: '#FEF2F2', border: '#F87171', icon: '⛔', strikethrough: true },
 };
 
+/** Palabras clave y procedimientos oficiales de Reproducción Asistida / Fertilidad (CEMERA) */
+export const FERTILIDAD_PATTERNS = [
+    'REPRODUCCION ASISTIDA',
+    'REPRODUCCIÓN ASISTIDA',
+    'REPRODUCCION',
+    'REPRODUCCIÓN',
+    'DESCONGELACION Y TRANFERENCIA',
+    'DESCONGELACION Y TRANSFERENCIA',
+    'DESCONGELACIÓN Y TRANSFERENCIA',
+    'TRANSFERENCIA EMBRIONARIA',
+    'TRANSFERENCIA DE EMBRIONES',
+    'DESVITRIFICACION',
+    'DESVITRIFICACIÓN',
+    'PUNCION FOLICULAR',
+    'PUNCIÓN FOLICULAR',
+    'ASPIRACION FOLICULAR',
+    'ASPIRACIÓN FOLICULAR',
+    'EMBRIONES EN FRESCO',
+    'FERTILIZACION IN VITRO',
+    'FERTILIZACIÓN IN VITRO',
+    'CEMERA',
+    'OVODONACION',
+    'OVODONACIÓN',
+    'CRIOPRESERVACION',
+    'CRIOPRESERVACIÓN',
+    'CRIO-PRESERVACION',
+    'INSEMINACION ARTIFICIAL',
+    'INSEMINACIÓN ARTIFICIAL',
+];
+
+/** Identifica si una cirugía corresponde a Reproducción Asistida / Fertilidad */
+export function isFertilidadSurgery(surgery) {
+    if (!surgery) return false;
+    if (surgery.status === 'fertilidad') return true;
+    const textToCheck = [
+        surgery.grupo_agendas,
+        surgery.descripcion,
+        surgery.modulo,
+        surgery.cirugia,
+    ].filter(Boolean).join(' ').toUpperCase();
+    return FERTILIDAD_PATTERNS.some((pattern) => textToCheck.includes(pattern));
+}
+
 /** Verifica si el teléfono tiene formato WhatsApp argentino válido (549 + 10 dígitos) */
 export function hasValidSurgeryPhone(phone) {
     if (!phone) return false;
@@ -25,11 +68,14 @@ export function hasValidSurgeryPhone(phone) {
     return digits.startsWith('549') && digits.length === 13;
 }
 
-/** Devuelve el status efectivo considerando ausente y teléfono faltante/inválido */
+/** Devuelve el status efectivo considerando ausente, Fertilidad y teléfono faltante/inválido */
 export function getEffectiveSurgeryStatus(surgery) {
     if (!surgery) return 'lila';
     if (surgery.ausente === '1') return 'suspendida';
     const rawStatus = surgery.status || 'lila';
+    if (rawStatus === 'lila' && isFertilidadSurgery(surgery)) {
+        return 'fertilidad';
+    }
     if (rawStatus === 'lila' && !hasValidSurgeryPhone(surgery.telefono)) {
         return 'rojo';
     }
