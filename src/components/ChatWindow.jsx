@@ -273,7 +273,7 @@ function getDocumentMeta(url, explicitType = '', caption = '', text = '') {
     };
 }
 
-export default function ChatWindow({ open, onClose, patientName, patientPhone, defaultLineId, lockLineId, patientContext = {}, addToast, onSurgeryStatusChanged }) {
+export default function ChatWindow({ open, onClose, patientName, patientPhone, defaultLineId, lockLineId, patientContext = {}, addToast, onSurgeryStatusChanged, embedded = false }) {
     // Identificación estricta de contexto: Contact Center vs Cirugías
     const isContactCenter = lockLineId === 'contact_center' ||
         defaultLineId === 'contact_center' ||
@@ -1705,22 +1705,33 @@ export default function ChatWindow({ open, onClose, patientName, patientPhone, d
 
     return (
         <>
-            {/* OVERLAY */}
-            <div
-                onClick={onClose}
-                style={{
-                    position: 'fixed', top: 0, right: 0, bottom: 0, left: 0, zIndex: 10000,
-                    background: 'rgba(15,23,42,0.55)', WebkitBackdropFilter: 'blur(8px)', backdropFilter: 'blur(8px)',
-                    animation: 'fadeIn 0.2s ease-out',
-                }}
-            />
+            {/* OVERLAY (solo en modo modal) */}
+            {!embedded && (
+                <div
+                    onClick={onClose}
+                    style={{
+                        position: 'fixed', top: 0, right: 0, bottom: 0, left: 0, zIndex: 10000,
+                        background: 'rgba(15,23,42,0.55)', WebkitBackdropFilter: 'blur(8px)', backdropFilter: 'blur(8px)',
+                        animation: 'fadeIn 0.2s ease-out',
+                    }}
+                />
+            )}
 
             {/* ========== VENTANA DE CHAT ========== */}
             <div
                 onDragOver={handleDragOver}
                 onDragLeave={handleDragLeave}
                 onDrop={handleDrop}
-                style={{
+                style={embedded ? {
+                    position: 'relative',
+                    width: '100%',
+                    height: '100%',
+                    minHeight: '480px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    overflow: 'hidden',
+                    background: '#FFFFFF',
+                } : {
                     position: 'fixed', zIndex: 10001,
                     top: '50%', left: '50%', transform: 'translate(-50%, -50%)',
                     width: 'min(520px, 95vw)', height: 'min(700px, 90vh)',

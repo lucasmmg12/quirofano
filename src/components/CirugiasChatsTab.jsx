@@ -22,6 +22,7 @@ import {
 } from '../services/chatService';
 import { sendWhatsAppMessage, normalizeArgentinePhone } from '../services/builderbotApi';
 import { manualOverride } from '../services/surgeryService';
+import ChatWindow from './ChatWindow';
 
 function getTodayIso() {
     const now = new Date();
@@ -695,140 +696,39 @@ export default function CirugiasChatsTab({
                                 </div>
                             </div>
 
-                            {/* Hilo de mensajes */}
-                            <div style={{ flex: 1, overflowY: 'auto', padding: '14px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                                {loadingMsgs ? (
-                                    <div style={{ textAlign: 'center', padding: '32px', color: '#64748B', fontSize: '0.78rem' }}>
-                                        Cargando historial de mensajes...
-                                    </div>
-                                ) : messages.length === 0 ? (
-                                    <div style={{ textAlign: 'center', padding: '32px', color: '#94A3B8', fontSize: '0.78rem' }}>
-                                        No hay mensajes registrados en la línea de Control de Cirugías para este paciente.
+                            {/* Chat completo embebido (audios, archivos, imágenes, saltos de línea, plantillas Meta y atajos /) */}
+                            <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+                                {!activeSurgery.telefono ? (
+                                    <div style={{ padding: '32px 16px', textAlign: 'center', color: '#64748B', fontSize: '0.82rem' }}>
+                                        Este paciente no tiene teléfono cargado.
                                     </div>
                                 ) : (
-                                    messages.map((m) => {
-                                        const isOut = m.direction === 'outgoing';
-                                        const isAuto = Boolean(m.raw_payload?.source === 'cirugias_auto_reply' || m.raw_payload?.bot);
-                                        return (
-                                            <div
-                                                key={m.id}
-                                                style={{
-                                                    alignSelf: isOut ? 'flex-end' : 'flex-start',
-                                                    maxWidth: '78%',
-                                                    padding: '8px 12px',
-                                                    borderRadius: isOut ? '12px 12px 2px 12px' : '12px 12px 12px 2px',
-                                                    background: isOut ? (isAuto ? '#FEF3C7' : '#0D3B66') : '#FFFFFF',
-                                                    color: isOut ? (isAuto ? '#78350F' : '#FFFFFF') : '#0F172A',
-                                                    border: isOut ? (isAuto ? '1px solid #FCD34D' : 'none') : '1px solid #E2E8F0',
-                                                    boxShadow: '0 1px 2px rgba(15, 23, 42, 0.05)',
-                                                    fontSize: '0.82rem',
-                                                    lineHeight: 1.45,
-                                                }}
-                                            >
-                                                {isAuto && (
-                                                    <div style={{ fontSize: '0.66rem', fontWeight: 800, marginBottom: '3px', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                                        <Sparkles size={11} /> {m.sender_name || 'Respuesta Automática'}
-                                                    </div>
-                                                )}
-
-                                                {m.media_url && m.media_type === 'image' && (
-                                                    <img
-                                                        src={m.media_url}
-                                                        alt="Adjunto"
-                                                        onClick={() => setLightboxUrl(m.media_url)}
-                                                        style={{
-                                                            maxWidth: '240px', maxHeight: '220px', borderRadius: '8px',
-                                                            display: 'block', marginBottom: m.content ? '6px' : 0, cursor: 'zoom-in',
-                                                        }}
-                                                    />
-                                                )}
-
-                                                {m.media_url && m.media_type === 'audio' && (
-                                                    <audio controls src={m.media_url} style={{ maxWidth: '240px', marginBottom: m.content ? '6px' : 0 }} />
-                                                )}
-
-                                                {m.media_url && m.media_type !== 'image' && m.media_type !== 'audio' && (
-                                                    <a
-                                                        href={m.media_url}
-                                                        target="_blank"
-                                                        rel="noopener noreferrer"
-                                                        style={{
-                                                            display: 'inline-flex', alignItems: 'center', gap: '6px',
-                                                            padding: '6px 10px', borderRadius: '8px',
-                                                            background: isOut ? 'rgba(255,255,255,0.16)' : '#F1F5F9',
-                                                            color: isOut && !isAuto ? '#FFFFFF' : '#0D3B66',
-                                                            fontSize: '0.76rem', fontWeight: 700, textDecoration: 'none',
-                                                            marginBottom: m.content ? '6px' : 0,
-                                                        }}
-                                                    >
-                                                        <FileText size={14} />
-                                                        <span>Ver / Descargar archivo</span>
-                                                        <ExternalLink size={12} />
-                                                    </a>
-                                                )}
-
-                                                {m.content && (
-                                                    <div style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
-                                                        {m.content}
-                                                    </div>
-                                                )}
-
-                                                <div style={{
-                                                    marginTop: '5px', fontSize: '0.65rem', opacity: 0.82,
-                                                    display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '5px', flexWrap: 'wrap',
-                                                }}>
-                                                    {isOut && m.sender_name && !isAuto && (
-                                                        <span style={{ fontWeight: 700 }}>
-                                                            {m.sender_name} ·
-                                                        </span>
-                                                    )}
-                                                    <span>{formatMsgTime(m.created_at)}</span>
-                                                    {isOut && <CheckCheck size={12} />}
-                                                </div>
-                                            </div>
-                                        );
-                                    })
+                                    <ChatWindow
+                                        key={`tab-chat-${activeSurgery.id}-${activeSurgery.telefono}`}
+                                        open={true}
+                                        embedded={true}
+                                        onClose={() => {}}
+                                        patientName={activeSurgery.nombre}
+                                        patientPhone={activeSurgery.telefono}
+                                        defaultLineId="line_b"
+                                        lockLineId="line_b"
+                                        patientContext={{
+                                            surgeryId: activeSurgery.id,
+                                            surgery: activeSurgery,
+                                            obraSocial: activeSurgery.obra_social || '',
+                                            fechaCirugia: activeSurgery.fecha_cirugia || '',
+                                            medico: activeSurgery.medico || '',
+                                            idPaciente: activeSurgery.id_paciente || null,
+                                        }}
+                                        onSurgeryStatusChanged={(sid, nextSt) => {
+                                            setActiveSurgery((prev) => prev && prev.id === sid ? { ...prev, status: nextSt } : prev);
+                                            setSurgeries((prev) => prev.map((s) => s.id === sid ? { ...s, status: nextSt } : s));
+                                            onStatusChanged?.(sid, nextSt);
+                                        }}
+                                        addToast={addToast}
+                                    />
                                 )}
-                                <div ref={msgsEndRef} />
                             </div>
-
-                            {/* Caja de respuesta rápida */}
-                            <form
-                                onSubmit={handleSendReply}
-                                style={{
-                                    padding: '10px 12px',
-                                    background: '#FFFFFF',
-                                    borderTop: '1px solid #E2E8F0',
-                                    display: 'flex', alignItems: 'center', gap: '8px',
-                                }}
-                            >
-                                <input
-                                    type="text"
-                                    value={replyText}
-                                    onChange={(e) => setReplyText(e.target.value)}
-                                    disabled={sending || !activeSurgery.telefono}
-                                    placeholder={activeSurgery.telefono ? 'Escribí una respuesta para el paciente...' : 'El paciente no tiene teléfono cargado'}
-                                    style={{
-                                        flex: 1, padding: '8px 12px', borderRadius: '9px',
-                                        border: '1px solid #CBD5E1', fontSize: '0.82rem', background: '#F8FAFC',
-                                    }}
-                                />
-                                <button
-                                    type="submit"
-                                    disabled={sending || !replyText.trim() || !activeSurgery.telefono}
-                                    style={{
-                                        display: 'inline-flex', alignItems: 'center', gap: '6px',
-                                        padding: '8px 16px', borderRadius: '9px', border: 'none',
-                                        background: '#0D3B66', color: '#FFFFFF',
-                                        fontSize: '0.8rem', fontWeight: 700,
-                                        cursor: sending || !replyText.trim() ? 'not-allowed' : 'pointer',
-                                        opacity: sending || !replyText.trim() ? 0.55 : 1,
-                                    }}
-                                >
-                                    {sending ? <Loader2 size={15} className="spin" /> : <Send size={15} />}
-                                    Enviar
-                                </button>
-                            </form>
                         </>
                     )}
                 </div>
