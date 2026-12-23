@@ -371,10 +371,14 @@ export async function syncAuditoriaHC({ daysBack = 60, existingPool = null } = {
             const numAdmUpper = cleanStr(adm.numero_admision).toUpperCase();
             const servUpper = cleanStr(adm.servicio).toUpperCase();
             const habUpper = cleanStr(adm.habitacion).toUpperCase();
-            let esUci = numAdmUpper.startsWith('UCI')
+            const esHdd = numAdmUpper.startsWith('H') || /HOSPITAL\s+DE\s+D[IÍ]A/i.test(servUpper);
+            const esShockRoom = numAdmUpper.startsWith('SR') || /SHOCK\s*ROOM/i.test(servUpper);
+            let esUci = !esHdd && !esShockRoom && (
+                numAdmUpper.startsWith('UCI')
                 || /\b(UCI|UTI|TERAPIA\s+INTENSIVA|CUIDADOS\s+INTENSIVOS)\b/i.test(servUpper)
-                || /\b(UCI|UTI|BOX)\b/i.test(habUpper);
-            let esNeo = numAdmUpper.startsWith('N0') || /\b(NEO|NEONATOLOGIA|CUNA)\b/i.test(`${servUpper} ${habUpper}`);
+                || /\b(UCI|UTI)\b/i.test(habUpper)
+            );
+            let esNeo = numAdmUpper.startsWith('N0') || /\b(NEO|NEONATOLOGIA|NEONATOLOGÍA|CUNA)\b/i.test(`${servUpper} ${habUpper}`);
 
             for (const v of vList) {
                 const tv = v.tipo_visita.toUpperCase();

@@ -2,26 +2,25 @@
  * AuditoriaHistoriasPanel.jsx
  * Auditor de Historias Clínicas conectado a SALUS (Internados Activos + Altas 60 días)
  *
- * Diseño Calidad-QOAG (estilos inline nativos compatibles 100% con ADM-QUI):
- *  - Estructura limpia, minimalista y clínica (SIN KPI cards)
- *  - Bajo consumo de datos: el listado trae solo columnas escalares; el detalle clínico
- *    (timeline día por día, fojas quirúrgicas, alta médica/epicrisis) se descarga bajo demanda al desplegar
- *  - Detección automática: Gaps (con guardia nocturna 00-06 hs), Copy-Paste (>85%),
- *    Foja Quirúrgica faltante o incompleta (Video Endoscopías exentas), Alta Médica/Epicrisis
- *  - Desplegable de Ranking de Médicos + Gestión de Estado (En Revisión / Notificado / Corregido / Aprobado)
- *  - Exportación a Excel profesional (ExcelJS)
+ * UX Calidad-QOAG (Sanatorio Argentino):
+ *  - Segmentación por Sector de Internación en 1 clic (UCI, Neonatología, Pediatría, Internación Adultos, Hospital de Día, Guardia/Otros)
+ *  - Chips rápidos por tipo de falla (Gaps, Copy-Paste, Fojas Quirúrgicas, Sin Alta Médica)
+ *  - Dos modos de vista: "Por Sector" (ordenado por cama) o "Prioridad Crítica"
+ *  - Progreso de auditoría ("Revisadas X / Y") + toggle rápido "Solo sin revisar"
+ *  - Filtros secundarios (Obra Social, Riesgo, Estado) agrupados en "Más filtros" para mantener la vista limpia
+ *  - Detalle clínico bajo demanda en Drawer lateral (AuditoriaHCDrawer)
  */
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
     Search, RefreshCw, Download, ChevronDown, ChevronRight,
-    AlertTriangle, AlertCircle, CheckCircle2, FileText, Scissors,
-    Stethoscope, Users, ChevronLeft, Save, Clock, ShieldCheck, Info
+    CheckCircle2, FileText, Users, ChevronLeft, SlidersHorizontal,
+    Activity, Baby, BedDouble, Building2, Stethoscope, ShieldAlert,
+    LayoutGrid, ArrowUpDown, EyeOff, X
 } from 'lucide-react';
 import {
-    fetchAuditoriaHCList,
+    fetchAuditoriaHCScope,
     fetchAuditoriaHCDetalle,
     fetchAuditoriaHCMetadata,
-    fetchAllForExcelExport,
     updateAuditoriaGestion,
     triggerSalusAuditoriaSync,
     pollSalusSyncStatus,
@@ -30,6 +29,55 @@ import { generarExcelAuditoriaHC } from '../utils/hcAuditoriaExcelExporter';
 import AuditoriaHCDrawer from './AuditoriaHCDrawer';
 
 const ESTADOS_GESTION = ['En Revisión', 'Notificado', 'Corregido', 'Aprobado'];
+
+const SECTORS = [
+    { id: 'todos',       label: 'Todos los sectores',  short: 'Todos',        icon: LayoutGrid,  accent: '#003B73' },
+    { id: 'uci',         label: 'UCI Adultos',         short: 'UCI Adultos',  icon: Activity,    accent: '#7E22CE' },
+    { id: 'neo',         label: 'Neonatología',        short: 'Neonatología', icon: Baby,        accent: '#0284C7' },
+    { id: 'pediatria',   label: 'Pediatría',           short: 'Pediatría',    icon: Stethoscope, accent: '#0D9488' },
+    { id: 'internacion', label: 'Internación Adultos', short: 'Internación',  icon: BedDouble,   accent: '#0056A6' },
+    { id: 'hdd',         label: 'Hospital de Día',     short: 'Hosp. de Día', icon: Building2,   accent: '#D97706' },
+    { id: 'otros',       label: 'Guardia / Otros',     short: 'Guardia/Otros', icon: ShieldAlert, accent: '#475569' },
+];
+
+const SECTOR_ORDER = ['uci', 'neo', 'pediatria', 'internacion', 'hdd', 'otros'];
+
+function classifySector(row) {
+    const num = String(row.numero_admision || '').toUpperCase().trim();
+    const serv = String(row.servicio || '').toUpperCase().trim();
+    const hab = String(row.habitacion || '').toUpperCase().trim();
+
+    // 1. Hospital de Día primero (evita que "Box 1-B1" de HDD se confunda con UCI)
+    if (num.startsWith('H') || /HOSPITAL\s+DE\s+D[IÍ]A/.test(serv)) return 'hdd';
+
+    // 2. Shock Room / Guardia
+    if (num.startsWith('SR') || /SHOCK\s*ROOM/.test(serv)) return 'otros';
+
+    // 3. UCI Adultos / Terapia Intermedia
+    if (num.startsWith('UCI') || /\b(UCI|UTI|TERAPIA\s+INTENSIVA|TERAPIA\s+INTERMEDIA|CUIDADOS\s+INTENSIVOS)\b/.test(serv)) {
+        return 'uci';
+    }
+
+    // 4. Neonatología
+    if (num.startsWith('N0') || /NEO(NATOL)?/.test(serv) || /\bCUNA\b/.test(hab)) return 'neo';
+
+    // 5. Pediatría
+    if (/PEDIATR/.test(serv) || num.startsWith('P') || num.startsWith('T')) return 'pediatria';
+
+    // 6. Internación Adultos / Pisos / Quirófanos Centrales
+    if (
+        num.startsWith('I')
+        || /INTERNAD|INTERNACION|QUIROFANOS\s+CENTRALES|CLINICA\s+MEDICA|CIRUGIA|GINECOLOGIA|TRAUMATOLOGIA|UROLOGIA|CARDIOLOGIA/.test(serv)
+    ) {
+        return 'internacion';
+    }
+
+    return 'otros';
+}
+
+function isRealUci(row) {
+    return classifySector(row) === 'uci';
+}
 
 function fmtDate(iso) {
     if (!iso) return '—';
@@ -59,18 +107,29 @@ const selectStyle = {
 };
 
 export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
+    // Alcance principal
     const [scope, setScope] = useState('activos');
-    const [riesgo, setRiesgo] = useState('inconsistencias');
-    const [inconsistenciaTipo, setInconsistenciaTipo] = useState('todas');
+    const [sector, setSector] = useState('todos');
+    const [fallaChip, setFallaChip] = useState('todas'); // 'todas' | 'gaps' | 'duplicados' | 'fojas' | 'alta_medica' | 'endoscopia'
+    const [soloConFallas, setSoloConFallas] = useState(true);
+    const [soloSinRevisar, setSoloSinRevisar] = useState(false);
+    const [viewMode, setViewMode] = useState('sector'); // 'sector' | 'prioridad'
+
+    // Filtros secundarios (ocultos bajo "Más filtros")
+    const [showMoreFilters, setShowMoreFilters] = useState(false);
+    const [riesgo, setRiesgo] = useState('todos'); // 'todos' | 'CRITICO' | 'MEDIO' | 'OK'
     const [obraSocial, setObraSocial] = useState('todas');
     const [estadoGestion, setEstadoGestion] = useState('todos');
-    const [search, setSearch] = useState('');
-    const [debouncedSearch, setDebouncedSearch] = useState('');
-    const [page, setPage] = useState(1);
-    const pageSize = 25;
 
-    const [rows, setRows] = useState([]);
-    const [total, setTotal] = useState(0);
+    const [search, setSearch] = useState('');
+    const [page, setPage] = useState(1);
+    const pageSize = 30;
+
+    // Sectores colapsados en vista agrupada
+    const [collapsedSectors, setCollapsedSectors] = useState(new Set());
+
+    // Datos cargados del scope actual (solo columnas escalares, ultra-liviano)
+    const [allRows, setAllRows] = useState([]);
     const [loading, setLoading] = useState(true);
 
     const [obrasSociales, setObrasSociales] = useState([]);
@@ -78,6 +137,7 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
     const [lastSyncedAt, setLastSyncedAt] = useState(null);
     const [showRanking, setShowRanking] = useState(false);
 
+    // Drawer + detalle bajo demanda
     const [expandedIds, setExpandedIds] = useState(new Set());
     const [detallesMap, setDetallesMap] = useState({});
     const [loadingDetalleIds, setLoadingDetalleIds] = useState(new Set());
@@ -88,14 +148,6 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
     const [syncing, setSyncing] = useState(false);
     const [exporting, setExporting] = useState(false);
     const pollRef = useRef(null);
-
-    useEffect(() => {
-        const t = setTimeout(() => {
-            setDebouncedSearch(search);
-            setPage(1);
-        }, 300);
-        return () => clearTimeout(t);
-    }, [search]);
 
     const loadMetadata = useCallback(async () => {
         try {
@@ -108,32 +160,145 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
         }
     }, []);
 
-    const loadList = useCallback(async () => {
+    const loadScopeRows = useCallback(async () => {
         setLoading(true);
         try {
-            const res = await fetchAuditoriaHCList({
-                scope,
-                riesgo,
-                inconsistenciaTipo,
-                obraSocial,
-                estadoGestion,
-                search: debouncedSearch,
-                page,
-                pageSize,
-            });
-            setRows(res.rows);
-            setTotal(res.total);
+            const data = await fetchAuditoriaHCScope(scope);
+            setAllRows(data);
         } catch (err) {
-            console.error('[AuditoriaHC] List error:', err);
+            console.error('[AuditoriaHC] Scope error:', err);
             addToast?.(`Error cargando auditoría HC: ${err.message}`, 'error');
         } finally {
             setLoading(false);
         }
-    }, [scope, riesgo, inconsistenciaTipo, obraSocial, estadoGestion, debouncedSearch, page, addToast]);
+    }, [scope, addToast]);
 
     useEffect(() => { loadMetadata(); }, [loadMetadata]);
-    useEffect(() => { loadList(); }, [loadList]);
+    useEffect(() => { loadScopeRows(); setPage(1); }, [loadScopeRows]);
     useEffect(() => () => { if (pollRef.current) clearInterval(pollRef.current); }, []);
+
+    // Enriquecer filas con sector calculado (memoizado)
+    const enrichedRows = useMemo(
+        () => allRows.map((r) => ({ ...r, _sector: classifySector(r) })),
+        [allRows]
+    );
+
+    // Contadores por sector (sobre el alcance actual, sin filtrar por sector)
+    const sectorStats = useMemo(() => {
+        const stats = {
+            todos: { total: enrichedRows.length, conFallas: 0 },
+        };
+        for (const s of SECTOR_ORDER) stats[s] = { total: 0, conFallas: 0 };
+        for (const r of enrichedRows) {
+            const hasFail = Number(r.total_inconsistencias || 0) > 0;
+            if (hasFail) stats.todos.conFallas++;
+            if (stats[r._sector]) {
+                stats[r._sector].total++;
+                if (hasFail) stats[r._sector].conFallas++;
+            }
+        }
+        return stats;
+    }, [enrichedRows]);
+
+    // Base filtrada por sector + búsqueda + filtros secundarios (para contar los chips de falla)
+    const sectorAndSecondaryFiltered = useMemo(() => {
+        const q = String(search || '').trim().toLowerCase();
+        return enrichedRows.filter((r) => {
+            if (sector !== 'todos' && r._sector !== sector) return false;
+            if (obraSocial !== 'todas' && r.obra_social !== obraSocial) return false;
+            if (estadoGestion !== 'todos' && (r.estado_gestion || 'En Revisión') !== estadoGestion) return false;
+            if (soloSinRevisar && ['Notificado', 'Corregido', 'Aprobado'].includes(r.estado_gestion)) return false;
+            if (riesgo !== 'todos' && r.nivel_riesgo !== riesgo) return false;
+            if (q) {
+                const hay = [
+                    r.paciente, r.numero_admision, r.dni, r.medico_cabecera,
+                    r.obra_social, r.habitacion, r.servicio,
+                ].filter(Boolean).join(' ').toLowerCase();
+                if (!hay.includes(q)) return false;
+            }
+            return true;
+        });
+    }, [enrichedRows, sector, obraSocial, estadoGestion, soloSinRevisar, riesgo, search]);
+
+    // Contadores de chips de falla
+    const chipCounts = useMemo(() => {
+        let gaps = 0, duplicados = 0, fojas = 0, alta_medica = 0, endoscopia = 0, conFallas = 0;
+        for (const r of sectorAndSecondaryFiltered) {
+            if (Number(r.total_inconsistencias || 0) > 0) conFallas++;
+            if (Number(r.gaps_count || 0) > 0) gaps++;
+            if (Number(r.duplicados_count || 0) > 0) duplicados++;
+            if (r.foja_faltante || r.foja_incompleta) fojas++;
+            if (r.alta_medica_faltante || r.epicrisis_faltante) alta_medica++;
+            if (r.es_video_endoscopia) endoscopia++;
+        }
+        return { gaps, duplicados, fojas, alta_medica, endoscopia, conFallas, total: sectorAndSecondaryFiltered.length };
+    }, [sectorAndSecondaryFiltered]);
+
+    // Progreso de revisión (sobre historias con fallas del sector actual)
+    const auditProgress = useMemo(() => {
+        const scopeBase = sector === 'todos'
+            ? enrichedRows
+            : enrichedRows.filter((r) => r._sector === sector);
+        const withIssues = scopeBase.filter((r) => Number(r.total_inconsistencias || 0) > 0);
+        const reviewed = withIssues.filter((r) => ['Notificado', 'Corregido', 'Aprobado'].includes(r.estado_gestion)).length;
+        return { reviewed, total: withIssues.length };
+    }, [enrichedRows, sector]);
+
+    // Lista final filtrada
+    const filteredRows = useMemo(() => {
+        let list = sectorAndSecondaryFiltered;
+        if (fallaChip === 'gaps') list = list.filter((r) => Number(r.gaps_count || 0) > 0);
+        else if (fallaChip === 'duplicados') list = list.filter((r) => Number(r.duplicados_count || 0) > 0);
+        else if (fallaChip === 'fojas') list = list.filter((r) => r.foja_faltante || r.foja_incompleta);
+        else if (fallaChip === 'alta_medica') list = list.filter((r) => r.alta_medica_faltante || r.epicrisis_faltante);
+        else if (fallaChip === 'endoscopia') list = list.filter((r) => r.es_video_endoscopia);
+        else if (soloConFallas && riesgo !== 'OK') {
+            list = list.filter((r) => Number(r.total_inconsistencias || 0) > 0);
+        }
+
+        if (viewMode === 'prioridad') {
+            return [...list].sort((a, b) => {
+                const diff = Number(b.total_inconsistencias || 0) - Number(a.total_inconsistencias || 0);
+                if (diff !== 0) return diff;
+                return String(b.fecha_ingreso || '').localeCompare(String(a.fecha_ingreso || ''));
+            });
+        }
+
+        // Modo Por Sector: orden natural por cama / habitación dentro de cada sector
+        return [...list].sort((a, b) => {
+            const habA = String(a.habitacion || 'ZZZ');
+            const habB = String(b.habitacion || 'ZZZ');
+            const cmpHab = habA.localeCompare(habB, 'es', { numeric: true });
+            if (cmpHab !== 0) return cmpHab;
+            return Number(b.total_inconsistencias || 0) - Number(a.total_inconsistencias || 0);
+        });
+    }, [sectorAndSecondaryFiltered, fallaChip, soloConFallas, riesgo, viewMode]);
+
+    // Agrupación por sector (cuando viewMode === 'sector')
+    const groupedBySector = useMemo(() => {
+        if (viewMode !== 'sector') return [];
+        const groups = new Map();
+        for (const r of filteredRows) {
+            if (!groups.has(r._sector)) groups.set(r._sector, []);
+            groups.get(r._sector).push(r);
+        }
+        return SECTOR_ORDER
+            .filter((sId) => groups.has(sId))
+            .map((sId) => {
+                const meta = SECTORS.find((x) => x.id === sId) || SECTORS[SECTORS.length - 1];
+                const items = groups.get(sId);
+                const criticos = items.filter((x) => x.nivel_riesgo === 'CRITICO').length;
+                return { sectorId: sId, meta, items, criticos };
+            });
+    }, [filteredRows, viewMode]);
+
+    const activeSecondaryCount = (riesgo !== 'todos' ? 1 : 0) + (obraSocial !== 'todas' ? 1 : 0) + (estadoGestion !== 'todos' ? 1 : 0) + (fallaChip === 'endoscopia' ? 1 : 0);
+
+    const totalPages = Math.max(1, Math.ceil(filteredRows.length / pageSize));
+    const pagedRows = useMemo(() => {
+        const start = (page - 1) * pageSize;
+        return filteredRows.slice(start, start + pageSize);
+    }, [filteredRows, page]);
 
     const handleToggleExpand = async (row) => {
         const id = row.id_admision;
@@ -183,7 +348,7 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
                 observaciones_auditor: draft.observaciones_auditor,
                 gestionado_por: currentUser?.nombre || currentUser?.usuario || 'Auditor',
             });
-            setRows((prev) => prev.map((r) => (r.id_admision === id ? updated : r)));
+            setAllRows((prev) => prev.map((r) => (r.id_admision === id ? updated : r)));
             addToast?.(`Admisión ${row.numero_admision} actualizada a "${draft.estado_gestion}"`, 'success');
         } catch (err) {
             addToast?.(`Error guardando gestión: ${err.message}`, 'error');
@@ -207,7 +372,7 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
                         clearInterval(pollRef.current);
                         setSyncing(false);
                         setDetallesMap({});
-                        await Promise.all([loadList(), loadMetadata()]);
+                        await Promise.all([loadScopeRows(), loadMetadata()]);
                         addToast?.(`SALUS sincronizado (${st.elapsed || 'OK'})`, 'success');
                     } else if (st?.status === 'error' || attempts >= 40) {
                         clearInterval(pollRef.current);
@@ -226,27 +391,23 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
     };
 
     const handleExportExcel = async () => {
-        if (exporting) return;
+        if (exporting || filteredRows.length === 0) return;
         setExporting(true);
         try {
-            const allRows = await fetchAllForExcelExport({
-                scope, riesgo, inconsistenciaTipo, obraSocial, estadoGestion, search: debouncedSearch,
-            });
-            const scopeName = scope === 'activos' ? 'Internados Activos' : scope === 'altas60' ? 'Altas Últimos 60 días' : 'Todas las Admisiones';
+            const scopeName = scope === 'activos' ? 'Internados Activos' : scope === 'altas60' ? 'Altas 60 días' : 'Todas';
+            const sectorLabel = SECTORS.find((s) => s.id === sector)?.label || 'Todos';
             await generarExcelAuditoriaHC({
-                rows: allRows,
+                rows: filteredRows,
                 rankingMedicos,
-                filtroLabel: `${scopeName} · ${riesgo}`,
+                filtroLabel: `${scopeName} · ${sectorLabel}`,
             });
-            addToast?.(`Excel profesional generado (${allRows.length} admisiones)`, 'success');
+            addToast?.(`Excel profesional generado (${filteredRows.length} admisiones)`, 'success');
         } catch (err) {
             addToast?.(`Error generando Excel: ${err.message}`, 'error');
         } finally {
             setExporting(false);
         }
     };
-
-    const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
     const badgeRiesgo = (nivel) => {
         if (nivel === 'CRITICO') return { bg: '#FEE2E2', color: '#B91C1C', border: '#FECACA', label: 'Crítico' };
@@ -259,6 +420,152 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
         if (est === 'Corregido') return { bg: '#DBEAFE', color: '#1D4ED8', border: '#BFDBFE' };
         if (est === 'Notificado') return { bg: '#FEF3C7', color: '#92400E', border: '#FDE68A' };
         return { bg: '#F1F5F9', color: '#475569', border: '#E2E8F0' };
+    };
+
+    const toggleSectorCollapse = (sId) => {
+        setCollapsedSectors((prev) => {
+            const next = new Set(prev);
+            if (next.has(sId)) next.delete(sId);
+            else next.add(sId);
+            return next;
+        });
+    };
+
+    const renderAdmissionRow = (r, isFirst) => {
+        const isOpen = expandedIds.has(r.id_admision);
+        const rk = badgeRiesgo(r.nivel_riesgo);
+        const bgGest = badgeGestion(r.estado_gestion);
+        const showUciBadge = isRealUci(r);
+
+        return (
+            <div
+                key={r.id_admision}
+                style={{
+                    borderTop: isFirst ? 'none' : '1px solid #E2E8F0',
+                    background: '#FFFFFF',
+                }}
+            >
+                <button
+                    type="button"
+                    onClick={() => handleToggleExpand(r)}
+                    style={{
+                        width: '100%',
+                        padding: '11px 16px',
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '10px',
+                        border: 'none',
+                        background: isOpen ? '#EFF6FF' : '#FFFFFF',
+                        textAlign: 'left',
+                        cursor: 'pointer',
+                        transition: 'background 0.12s ease',
+                    }}
+                >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, flex: '1 1 380px' }}>
+                        <span style={{ color: isOpen ? '#003B73' : '#94A3B8', flexShrink: 0, display: 'inline-flex' }}>
+                            {isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+                        </span>
+                        <div style={{ minWidth: 0 }}>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '7px' }}>
+                                {r.habitacion && (
+                                    <span style={{
+                                        fontSize: '0.72rem', fontWeight: 800, color: '#003B73',
+                                        background: '#E0F2FE', border: '1px solid #BAE6FD',
+                                        padding: '2px 7px', borderRadius: '6px',
+                                    }}>
+                                        {r.habitacion}
+                                    </span>
+                                )}
+                                <span style={{
+                                    fontSize: '0.73rem', fontWeight: 700, color: '#475569',
+                                    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                                    background: '#F1F5F9', padding: '2px 7px', borderRadius: '6px',
+                                }}>
+                                    {r.numero_admision}
+                                </span>
+                                <span style={{ fontSize: '0.86rem', fontWeight: 800, color: '#0F172A' }}>
+                                    {r.paciente}
+                                </span>
+                                {showUciBadge && (
+                                    <span style={{
+                                        fontSize: '0.65rem', fontWeight: 800, padding: '2px 7px',
+                                        borderRadius: '6px', background: '#F3E8FF', color: '#7E22CE',
+                                        border: '1px solid #E9D5FF',
+                                    }}>
+                                        UCI
+                                    </span>
+                                )}
+                                {r.es_video_endoscopia && (
+                                    <span style={{
+                                        fontSize: '0.66rem', fontWeight: 700, padding: '2px 7px',
+                                        borderRadius: '6px', background: '#F0FDFA', color: '#0F766E',
+                                        border: '1px solid #99F6E4',
+                                    }}>
+                                        Video Endoscopía (exenta FQ)
+                                    </span>
+                                )}
+                            </div>
+                            <div style={{
+                                fontSize: '0.74rem', color: '#64748B', marginTop: '4px',
+                                display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px',
+                            }}>
+                                <span style={{ fontWeight: 600, color: '#334155' }}>{r.obra_social}</span>
+                                <span>·</span>
+                                <span>Dr/a: {r.medico_cabecera || '—'}</span>
+                                <span>·</span>
+                                <span>{fmtDate(r.fecha_ingreso)} → {r.fecha_alta ? fmtDate(r.fecha_alta) : 'Actual'} ({r.dias_estadia}d)</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                        {(r.inconsistencias_resumen || []).length > 0 ? (
+                            r.inconsistencias_resumen.map((inc, i) => (
+                                <span
+                                    key={i}
+                                    style={{
+                                        fontSize: '0.71rem', fontWeight: 700,
+                                        padding: '3px 9px', borderRadius: '999px',
+                                        background: '#FEF2F2', color: '#B91C1C',
+                                        border: '1px solid #FECACA',
+                                    }}
+                                >
+                                    {inc}
+                                </span>
+                            ))
+                        ) : (
+                            <span style={{
+                                fontSize: '0.71rem', fontWeight: 700,
+                                padding: '3px 9px', borderRadius: '999px',
+                                background: '#ECFDF5', color: '#047857',
+                                border: '1px solid #A7F3D0',
+                                display: 'inline-flex', alignItems: 'center', gap: '4px',
+                            }}>
+                                <CheckCircle2 size={12} /> Completa
+                            </span>
+                        )}
+
+                        <span style={{
+                            fontSize: '0.69rem', fontWeight: 800,
+                            padding: '3px 9px', borderRadius: '999px',
+                            background: rk.bg, color: rk.color, border: `1px solid ${rk.border}`,
+                        }}>
+                            {rk.label}
+                        </span>
+
+                        <span style={{
+                            fontSize: '0.69rem', fontWeight: 700,
+                            padding: '3px 9px', borderRadius: '999px',
+                            background: bgGest.bg, color: bgGest.color, border: `1px solid ${bgGest.border}`,
+                        }}>
+                            {r.estado_gestion || 'En Revisión'}
+                        </span>
+                    </div>
+                </button>
+            </div>
+        );
     };
 
     return (
@@ -276,16 +583,16 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
                 padding: '20px 22px',
                 display: 'flex',
                 flexDirection: 'column',
-                gap: '16px',
+                gap: '14px',
             }}>
-                {/* ─── CABECERA LIMPIA Y ACCIONES (SIN KPI CARDS) ─── */}
+                {/* ─── CABECERA LIMPIA + PROGRESO + ACCIONES ─── */}
                 <div style={{
                     display: 'flex',
                     flexWrap: 'wrap',
                     alignItems: 'center',
                     justifyContent: 'space-between',
                     gap: '12px',
-                    paddingBottom: '14px',
+                    paddingBottom: '12px',
                     borderBottom: '1px solid #E2E8F0',
                 }}>
                     <div>
@@ -295,21 +602,21 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
                                 background: '#EFF6FF', border: '1px solid #BFDBFE',
                                 display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
                             }}>
-                                <FileText size={18} color="#0D3B66" />
+                                <FileText size={18} color="#003B73" />
                             </div>
-                            <h2 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800, color: '#0D3B66', letterSpacing: '-0.02em' }}>
+                            <h2 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800, color: '#003B73', letterSpacing: '-0.02em' }}>
                                 Auditoría de Historias Clínicas — SALUS
                             </h2>
                             <span style={{
                                 fontSize: '0.73rem', fontWeight: 700, padding: '3px 10px',
-                                borderRadius: '999px', background: '#F1F5F9', color: '#334155',
-                                border: '1px solid #E2E8F0',
+                                borderRadius: '999px', background: '#EFF6FF', color: '#003B73',
+                                border: '1px solid #BFDBFE',
                             }}>
-                                {total} admisiones
+                                Revisadas: {auditProgress.reviewed} / {auditProgress.total}
                             </span>
                         </div>
-                        <p style={{ margin: '5px 0 0', fontSize: '0.78rem', color: '#64748B' }}>
-                            Detección automática de gaps diarios, copy-paste, fojas quirúrgicas faltantes/incompletas (Video Endoscopías exentas) y alta médica.
+                        <p style={{ margin: '5px 0 0', fontSize: '0.76rem', color: '#64748B' }}>
+                            Segmentado por sector de internación · Video Endoscopías exentas de foja quirúrgica.
                             {lastSyncedAt && <span style={{ marginLeft: '8px', color: '#94A3B8' }}>· Último sync: {fmtDateTime(lastSyncedAt)}</span>}
                         </p>
                     </div>
@@ -321,8 +628,8 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
                             style={{
                                 display: 'inline-flex', alignItems: 'center', gap: '6px',
                                 height: '34px', padding: '0 13px', borderRadius: '8px',
-                                border: showRanking ? '1px solid #0D3B66' : '1px solid #CBD5E1',
-                                background: showRanking ? '#0D3B66' : '#FFFFFF',
+                                border: showRanking ? '1px solid #003B73' : '1px solid #CBD5E1',
+                                background: showRanking ? '#003B73' : '#FFFFFF',
                                 color: showRanking ? '#FFFFFF' : '#334155',
                                 fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer',
                             }}
@@ -335,14 +642,14 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
                         <button
                             type="button"
                             onClick={handleExportExcel}
-                            disabled={exporting || total === 0}
+                            disabled={exporting || filteredRows.length === 0}
                             style={{
                                 display: 'inline-flex', alignItems: 'center', gap: '6px',
                                 height: '34px', padding: '0 14px', borderRadius: '8px',
                                 border: 'none', background: '#059669', color: '#FFFFFF',
                                 fontSize: '0.78rem', fontWeight: 700,
-                                cursor: exporting || total === 0 ? 'not-allowed' : 'pointer',
-                                opacity: exporting || total === 0 ? 0.55 : 1,
+                                cursor: exporting || filteredRows.length === 0 ? 'not-allowed' : 'pointer',
+                                opacity: exporting || filteredRows.length === 0 ? 0.55 : 1,
                             }}
                         >
                             <Download size={14} />
@@ -356,14 +663,14 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
                             style={{
                                 display: 'inline-flex', alignItems: 'center', gap: '6px',
                                 height: '34px', padding: '0 14px', borderRadius: '8px',
-                                border: 'none', background: '#0D3B66', color: '#FFFFFF',
+                                border: 'none', background: '#003B73', color: '#FFFFFF',
                                 fontSize: '0.78rem', fontWeight: 700,
                                 cursor: syncing ? 'wait' : 'pointer',
                                 opacity: syncing ? 0.7 : 1,
                             }}
                         >
                             <RefreshCw size={14} style={syncing ? { animation: 'spin 1s linear infinite' } : undefined} />
-                            <span>{syncing ? 'Sincronizando SALUS...' : 'Sincronizar SALUS'}</span>
+                            <span>{syncing ? 'Sincronizando...' : 'Sincronizar SALUS'}</span>
                         </button>
                     </div>
                 </div>
@@ -377,7 +684,7 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
                         padding: '14px',
                     }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-                            <span style={{ fontSize: '0.76rem', fontWeight: 800, color: '#0D3B66', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                            <span style={{ fontSize: '0.76rem', fontWeight: 800, color: '#003B73', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                                 Ranking de Profesionales con Inconsistencias (Top 25)
                             </span>
                             <span style={{ fontSize: '0.73rem', color: '#64748B' }}>Clic en un médico para filtrar sus historias</span>
@@ -388,7 +695,7 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
                             <div style={{ overflowX: 'auto', maxHeight: '260px', overflowY: 'auto', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
                                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.76rem', background: '#FFFFFF' }}>
                                     <thead>
-                                        <tr style={{ background: '#0D3B66', color: '#FFFFFF', position: 'sticky', top: 0 }}>
+                                        <tr style={{ background: '#003B73', color: '#FFFFFF', position: 'sticky', top: 0 }}>
                                             <th style={{ padding: '8px 10px', textAlign: 'left', fontWeight: 700 }}>Profesional</th>
                                             <th style={{ padding: '8px 8px', textAlign: 'center', fontWeight: 700 }}>Admisiones</th>
                                             <th style={{ padding: '8px 8px', textAlign: 'center', fontWeight: 700 }}>Con Fallas</th>
@@ -403,7 +710,7 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
                                         {rankingMedicos.map((m, idx) => (
                                             <tr
                                                 key={m.medico}
-                                                onClick={() => { setSearch(m.medico); setShowRanking(false); }}
+                                                onClick={() => { setSearch(m.medico); setSector('todos'); setShowRanking(false); }}
                                                 style={{
                                                     borderBottom: '1px solid #E2E8F0',
                                                     background: idx % 2 === 1 ? '#F8FAFC' : '#FFFFFF',
@@ -427,7 +734,78 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
                     </div>
                 )}
 
-                {/* ─── BARRA COMPACTA DE FILTROS ─── */}
+                {/* ─── 1. TARJETAS DE SECTOR DE INTERNACIÓN (1 CLIC) ─── */}
+                <div style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+                    gap: '8px',
+                }}>
+                    {SECTORS.map((s) => {
+                        const Icon = s.icon;
+                        const st = sectorStats[s.id] || { total: 0, conFallas: 0 };
+                        const active = sector === s.id;
+                        return (
+                            <button
+                                key={s.id}
+                                type="button"
+                                onClick={() => { setSector(s.id); setPage(1); }}
+                                style={{
+                                    padding: '10px 12px',
+                                    borderRadius: '10px',
+                                    border: active ? `2px solid ${s.accent}` : '1px solid #E2E8F0',
+                                    background: active ? '#EFF6FF' : '#FFFFFF',
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    gap: '6px',
+                                    textAlign: 'left',
+                                    cursor: 'pointer',
+                                    transition: 'all 0.14s ease',
+                                    boxShadow: active ? '0 3px 10px rgba(0, 59, 115, 0.10)' : '0 1px 2px rgba(15, 23, 42, 0.03)',
+                                }}
+                            >
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', width: '100%' }}>
+                                    <span style={{
+                                        display: 'inline-flex', alignItems: 'center', gap: '6px',
+                                        fontSize: '0.76rem', fontWeight: 800,
+                                        color: active ? s.accent : '#334155',
+                                    }}>
+                                        <Icon size={14} color={s.accent} />
+                                        {s.short}
+                                    </span>
+                                    <span style={{
+                                        fontSize: '0.72rem', fontWeight: 800,
+                                        color: active ? '#003B73' : '#64748B',
+                                    }}>
+                                        {st.total}
+                                    </span>
+                                </div>
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
+                                    {st.conFallas > 0 ? (
+                                        <span style={{
+                                            fontSize: '0.68rem', fontWeight: 800,
+                                            padding: '2px 7px', borderRadius: '999px',
+                                            background: '#FEE2E2', color: '#B91C1C',
+                                            border: '1px solid #FECACA',
+                                        }}>
+                                            {st.conFallas} con fallas
+                                        </span>
+                                    ) : (
+                                        <span style={{
+                                            fontSize: '0.68rem', fontWeight: 700,
+                                            padding: '2px 7px', borderRadius: '999px',
+                                            background: '#ECFDF5', color: '#047857',
+                                            border: '1px solid #A7F3D0',
+                                        }}>
+                                            Todo OK
+                                        </span>
+                                    )}
+                                </div>
+                            </button>
+                        );
+                    })}
+                </div>
+
+                {/* ─── 2. FILA PRINCIPAL LIMPIA: ALCANCE + MODO DE VISTA + BUSCADOR + MÁS FILTROS ─── */}
                 <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
                     {/* Segmentado de alcance */}
                     <div style={{
@@ -436,7 +814,7 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
                     }}>
                         {[
                             { id: 'activos', label: 'Internados Activos' },
-                            { id: 'altas60', label: 'Altas (60 días)' },
+                            { id: 'altas60', label: 'Altas (60d)' },
                             { id: 'todos', label: 'Todos' },
                         ].map((s) => {
                             const active = scope === s.id;
@@ -447,10 +825,9 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
                                     onClick={() => { setScope(s.id); setPage(1); }}
                                     style={{
                                         padding: '5px 11px', borderRadius: '7px', border: 'none',
-                                        background: active ? '#0D3B66' : 'transparent',
+                                        background: active ? '#003B73' : 'transparent',
                                         color: active ? '#FFFFFF' : '#475569',
-                                        fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer',
-                                        transition: 'all 0.15s ease',
+                                        fontSize: '0.75rem', fontWeight: 700, cursor: 'pointer',
                                     }}
                                 >
                                     {s.label}
@@ -459,225 +836,357 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
                         })}
                     </div>
 
-                    <select value={riesgo} onChange={(e) => { setRiesgo(e.target.value); setPage(1); }} style={selectStyle}>
-                        <option value="inconsistencias">Solo con Inconsistencias</option>
-                        <option value="CRITICO">Riesgo Crítico</option>
-                        <option value="MEDIO">Riesgo Medio</option>
-                        <option value="OK">Sin Inconsistencias (OK)</option>
-                        <option value="todos">Todos los niveles</option>
-                    </select>
+                    {/* Toggle Vista: Por Sector vs Prioridad Crítica */}
+                    <div style={{
+                        display: 'inline-flex', padding: '3px', borderRadius: '9px',
+                        background: '#F1F5F9', border: '1px solid #E2E8F0',
+                    }}>
+                        {[
+                            { id: 'sector', label: 'Por Sector' },
+                            { id: 'prioridad', label: 'Prioridad Crítica' },
+                        ].map((m) => {
+                            const active = viewMode === m.id;
+                            return (
+                                <button
+                                    key={m.id}
+                                    type="button"
+                                    onClick={() => { setViewMode(m.id); setPage(1); }}
+                                    style={{
+                                        padding: '5px 10px', borderRadius: '7px', border: 'none',
+                                        background: active ? '#FFFFFF' : 'transparent',
+                                        color: active ? '#003B73' : '#64748B',
+                                        boxShadow: active ? '0 1px 3px rgba(15,23,42,0.08)' : 'none',
+                                        fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer',
+                                        display: 'inline-flex', alignItems: 'center', gap: '4px',
+                                    }}
+                                >
+                                    {m.id === 'prioridad' && <ArrowUpDown size={12} />}
+                                    {m.label}
+                                </button>
+                            );
+                        })}
+                    </div>
 
-                    <select value={inconsistenciaTipo} onChange={(e) => { setInconsistenciaTipo(e.target.value); setPage(1); }} style={selectStyle}>
-                        <option value="todas">Todas las inconsistencias</option>
-                        <option value="gaps">Días sin evolución (Gaps)</option>
-                        <option value="duplicados">Evoluciones Copy-Paste</option>
-                        <option value="foja_faltante">Falta Foja Quirúrgica</option>
-                        <option value="foja_incompleta">Foja Quirúrgica incompleta</option>
-                        <option value="alta_medica">Falta Alta Médica / Epicrisis</option>
-                        <option value="endoscopia">Video Endoscopías (Exentas)</option>
-                    </select>
+                    {/* Toggle rápido: Solo sin revisar */}
+                    <button
+                        type="button"
+                        onClick={() => { setSoloSinRevisar((v) => !v); setPage(1); }}
+                        style={{
+                            height: '34px', padding: '0 11px', borderRadius: '8px',
+                            border: soloSinRevisar ? '1px solid #003B73' : '1px solid #CBD5E1',
+                            background: soloSinRevisar ? '#EFF6FF' : '#FFFFFF',
+                            color: soloSinRevisar ? '#003B73' : '#475569',
+                            fontSize: '0.75rem', fontWeight: 700, cursor: 'pointer',
+                            display: 'inline-flex', alignItems: 'center', gap: '5px',
+                        }}
+                    >
+                        <EyeOff size={13} />
+                        Solo sin revisar
+                    </button>
 
-                    <select value={obraSocial} onChange={(e) => { setObraSocial(e.target.value); setPage(1); }} style={{ ...selectStyle, maxWidth: '220px' }}>
-                        <option value="todas">Todas las Obras Sociales</option>
-                        {obrasSociales.map((os) => (
-                            <option key={os} value={os}>{os}</option>
-                        ))}
-                    </select>
-
-                    <select value={estadoGestion} onChange={(e) => { setEstadoGestion(e.target.value); setPage(1); }} style={selectStyle}>
-                        <option value="todos">Estado: Todos</option>
-                        {ESTADOS_GESTION.map((est) => (
-                            <option key={est} value={est}>{est}</option>
-                        ))}
-                    </select>
-
-                    <div style={{ position: 'relative', flex: '1 1 220px', minWidth: '200px' }}>
+                    {/* Buscador */}
+                    <div style={{ position: 'relative', flex: '1 1 220px', minWidth: '190px' }}>
                         <Search size={14} color="#94A3B8" style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
                         <input
                             type="text"
                             value={search}
-                            onChange={(e) => setSearch(e.target.value)}
-                            placeholder="Buscar paciente, DNI, admisión o médico..."
+                            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+                            placeholder="Buscar paciente, cama, DNI, admisión o médico..."
                             style={{
-                                width: '100%', height: '34px', padding: '0 12px 0 32px',
+                                width: '100%', height: '34px', padding: '0 28px 0 32px',
                                 borderRadius: '8px', border: '1px solid #CBD5E1',
-                                fontSize: '0.78rem', color: '#0F172A', outline: 'none',
+                                fontSize: '0.77rem', color: '#0F172A', outline: 'none',
                                 boxSizing: 'border-box',
                             }}
                         />
+                        {search && (
+                            <button
+                                type="button"
+                                onClick={() => setSearch('')}
+                                style={{
+                                    position: 'absolute', right: '7px', top: '50%', transform: 'translateY(-50%)',
+                                    background: 'none', border: 'none', color: '#94A3B8', cursor: 'pointer', padding: '2px', display: 'inline-flex',
+                                }}
+                            >
+                                <X size={13} />
+                            </button>
+                        )}
                     </div>
+
+                    {/* Botón Más Filtros */}
+                    <button
+                        type="button"
+                        onClick={() => setShowMoreFilters((v) => !v)}
+                        style={{
+                            height: '34px', padding: '0 12px', borderRadius: '8px',
+                            border: showMoreFilters || activeSecondaryCount > 0 ? '1px solid #003B73' : '1px solid #CBD5E1',
+                            background: showMoreFilters ? '#003B73' : activeSecondaryCount > 0 ? '#EFF6FF' : '#FFFFFF',
+                            color: showMoreFilters ? '#FFFFFF' : activeSecondaryCount > 0 ? '#003B73' : '#475569',
+                            fontSize: '0.75rem', fontWeight: 700, cursor: 'pointer',
+                            display: 'inline-flex', alignItems: 'center', gap: '6px',
+                        }}
+                    >
+                        <SlidersHorizontal size={13} />
+                        <span>Más filtros{activeSecondaryCount > 0 ? ` (${activeSecondaryCount})` : ''}</span>
+                    </button>
                 </div>
 
-                {/* ─── LISTADO DE ADMISIONES CON DESPLEGABLES BAJO DEMANDA ─── */}
-                <div style={{
-                    border: '1px solid #E2E8F0',
-                    borderRadius: '10px',
-                    overflow: 'hidden',
-                }}>
-                    {loading ? (
-                        <div style={{ padding: '44px 16px', textAlign: 'center', fontSize: '0.84rem', color: '#64748B' }}>
-                            Cargando auditoría de historias clínicas...
-                        </div>
-                    ) : rows.length === 0 ? (
-                        <div style={{ padding: '44px 16px', textAlign: 'center', fontSize: '0.84rem', color: '#64748B' }}>
-                            No se encontraron historias clínicas con los filtros seleccionados.
-                        </div>
-                    ) : (
-                        <div>
-                            {rows.map((r, rowIdx) => {
-                                const isOpen = expandedIds.has(r.id_admision);
-                                const det = detallesMap[r.id_admision];
-                                const loadingDet = loadingDetalleIds.has(r.id_admision);
-                                const rk = badgeRiesgo(r.nivel_riesgo);
-                                const bgGest = badgeGestion(r.estado_gestion);
-                                const draft = editDrafts[r.id_admision] || {
-                                    estado_gestion: r.estado_gestion || 'En Revisión',
-                                    observaciones_auditor: r.observaciones_auditor || '',
-                                };
+                {/* ─── PANEL DESPLEGABLE DE FILTROS SECUNDARIOS ─── */}
+                {showMoreFilters && (
+                    <div style={{
+                        padding: '12px 14px',
+                        borderRadius: '10px',
+                        background: '#F8FAFC',
+                        border: '1px solid #E2E8F0',
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        alignItems: 'center',
+                        gap: '10px',
+                    }}>
+                        <select value={riesgo} onChange={(e) => { setRiesgo(e.target.value); setPage(1); }} style={selectStyle}>
+                            <option value="todos">Riesgo: Todos</option>
+                            <option value="CRITICO">Solo Crítico</option>
+                            <option value="MEDIO">Solo Medio</option>
+                            <option value="OK">Sin Inconsistencias (OK)</option>
+                        </select>
 
-                                return (
-                                    <div
-                                        key={r.id_admision}
+                        <select value={obraSocial} onChange={(e) => { setObraSocial(e.target.value); setPage(1); }} style={{ ...selectStyle, maxWidth: '240px' }}>
+                            <option value="todas">Todas las Obras Sociales</option>
+                            {obrasSociales.map((os) => (
+                                <option key={os} value={os}>{os}</option>
+                            ))}
+                        </select>
+
+                        <select value={estadoGestion} onChange={(e) => { setEstadoGestion(e.target.value); setPage(1); }} style={selectStyle}>
+                            <option value="todos">Estado: Todos</option>
+                            {ESTADOS_GESTION.map((est) => (
+                                <option key={est} value={est}>{est}</option>
+                            ))}
+                        </select>
+
+                        <button
+                            type="button"
+                            onClick={() => { setFallaChip((v) => (v === 'endoscopia' ? 'todas' : 'endoscopia')); setPage(1); }}
+                            style={{
+                                height: '34px', padding: '0 11px', borderRadius: '8px',
+                                border: fallaChip === 'endoscopia' ? '1px solid #0F766E' : '1px solid #CBD5E1',
+                                background: fallaChip === 'endoscopia' ? '#F0FDFA' : '#FFFFFF',
+                                color: fallaChip === 'endoscopia' ? '#0F766E' : '#475569',
+                                fontSize: '0.75rem', fontWeight: 700, cursor: 'pointer',
+                            }}
+                        >
+                            Video Endoscopías exentas ({chipCounts.endoscopia})
+                        </button>
+
+                        {activeSecondaryCount > 0 && (
+                            <button
+                                type="button"
+                                onClick={() => { setRiesgo('todos'); setObraSocial('todas'); setEstadoGestion('todos'); if (fallaChip === 'endoscopia') setFallaChip('todas'); }}
+                                style={{
+                                    height: '34px', padding: '0 10px', borderRadius: '8px',
+                                    border: 'none', background: 'transparent', color: '#DC2626',
+                                    fontSize: '0.75rem', fontWeight: 700, cursor: 'pointer',
+                                }}
+                            >
+                                Limpiar filtros
+                            </button>
+                        )}
+                    </div>
+                )}
+
+                {/* ─── 3. CHIPS RÁPIDOS POR TIPO DE FALLA (1 CLIC) ─── */}
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px' }}>
+                        {[
+                            { id: 'todas',       label: soloConFallas ? 'Todas las fallas' : 'Todas las historias', count: soloConFallas ? chipCounts.conFallas : chipCounts.total, dot: '#003B73' },
+                            { id: 'gaps',        label: 'Sin Evolución (Gaps)', count: chipCounts.gaps,        dot: '#DC2626' },
+                            { id: 'duplicados',  label: 'Copy-Paste',           count: chipCounts.duplicados,  dot: '#D97706' },
+                            { id: 'fojas',       label: 'Fojas Quirúrgicas',    count: chipCounts.fojas,       dot: '#2563EB' },
+                            { id: 'alta_medica', label: 'Sin Alta Médica',      count: chipCounts.alta_medica, dot: '#7E22CE' },
+                        ].map((c) => {
+                            const active = fallaChip === c.id;
+                            return (
+                                <button
+                                    key={c.id}
+                                    type="button"
+                                    onClick={() => { setFallaChip(c.id); setPage(1); }}
+                                    style={{
+                                        padding: '5px 11px',
+                                        borderRadius: '999px',
+                                        border: active ? `1.5px solid ${c.dot}` : '1px solid #E2E8F0',
+                                        background: active ? '#F8FAFC' : '#FFFFFF',
+                                        color: active ? '#0F172A' : '#475569',
+                                        fontSize: '0.74rem',
+                                        fontWeight: active ? 800 : 600,
+                                        cursor: 'pointer',
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '6px',
+                                    }}
+                                >
+                                    <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: c.dot }} />
+                                    <span>{c.label}</span>
+                                    <span style={{
+                                        fontSize: '0.7rem', fontWeight: 800,
+                                        padding: '1px 6px', borderRadius: '999px',
+                                        background: active ? c.dot : '#F1F5F9',
+                                        color: active ? '#FFFFFF' : '#475569',
+                                    }}>
+                                        {c.count}
+                                    </span>
+                                </button>
+                            );
+                        })}
+                    </div>
+
+                    {/* Switch compacto: Solo con fallas vs Incluir OK */}
+                    <label style={{
+                        display: 'inline-flex', alignItems: 'center', gap: '6px',
+                        fontSize: '0.74rem', fontWeight: 700, color: '#475569', cursor: 'pointer', userSelect: 'none',
+                    }}>
+                        <input
+                            type="checkbox"
+                            checked={!soloConFallas}
+                            onChange={(e) => { setSoloConFallas(!e.target.checked); setPage(1); }}
+                            style={{ accentColor: '#003B73', cursor: 'pointer' }}
+                        />
+                        Mostrar también historias OK
+                    </label>
+                </div>
+
+                {/* ─── 4. LISTADO: AGRUPADO POR SECTOR O PRIORIDAD CRÍTICA ─── */}
+                {loading ? (
+                    <div style={{ padding: '44px 16px', textAlign: 'center', fontSize: '0.84rem', color: '#64748B', border: '1px solid #E2E8F0', borderRadius: '10px' }}>
+                        Cargando auditoría de historias clínicas...
+                    </div>
+                ) : filteredRows.length === 0 ? (
+                    <div style={{ padding: '44px 16px', textAlign: 'center', fontSize: '0.84rem', color: '#64748B', border: '1px solid #E2E8F0', borderRadius: '10px' }}>
+                        No se encontraron historias clínicas con los filtros seleccionados.
+                    </div>
+                ) : viewMode === 'sector' ? (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                        {groupedBySector.map(({ sectorId, meta, items, criticos }) => {
+                            const Icon = meta.icon;
+                            const isCollapsed = collapsedSectors.has(sectorId);
+                            const visibleItems = items.slice(0, 60);
+                            return (
+                                <div
+                                    key={sectorId}
+                                    style={{
+                                        border: '1px solid #E2E8F0',
+                                        borderRadius: '11px',
+                                        overflow: 'hidden',
+                                        background: '#FFFFFF',
+                                    }}
+                                >
+                                    <button
+                                        type="button"
+                                        onClick={() => toggleSectorCollapse(sectorId)}
                                         style={{
-                                            borderTop: rowIdx === 0 ? 'none' : '1px solid #E2E8F0',
-                                            background: '#FFFFFF',
+                                            width: '100%',
+                                            padding: '10px 16px',
+                                            background: '#F8FAFC',
+                                            border: 'none',
+                                            borderBottom: isCollapsed ? 'none' : '1px solid #E2E8F0',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'space-between',
+                                            gap: '10px',
+                                            cursor: 'pointer',
                                         }}
                                     >
-                                        {/* Fila Resumen */}
-                                        <button
-                                            type="button"
-                                            onClick={() => handleToggleExpand(r)}
-                                            style={{
-                                                width: '100%',
-                                                padding: '12px 16px',
-                                                display: 'flex',
-                                                flexWrap: 'wrap',
-                                                alignItems: 'center',
-                                                justifyContent: 'space-between',
-                                                gap: '12px',
-                                                border: 'none',
-                                                background: isOpen ? '#F8FAFC' : '#FFFFFF',
-                                                textAlign: 'left',
-                                                cursor: 'pointer',
-                                            }}
-                                        >
-                                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, flex: '1 1 380px' }}>
-                                                <span style={{ color: isOpen ? '#0D3B66' : '#94A3B8', flexShrink: 0, display: 'inline-flex' }}>
-                                                    {isOpen ? <ChevronDown size={17} /> : <ChevronRight size={17} />}
-                                                </span>
-                                                <div style={{ minWidth: 0 }}>
-                                                    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '7px' }}>
-                                                        <span style={{
-                                                            fontSize: '0.76rem', fontWeight: 800, color: '#0D3B66',
-                                                            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-                                                            background: '#EFF6FF', padding: '2px 7px', borderRadius: '6px',
-                                                        }}>
-                                                            {r.numero_admision}
-                                                        </span>
-                                                        <span style={{ fontSize: '0.86rem', fontWeight: 800, color: '#0F172A' }}>
-                                                            {r.paciente}
-                                                        </span>
-                                                        {r.es_internado_activo && (
-                                                            <span style={{
-                                                                fontSize: '0.66rem', fontWeight: 800, padding: '2px 7px',
-                                                                borderRadius: '6px', background: '#DBEAFE', color: '#1D4ED8',
-                                                                border: '1px solid #BFDBFE',
-                                                            }}>
-                                                                INTERNADO
-                                                            </span>
-                                                        )}
-                                                        {r.es_uci && (
-                                                            <span style={{
-                                                                fontSize: '0.66rem', fontWeight: 800, padding: '2px 7px',
-                                                                borderRadius: '6px', background: '#F3E8FF', color: '#7E22CE',
-                                                                border: '1px solid #E9D5FF',
-                                                            }}>
-                                                                UCI
-                                                            </span>
-                                                        )}
-                                                        {r.es_video_endoscopia && (
-                                                            <span style={{
-                                                                fontSize: '0.67rem', fontWeight: 700, padding: '2px 7px',
-                                                                borderRadius: '6px', background: '#F0FDFA', color: '#0F766E',
-                                                                border: '1px solid #99F6E4',
-                                                            }}>
-                                                                Video Endoscopía (exenta FQ)
-                                                            </span>
-                                                        )}
-                                                    </div>
-                                                    <div style={{
-                                                        fontSize: '0.75rem', color: '#64748B', marginTop: '4px',
-                                                        display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px',
-                                                    }}>
-                                                        <span style={{ fontWeight: 600, color: '#334155' }}>{r.obra_social}</span>
-                                                        <span>·</span>
-                                                        <span>Hab: <strong>{r.habitacion || '—'}</strong></span>
-                                                        <span>·</span>
-                                                        <span>Dr/a: {r.medico_cabecera || '—'}</span>
-                                                        <span>·</span>
-                                                        <span>{fmtDate(r.fecha_ingreso)} → {r.fecha_alta ? fmtDate(r.fecha_alta) : 'Actual'} ({r.dias_estadia}d)</span>
-                                                    </div>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                            {isCollapsed ? <ChevronRight size={16} color="#64748B" /> : <ChevronDown size={16} color="#003B73" />}
+                                            <Icon size={15} color={meta.accent} />
+                                            <span style={{ fontSize: '0.84rem', fontWeight: 800, color: '#003B73' }}>
+                                                {meta.label}
+                                            </span>
+                                            <span style={{
+                                                fontSize: '0.72rem', fontWeight: 700, padding: '2px 8px',
+                                                borderRadius: '999px', background: '#E2E8F0', color: '#334155',
+                                            }}>
+                                                {items.length} {items.length === 1 ? 'historia' : 'historias'}
+                                            </span>
+                                        </div>
+                                        {criticos > 0 && (
+                                            <span style={{
+                                                fontSize: '0.71rem', fontWeight: 800, padding: '2px 9px',
+                                                borderRadius: '999px', background: '#FEE2E2', color: '#B91C1C',
+                                                border: '1px solid #FECACA',
+                                            }}>
+                                                {criticos} {criticos === 1 ? 'crítico' : 'críticos'}
+                                            </span>
+                                        )}
+                                    </button>
+
+                                    {!isCollapsed && (
+                                        <div>
+                                            {visibleItems.map((r, idx) => renderAdmissionRow(r, idx === 0))}
+                                            {items.length > 60 && (
+                                                <div style={{
+                                                    padding: '10px 16px', background: '#F8FAFC', borderTop: '1px solid #E2E8F0',
+                                                    fontSize: '0.75rem', color: '#475569', textAlign: 'center',
+                                                }}>
+                                                    Mostrando las primeras 60 historias de {meta.label} ({items.length} totales). Usá el buscador o cambiá a <strong>Prioridad Crítica</strong> para paginar todas.
                                                 </div>
-                                            </div>
-
-                                            {/* Badges de Inconsistencias + Riesgo + Estado */}
-                                            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
-                                                {(r.inconsistencias_resumen || []).length > 0 ? (
-                                                    r.inconsistencias_resumen.map((inc, i) => (
-                                                        <span
-                                                            key={i}
-                                                            style={{
-                                                                fontSize: '0.72rem', fontWeight: 700,
-                                                                padding: '3px 9px', borderRadius: '999px',
-                                                                background: '#FEF2F2', color: '#B91C1C',
-                                                                border: '1px solid #FECACA',
-                                                            }}
-                                                        >
-                                                            {inc}
-                                                        </span>
-                                                    ))
-                                                ) : (
-                                                    <span style={{
-                                                        fontSize: '0.72rem', fontWeight: 700,
-                                                        padding: '3px 9px', borderRadius: '999px',
-                                                        background: '#ECFDF5', color: '#047857',
-                                                        border: '1px solid #A7F3D0',
-                                                        display: 'inline-flex', alignItems: 'center', gap: '4px',
-                                                    }}>
-                                                        <CheckCircle2 size={12} /> Completa
-                                                    </span>
-                                                )}
-
-                                                <span style={{
-                                                    fontSize: '0.7rem', fontWeight: 800,
-                                                    padding: '3px 9px', borderRadius: '999px',
-                                                    background: rk.bg, color: rk.color, border: `1px solid ${rk.border}`,
-                                                }}>
-                                                    {rk.label}
-                                                </span>
-
-                                                <span style={{
-                                                    fontSize: '0.7rem', fontWeight: 700,
-                                                    padding: '3px 9px', borderRadius: '999px',
-                                                    background: bgGest.bg, color: bgGest.color, border: `1px solid ${bgGest.border}`,
-                                                }}>
-                                                    {r.estado_gestion || 'En Revisión'}
-                                                </span>
-                                            </div>
-                                        </button>
-
-                                        {/* Contenido ahora en Drawer Lateral Animado (AuditoriaHCDrawer) */}
-                                    </div>
-                                );
-                            })}
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
+                            );
+                        })}
+                    </div>
+                ) : (
+                    <>
+                        <div style={{ border: '1px solid #E2E8F0', borderRadius: '10px', overflow: 'hidden' }}>
+                            {pagedRows.map((r, idx) => renderAdmissionRow(r, idx === 0))}
                         </div>
-                    )}
-                </div>
 
-                {/* ─── DRAWER LATERAL DE AUDITORÍA HC v2 (Heatmap + GAPs + Foja + Dictamen) ─── */}
+                        {filteredRows.length > pageSize && (
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.78rem', color: '#475569', paddingTop: '4px' }}>
+                                <span>
+                                    Mostrando {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, filteredRows.length)} de {filteredRows.length} historias
+                                </span>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                    <button
+                                        type="button"
+                                        disabled={page <= 1}
+                                        onClick={() => setPage((p) => Math.max(1, p - 1))}
+                                        style={{
+                                            width: '32px', height: '32px', borderRadius: '8px',
+                                            border: '1px solid #CBD5E1', background: '#FFFFFF',
+                                            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                                            cursor: page <= 1 ? 'not-allowed' : 'pointer', opacity: page <= 1 ? 0.45 : 1,
+                                        }}
+                                    >
+                                        <ChevronLeft size={16} />
+                                    </button>
+                                    <span style={{ fontWeight: 700 }}>
+                                        Página {page} / {totalPages}
+                                    </span>
+                                    <button
+                                        type="button"
+                                        disabled={page >= totalPages}
+                                        onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                                        style={{
+                                            width: '32px', height: '32px', borderRadius: '8px',
+                                            border: '1px solid #CBD5E1', background: '#FFFFFF',
+                                            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                                            cursor: page >= totalPages ? 'not-allowed' : 'pointer', opacity: page >= totalPages ? 0.45 : 1,
+                                        }}
+                                    >
+                                        <ChevronRight size={16} />
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+                    </>
+                )}
+
+                {/* ─── DRAWER LATERAL DE AUDITORÍA HC (MONITOR HOSPITALARIO SANATORIO ARGENTINO) ─── */}
                 {(() => {
                     const activeAdmId = Array.from(expandedIds)[0] || null;
-                    const activeRow = activeAdmId ? (rows.find((x) => x.id_admision === activeAdmId) || null) : null;
+                    const activeRow = activeAdmId ? (allRows.find((x) => x.id_admision === activeAdmId) || null) : null;
                     const activeDet = activeRow ? detallesMap[activeRow.id_admision] : null;
                     const activeDraft = activeRow
                         ? (editDrafts[activeRow.id_admision] || {
@@ -703,46 +1212,6 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
                         />
                     );
                 })()}
-
-                {/* ─── PAGINACIÓN COMPACTA ─── */}
-                {total > pageSize && (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.78rem', color: '#475569', paddingTop: '4px' }}>
-                        <span>
-                            Mostrando {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, total)} de {total} admisiones
-                        </span>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <button
-                                type="button"
-                                disabled={page <= 1}
-                                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                                style={{
-                                    width: '32px', height: '32px', borderRadius: '8px',
-                                    border: '1px solid #CBD5E1', background: '#FFFFFF',
-                                    display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                                    cursor: page <= 1 ? 'not-allowed' : 'pointer', opacity: page <= 1 ? 0.45 : 1,
-                                }}
-                            >
-                                <ChevronLeft size={16} />
-                            </button>
-                            <span style={{ fontWeight: 700 }}>
-                                Página {page} / {totalPages}
-                            </span>
-                            <button
-                                type="button"
-                                disabled={page >= totalPages}
-                                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                                style={{
-                                    width: '32px', height: '32px', borderRadius: '8px',
-                                    border: '1px solid #CBD5E1', background: '#FFFFFF',
-                                    display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                                    cursor: page >= totalPages ? 'not-allowed' : 'pointer', opacity: page >= totalPages ? 0.45 : 1,
-                                }}
-                            >
-                                <ChevronRight size={16} />
-                            </button>
-                        </div>
-                    </div>
-                )}
             </div>
         </div>
     );

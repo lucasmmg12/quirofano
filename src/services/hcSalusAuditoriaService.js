@@ -48,6 +48,23 @@ const SCALAR_COLS = [
     'synced_at',
 ].join(',');
 
+export async function fetchAuditoriaHCScope(scope = 'activos') {
+    let q = supabase
+        .from('hc_salus_auditoria')
+        .select(SCALAR_COLS);
+
+    if (scope === 'activos') q = q.eq('es_internado_activo', true);
+    else if (scope === 'altas60') q = q.eq('es_internado_activo', false);
+
+    const { data, error } = await q
+        .order('total_inconsistencias', { ascending: false })
+        .order('fecha_ingreso', { ascending: false })
+        .limit(2500);
+
+    if (error) throw error;
+    return data || [];
+}
+
 export async function fetchAuditoriaHCList({
     scope = 'activos', // 'activos' | 'altas60' | 'todos'
     riesgo = 'inconsistencias', // 'inconsistencias' | 'CRITICO' | 'MEDIO' | 'OK' | 'todos'
