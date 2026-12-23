@@ -120,6 +120,8 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
     const [riesgo, setRiesgo] = useState('todos'); // 'todos' | 'CRITICO' | 'MEDIO' | 'OK'
     const [obraSocial, setObraSocial] = useState('todas');
     const [estadoGestion, setEstadoGestion] = useState('todos');
+    const [fechaDesde, setFechaDesde] = useState('');
+    const [fechaHasta, setFechaHasta] = useState('');
 
     const [search, setSearch] = useState('');
     const [page, setPage] = useState(1);
@@ -177,11 +179,20 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
     useEffect(() => { loadScopeRows(); setPage(1); }, [loadScopeRows]);
     useEffect(() => () => { if (pollRef.current) clearInterval(pollRef.current); }, []);
 
-    // Enriquecer filas con sector calculado (memoizado)
-    const enrichedRows = useMemo(
-        () => allRows.map((r) => ({ ...r, _sector: classifySector(r) })),
-        [allRows]
-    );
+    // Enriquecer filas con sector calculado y filtrar por rango Desde/Hasta si está activo
+    const enrichedRows = useMemo(() => {
+        return allRows
+            .map((r) => ({ ...r, _sector: classifySector(r) }))
+            .filter((r) => {
+                if (!fechaDesde && !fechaHasta) return true;
+                const refIso = scope === 'altas60' ? (r.fecha_alta || r.fecha_ingreso) : r.fecha_ingreso;
+                if (!refIso) return false;
+                const ymd = String(refIso).slice(0, 10);
+                if (fechaDesde && ymd < fechaDesde) return false;
+                if (fechaHasta && ymd > fechaHasta) return false;
+                return true;
+            });
+    }, [allRows, fechaDesde, fechaHasta, scope]);
 
     // Contadores por sector (sobre el alcance actual, sin filtrar por sector)
     const sectorStats = useMemo(() => {
@@ -292,7 +303,12 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
             });
     }, [filteredRows, viewMode]);
 
-    const activeSecondaryCount = (riesgo !== 'todos' ? 1 : 0) + (obraSocial !== 'todas' ? 1 : 0) + (estadoGestion !== 'todos' ? 1 : 0) + (fallaChip === 'endoscopia' ? 1 : 0);
+    const activeSecondaryCount = (riesgo !== 'todos' ? 1 : 0)
+        + (obraSocial !== 'todas' ? 1 : 0)
+        + (estadoGestion !== 'todos' ? 1 : 0)
+        + (fallaChip === 'endoscopia' ? 1 : 0)
+        + (fechaDesde ? 1 : 0)
+        + (fechaHasta ? 1 : 0);
 
     const totalPages = Math.max(1, Math.ceil(filteredRows.length / pageSize));
     const pagedRows = useMemo(() => {
@@ -737,7 +753,7 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
                 {/* ─── 1. TARJETAS DE SECTOR DE INTERNACIÓN (1 CLIC) ─── */}
                 <div style={{
                     display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))',
                     gap: '8px',
                 }}>
                     {SECTORS.map((s) => {
@@ -955,6 +971,23 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
                         alignItems: 'center',
                         gap: '10px',
                     }}>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                            <span style={{ fontSize: '0.73rem', fontWeight: 700, color: '#475569' }}>Desde:</span>
+                            <input
+                                type="date"
+                                value={fechaDesde}
+                                onChange={(e) => { setFechaDesde(e.target.value); setPage(1); }}
+                                style={{ ...selectStyle, padding: '0 8px' }}
+                            />
+                            <span style={{ fontSize: '0.73rem', fontWeight: 700, color: '#475569' }}>Hasta:</span>
+                            <input
+                                type="date"
+                                value={fechaHasta}
+                                onChange={(e) => { setFechaHasta(e.target.value); setPage(1); }}
+                                style={{ ...selectStyle, padding: '0 8px' }}
+                            />
+                        </div>
+
                         <select value={riesgo} onChange={(e) => { setRiesgo(e.target.value); setPage(1); }} style={selectStyle}>
                             <option value="todos">Riesgo: Todos</option>
                             <option value="CRITICO">Solo Crítico</option>
@@ -993,7 +1026,14 @@ export default function AuditoriaHistoriasPanel({ addToast, currentUser }) {
                         {activeSecondaryCount > 0 && (
                             <button
                                 type="button"
-                                onClick={() => { setRiesgo('todos'); setObraSocial('todas'); setEstadoGestion('todos'); if (fallaChip === 'endoscopia') setFallaChip('todas'); }}
+                                onClick={() => {
+                                    setRiesgo('todos');
+                                    setObraSocial('todas');
+                                    setEstadoGestion('todos');
+                                    setFechaDesde('');
+                                    setFechaHasta('');
+                                    if (fallaChip === 'endoscopia') setFallaChip('todas');
+                                }}
                                 style={{
                                     height: '34px', padding: '0 10px', borderRadius: '8px',
                                     border: 'none', background: 'transparent', color: '#DC2626',
