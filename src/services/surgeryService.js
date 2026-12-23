@@ -187,8 +187,13 @@ export async function updateSurgery(surgeryId, updates) {
         ...(updates.fecha_cirugia !== undefined && { fecha_cirugia: updates.fecha_cirugia }),
         ...(updates.medico !== undefined && { medico: updates.medico || null }),
         ...(updates.modulo !== undefined && { modulo: updates.modulo || null }),
+        ...(updates.notas !== undefined && { notas: updates.notas }),
         ...(excluido !== undefined && { excluido }),
     };
+
+    if (Object.keys(cleanUpdates).length === 0) {
+        return null;
+    }
 
     const { data, error } = await supabase
         .from('surgeries')

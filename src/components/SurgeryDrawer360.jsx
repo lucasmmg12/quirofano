@@ -80,8 +80,8 @@ export default function SurgeryDrawer360({
     useEffect(() => {
         if (!surgery) return;
         setInstQx(surgery.instrucciones_quirofano || '');
-        setObsAdm(surgery.observaciones || '');
-    }, [surgery?.id, surgery?.instrucciones_quirofano, surgery?.observaciones]);
+        setObsAdm(surgery.notas || '');
+    }, [surgery?.id, surgery?.instrucciones_quirofano, surgery?.notas]);
 
     // Cerrar con tecla Escape
     useEffect(() => {
@@ -136,14 +136,15 @@ export default function SurgeryDrawer360({
         try {
             const actor = currentUser?.nombre || currentUser?.usuario || 'Administración';
             const updatedQx = await updateInstruccionesQuirofano(surgery.id, instQx, actor);
-            if ((obsAdm || '') !== (surgery.observaciones || '')) {
-                await updateSurgery(surgery.id, { observaciones: obsAdm.trim() || null });
+            const nextNotas = obsAdm.trim() || null;
+            if ((obsAdm || '') !== (surgery.notas || '')) {
+                await updateSurgery(surgery.id, { notas: nextNotas });
             }
             onSurgeryUpdated?.(surgery.id, {
                 instrucciones_quirofano: updatedQx.instrucciones_quirofano,
                 instrucciones_quirofano_at: updatedQx.instrucciones_quirofano_at,
                 instrucciones_quirofano_por: updatedQx.instrucciones_quirofano_por,
-                observaciones: obsAdm.trim() || null,
+                notas: nextNotas,
             });
             addToast?.('✅ Cambios guardados y sincronizados con Quirófano', 'success');
         } catch (err) {
