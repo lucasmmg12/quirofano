@@ -410,9 +410,41 @@ export default function AuditoriaHCDrawer({
                             flexDirection: 'column',
                             minHeight: 0,
                             background: '#F4F7FB',
+                            position: 'relative',
+                            overflow: 'hidden',
                         }}>
+                            {/* Marca de agua institucional Sanatorio Argentino */}
+                            <div
+                                aria-hidden="true"
+                                style={{
+                                    position: 'absolute',
+                                    inset: '62px 0 0 0',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    pointerEvents: 'none',
+                                    userSelect: 'none',
+                                    zIndex: 0,
+                                    padding: '32px',
+                                }}
+                            >
+                                <img
+                                    src="/logosanatorio.png"
+                                    alt=""
+                                    style={{
+                                        width: 'min(340px, 60%)',
+                                        maxHeight: '280px',
+                                        objectFit: 'contain',
+                                        opacity: 0.065,
+                                        filter: 'grayscale(15%)',
+                                    }}
+                                />
+                            </div>
+
                             {/* Barra superior de pestañas + estado + cerrar */}
                             <div style={{
+                                position: 'relative',
+                                zIndex: 2,
                                 padding: '14px 22px',
                                 background: '#FFFFFF',
                                 borderBottom: '1px solid #E2E8F0',
@@ -478,6 +510,8 @@ export default function AuditoriaHCDrawer({
 
                             {/* Cuerpo scrollable */}
                             <div style={{
+                                position: 'relative',
+                                zIndex: 1,
                                 flex: 1,
                                 overflowY: 'auto',
                                 padding: '18px 22px',
