@@ -1793,7 +1793,7 @@ const STOPWORDS_MEDICOS = new Set([
     'alguno', 'algunos', 'algunas', 'favor', 'hola', 'buenas', 'buenos', 'ustedes', 'sanatorio', 'argentino',
     'salud', 'clinica', 'clínica', 'medico', 'médico', 'medica', 'médica', 'doctor', 'doctora',
     'profesional', 'especialista', 'analisis', 'análisis', 'laboratorio', 'ecografia', 'ecografía',
-    'radiografia', 'radiografía', 'orden', 'receta', 'como', 'cómo', 'para', 'buen', 'dia', 'dias', 'días', 'buenos dias', 'buenos días', 'bienvenido',
+    'radiografia', 'radiografía', 'orden', 'receta', 'como', 'cómo', 'para', 'buen', 'dia', 'día', 'dias', 'días', 'buenos dias', 'buenos días', 'bienvenido',
     'prevenir', 'prevencion', 'prevención', 'guardia', 'guardias', 'vacuna', 'vacunas', 'registro',
     'presupuesto', 'presupuestos', 'informe', 'informes', 'reclamo', 'reclamos',
     'familiar', 'familiares', 'paciente', 'pacientes', 'tercero', 'persona', 'personas',
@@ -3463,7 +3463,7 @@ async function detectIntentAndEntities(supabase: any, text: string, context?: Co
     }
 
     // 9. ADMINISTRACIÓN, PRESUPUESTOS Y ARANCELES (CIRUGÍAS, ESTUDIOS, ANÁLISIS, CONSULTAS)
-    const isAdminPresup = /\b(presupuesto|presupuestos|costo|costos|precio|precios|arancel|aranceles|cotizaci[oó]n|cotizar|cuanto\s+sale|cuanto\s+cuesta|cuanto\s+me\s+sale|cuanto\s+cobran|valor\s+(?:de\s+)?(?:la\s+)?(?:consulta|estudio|analisis|análisis)|particular)\b/i.test(clean);
+    const isAdminPresup = /\b(presupuesto|presupuestos|costo|costos|precio|precios|arancel|aranceles|cotizaci[oó]n|cotizar|cu[aá]nto\s+sale|cu[aá]nto\s+cuesta|qu[eé]\s+cuesta|cu[aá]nto\s+vale|cu[aá]nto\s+me\s+sale|cu[aá]nto\s+cobran?|plus\s+m[eé]dico|valor\s+(?:de\s+)?(?:la\s+)?(?:consulta|estudio|analisis|análisis)|particular)\b/i.test(clean);
     if (isAdminPresup) {
         return { intent: 'administracion_presupuestos', doctorCandidate: null, doctorRecord: null, isExplicitNumberOption: null };
     }
@@ -3500,9 +3500,10 @@ async function detectIntentAndEntities(supabase: any, text: string, context?: Co
         return { intent: 'fundacion', doctorCandidate: null, doctorRecord: null, isExplicitNumberOption: null };
     }
 
-    // 14. DERIVACIÓN EXPLÍCITA A ASESOR HUMANO / OPERADOR (INCLUYE FRUSTRACIÓN Y AYUDA)
+    // 14. DERIVACIÓN EXPLÍCITA A ASESOR HUMANO / OPERADOR (INCLUYE FRUSTRACIÓN, AYUDA Y CONFIRMACIÓN FALTANTE)
     const isAgente = 
         /^(ayuda|auxilio|socorro|por\s+favor)[!.\s]*$/i.test(clean) ||
+        /\b(no\s+me\s+lleg[oó]\s+(?:la\s+|ninguna\s+)?confirmaci[oó]n|no\s+recib[ií]\s+(?:la\s+)?confirmaci[oó]n|sin\s+confirmaci[oó]n\s+de\s+turno|saqu[eé]\s+(?:un\s+)?turno\s+y\s+no\s+me\s+lleg[oó])\b/i.test(clean) ||
         /\b(necesito\s+ayuda|ayuda\s+por\s+favor|por\s+favor\s+ayuda|representante|un\s+representante|asesor\s+humano|humano\s+por\s+favor)\b/i.test(clean) ||
         /^(asesor[ao]?s?|operador[ao]?s?|agentes?|representantes?|humano|persona)[!.\s]*$/i.test(clean) ||
         /\b(atienda\s+(?:un[ao]?\s+)?(?:persona|humano|alguien|asesor[ao]?|operador[ao]?)|hablar\s+con\s+(?:un[ao]?\s+)?(?:asesor|asesora|persona|operador|operadora|humano|agente|representante|alguien)|comunicarme\s+con\s+(?:un[ao]?\s+)?(?:asesor|asesora|persona|humano|alguien|un\s+agente)|pasame\s+con\s+(?:un[ao]?\s+)?(?:asesor|asesora|operador|agente|alguien)|atenci[oó]n\s+humana|asistencia\s+humana|persona\s+real|quiero\s+(?:una\s+persona|un\s+asesor|hablar\s+con\s+alguien|comunicarme\s+con\s+un\s+asesor)|(?:el\s+)?bot\s+(?:no\s+sirve|no\s+funciona|nunca\s+funciona|no\s+entiende|es\s+in[uú]til)|no\s+quiero\s+(?:hablar\s+con\s+)?(?:un\s+)?bot|como\s+hago\s+para\s+que\s+me\s+atienda\s+un[ao]?\s+(?:persona|humano|alguien)|necesito\s+(?:un\s+)?asesor|quiero\s+(?:un\s+)?asesor)\b/i.test(clean);
@@ -3531,7 +3532,8 @@ async function detectIntentAndEntities(supabase: any, text: string, context?: Co
         const m = strippedClean.match(reg);
         if (m && m[1]) {
             const rawCand = m[1].toLowerCase().trim();
-            const candParts = rawCand.split(/\s+/).filter(p => !STOPWORDS_MEDICOS.has(p) && p.length >= 3);
+            const stripAcc = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+            const candParts = rawCand.split(/\s+/).filter(p => !STOPWORDS_MEDICOS.has(p) && !STOPWORDS_MEDICOS.has(stripAcc(p)) && p.length >= 3);
             if (candParts.length > 0) {
                 doctorCandidate = candParts.join(' ');
                 break;
@@ -6654,6 +6656,7 @@ async function handleChatbotTriage(
     else if (
         currentStage === 'esperando_datos_turno' && 
         analysis.intent !== 'derivacion_agente' && 
+        analysis.intent !== 'administracion_presupuestos' &&
         analysis.intent !== 'volver_atras' && 
         analysis.intent !== 'cancelar_turno_online' &&
         analysis.intent !== 'consulta_pediatria' &&
@@ -6921,49 +6924,73 @@ async function handleChatbotTriage(
                 updates.motivo_consulta = `Solicitud de Turno: ${cleanName} (DNI ${targetDni}, esperando especialidad)`;
             }
             // CASO D: TENEMOS MÉDICO/ESTUDIO PERO FALTA DNI (OBLIGATORIO)
+            // Si el bot YA le había pedido el formulario en el mensaje anterior y el paciente vuelve a escribir sin DNI,
+            // derivamos directo a Sin Asignar para no entrar en bucle y que un asesor humano lo atienda.
             else if (!hasDni && hasDoctor) {
-                const estudioRequiere = detectEstudioConOrden(effectiveDocOrSpec) || detectEstudioConOrden(cleanText);
-                const orderBullet = estudioRequiere
-                    ? `\n• 📸 *Pedido médico:* Por favor adjuntanos la *foto clara o archivo de tu orden médica* (obligatoria para coordinar estudios de ${estudioRequiere}).\n`
-                    : '';
-                const targetPhrase = estudioRequiere
-                    ? `para tu estudio de *${estudioRequiere}*`
-                    : (isMedicalSpecialty(effectiveDocOrSpec)
-                        ? `para la especialidad de *${effectiveDocOrSpec}*`
-                        : (effectiveDocOrSpec.startsWith('Dra.') ? `con la *${effectiveDocOrSpec}*` : `con el *${effectiveDocOrSpec}*`));
+                const botAlreadyAskedForm = lastBotContent.includes('indíqueme los siguientes datos del paciente') || lastBotContent.includes('por favor indícanos:');
+                if (botAlreadyAskedForm) {
+                    replyText = `¡Gracias${whatsappName ? ` *${whatsappName}*` : ''}! 👤 Derivamos tu consulta (${effectiveDocOrSpec}) con un asesor de nuestro equipo para ayudarte en forma directa.\n\n` +
+                        `${getAgentHandoffNotice()}`;
+                    updates.status = 'sin_asignar';
+                    updates.bot_active = false;
+                    updates.bot_stage = 'esperando_agente';
+                    nextStage = 'esperando_agente';
+                    updates.motivo_consulta = `[DERIVADO] Consulta ${effectiveDocOrSpec} (2do mensaje sin formulario)`;
+                } else {
+                    const estudioRequiere = detectEstudioConOrden(effectiveDocOrSpec) || detectEstudioConOrden(cleanText);
+                    const orderBullet = estudioRequiere
+                        ? `\n• 📸 *Pedido médico:* Por favor adjuntanos la *foto clara o archivo de tu orden médica* (obligatoria para coordinar estudios de ${estudioRequiere}).\n`
+                        : '';
+                    const targetPhrase = estudioRequiere
+                        ? `para tu estudio de *${estudioRequiere}*`
+                        : (isMedicalSpecialty(effectiveDocOrSpec)
+                            ? `para la especialidad de *${effectiveDocOrSpec}*`
+                            : (effectiveDocOrSpec.startsWith('Dra.') ? `con la *${effectiveDocOrSpec}*` : `con el *${effectiveDocOrSpec}*`));
 
-                replyText = `¡Perfecto *${whatsappName}*! Registramos tu solicitud ${targetPhrase}.` +
-                    (preferenciaHoraria ? ` (${preferenciaHoraria})` : '') +
-                    `\n\nIndíqueme los siguientes datos del paciente:\n` +
-                    `DNI (sin puntos ni espacios):\n` +
-                    `Nombre y Apellido :\n` +
-                    `Obra social:${hasOs ? ` ${updates.obra_social}` : ''}\n` +
-                    `Departamento donde vive:\n` +
-                    `Fecha de nacimiento:\n` +
-                    `${orderBullet}\n` +
-                    `🔙 *Volver:* Escribí *"Menú"* o *"Atrás"*`;
-                updates.status = 'bot';
-                updates.bot_active = true;
-                updates.bot_stage = 'esperando_datos_turno';
-                nextStage = 'esperando_datos_turno';
-                updates.motivo_consulta = `Solicitud de Turno: ${effectiveDocOrSpec} (esperando datos del paciente)`;
+                    replyText = `¡Perfecto *${whatsappName}*! Registramos tu solicitud ${targetPhrase}.` +
+                        (preferenciaHoraria ? ` (${preferenciaHoraria})` : '') +
+                        `\n\nIndíqueme los siguientes datos del paciente:\n` +
+                        `DNI (sin puntos ni espacios):\n` +
+                        `Nombre y Apellido :\n` +
+                        `Obra social:${hasOs ? ` ${updates.obra_social}` : ''}\n` +
+                        `Departamento donde vive:\n` +
+                        `Fecha de nacimiento:\n` +
+                        `${orderBullet}\n` +
+                        `🔙 *Volver:* Escribí *"Menú"* o *"Atrás"*`;
+                    updates.status = 'bot';
+                    updates.bot_active = true;
+                    updates.bot_stage = 'esperando_datos_turno';
+                    nextStage = 'esperando_datos_turno';
+                    updates.motivo_consulta = `Solicitud de Turno: ${effectiveDocOrSpec} (esperando datos del paciente)`;
+                }
             }
             // CASO E: NO TENEMOS NINGÚN DATO AÚN
             else {
-                replyText = `¡Entendido *${whatsappName}*! 🏥 Para poder verificar la historia clínica en Sanatorio Argentino o registrar tu atención en nuestro sistema:\n\n` +
-                    `Indíqueme los siguientes datos del paciente:\n` +
-                    `DNI (sin puntos ni espacios):\n` +
-                    `Nombre y Apellido :\n` +
-                    `Obra social:${hasOs ? ` ${updates.obra_social}` : ''}\n` +
-                    `Departamento donde vive:\n` +
-                    `Fecha de nacimiento:\n\n` +
-                    `• ¿Con qué *profesional* o para qué *especialidad médica* solicitás la atención?\n` +
-                    `• Preferencia de *días y horarios* (mañana o tarde)\n\n` +
-                    `🔙 *Volver:* Escribí *"Menú"* o *"Atrás"* | 👤 *Agente:* Escribí *"Agente"*`;
-                updates.status = 'bot';
-                updates.bot_active = true;
-                nextStage = 'esperando_datos_turno';
-                updates.motivo_consulta = 'Solicitud de Turno (esperando datos)';
+                const botAlreadyAskedForm = lastBotContent.includes('indíqueme los siguientes datos del paciente') || lastBotContent.includes('por favor indícanos:');
+                if (botAlreadyAskedForm) {
+                    replyText = `¡Entendido${whatsappName ? ` *${whatsappName}*` : ''}! 👤 Te derivamos con un asesor de nuestro equipo para responder tu consulta directamente.\n\n` +
+                        `${getAgentHandoffNotice()}`;
+                    updates.status = 'sin_asignar';
+                    updates.bot_active = false;
+                    updates.bot_stage = 'esperando_agente';
+                    nextStage = 'esperando_agente';
+                    updates.motivo_consulta = `[DERIVADO] Consulta en turno (2do mensaje sin formulario)`;
+                } else {
+                    replyText = `¡Entendido *${whatsappName}*! 🏥 Para poder verificar la historia clínica en Sanatorio Argentino o registrar tu atención en nuestro sistema:\n\n` +
+                        `Indíqueme los siguientes datos del paciente:\n` +
+                        `DNI (sin puntos ni espacios):\n` +
+                        `Nombre y Apellido :\n` +
+                        `Obra social:${hasOs ? ` ${updates.obra_social}` : ''}\n` +
+                        `Departamento donde vive:\n` +
+                        `Fecha de nacimiento:\n\n` +
+                        `• ¿Con qué *profesional* o para qué *especialidad médica* solicitás la atención?\n` +
+                        `• Preferencia de *días y horarios* (mañana o tarde)\n\n` +
+                        `🔙 *Volver:* Escribí *"Menú"* o *"Atrás"* | 👤 *Agente:* Escribí *"Agente"*`;
+                    updates.status = 'bot';
+                    updates.bot_active = true;
+                    nextStage = 'esperando_datos_turno';
+                    updates.motivo_consulta = 'Solicitud de Turno (esperando datos)';
+                }
             }
         }
     // =============================================
