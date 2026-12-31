@@ -47,10 +47,11 @@ function normalizeText(val) {
         .trim();
 }
 
-export function mapSectorYSubsector(rawServicio, rawHabitacion = '', rawNumAdm = '') {
+export function mapSectorYSubsector(rawServicio, rawHabitacion = '', rawNumAdm = '', rawProceso = '') {
     const s = normalizeText(rawServicio);
     const h = normalizeText(rawHabitacion);
     const n = normalizeText(rawNumAdm);
+    const p = normalizeText(rawProceso);
 
     if (!s && !h) return null;
     if (EXCLUDED_SERVICES.has(s)) return null;
@@ -63,7 +64,10 @@ export function mapSectorYSubsector(rawServicio, rawHabitacion = '', rawNumAdm =
         return { sector: 'NEONATOLOGIA', subsector: '' };
     }
     const isPedService = s.includes('PEDIATR') || s.includes('INFANTIL');
-    if (s.includes('TERAPIA PEDIATRIC') || s.includes('UTIP') || h.includes('UTIP') || (isPedService && /^(21[789]|22[01])(\b|-|\s|$)/.test(h))) {
+    const isPedTerapiaProc = (p.includes('TERAPIA') && p.includes('PEDIATR'))
+        || p.includes('UTIP')
+        || /\b(400104|400105|430105)\b/.test(p);
+    if (s.includes('TERAPIA PEDIATRIC') || s.includes('UTIP') || h.includes('UTIP') || isPedTerapiaProc || (isPedService && /^(21[789]|22[01])(\b|-|\s|$)/.test(h))) {
         return { sector: 'PEDIATRIA', subsector: 'TERAPIA' };
     }
     if (isPedService) {
@@ -317,7 +321,7 @@ export async function syncInternacionGobernanza({ startYear = 2021, nominalStart
             if (!fIng) continue;
             const fAlta = parseDate(r.fecha_alta);
 
-            const mapped = mapSectorYSubsector(r.Servicio, r.habitacion, r.numero_admision);
+            const mapped = mapSectorYSubsector(r.Servicio, r.habitacion, r.numero_admision, r.Proceso);
             if (!mapped) continue;
 
             const cliente = (r.Cliente ? String(r.Cliente).trim() : 'PARTICULAR') || 'PARTICULAR';
@@ -359,7 +363,7 @@ export async function syncInternacionGobernanza({ startYear = 2021, nominalStart
                         const tStart = parseDate(t.fechaInicio);
                         const tEnd = parseDate(t.fechaFin) || fAlta;
                         const fullHab = t.NombreCama ? `${t.NombreHabitacion || ''}-${t.NombreCama}` : (t.NombreHabitacion || '');
-                        const tMap = mapSectorYSubsector(t.HOSP_Servicio || r.Servicio, fullHab, r.numero_admision);
+                        const tMap = mapSectorYSubsector(t.HOSP_Servicio || r.Servicio, fullHab, r.numero_admision, r.Proceso);
                         return tStart && tMap && tMap.sector !== 'HOSPITAL DE DIA'
                             ? { tStart, tEnd, sector: tMap.sector, subsector: tMap.subsector }
                             : null;
