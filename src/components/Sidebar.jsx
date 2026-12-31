@@ -164,9 +164,8 @@ export default function Sidebar({ collapsed, onToggle, activeView, onViewChange,
     const contactCenterOpen = openGroup === 'contact_center';
     const setContactCenterOpen = makeGroupSetter('contact_center');
 
-    // Sub-items dentro de "Gobernanza"
+    // Sub-items dentro de "Gobernanza" (solo Dashboard directo)
     const gobernanzaSubItems = [
-        { id: 'gobernanza', label: 'Audios / IA', icon: ShieldCheck },
         { id: 'gobernanza_indicadores', label: 'Dashboard', icon: BarChart3 },
     ].filter(i => isModuleVisible(i.id));
 
@@ -513,18 +512,18 @@ export default function Sidebar({ collapsed, onToggle, activeView, onViewChange,
                     </Link>
                 ) : isGobernanzaOnly ? (
                     <>
-                        {/* Gobernanza de Datos */}
-                        {renderGroup({
-                            label: 'Gobernanza de Datos',
-                            icon: ShieldCheck,
-                            isOpen: gobernanzaOpen,
-                            setOpen: setGobernanzaOpen,
-                            isGroupActive: activeView === 'gobernanza' || activeView === 'gobernanza_indicadores',
-                            subItems: [
-                                { id: 'gobernanza_indicadores', label: 'Dashboard e Indicadores', icon: BarChart3 },
-                                { id: 'gobernanza', label: 'Proyectos & Audios IA', icon: ShieldCheck },
-                            ],
-                        })}
+                        {/* Gobernanza de Datos (acceso directo al Dashboard) */}
+                        <Link
+                            to="/gobernanza_indicadores"
+                            className={`sidebar__item ${activeView === 'gobernanza_indicadores' ? 'sidebar__item--active' : ''}`}
+                            onClick={() => onViewChange && onViewChange('gobernanza_indicadores', true)}
+                            title={collapsed ? 'Gobernanza' : undefined}
+                            style={{ display: 'flex', textDecoration: 'none' }}
+                        >
+                            <ShieldCheck size={20} className="sidebar__item-icon" />
+                            {!collapsed && <span className="sidebar__item-label">Gobernanza</span>}
+                            {activeView === 'gobernanza_indicadores' && <div className="sidebar__item-indicator" />}
+                        </Link>
 
                         {/* Simon IA para consultas (oculto para cuentas estrictamente exclusivas de Gobernanza) */}
                         {!isGobernanzaStrictOnly && renderGroup({
@@ -577,15 +576,20 @@ export default function Sidebar({ collapsed, onToggle, activeView, onViewChange,
                     </Link>
                 )}
 
-                {/* ─── Gobernanza ─── */}
-                {(isModuleVisible('gobernanza') || isModuleVisible('gobernanza_indicadores')) && renderGroup({
-                    label: 'Gobernanza',
-                    icon: ShieldCheck,
-                    isOpen: gobernanzaOpen,
-                    setOpen: setGobernanzaOpen,
-                    isGroupActive: activeView === 'gobernanza' || activeView === 'gobernanza_indicadores',
-                    subItems: gobernanzaSubItems,
-                })}
+                {/* ─── Gobernanza (acceso directo al Dashboard) ─── */}
+                {(isModuleVisible('gobernanza') || isModuleVisible('gobernanza_indicadores')) && (
+                    <Link
+                        to="/gobernanza_indicadores"
+                        className={`sidebar__item ${activeView === 'gobernanza_indicadores' ? 'sidebar__item--active' : ''}`}
+                        onClick={() => onViewChange && onViewChange('gobernanza_indicadores', true)}
+                        title={collapsed ? 'Gobernanza' : undefined}
+                        style={{ display: 'flex', textDecoration: 'none' }}
+                    >
+                        <ShieldCheck size={20} className="sidebar__item-icon" />
+                        {!collapsed && <span className="sidebar__item-label">Gobernanza</span>}
+                        {activeView === 'gobernanza_indicadores' && <div className="sidebar__item-indicator" />}
+                    </Link>
+                )}
 
                 {/* ─── Mensajería (grupo colapsable) ─── */}
                 {renderGroup({

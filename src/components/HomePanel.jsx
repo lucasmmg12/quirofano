@@ -154,7 +154,6 @@ const WORKSPACE_CATALOG = [
         keywords: 'gobernanza indicadores calidad guardia uci quirofano imagenes ocupacion audios actas',
         actions: [
             { id: 'gobernanza_indicadores', label: 'Dashboard de Indicadores', icon: BarChart3 },
-            { id: 'gobernanza', label: 'Actas, Tareas y Audios IA', icon: ShieldCheck },
         ],
     },
     {
