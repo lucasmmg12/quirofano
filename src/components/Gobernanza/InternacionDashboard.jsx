@@ -1046,11 +1046,11 @@ export default function InternacionDashboard({
         if (exact) return exact;
         const fallback = camasConfig.filter(c => c.sector === sector && (c.subsector || '') === (subsector || '')).sort((a, b) => b.anio - a.anio)[0];
         if (fallback) return fallback;
-        // Defaults de seguridad
-        if (sector === 'INTERNADO') return { camas_operativas: 40 };
+        // Defaults de seguridad (dotación vigente: UTIP 5, Pediatría Piso 6, Internado Adultos 37)
+        if (sector === 'INTERNADO') return { camas_operativas: 37 };
         if (sector === 'NEONATOLOGIA') return { camas_operativas: 18 };
-        if (sector === 'PEDIATRIA' && subsector === 'TERAPIA') return { camas_operativas: 4 };
-        if (sector === 'PEDIATRIA') return { camas_operativas: 9 };
+        if (sector === 'PEDIATRIA' && subsector === 'TERAPIA') return { camas_operativas: 5 };
+        if (sector === 'PEDIATRIA') return { camas_operativas: 6 };
         if (sector === 'UCI' || sector === 'TERAPIA INTERMEDIA') return { camas_operativas: 8 };
         if (sector === 'HOSPITAL DE DIA') return { camas_operativas: 11, horas_mes_hdd: 1200 };
         return { camas_operativas: 10 };
@@ -1087,8 +1087,42 @@ export default function InternacionDashboard({
             return out;
         };
 
+        // Regla de desborde Pediatría → Internado Adultos:
+        // Pediatría cuenta con 5 camas UTIP + 6 camas Internado Pediátrico.
+        // Cuando Pediatría excede su dotación propia, ocupa camas de Internado Adultos (37 camas),
+        // por lo que esos días-cama excedentes se descuentan de la capacidad disponible de Internado Adultos.
+        const calcInternadoConDesborde = () => {
+            const out = {};
+            const sourceGrid = matrices.intDias;
+            for (const yrStr of Object.keys(sourceGrid)) {
+                const yr = Number(yrStr);
+                out[yr] = {};
+                const cfgInt = getCamasOperativas('INTERNADO', '', yr);
+                const cfgPedPiso = getCamasOperativas('PEDIATRIA', 'PISO', yr);
+                const cfgPedTer = getCamasOperativas('PEDIATRIA', 'TERAPIA', yr);
+                for (let m = 1; m <= 12; m++) {
+                    const valInt = sourceGrid[yr][m] || 0;
+                    if (valInt <= 0) continue;
+                    const totalDays = getDaysInMonth(yr, m);
+                    const isCurrentMonth = yr === cutoffYMD.y && m === cutoffYMD.m;
+                    const effectiveDays = isCurrentMonth ? Math.max(1, Math.min(totalDays, cutoffYMD.d)) : totalDays;
+
+                    const capPedPiso = Number(cfgPedPiso.camas_operativas || 6) * effectiveDays;
+                    const capPedTer = Number(cfgPedTer.camas_operativas || 5) * effectiveDays;
+                    const pedPisoVal = matrices.pedPisoDias[yr]?.[m] || 0;
+                    const pedTerVal = matrices.pedTerDias[yr]?.[m] || 0;
+                    const excedentePed = Math.max(0, pedPisoVal - capPedPiso) + Math.max(0, pedTerVal - capPedTer);
+
+                    const capIntBase = Number(cfgInt.camas_operativas || 37) * effectiveDays;
+                    const denomEfectivo = Math.max(1, capIntBase - excedentePed);
+                    out[yr][m] = Math.round((valInt / denomEfectivo) * 1000) / 10;
+                }
+            }
+            return out;
+        };
+
         return {
-            internado: calcGrid(matrices.intDias, 'INTERNADO'),
+            internado: calcInternadoConDesborde(),
             neonatologia: calcGrid(matrices.neoDias, 'NEONATOLOGIA'),
             hdd: calcGrid(matrices.hddHorasConHierro, 'HOSPITAL DE DIA', '', true),
             pedPiso: calcGrid(matrices.pedPisoDias, 'PEDIATRIA', 'PISO'),
@@ -2151,11 +2185,26 @@ export default function InternacionDashboard({
                     )}
 
                     {tablaSubTab === 'ocupacion' && (
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(520px, 1fr))', gap: '16px' }}>
-                            <MatrixTable title="% Ocupación — Internado" rowsByYear={ocupacionMatrices.internado} years={years22} decimals={1} suffix="%" colorScaleOccupancy highlightYear={telarYMD.y} highlightMonth={telarYMD.m} onCellClick={({ anio, mes }) => openDrillDown({ title: '% Ocupación — Internado', sector: 'INTERNADO', metricType: 'dias_cama', anio, mes })} />
-                            <MatrixTable title="% Ocupación — Horas HdD (C/ colocación de Hierro)" rowsByYear={ocupacionMatrices.hdd} years={years22} decimals={1} suffix="%" colorScaleOccupancy highlightYear={telarYMD.y} highlightMonth={telarYMD.m} onCellClick={({ anio, mes }) => openDrillDown({ title: '% Ocupación — HdD', sector: 'HOSPITAL DE DIA', metricType: 'horas', anio, mes })} />
-                            <MatrixTable title="% Ocupación — Neonatología" rowsByYear={ocupacionMatrices.neonatologia} years={years22} decimals={1} suffix="%" colorScaleOccupancy highlightYear={telarYMD.y} highlightMonth={telarYMD.m} onCellClick={({ anio, mes }) => openDrillDown({ title: '% Ocupación — Neonatología', sector: 'NEONATOLOGIA', metricType: 'dias_cama', anio, mes })} />
-                            <MatrixTable title="% Ocupación — UCI Adultos" rowsByYear={ocupacionMatrices.uci} years={years25} decimals={1} suffix="%" colorScaleOccupancy highlightYear={telarYMD.y} highlightMonth={telarYMD.m} onCellClick={({ anio, mes }) => openDrillDown({ title: '% Ocupación — UCI Adultos', sector: 'UCI', metricType: 'dias_cama', anio, mes })} />
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                            <div style={{
+                                padding: '9px 14px',
+                                borderRadius: '9px',
+                                background: '#EFF6FF',
+                                border: '1px solid #BFDBFE',
+                                fontSize: '0.76rem',
+                                color: '#003B73',
+                                fontWeight: 600,
+                            }}>
+                                <strong>Regla de Dotación y Desborde:</strong> Pediatría dispone de <strong>5 camas UTIP</strong> + <strong>6 camas Internado Pediátrico</strong>. Cuando Pediatría excede su dotación propia, las camas excedentes se descuentan automáticamente de las <strong>37 camas de Internado Adultos</strong> para calcular su ocupación real.
+                            </div>
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(520px, 1fr))', gap: '16px' }}>
+                                <MatrixTable title="% Ocupación — Internado Adultos (37 camas, neto desborde Ped.)" rowsByYear={ocupacionMatrices.internado} years={years22} decimals={1} suffix="%" colorScaleOccupancy highlightYear={telarYMD.y} highlightMonth={telarYMD.m} onCellClick={({ anio, mes }) => openDrillDown({ title: '% Ocupación — Internado Adultos', sector: 'INTERNADO', metricType: 'dias_cama', anio, mes })} />
+                                <MatrixTable title="% Ocupación — Pediatría PISO (6 camas propias)" rowsByYear={ocupacionMatrices.pedPiso} years={years22} decimals={1} suffix="%" colorScaleOccupancy highlightYear={telarYMD.y} highlightMonth={telarYMD.m} onCellClick={({ anio, mes }) => openDrillDown({ title: '% Ocupación — Pediatría PISO', sector: 'PEDIATRIA', subsector: 'PISO', metricType: 'dias_cama', anio, mes })} />
+                                <MatrixTable title="% Ocupación — Pediatría TERAPIA / UTIP (5 camas)" rowsByYear={ocupacionMatrices.pedTerapia} years={years22} decimals={1} suffix="%" colorScaleOccupancy highlightYear={telarYMD.y} highlightMonth={telarYMD.m} onCellClick={({ anio, mes }) => openDrillDown({ title: '% Ocupación — Pediatría UTIP', sector: 'PEDIATRIA', subsector: 'TERAPIA', metricType: 'dias_cama', anio, mes })} />
+                                <MatrixTable title="% Ocupación — Neonatología" rowsByYear={ocupacionMatrices.neonatologia} years={years22} decimals={1} suffix="%" colorScaleOccupancy highlightYear={telarYMD.y} highlightMonth={telarYMD.m} onCellClick={({ anio, mes }) => openDrillDown({ title: '% Ocupación — Neonatología', sector: 'NEONATOLOGIA', metricType: 'dias_cama', anio, mes })} />
+                                <MatrixTable title="% Ocupación — UCI Adultos" rowsByYear={ocupacionMatrices.uci} years={years25} decimals={1} suffix="%" colorScaleOccupancy highlightYear={telarYMD.y} highlightMonth={telarYMD.m} onCellClick={({ anio, mes }) => openDrillDown({ title: '% Ocupación — UCI Adultos', sector: 'UCI', metricType: 'dias_cama', anio, mes })} />
+                                <MatrixTable title="% Ocupación — Horas HdD (C/ colocación de Hierro)" rowsByYear={ocupacionMatrices.hdd} years={years22} decimals={1} suffix="%" colorScaleOccupancy highlightYear={telarYMD.y} highlightMonth={telarYMD.m} onCellClick={({ anio, mes }) => openDrillDown({ title: '% Ocupación — HdD', sector: 'HOSPITAL DE DIA', metricType: 'horas', anio, mes })} />
+                            </div>
                         </div>
                     )}
                 </div>
